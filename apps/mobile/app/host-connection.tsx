@@ -164,7 +164,7 @@ export default function HostConnectionScreen() {
         ) : null}
         {host && (routes.length > 0 || hiddenActiveLoopback) ? null : (
           <SettingsFormItem>
-            <Text tone="muted" style={{ paddingHorizontal: space.x5 }}>
+            <Text variant="support" tone="muted" style={{ paddingHorizontal: space.x5 }}>
               {host ? automaticHint : t.hostLookMissing}
             </Text>
           </SettingsFormItem>

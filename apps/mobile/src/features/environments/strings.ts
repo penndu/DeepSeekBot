@@ -74,7 +74,7 @@ export const en = {
       'This computer no longer accepts this pairing. Remove it from this phone, then pair again.',
     'sign-in-required':
       'Your password on this Host changed, or you were signed out. Sign in again.',
-    'member-suspended': 'Your account on this Host was deactivated. Ask the Host owner.',
+    'member-suspended': 'Your account on this Host was deactivated. Ask the Owner.',
   } satisfies Record<DeviceRefusal, string>,
   pairAgain: 'Pair again',
   pairFailureDetail: (detail: string) => `Error code: ${detail}`,
@@ -120,6 +120,8 @@ export const en = {
   unpairHostDetail: 'Its chats and notifications leave this phone. You can pair again anytime.',
   unpairHostKept: (host: string) => `${host} may still list this phone`,
   unpairHostKeptDetail: 'Couldn’t reach it. Remove this phone in its Settings › Devices.',
+  unpairHostUnconfirmedDetail:
+    'The request was sent but not confirmed. Check for this phone in its Settings › Devices.',
   connectionRoutes: {
     preference: 'Route selection',
     preferenceScope: 'Only affects this app’s connection to this computer.',
@@ -235,7 +237,7 @@ export const zh: typeof en = {
     'device-credential-missing': '这台手机尚未与你的电脑配对。',
     'host-key-changed': '这台电脑已不再接受这次配对。请在手机上移除它，然后重新配对。',
     'sign-in-required': '你在这个 Host 上的密码已更改，或已被退出登录。请重新登录。',
-    'member-suspended': '你在这个 Host 上的账号已停用，请联系 Host 所有者。',
+    'member-suspended': '你在这个 Host 上的账号已停用，请联系 Owner。',
   } satisfies Record<DeviceRefusal, string>,
   pairAgain: '重新配对',
   pairFailureDetail: (detail: string) => `错误代码：${detail}`,
@@ -280,6 +282,7 @@ export const zh: typeof en = {
   unpairHostDetail: '这台手机将不再显示它的聊天和通知，之后可重新配对。',
   unpairHostKept: (host: string) => `${host} 可能仍保留这台手机`,
   unpairHostKeptDetail: '没连上这台电脑。请在它的 设置 › 设备 里移除这台手机。',
+  unpairHostUnconfirmedDetail: '请求已发出，但没有收到确认。请在它的 设置 › 设备 里查看这台手机。',
   connectionRoutes: {
     preference: '连接选择',
     preferenceScope: '只影响此 App 与这台电脑的连接。',

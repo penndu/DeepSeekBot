@@ -1,5 +1,6 @@
 import type { ComponentRef, Ref } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
+import { Pressable } from '../primitives/press';
 import { clampScaledIconSize } from '../design/scaled-icon-size';
 import { pressTint, useDesignTheme, type DesignTheme } from '../design/theme';
 import { fab, radius } from '../design/tokens';

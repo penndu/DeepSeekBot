@@ -96,13 +96,14 @@ it('shares resolved colors across consumers while isolating nested accents and a
     expect(observed.get('parent')?.color).toBe(observed.get('sibling')?.color);
     expect(observed.get('child')?.color).toBe(observed.get('child-sibling')?.color);
     expect(observed.get('child')?.color).toEqual(
-      resolveTheme('dark', { accent: '#5b2ecc' }, 'android').color,
+      resolveTheme('dark', { accent: '#5b2ecc', surface: 'brand' }, 'android').color,
     );
     expect(observed.get('child')?.color).not.toBe(observed.get('parent')?.color);
     await act(() => render({ scheme: 'light' }, '#FFD60A'));
     expect(observed.get('parent')?.scheme).toBe('light');
     expect(observed.get('child')?.color).toEqual(
-      resolveTheme('dark', { scheme: 'light', accent: '#FFD60A' }, 'android').color,
+      resolveTheme('dark', { scheme: 'light', accent: '#FFD60A', surface: 'brand' }, 'android')
+        .color,
     );
     await act(() => render({ scheme: 'light' }));
     expect(observed.get('child')?.color).toBe(observed.get('parent')?.color);

@@ -125,6 +125,7 @@ export const HOST_ADMIN_OPTIONS = {
 } as const;
 
 export const IM_OPTIONS = {
+  reconnect: { type: 'boolean' },
   'credentials-stdin': { type: 'boolean' },
   'verification-stdin': { type: 'boolean' },
   wait: { type: 'boolean' },
@@ -285,6 +286,16 @@ export const STORAGE_OPTIONS = {
   'older-than-days': { type: 'string' },
 } as const;
 
+export const HOST_PREFERENCE_OPTIONS = {
+  'auto-accept-invites': { type: 'string' },
+  'bot-hop-limit': { type: 'string' },
+  'assignment-limit': { type: 'string' },
+  'developer-mode': { type: 'string' },
+  'show-bot-sessions': { type: 'string' },
+  'show-review-sessions': { type: 'string' },
+  'expected-revision': { type: 'string' },
+} as const;
+
 export const TAKEOVER_OPTIONS = {
   minutes: { type: 'string' },
   pending: { type: 'boolean' },
@@ -403,6 +414,7 @@ export const LIVE_OPTIONS = {
   ...SHARE_DRAFT_OPTIONS,
   ...INBOX_OPTIONS,
   ...SCHEDULE_OPTIONS,
+  ...HOST_PREFERENCE_OPTIONS,
   ...TAKEOVER_OPTIONS,
   ...BROWSER_COMPUTER_OPTIONS,
   ...PROFILE_OPTIONS,

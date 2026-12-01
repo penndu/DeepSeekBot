@@ -1,0 +1,3 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`pairs a group-only applicant through a public card, refusing non-reviewers and admitting only a fresh question 1`] = `"{"kind":"pairing","requestId":"<id-1>","title":"Pairing review / 配对审核","detail":"Applicant / 申请人: ou_applicant\\nRequest / 申请: <pairing-reference>\\nConversation / 会话: oc_group\\nExpires / 到期: <expiry>\\nStatus / 状态: pending\\nOnly authorized pairing reviewers may decide. Select a Role before approval. / 仅有配对审核权限者可操作；批准前请选择角色。","status":"pending","roles":[{"id":"<id-2>","name":"Member","revision":1}],"page":0,"pages":1}"`;

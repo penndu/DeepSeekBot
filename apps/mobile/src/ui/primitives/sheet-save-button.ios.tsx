@@ -8,6 +8,7 @@ import {
   frame,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { useLiquidGlass } from './drawer-material';
 import type { SheetSaveButtonProps } from './sheet-save-button';
@@ -16,7 +17,7 @@ export function SheetSaveButton(props: SheetSaveButtonProps) {
   const theme = useDesignTheme();
   const glass = useLiquidGlass();
   return (
-    <Host matchContents colorScheme={theme.scheme} seedColor={theme.color.accent}>
+    <Host matchContents {...hostTheme(theme)}>
       <Button
         testID={props.testID}
         onPress={props.onPress}

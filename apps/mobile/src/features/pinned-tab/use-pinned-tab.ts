@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { quietChannels, useHostSession, useHostSessions } from '../../host/host-session';
-import { useConversationFilter } from '../../host/native-conversation-filter';
+import { useEnvironmentScope } from '../../host/environment-scope';
 import type { ChatPlace } from '../../ui/chat/chat-place';
 import { countBadge, titleOf, type Conversation } from '../../ui/chat/conversations';
 import { badgeCount } from '../../ui/primitives/badge-count';
@@ -38,7 +38,7 @@ export function usePinnedTab(): PinnedTab | undefined {
 
 export function usePinnedHost() {
   const hosts = useHostSessions();
-  const [scope] = useConversationFilter();
+  const [scope] = useEnvironmentScope();
   const recent = useRecentChats();
   const { saved } = useHostSession();
   const hostId = pinnedHostId(

@@ -1,8 +1,25 @@
 # Operational database migrations
 
 Register any new table's Table Owner in [`scripts/table-owners.json`](../../scripts/table-owners.json) first.
-Use that owner as the migration's `module`. Each table the migration creates, alters or
-backfills must belong to that module. FTS shadow tables share the virtual table's owner.
+Use that owner as the migration's `module`. Each table the migration creates, alters,
+indexes or backfills must belong to that module. FTS shadow tables share the virtual table's owner.
+
+For tables created by migrations appended after the committed snapshot, use these rules.
+
+- Start the table name with `<owner>_`. Use the singular prefix for the `bots`, `channels`,
+  `devices`, `humans`, `models`, `schedules`, `sessions` and `workspaces` modules, for example
+  `bot_` for `bots`.
+- Declare `*_at` columns as `TEXT` and write UTC ISO-8601 timestamps. The lint checks the
+  declared type. Follow the existing representation when writing timestamps to an existing table.
+- End JSON column names in `_json` when declared as `JSON` or validated with `CHECK (json_valid(...))`.
+  A document table with just a primary key and the JSON document may call the document column `body`.
+
+The table-owner lint applies these rules to new tables only, even when the branch has already
+regenerated its snapshot. It also validates that each name in the
+[`table-owner-legacy.json`](../../scripts/table-owner-legacy.json) list has a Table Owner.
+
+Name new foreign-key indexes `<table>_<column>`. Use the Table Owner's migration for additive
+indexes and compare the index catalog on fresh and upgraded Profiles.
 
 If a write uses a dynamic table name that the lint cannot resolve, place
 `// table-owner-write: <table>` immediately above the write.

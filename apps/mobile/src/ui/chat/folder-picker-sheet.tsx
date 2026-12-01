@@ -9,6 +9,7 @@ import {
   type Loadable,
   type WorkspaceOption,
 } from '@botharness/host-client/bot-settings';
+import { privateFolderRefused } from '@botharness/host-client/private-folders';
 import { useMounted } from '../mounted';
 import { Button } from '../primitives/button';
 import { SettingsGroupItem, SettingsRow } from '../primitives/settings-row';
@@ -105,7 +106,13 @@ export function FolderPickerSheet({
     setBusy(key);
     setError(undefined);
     void work()
-      .catch((cause: unknown) => setError(`${t.decideFailed} ${errorText(cause)}`))
+      .catch((cause: unknown) =>
+        setError(
+          privateFolderRefused(cause)
+            ? t.newFolderRefusal['private-folder']
+            : `${t.decideFailed} ${errorText(cause)}`,
+        ),
+      )
       .finally(() => setBusy(undefined));
   };
 

@@ -1,8 +1,9 @@
 import { useState, type ComponentProps } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import type { WireSessionLink } from '@botharness/host-protocol/wire';
 import type { ModelBrand } from '@botharness/host-client/shared/model-brand';
 
+import { Pressable } from '../primitives/press';
 import { edge, radius, rowGlyph, space } from '../design/tokens';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { Text } from '../primitives/text';
@@ -64,7 +65,7 @@ function Chip({
 
 function Connector({ kind, first }: { kind: WireSessionLink['kind']; first: boolean }) {
   const theme = useDesignTheme();
-  const color = theme.layer.raised.edge;
+  const color = theme.color.borderStrong;
   if (!first && kind === 'created') return null;
   return (
     <View

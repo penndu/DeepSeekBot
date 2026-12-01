@@ -1,6 +1,6 @@
 import { Box, Button, Column, Host, Icon, Text } from '@expo/ui/jetpack-compose';
 import { fillMaxSize, padding, testID } from '@expo/ui/jetpack-compose/modifiers';
-import { useMaterialRoles } from '../design/material-tokens';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { groupUnavailable, space } from '../design/tokens';
 import { useStrings } from '../strings';
@@ -9,12 +9,11 @@ import { groupUnavailableCopy, type GroupUnavailableProps } from './group-unavai
 
 export function GroupUnavailable({ onBack, reason }: GroupUnavailableProps) {
   const theme = useDesignTheme();
-  const roles = useMaterialRoles();
   const t = useStrings();
   if (reason === undefined) return <View testID="group-unavailable" style={{ flex: 1 }} />;
   const copy = groupUnavailableCopy(t, reason);
   return (
-    <Host style={{ flex: 1 }} colorScheme={theme.scheme} seedColor={theme.color.accent}>
+    <Host style={{ flex: 1 }} {...hostTheme(theme)}>
       <Box
         contentAlignment="center"
         modifiers={[
@@ -31,18 +30,12 @@ export function GroupUnavailable({ onBack, reason }: GroupUnavailableProps) {
                 : require('../../../assets/button/message-square.xml')
             }
             size={groupUnavailable.icon * theme.fontScale}
-            tint={roles.onSurfaceVariant}
+            tint={theme.color.muted}
           />
-          <Text
-            color={roles.onSurface}
-            style={{ typography: 'headlineSmall', textAlign: 'center' }}
-          >
+          <Text color={theme.color.fg} style={{ typography: 'headlineSmall', textAlign: 'center' }}>
             {copy.title}
           </Text>
-          <Text
-            color={roles.onSurfaceVariant}
-            style={{ typography: 'bodyMedium', textAlign: 'center' }}
-          >
+          <Text color={theme.color.muted} style={{ typography: 'bodyMedium', textAlign: 'center' }}>
             {copy.body}
           </Text>
           <Button onClick={onBack} modifiers={[testID('group-unavailable-back')]}>

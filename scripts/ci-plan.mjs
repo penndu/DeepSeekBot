@@ -108,7 +108,7 @@ export const RULES = [
     RELEASE,
   ),
   full('scripts/ci-plan.mjs', 'This test plan and the Human merge guardrail paths', MERGE_POLICY),
-  full('scripts/ci-plan-index.mjs', 'Path and import tracing behind the test plan'),
+  full('scripts/ci-plan-index.mjs', 'Path and import tracing behind the test plan', MERGE_POLICY),
   full('scripts/ci-affected.mjs', 'Affected test selection and execution'),
   related(
     'packages/core/src/{database/owner,database/schema*,attachments/legacy-migration}.ts',
@@ -281,12 +281,19 @@ export const RULES = [
   related('apps/mobile/locales/**', 'Translated iOS permission prompts'),
   related('apps/mobile/assets/**', 'Mobile app icons and bundled images'),
   none('apps/mobile/.maestro/**', 'Maestro flows, run on a Mac simulator'),
+  none('apps/mobile/captures/**', 'Android capture baselines, compared on an emulator'),
   none('apps/mobile/store/**', 'Store listing answers, entered in the store consoles'),
   none(
     'apps/mobile/{README.md,AGENTS.md,CLAUDE.md,DESIGN.md,OVERLAYS.md,OVERLAYS.zh.md,.gitignore}',
     'Mobile app prose, agent rules and ignores',
   ),
   related('scripts/test/**', 'Script tests'),
+  related(
+    'scripts/gate/**',
+    'Self-hosted Merge Gate coordinator, client and image',
+    false,
+    MERGE_POLICY,
+  ),
   related('scripts/windows-lock-probe-native/**', 'Windows console observer'),
   related('.github/workflows/readme-status.yml', 'README status collection and publication'),
   related('docs/assets/readme/pixel/source/**', 'README renderer source geometry and licenses'),
@@ -611,6 +618,41 @@ export async function check(root = ROOT) {
   return problems;
 }
 
+export function privateRelay({ event, labels = [], changes = [], truncated = false }) {
+  return (
+    !SELECTIVE_EVENTS.has(event) ||
+    truncated ||
+    labels.includes(FULL_LABEL) ||
+    changes.some(({ path, previous }) =>
+      [path, previous].some(
+        (file) =>
+          file?.startsWith('deploy/private-relay/') ||
+          file === WORKFLOW ||
+          file === 'scripts/ci-plan.mjs',
+      ),
+    )
+  );
+}
+
+export function planJobs(input) {
+  const result = plan(input);
+  const { changes = [] } = input;
+  const tested = result.tests !== 'none';
+  const selected = {
+    build: true,
+    tests: tested,
+    'docs-site': result.docsSite,
+    'e2e-smoke': tested,
+    'ui-visual': tested && uiVisual(result.tests, changes),
+    confinement: tested && memberConfinement(result.tests, changes),
+    'mobile-export': mobileVerification(input).run,
+    'perf-budget': tested && timelinePerf(result.tests, changes),
+    'android-native': androidNativeTests(result.tests, changes),
+    'private-relay': privateRelay(input),
+  };
+  return { ...result, jobs: Object.keys(selected).filter((name) => selected[name]) };
+}
+
 export function androidNativeTests(tests, changes) {
   return (
     tests === 'full' ||
@@ -811,18 +853,7 @@ function githubPlan(changesFile) {
   const index = createIndex(files, (file) => readFileSync(join(ROOT, file), 'utf8'));
   const input = { event, labels, changes, truncated: changedCount > changes.length, index };
   const result = { ...plan(input), mobile: mobileVerification(input) };
-  const relay =
-    !SELECTIVE_EVENTS.has(event) ||
-    input.truncated ||
-    labels.includes(FULL_LABEL) ||
-    changes.some(({ path, previous }) =>
-      [path, previous].some(
-        (file) =>
-          file?.startsWith('deploy/private-relay/') ||
-          file === WORKFLOW ||
-          file === 'scripts/ci-plan.mjs',
-      ),
-    );
+  const relay = privateRelay(input);
   appendFileSync(
     process.env.GITHUB_OUTPUT,
     `tests=${result.tests}\ndocs-site=${result.docsSite}\nmobile=${result.mobile.run}\nandroid-native=${androidNativeTests(result.tests, changes)}\nperf=${result.tests !== 'none' && timelinePerf(result.tests, changes)}\nui-visual=${result.tests !== 'none' && uiVisual(result.tests, changes)}\nconfinement=${result.tests !== 'none' && memberConfinement(result.tests, changes)}\nprivate-relay=${relay}\nrelated=${JSON.stringify(result.related)}\n`,

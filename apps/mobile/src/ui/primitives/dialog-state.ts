@@ -7,6 +7,8 @@ export type DialogAction = {
   style?: 'default' | 'cancel' | 'destructive';
   icon?: MenuGlyph;
   group?: number;
+  selected?: boolean;
+  submenu?: { key: string; text: string; icon: MenuGlyph };
   onPress?: () => unknown;
 };
 
@@ -65,13 +67,13 @@ export function createDialogState() {
       const shown = current;
       const action = shown?.actions[index];
       if (!shown || shown.id !== requestId || !action || shown.busy !== undefined) return;
-      if (action.style === 'cancel') {
+      if (action.style === 'cancel' || action.onPress === undefined) {
         publish(undefined);
         return;
       }
       publish({ ...shown, busy: index, error: undefined });
       try {
-        const accepted = await action.onPress?.();
+        const accepted = await action.onPress();
         if (current?.id === shown.id && accepted === false) {
           publish({ ...shown, busy: undefined, error: '' });
           return;

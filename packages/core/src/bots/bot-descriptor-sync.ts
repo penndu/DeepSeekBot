@@ -11,7 +11,7 @@ import {
   MAX_DESCRIPTOR_TAGS,
   parseBotDescriptor,
   type BotDescriptorAvatar,
-} from '../marketplace/descriptor.js';
+} from './descriptor.js';
 import { createMemoryGit, commitMemoryPathsAsync } from '../memory/git.js';
 import { canonicalRecipe, isAvatarRecipe, seededAvatarFor } from './avatar-appearance.js';
 import { BOT_BANNER_FILE, botBannerPng, seededBotBanner } from './bot-banner.js';

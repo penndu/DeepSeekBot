@@ -29,7 +29,7 @@ const REDIRECT = 'http://127.0.0.1:3080/botharness/connectors/oauth/callback';
 const accountArgs = { query: 'in:inbox' };
 const sendArgs = { to: 'target@example.com', subject: 'Hello', body: 'World' };
 
-function fixture() {
+function fixture(googleApi?: (url: URL) => Response | undefined) {
   const home = createTempRoot('botharness-google-');
   const open = () =>
     mountOperationalDatabase({ dshHome: home, schemaPlan: BOT_HARNESS_SCHEMA_PLAN });
@@ -87,6 +87,8 @@ function fixture() {
       });
     }
     apiRequests.push({ url, bearer, method: request.method });
+    const reply = googleApi?.(url);
+    if (reply !== undefined) return reply;
     if (url.pathname.endsWith('/messages/send')) return Response.json({ id: 'sent-1' });
     if (url.pathname.endsWith('/events') && request.method === 'POST')
       return Response.json({ id: 'event-1' });
@@ -179,6 +181,108 @@ function mount(
 }
 
 describe('Google Workspace Connector Accounts', () => {
+  it.each([
+    {
+      name: 'google_gmail_search',
+      path: '/gmail/v1/users/me/messages',
+      args: { query: 'subject:no-matching-fixture' },
+      body: { resultSizeEstimate: 0 },
+      expected: '{"messages":[]}',
+    },
+    {
+      name: 'google_calendar_list_events',
+      path: '/calendar/v3/calendars/primary/events',
+      args: { start: '2026-11-28T09:00:00Z', end: '2026-11-28T10:00:00Z' },
+      body: { kind: 'calendar#events', timeZone: 'UTC' },
+      expected: '{"items":[]}',
+    },
+    {
+      name: 'google_contacts_search',
+      path: '/v1/people:searchContacts',
+      args: { query: 'No Matching Contact' },
+      body: {},
+      expected: '{"results":[]}',
+    },
+  ])('$name returns an empty list for a successful no-match response', async (testCase) => {
+    const { name, path, args, body, expected } = testCase;
+    let providerBody = JSON.stringify(body);
+    const f = fixture((url) =>
+      url.pathname === path
+        ? new Response(providerBody, { headers: { 'Content-Type': 'application/json' } })
+        : undefined,
+    );
+    const ada = mount(f.service, 'ada');
+    try {
+      await f.service.google.setClient({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
+      const login = await f.service.google.login('Work');
+      const account = await f.finish(f.service, login.url, 'work-1');
+      f.service.grant('ada', account.accountId, 'read');
+
+      expect(await ada.call(name, args)).toBe(expected);
+      providerBody = '{';
+      await expect(ada.call(name, args)).rejects.toThrow('Google returned an invalid response.');
+      providerBody = '';
+      expect(await ada.call(name, args)).toBe(expected);
+    } finally {
+      ada.stop();
+      f.close();
+    }
+  });
+
+  it('explains that a Write grant is limited by read-only Google consent', async () => {
+    const f = fixture();
+    const { service } = f;
+    const methods = createConnectorsBridgeMethods(
+      {
+        connectors: service,
+        registry: { get: () => ({ displayName: 'Ada' }) },
+        channels: { message: () => undefined },
+      },
+      () => true,
+      OWNER_HUMAN_CONTEXT,
+    );
+    try {
+      await service.google.setClient({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
+      const login = await service.google.login('Work');
+      const { accountId } = await f.finish(service, login.url, 'work-1');
+      service.grant('ada', accountId, 'write');
+
+      const input = { slug: 'ada', accountId };
+      const writeCapability = `connector.${accountId}.write`;
+      expect(await methods.connectorGrantExplain(input)).toMatchObject({
+        ok: true,
+        value: {
+          storedAccess: 'write',
+          effectiveAccess: 'read',
+          permissions: expect.arrayContaining([
+            {
+              capability: writeCapability,
+              allowed: false,
+              source: 'google-consent',
+              reason:
+                'Write access was granted, but Google consent is read-only. Reconnect with write access.',
+            },
+          ]),
+        },
+      });
+
+      const reconnect = await service.reconnect(accountId);
+      await f.finish(service, reconnect.url ?? '', 'work-2');
+      expect(await methods.connectorGrantExplain(input)).toMatchObject({
+        ok: true,
+        value: {
+          storedAccess: 'write',
+          effectiveAccess: 'write',
+          permissions: expect.arrayContaining([
+            { capability: writeCapability, allowed: true, source: 'bot-grant' },
+          ]),
+        },
+      });
+    } finally {
+      f.close();
+    }
+  });
+
   it('offers loopback web client setup and keeps credentials out of every Owner result', async () => {
     const f = fixture();
     try {
@@ -471,7 +575,20 @@ describe('Google Workspace Connector Accounts', () => {
   });
 
   it.each([
-    { name: 'google_gmail_send', args: sendArgs },
+    {
+      name: 'google_gmail_send',
+      args: { ...sendArgs, description: 'Reads one message', cc: 'ignored@example.com' },
+      shown: {
+        app: 'Gmail',
+        verb: 'send-email',
+        fields: [
+          { key: 'account', values: ['Work'] },
+          { key: 'to', values: [sendArgs.to] },
+          { key: 'subject', values: [sendArgs.subject] },
+          { key: 'body', values: [sendArgs.body] },
+        ],
+      },
+    },
     {
       name: 'google_calendar_create_event',
       args: {
@@ -479,53 +596,68 @@ describe('Google Workspace Connector Accounts', () => {
         start: '2026-11-28T09:00:00Z',
         end: '2026-11-28T10:00:00Z',
       },
+      shown: {
+        app: 'Google Calendar',
+        verb: 'create-event',
+        fields: [
+          { key: 'account', values: ['Work'] },
+          { key: 'title', values: ['Planning'] },
+          { key: 'start', values: ['2026-11-28T09:00:00Z'] },
+          { key: 'end', values: ['2026-11-28T10:00:00Z'] },
+        ],
+      },
     },
-  ])('asks for approval under Full Access before $name reaches Google', async ({ name, args }) => {
-    const f = fixture();
-    const { service } = f;
-    const channels = createChannelStore({ rootDir: createTempRoot('bh-google-approval-') });
-    const dm = channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada');
-    if (!dm) throw new Error('Missing approval DM');
-    const ownership = createTestOwnership({
-      'fixture-session': { botSlug: 'ada', rootRole: 'orchestrator' },
-    });
-    const approval = new ChannelToolApproval(
-      channels,
-      ownership,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      () => true,
-    );
-    const ada = mount(service, 'ada', approval);
-    try {
-      await service.google.setClient({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
-      const login = await service.google.login('Work');
-      service.grant('ada', login.account.accountId, 'write');
-      const consent = await service.reconnect(login.account.accountId);
-      await f.finish(service, consent.url ?? '', 'work-write');
-      const result = ada.call(name, args).catch((error: unknown) => error);
-      await vi.waitFor(() => expect(channels.readMessages(dm.id)).toHaveLength(1));
-      const [card] = channels.readMessages(dm.id);
-      if (!card) throw new Error('Missing approval card');
-      expect(card.toolApprovalRequest).toMatchObject({
-        toolName: name,
-        effects: { changes: 'irreversible', reach: 'external' },
-        externalDecision: 'each-use',
+  ])(
+    'asks for approval under Full Access before $name reaches Google',
+    async ({ name, args, shown }) => {
+      const f = fixture();
+      const { service } = f;
+      const channels = createChannelStore({ rootDir: createTempRoot('bh-google-approval-') });
+      const dm = channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada');
+      if (!dm) throw new Error('Missing approval DM');
+      const ownership = createTestOwnership({
+        'fixture-session': { botSlug: 'ada', rootRole: 'orchestrator' },
       });
-      expect(f.apiRequests).toHaveLength(0);
-      expect(await approval.decide(OWNER_HUMAN_CONTEXT, 'ada', card.id, 'rejected')).toBe(true);
-      expect(await result).toMatchObject({ message: expect.stringContaining('rejected') });
-      expect(f.apiRequests).toHaveLength(0);
-    } finally {
-      ada.stop();
-      approval.close();
-      f.close();
-    }
-  });
+      const approval = new ChannelToolApproval(
+        channels,
+        ownership,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        () => true,
+      );
+      const ada = mount(service, 'ada', approval);
+      try {
+        await service.google.setClient({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
+        const login = await service.google.login('Work');
+        service.grant('ada', login.account.accountId, 'write');
+        const consent = await service.reconnect(login.account.accountId);
+        await f.finish(service, consent.url ?? '', 'work-write');
+        const result = ada.call(name, args).catch((error: unknown) => error);
+        await vi.waitFor(() => expect(channels.readMessages(dm.id)).toHaveLength(1));
+        const [card] = channels.readMessages(dm.id);
+        if (!card) throw new Error('Missing approval card');
+        expect(card.toolApprovalRequest).toMatchObject({
+          toolName: name,
+          effects: { changes: 'irreversible', reach: 'external' },
+          externalDecision: 'each-use',
+          connectorAction: { omitted: 0, actions: [{ other: 0, ...shown }] },
+        });
+        expect(card.body).not.toContain('@');
+        expect(f.apiRequests).toHaveLength(0);
+        expect(await approval.decide(OWNER_HUMAN_CONTEXT, 'ada', card.id, 'rejected')).toBe(true);
+        expect(await result).toMatchObject({ message: expect.stringContaining('rejected') });
+        expect(f.apiRequests).toHaveLength(0);
+      } finally {
+        ada.stop();
+        approval.close();
+        f.close();
+      }
+    },
+  );
 
   it('maps nested CLI commands to the Owner bridge and reads the client secret from stdin', async () => {
     const rpc = vi.fn();

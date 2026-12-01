@@ -5,7 +5,7 @@
   "packages/client/src/client/bridge.ts": 1,
   "packages/client/src/client/mode.ts": 1,
   "packages/computer/src/client/index.tsx": 3,
-  "packages/computer/src/index.ts": 4,
+  "packages/computer/src/index.ts": 3,
   "packages/core/src/diagnostics/diagnostic-log.ts": 1,
   "packages/core/src/plugin.ts": 7
 }

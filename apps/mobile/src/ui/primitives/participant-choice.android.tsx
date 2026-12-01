@@ -6,6 +6,7 @@ import {
   weight,
   testID,
 } from '@expo/ui/jetpack-compose/modifiers';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import type { ParticipantChoiceProps } from './participant-choice';
 export function ParticipantChoice({
@@ -17,11 +18,7 @@ export function ParticipantChoice({
 }: ParticipantChoiceProps) {
   const theme = useDesignTheme();
   return (
-    <Host
-      matchContents={{ vertical: true }}
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
-    >
+    <Host matchContents={{ vertical: true }} {...hostTheme(theme)}>
       <Row
         verticalAlignment="center"
         modifiers={[

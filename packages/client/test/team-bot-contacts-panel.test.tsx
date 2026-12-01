@@ -22,31 +22,18 @@ import {
   consumeTeamSectionRequests,
   openTeamWorkbenchSection,
 } from '../src/client/team-workbench/section-request.js';
+import { stubRosterWire, type RosterWire } from './roster-wire.js';
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
   ...(await import('./primitive-mocks.js')).shellPrimitives(),
 }));
 
-const attention = vi.hoisted(() => ({
-  listeners: new Set<() => void>(),
-  roster: new Set<() => void>(),
-}));
-vi.mock('../src/client/messaging-defaults-live.js', async (load) => ({
-  ...(await load<typeof import('../src/client/messaging-defaults-live.js')>()),
-  observeHumanAttention: (refresh: () => void) => {
-    attention.listeners.add(refresh);
-    return () => attention.listeners.delete(refresh);
-  },
-  subscribeMessagingDefaults: (changed: () => void) => {
-    attention.roster.add(changed);
-    return () => attention.roster.delete(changed);
-  },
-}));
-
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
+let wire: RosterWire;
 
 beforeEach(() => {
+  wire = stubRosterWire();
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   host = document.createElement('div');
   document.body.append(host);
@@ -56,8 +43,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
-  attention.listeners.clear();
-  attention.roster.clear();
+  vi.unstubAllGlobals();
 });
 
 const LARK = 'a'.repeat(64);
@@ -142,6 +128,9 @@ function fakeHost({
 } = {}) {
   let viewer: NonNullable<Parameters<typeof fakeTeamMode>[0]> = initialViewer;
   let refusing = refuseExceptions;
+  let roleId = 'regulars';
+  let exceptions = { allow: ['reject'], deny: [] as string[] };
+  const failing = new Map<string, string>();
   const blocks = new Map<string, boolean>();
   const writes: { method: string; args: unknown }[] = [];
   const queries: unknown[] = [];
@@ -166,6 +155,8 @@ function fakeHost({
   ];
   let pairingRevision = 2;
   const call = vi.fn<BridgeCall>(async (method, args) => {
+    const code = failing.get(method);
+    if (code !== undefined) return { ok: false, error: { code, message: code, details: {} } };
     if (method === 'teamMode') return { ok: true, value: { ...fakeTeamMode(viewer), enabled } };
     if (method === 'botAccessRoles')
       return {
@@ -222,17 +213,27 @@ function fakeHost({
               actorId: 'ou_ann',
               status: 'approved',
               purpose: 'conversation',
-              roleId: 'regulars',
+              roleId,
               capabilities: [],
-              permissionExceptions: { allow: ['reject'], deny: [] },
+              permissionExceptions: exceptions,
               revision: pairingRevision,
             },
           ],
         },
       };
     if (method === 'pairingReview') {
+      const input = args['input'] as {
+        id: string;
+        kind: string;
+        roleId?: string;
+        expectedRevision: number;
+      };
+      if (input.kind === 'reapprove') {
+        if (input.expectedRevision !== pairingRevision)
+          return { ok: false, error: { code: 'pairing-stale', message: 'stale', details: {} } };
+        roleId = input.roleId ?? roleId;
+      }
       writes.push({ method, args });
-      const input = args['input'] as { id: string; kind: string };
       if (input.kind === 'approve' || input.kind === 'reject')
         pending = pending.filter((item) => item.id !== input.id);
       pairingRevision += 1;
@@ -250,7 +251,10 @@ function fakeHost({
       };
     }
     if (method === 'senderAccess') {
-      if (refusing)
+      if (
+        refusing ||
+        (args['input'] as { expectedRevision: number }).expectedRevision !== pairingRevision
+      )
         return { ok: false, error: { code: 'pairing-stale', message: 'stale', details: {} } };
       writes.push({ method, args });
       pairingRevision += 1;
@@ -274,6 +278,11 @@ function fakeHost({
     writes,
     queries,
     blocks,
+    failing,
+    changeElsewhere: (next: typeof exceptions) => {
+      exceptions = next;
+      pairingRevision += 1;
+    },
     setViewer: (next: NonNullable<Parameters<typeof fakeTeamMode>[0]>) => {
       viewer = next;
     },
@@ -289,6 +298,32 @@ async function renderPanel(call: BridgeCall, openTeam = vi.fn()): Promise<void> 
       <BotContactsPanel call={call} t={zhTranslate} slug="support" openTeam={openTeam} />,
     ),
   );
+  await settle();
+}
+
+async function openRoleDialog(): Promise<void> {
+  await act(async () => find(`[data-bot-contact-role-open="${LARK}"]`).click());
+  await settle();
+}
+
+async function choose(capability: string, choice: 'allow' | 'unset' | 'deny'): Promise<void> {
+  const label = zhTranslate(`team.botContacts.choice.${choice}`);
+  const tab = [
+    ...find(`[data-bot-contact-exception="${capability}"]`).querySelectorAll<HTMLElement>(
+      '[role="tab"]',
+    ),
+  ].find((node) => node.textContent === label);
+  await act(async () => tab?.click());
+}
+
+function chosen(capability: string): string {
+  return (
+    find(`[data-bot-contact-exception="${capability}"] [aria-selected="true"]`).textContent ?? ''
+  );
+}
+
+async function press(selector: string): Promise<void> {
+  await act(async () => find(selector).click());
   await settle();
 }
 
@@ -338,7 +373,7 @@ it('shows the panel only to people who can manage that Bot', async () => {
   });
   await renderPanel(binder.call);
   expect(document.querySelector('[data-bot-contacts-denied]')).toBeNull();
-  expect(find('[data-bot-contacts-owner-only]').textContent).toContain('只有 Host 所有者');
+  expect(find('[data-bot-contacts-owner-only]').textContent).toContain('只有 Owner');
   expect(document.querySelector(`[data-bot-contact-role-open]`)).toBeNull();
   expect(binder.call.mock.calls.map(([method]) => method)).not.toContain('pairingRequests');
   expect(status(`[data-external-contact="${LARK}"]`)).toBe('paired');
@@ -414,7 +449,7 @@ it('changes the role and personal exceptions on this Bot only', async () => {
   await chooseMenu('[data-bot-contact-role]', '贵宾');
   const deny = [
     ...find('[data-bot-contact-exception="approve"]').querySelectorAll<HTMLElement>('[role="tab"]'),
-  ].find((node) => node.textContent === '拒绝');
+  ].find((node) => node.textContent === '不允许');
   await act(async () => deny?.click());
   await act(async () => find('[data-bot-contact-role-submit]').click());
   await settle();
@@ -606,14 +641,6 @@ it('opens external roles when the Host has no Team Bot page', async () => {
   expect(openTeam).toHaveBeenLastCalledWith('externalRoles');
 });
 
-async function rosterChanged(): Promise<void> {
-  await act(async () => {
-    for (const listener of [...attention.roster]) listener();
-    await new Promise((done) => setTimeout(done, 40));
-  });
-  await settle();
-}
-
 it('keeps a saved role and says the exceptions failed when only the second write fails', async () => {
   const { call, writes, acceptExceptions } = fakeHost({ refuseExceptions: true });
   await renderPanel(call);
@@ -625,16 +652,16 @@ it('keeps a saved role and says the exceptions failed when only the second write
       ...find('[data-bot-contact-exception="approve"]').querySelectorAll<HTMLElement>(
         '[role="tab"]',
       ),
-    ].find((node) => node.textContent === '拒绝');
+    ].find((node) => node.textContent === '不允许');
   await act(async () => deny()?.click());
   await act(async () => find('[data-bot-contact-role-submit]').click());
   await settle();
 
   expect(writes.map(({ method }) => method)).toEqual(['pairingReview']);
   const dialog = find('[role="dialog"]');
-  expect(dialog.textContent).toContain('角色已保存，个人例外没有保存');
+  expect(dialog.textContent).toContain('角色已保存，单独设置没有保存');
   expect(find('[data-bot-contact-exception="approve"] [aria-selected="true"]').textContent).toBe(
-    '拒绝',
+    '不允许',
   );
 
   acceptExceptions();
@@ -698,11 +725,11 @@ it('shows and hides the panel as the viewer gains or loses contact permissions',
   expect(registered).toEqual([]);
 
   setViewer({ kind: 'member', humanId: 'ann', permissions: ['im.bind'] });
-  await rosterChanged();
+  await wire.changed();
   expect(registered).toEqual(['botharness-bot-contacts']);
 
   setViewer({ kind: 'member', humanId: 'ann', permissions: [] });
-  await rosterChanged();
+  await wire.changed();
   expect(registered).toEqual([]);
   stop();
 });
@@ -715,7 +742,134 @@ it('re-reads this Bot’s access when the roster changes', async () => {
   await renderPanel(call);
   expect(document.querySelector('[data-bot-contacts-denied]')).not.toBeNull();
   setViewer({ kind: 'member', humanId: 'ann', permissions: ['im.bind'] });
-  await rosterChanged();
+  await wire.changed();
   expect(document.querySelector('[data-bot-contacts-denied]')).toBeNull();
   expect(document.querySelector('[data-team-bot-contacts]')).not.toBeNull();
+});
+
+it('closes when a Bot it already showed is gone or refused, but not on a lost read', async () => {
+  for (const code of ['bot-not-found', 'permission-required', 'member-suspended']) {
+    const { call, failing } = fakeHost();
+    await renderPanel(call);
+    expect(document.querySelector('[data-team-bot-contacts]')).not.toBeNull();
+
+    failing.set('botAccessRoles', 'internal');
+    await wire.changed();
+    expect(document.querySelector('[data-team-bot-contacts]')).not.toBeNull();
+    expect(document.querySelector('[data-bot-contacts-denied]')).toBeNull();
+
+    failing.set('botAccessRoles', code);
+    await wire.changed();
+    expect(document.querySelector('[data-bot-contacts-denied]')).not.toBeNull();
+    expect(document.querySelector('[data-team-bot-contacts]')).toBeNull();
+
+    failing.set('botAccessRoles', 'internal');
+    await wire.changed();
+    expect(document.querySelector('[data-bot-contacts-denied]')).not.toBeNull();
+
+    failing.clear();
+    await wire.changed();
+    expect(document.querySelector('[data-bot-contacts-denied]')).toBeNull();
+    expect(document.querySelector('[data-team-bot-contacts]')).not.toBeNull();
+    await act(async () => root.render(<div />));
+  }
+});
+
+it('denies a Bot the Host refuses on the first read', async () => {
+  const { call, failing } = fakeHost();
+  failing.set('teamMode', 'member-suspended');
+  await renderPanel(call);
+  expect(document.querySelector('[data-bot-contacts-denied]')).not.toBeNull();
+});
+
+it('keeps unsaved exceptions through a partial save whose reload fails', async () => {
+  const { call, writes, failing, acceptExceptions } = fakeHost({ refuseExceptions: true });
+  await renderPanel(call);
+  await openRoleDialog();
+  await chooseMenu('[data-bot-contact-role]', '贵宾');
+  await choose('approve', 'deny');
+  failing.set('messagingSnapshot', 'internal');
+  await press('[data-bot-contact-role-submit]');
+
+  expect(writes.map(({ method }) => method)).toEqual(['pairingReview']);
+  expect(chosen('approve')).toBe(zhTranslate('team.botContacts.choice.deny'));
+
+  failing.clear();
+  acceptExceptions();
+  if (document.querySelector('[data-bot-contact-role-refresh]') !== null)
+    await press('[data-bot-contact-role-refresh]');
+  expect(chosen('approve')).toBe(zhTranslate('team.botContacts.choice.deny'));
+  await press('[data-bot-contact-role-submit]');
+  expect(writes.map(({ method }) => method)).toEqual(['pairingReview', 'senderAccess']);
+  expect(writes.at(-1)).toEqual({
+    method: 'senderAccess',
+    args: {
+      slug: 'support',
+      input: {
+        kind: 'person-permissions',
+        id: PAIRING,
+        expectedRevision: 3,
+        allow: ['reject'],
+        deny: ['approve'],
+      },
+    },
+  });
+  expect(document.querySelector('[data-bot-contact-role-submit]')).toBeNull();
+});
+
+it('saves the exceptions alone after a partial save, without another refresh', async () => {
+  const { call, writes, failing } = fakeHost();
+  await renderPanel(call);
+  await openRoleDialog();
+  await chooseMenu('[data-bot-contact-role]', '贵宾');
+  await choose('approve', 'deny');
+  failing.set('senderAccess', 'internal');
+  failing.set('messagingSnapshot', 'internal');
+  await press('[data-bot-contact-role-submit]');
+  expect(chosen('approve')).toBe(zhTranslate('team.botContacts.choice.deny'));
+
+  failing.clear();
+  await press('[data-bot-contact-role-submit]');
+  expect(writes.map(({ method }) => method)).toEqual(['pairingReview', 'senderAccess']);
+  expect(document.querySelector('[data-bot-contact-role-submit]')).toBeNull();
+});
+
+it('keeps the whole draft through Refresh and takes over only untouched exceptions', async () => {
+  const { call, writes, changeElsewhere } = fakeHost();
+  await renderPanel(call);
+  await openRoleDialog();
+  changeElsewhere({ allow: [], deny: ['save-rules'] });
+  await chooseMenu('[data-bot-contact-role]', '贵宾');
+  await choose('approve', 'deny');
+  await press('[data-bot-contact-role-submit]');
+  expect(writes).toEqual([]);
+
+  await press('[data-bot-contact-role-refresh]');
+  expect(find('[data-bot-contact-role]').dataset['botContactRole']).toBe('vip');
+  expect(chosen('approve')).toBe(zhTranslate('team.botContacts.choice.deny'));
+  expect(chosen('reject')).toBe(zhTranslate('team.botContacts.choice.unset'));
+  expect(chosen('save-rules')).toBe(zhTranslate('team.botContacts.choice.deny'));
+
+  await press('[data-bot-contact-role-submit]');
+  expect(writes.at(-1)).toMatchObject({
+    method: 'senderAccess',
+    args: { input: { expectedRevision: 4, allow: [], deny: ['approve', 'save-rules'] } },
+  });
+});
+
+it('offers Refresh again when Refresh itself fails', async () => {
+  const { call, changeElsewhere, failing } = fakeHost();
+  await renderPanel(call);
+  await openRoleDialog();
+  changeElsewhere({ allow: [], deny: [] });
+  await choose('approve', 'deny');
+  await press('[data-bot-contact-role-submit]');
+
+  failing.set('messagingSnapshot', 'internal');
+  await press('[data-bot-contact-role-refresh]');
+  expect(chosen('approve')).toBe(zhTranslate('team.botContacts.choice.deny'));
+  failing.clear();
+  await press('[data-bot-contact-role-refresh]');
+  expect(chosen('approve')).toBe(zhTranslate('team.botContacts.choice.deny'));
+  expect(chosen('reject')).toBe(zhTranslate('team.botContacts.choice.unset'));
 });

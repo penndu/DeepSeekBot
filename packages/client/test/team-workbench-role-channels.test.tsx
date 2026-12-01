@@ -278,7 +278,10 @@ it('tells a viewer without member management that only their own DM access shows
     if (method === 'teamMode')
       return {
         ok: true,
-        value: { ...fakeTeamMode({ kind: 'member', humanId: 'ann' }), enabled: true },
+        value: {
+          ...fakeTeamMode({ kind: 'member', humanId: 'ann', permissions: ['bots.createPrivate'] }),
+          enabled: true,
+        },
       };
     if (method === 'botAccessDirectory')
       return { ok: true, value: [{ slug: 'dispatch', displayName: 'Dispatch' }] };

@@ -15,20 +15,19 @@ import {
   DEVICE_SETTINGS_SECTIONS,
   HOST_LOOKS_SECTION,
   SETTINGS_CATALOG,
-  settingsAccessAllowed,
+  sectionForHost,
   settingsCatalogEntry,
   settingsSectionVisible,
+  settingsSectionWritable,
 } from '../src/client/settings-catalog.js';
 import { CLIENT_SETTINGS_INDEX } from '../src/client/settings-search.js';
+import { settingsAccessAllowed } from '@botharness/host-client/shared/settings-catalog';
 import { registeredSections } from './settings-rows-scan.js';
 
 type Node = { type: string; [key: string]: unknown };
 
 const REPO = resolve(import.meta.dirname, '../../..');
 const HOST_WRITERS = new Set(['call', 'actions', 'store', 'botModePrefsFace']);
-const HOST_READS_UNTIL_DEVICE_PREFS: Readonly<Record<string, readonly string[]>> = {
-  shortcuts: ['botModePrefsFace'],
-};
 
 function cliCommands(): Set<string> {
   const directory = resolve(REPO, 'packages/core/src/cli');
@@ -124,7 +123,14 @@ it('declares an environment, glyph, label and audience for every Settings sectio
 
 it('derives the App preferences search from the device-local sections', () => {
   expect(Object.keys(CLIENT_SETTINGS_INDEX).sort()).toEqual(
-    ['appearance', 'companions', HOST_LOOKS_SECTION, 'notifications', 'shortcuts'].sort(),
+    [
+      'appearance',
+      'companions',
+      HOST_LOOKS_SECTION,
+      'messaging',
+      'notifications',
+      'shortcuts',
+    ].sort(),
   );
   for (const id of Object.keys(CLIENT_SETTINGS_INDEX))
     expect(DEVICE_SETTINGS_SECTIONS.has(id)).toBe(true);
@@ -134,7 +140,7 @@ it('derives the App preferences search from the device-local sections', () => {
 it('names only real deepseekbot commands', () => {
   const commands = cliCommands();
   const unknown = [...SETTINGS_CATALOG.values()].flatMap((entry) =>
-    entry.cli
+    [...entry.readWith, ...entry.writeWith]
       .filter((command) => !commands.has(command))
       .map((command) => `${entry.id}: ${command}`),
   );
@@ -146,14 +152,13 @@ it('never hands Host writers to a device-local section', () => {
     DEVICE_SETTINGS_SECTIONS.has(section.id),
   );
   expect(sections.map((section) => section.id).sort()).toEqual(
-    ['appearance', 'companions', 'notifications', 'shortcuts'].sort(),
+    ['appearance', 'companions', 'messaging', 'notifications', 'shortcuts'].sort(),
   );
   for (const section of sections) {
     const names = registration(section.entry, section.id)?.inject;
     expect(names, section.id).toBeDefined();
-    const allowed = new Set(HOST_READS_UNTIL_DEVICE_PREFS[section.id] ?? []);
     expect(
-      names!.filter((name) => HOST_WRITERS.has(name) && !allowed.has(name)),
+      names!.filter((name) => HOST_WRITERS.has(name)),
       section.id,
     ).toEqual([]);
   }
@@ -188,27 +193,41 @@ it('never lets a viewer change a section it cannot open', () => {
         expect(settingsAccessAllowed(entry.read, viewer), entry.id).toBe(true);
 });
 
-it('keeps Team members to the sections they could open before the catalog', () => {
-  const member = { member: true, team: undefined };
+it('shows Team members the sections their permissions let them read, and the Owner every one', () => {
+  const member = { member: true, team: teamViewer(false, []) };
   const owner = { member: false, team: undefined };
   const memberIds = [...SETTINGS_CATALOG.keys()].filter((id) => settingsSectionVisible(id, member));
   expect(memberIds.sort()).toEqual(
     [
       'account',
       'appearance',
+      'environment-account',
       'environment-connections',
+      'environment-models',
       'environment-notifications',
+      'environment-team',
       'general',
+      'messaging',
       'model-presets',
-      'models',
       'notifications',
       'shortcuts',
       'team',
     ].sort(),
   );
+  const configurer = { member: true, team: teamViewer(false, ['models.configure']) };
+  for (const id of ['models', 'environment-models', 'model-presets']) {
+    expect(settingsSectionVisible(id, configurer), id).toBe(true);
+    expect(settingsSectionWritable(id, configurer), id).toBe(true);
+  }
+  expect(settingsSectionWritable('model-presets', member)).toBe(false);
+  expect(settingsSectionWritable('environment-models', member)).toBe(false);
+  expect(settingsSectionWritable('general', member)).toBe(false);
+  expect(settingsSectionWritable('account', member)).toBe(true);
+  for (const id of SETTINGS_CATALOG.keys()) {
+    expect(settingsSectionVisible(id, owner), id).toBe(true);
+    expect(settingsSectionWritable(id, owner), id).toBe(true);
+  }
   expect(settingsCatalogEntry(HOST_LOOKS_SECTION)).toMatchObject({ read: 'owner' });
-  expect(settingsSectionVisible(HOST_LOOKS_SECTION, owner)).toBe(true);
-  expect(settingsSectionVisible('model-providers', owner)).toBe(false);
   expect(
     settingsSectionVisible('model-providers', {
       member: true,
@@ -221,4 +240,16 @@ it('keeps Team members to the sections they could open before the catalog', () =
     write: 'owner',
     icon: 'settings-2',
   });
+});
+
+it('maps every remote page to a page this Host has', () => {
+  for (const id of Object.values(REMOTE_SETTINGS_SECTIONS)) {
+    const local = sectionForHost(id, false);
+    expect(local, id).not.toBe(id);
+    expect(SETTINGS_CATALOG.has(local), id).toBe(true);
+    expect(sectionForHost(id, true), id).toBe(id);
+  }
+  expect(sectionForHost('appearance', true)).toBe('appearance');
+  expect(sectionForHost('environment-usage', false)).toBe('usage');
+  expect(sectionForHost('usage', true)).toBe('environment-usage');
 });

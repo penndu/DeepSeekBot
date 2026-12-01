@@ -30,6 +30,8 @@ A **Computer** is a durable resource of the profile. Every PersonaBot of the pro
 
 **Computer Access** is a per-PersonaBot preference on its record, off by default. When it is on, the Computer tools and guidance are registered only in that Bot's own Sessions. **Computer Authorization** is per Session and Human-owned: the first Computer call in a Session asks the Human, unless the `autoAllowActions` setting is on. Changing the Computer Target revokes earlier grants.
 
+The Host Computer probe owns unsupported platform and architecture evidence. The Client and `computer-status` read the same probe. The Computer Client renders the failure summary and requests the existing diagnostics dialog from the Tobs Client through a Cordis service, so the Computer bundle does not duplicate diagnostics code.
+
 **Audit** records each call's Bot, Session, role, tool, a short summary, outcome and duration. The summary never contains typed text or a screenshot: `type_text` records `chars=N`, and `verify_state` records the predicate length only.
 
 Why: a Bot's value is handing work to another Bot without repeating sign-ins or moving files. Per-Bot desktops, browser profiles, OS users or microVMs would make every Bot sign in again and still could not hide shared credentials. Per-Bot Takeover was rejected because the Human's typing would stay visible to every other Bot.
@@ -43,6 +45,11 @@ Enforced by: `packages/computer/test/computer-audit.property.test.ts` (for any a
 _Formerly ADR-0055 and ADR-0082._
 
 The **Computer Target** is a profile setting. `local` (the default) drives the Human's own Mac, Windows or Linux desktop through a host `cua-driver` installed under `~/.botharness/`, using the operating system's Screen Recording and Accessibility grants. `container` runs the upstream `lscr.io/linuxserver/webtop:ubuntu-xfce` image for headless hosts, pulled as is, with these bounds: 2 CPUs, 4 GiB memory with swap equal to memory (no extra swap), 512 MiB shared memory, 4096 pids, and an idle stop after 30 minutes (configurable). The Host checks a running container against the bounds and recreates it when they differ. The local target has no container, no volume and no export.
+
+The Host probes Selkies' upstream `/api/status` before the Web Client mounts its docked
+viewer. The panel commits the stopping state and removes the iframe before requesting Stop.
+Cua driver preparation is independent of Selkies readiness. Frame reads and authorized
+desktop input return the retryable `preparing` code while the shared driver connection is opening.
 
 Why: most Humans want a Bot to use the apps and sign-ins they already have, so local is the default. The container exists for VPS hosts and for Humans who want the Bot off their own screen. The upstream image avoids maintaining a desktop image of our own. The hard bounds stop a runaway browser from taking down the Host. Memory rose from the original 2 GiB because Chromium and XFCE ran near that limit.
 

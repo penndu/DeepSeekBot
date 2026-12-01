@@ -114,9 +114,9 @@ export const zh = {
   'privateTunnel.panel.turnOffHint': '关闭后手机不能再从外网连到这台电脑。',
   'privateTunnel.addressSignIn': '允许凭地址登录',
   'privateTunnel.addressSignInHint':
-    '地址会在公网上可被发现，任何人都可以尝试密码。多次猜错会让该用户名短时间内无法凭地址登录。',
+    '公网上的任何人都能发现此地址并尝试密码。多次猜错会让该用户名短时间内无法登录。',
   'privateTunnel.addressSignInLan':
-    '这个 HTTPS 入口的源端口也在局域网监听，不能凭地址登录。先把它替换为不开放局域网的入口。',
+    '此 HTTPS 入口也在局域网监听，不能凭地址登录。换成不开放局域网的入口。',
   'privateTunnel.addressSignInUnavailable': '先打开团队模式或 Owner 密码登录。',
   'privateRelay.panel.offTitle': '连到你自己的中继服务器',
   'privateRelay.panel.steps': '私有中继步骤',
@@ -176,7 +176,7 @@ export const zh = {
   'connections.review': '查看',
   'connections.noPending': '没有待确认请求',
   'connections.verifyStep': '3. 核对身份并连接',
-  'connections.title': '连接',
+  'connections.title': '连接与设备',
   'connections.add': '添加连接',
   'connections.methods': '连接方式',
   'connections.manage': '管理',
@@ -207,10 +207,7 @@ export const zh = {
   'connections.hosts.returnAutomatic': '恢复自动选择',
   'connections.hosts.switchPending': '正在切换，进行中的请求会先结束。',
   'connections.hosts.local': '管理这台电脑：{name}',
-  'connections.hosts.account': '同一账号的电脑',
   'connections.hosts.other': '其他已配对电脑',
-  'connections.hosts.unpaired': '账号已发现 · 尚未配对',
-  'connections.hosts.accountUnavailable': '暂时无法确认账号归属，请刷新。',
   'connections.hosts.refused': '授权已失效',
   'connections.hosts.current': '正在使用',
   'connections.hosts.verified': '已验证',
@@ -226,7 +223,7 @@ export const zh = {
   'connections.hosts.removeTitle': '移除 {name}？',
   'connections.hosts.revokeTitle': '撤销 {name} 的授权？',
   'connections.hosts.stopTitle': '停止 {name}？',
-  'connections.remote.title': '连接',
+  'connections.remote.title': '连接与设备',
   'connections.remote.ownerChanged': '{name} 的旧授权操作尚未确认。请先核对结果，再更改此环境。',
   'connections.remote.readPrevious': '核对之前的操作结果',
   'connections.remote.storageUnavailable':
@@ -246,7 +243,12 @@ export const zh = {
     '重新连接需要重新添加 {name} 并为此浏览器授权。切换线路不能恢复访问；已加载内容会保留。',
   'connections.remote.handover': '执行前的连接方式',
   'connections.remote.disconnect': '确认断开当前连接',
-  'connections.hosts.removeHint': '仅从此浏览器移除连接。电脑上的数据和设备授权保留。',
+  'connections.hosts.removeHint':
+    '此浏览器会断开 {name}，并撤销此浏览器在那台电脑上的授权。电脑上的数据和其他设备的授权保留。',
+  'connections.hosts.removeOfflineHint':
+    '现在连不上 {name}。此浏览器会移除它并停用自己的凭据，但那台电脑上的授权记录可能保留，需要在那台电脑上撤销。',
+  'connections.hosts.removeUnconfirmed':
+    '已从此浏览器移除 {name}。它没有确认已撤销此浏览器的授权。请在那台电脑上撤销此浏览器。',
   'connections.hosts.targetHint':
     '操作目标：{name}。可能断开当前管理连接；其他线路和电脑数据保留。',
   'connections.quick': '快速连接',
@@ -419,7 +421,7 @@ export const en = {
   'privateTunnel.ingressOrigin': 'HTTPS address (for example https://bot.example.com)',
   'privateTunnel.ingressLan': 'Accept forwarding from other LAN machines',
   'privateTunnel.ingressLanDescription':
-    'Turn on when the proxy runs on another machine. Machines on the same LAN can then reach this port, which serves only the encrypted phone channel.',
+    'For a proxy on another machine. Your LAN can then reach this port (encrypted phone channel only).',
   'privateTunnel.ingressEnable': 'Save and check',
   'privateTunnel.ingressTarget': 'Forward your proxy to http://127.0.0.1:{port}',
   'privateTunnel.ingressTargetLan':
@@ -479,9 +481,9 @@ export const en = {
     'Phones can no longer reach this computer from outside your network.',
   'privateTunnel.addressSignIn': 'Allow sign-in by address',
   'privateTunnel.addressSignInHint':
-    'The address becomes discoverable on the public internet, and anyone can try a password. Repeated wrong guesses briefly block sign-in by address for that username.',
+    'Anyone online can find this address and try passwords. Repeated misses briefly block the username.',
   'privateTunnel.addressSignInLan':
-    'This HTTPS ingress also listens on your local network, so sign-in by address is unavailable. Replace it with an ingress that stays off the local network first.',
+    'This ingress also listens on your LAN, so address sign-in is off. Use one that stays off the LAN.',
   'privateTunnel.addressSignInUnavailable': 'Turn on Team mode or Owner password sign-in first.',
   'privateRelay.panel.offTitle': 'Connect through your own relay server',
   'privateRelay.panel.steps': 'Private relay steps',
@@ -548,7 +550,7 @@ export const en = {
   'connections.review': 'Review',
   'connections.noPending': 'No pending requests',
   'connections.verifyStep': '3. Verify identity and connect',
-  'connections.title': 'Connections',
+  'connections.title': 'Connections & devices',
   'connections.add': 'Add connection',
   'connections.methods': 'Connection methods',
   'connections.manage': 'Manage',
@@ -581,11 +583,7 @@ export const en = {
   'connections.hosts.returnAutomatic': 'Return to automatic',
   'connections.hosts.switchPending': 'Switching after active requests finish.',
   'connections.hosts.local': 'Manage this computer: {name}',
-  'connections.hosts.account': 'Computers on this account',
   'connections.hosts.other': 'Other paired computers',
-  'connections.hosts.unpaired': 'Discovered on account · Not paired',
-  'connections.hosts.accountUnavailable':
-    'Account membership is unavailable. Refresh to check again.',
   'connections.hosts.refused': 'Authorization refused',
   'connections.hosts.current': 'In use',
   'connections.hosts.verified': 'Verified',
@@ -601,7 +599,7 @@ export const en = {
   'connections.hosts.removeTitle': 'Remove {name}?',
   'connections.hosts.revokeTitle': 'Revoke {name}?',
   'connections.hosts.stopTitle': 'Stop {name}?',
-  'connections.remote.title': 'Connections',
+  'connections.remote.title': 'Connections & devices',
   'connections.remote.ownerChanged':
     'A previous grant has an unconfirmed operation on {name}. Check its result before changing this environment.',
   'connections.remote.readPrevious': 'Check previous operation result',
@@ -623,7 +621,11 @@ export const en = {
   'connections.remote.handover': 'Connection before applying',
   'connections.remote.disconnect': 'Confirm disconnection',
   'connections.hosts.removeHint':
-    'Remove this browser connection only. Computer data and device authorizations stay in place.',
+    'This browser disconnects from {name} and its own authorization there is revoked. Computer data and other devices’ authorizations stay in place.',
+  'connections.hosts.removeOfflineHint':
+    '{name} can’t be reached. This browser removes it and drops its own credential, but the authorization may stay listed on that computer until you revoke it there.',
+  'connections.hosts.removeUnconfirmed':
+    '{name} was removed from this browser. It didn’t confirm that this browser’s authorization was revoked there. Revoke this browser on that computer.',
   'connections.hosts.targetHint':
     'Target: {name}. This may disconnect your management connection. Other routes and computer data stay in place.',
   'connections.quick': 'Quick connect',

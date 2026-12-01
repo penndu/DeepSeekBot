@@ -6,12 +6,21 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { compareBaselineCounts } from './baseline-counts.mjs';
-import { catalogueExports, desktopComposition, renderCatalogue } from './ui-rule-composition.mjs';
+import {
+  catalogueExports,
+  desktopComposition,
+  localeTexts,
+  renderCatalogue,
+} from './ui-rule-composition.mjs';
 import { desktopControls, fixDesktopIcons } from './ui-rule-controls.mjs';
+import { mobileBubbleTone } from './ui-rule-mobile-bubble.mjs';
+import { mobileSurfaceBorder } from './ui-rule-mobile-border.mjs';
 import { mobileFixedButtonHeight } from './ui-rule-mobile-button-height.mjs';
 import { mobileWrappingCapsule } from './ui-rule-mobile-capsule.mjs';
 import { mobileActionScale, mobileIconScale } from './ui-rule-mobile-icon-scale.mjs';
 import { mobileLabelIcon } from './ui-rule-mobile-label-icon.mjs';
+import { mobileLoadingIndicator } from './ui-rule-mobile-loading.mjs';
+import { mobileHostTheme, mobileMaterialRole } from './ui-rule-mobile-material.mjs';
 import { mobileSheetChoice, mobileSheetSurface } from './ui-rule-mobile-sheet.mjs';
 import { desktopStyles, fixDesktopStyles } from './ui-rule-styles.mjs';
 import { desktopXstyleShorthand } from './ui-rule-xstyle.mjs';
@@ -96,6 +105,10 @@ export const RULES = {
     help: 'give each SettingsRow one title, one optional short description and one control; move additional controls to another row',
     section: 'G1 rule 11, docs/decisions/desktop-ui.md § Tobs owns Bot mode’s design system',
   },
+  settingsDescription: {
+    help: 'keep a SettingsRow or SettingsSection description within two lines (100 columns, a CJK character counts as two); move the explanation to its info slot and keep warnings, permission and data-loss text visible and short',
+    section: 'G1 rule 11, docs/agents/ui-design.md § Product principles',
+  },
   primaryAction: {
     help: 'keep one primary Button per dialog, including its built-in submit action; use an outline button for secondary actions',
     section: 'G1 rule 11, docs/decisions/desktop-ui.md § Tobs owns Bot mode’s design system',
@@ -139,6 +152,26 @@ export const RULES = {
   sheetHeader: {
     help: 'use SheetHeader for a sheet title row: close or back on the left, one action or nothing on the right',
     section: 'apps/mobile/DESIGN.md § Bottom sheets',
+  },
+  bubbleTone: {
+    help: "use theme.tone.bubbleMine and theme.tone.bubbleBot (bubbleTone, or Text tone 'mine') instead of accent roles in a message bubble",
+    section: 'apps/mobile/DESIGN.md § Android colour',
+  },
+  surfaceBorder: {
+    help: 'separate Android surfaces by tone; for a surface shared with iOS use surfaceEdge() from src/ui/design/surface-edge, and keep a line only for focus, an input or an error',
+    section: 'apps/mobile/DESIGN.md § Android colour',
+  },
+  hostTheme: {
+    help: 'spread hostTheme(theme) on every Compose Host and set no colours on it, so Compose and React Native read the same vibrant scheme',
+    section: 'apps/mobile/DESIGN.md § Android colour',
+  },
+  materialRole: {
+    help: 'read a semantic token (theme.tone, theme.color or theme.layer) instead of a raw Material role; map a new role in src/ui/design',
+    section: 'apps/mobile/DESIGN.md § Android colour',
+  },
+  loadingIndicator: {
+    help: 'show waiting with LoadingIndicator from primitives/loading-indicator (InlineLoadingIndicator inside a Compose tree), so every wait is the Material 3 Expressive indicator on Android; a circular indicator is only for measured progress',
+    section: 'apps/mobile/DESIGN.md § Code rules 1',
   },
   wrappingCapsule: {
     help: 'shape a capsule that grows with its text through capsuleRadius(theme.fontScale) or a SwiftUI button through capsuleBorderShape(theme.fontScale), so it becomes a rounded rectangle when its label wraps at accessibility text sizes; give a fixed circle or pill a fixed height',
@@ -280,6 +313,12 @@ export function scan(fix = false) {
   const catalogue = checkCatalogue(components, fix);
   if (fix && catalogue.length) return catalogue;
   const catalogueNames = new Set(components.map(({ name }) => name));
+  const texts = localeTexts(
+    files('packages/client/src')
+      .filter((file) => /locale\.ts$/u.test(file))
+      .map((file) => parseSource(readFileSync(join(root, file), 'utf8'), file)),
+    walk,
+  );
   const sourceFindings = SCAN.flatMap(files)
     .sort()
     .flatMap((file) => {
@@ -303,6 +342,13 @@ export function scan(fix = false) {
             ? [...mobileSheetSurface(file, ast), ...mobileSheetChoice(file, ast)]
             : []),
           ...(/jetpack-compose/u.test(source) ? mobileFixedButtonHeight(file, ast) : []),
+          ...(/border|outlined/iu.test(source) ? mobileSurfaceBorder(file, ast) : []),
+          ...(/\bhuman\b/u.test(source) ? mobileBubbleTone(file, ast) : []),
+          ...(/@expo\/ui/u.test(source) ? mobileHostTheme(file, ast) : []),
+          ...(/useMaterial|materialScheme/u.test(source) ? mobileMaterialRole(file, ast) : []),
+          ...(/Circular\w*ProgressIndicator|ActivityIndicator|RefreshControl/u.test(source)
+            ? mobileLoadingIndicator(file, ast)
+            : []),
         ];
       let styles = desktopStyles(source, file, ast, walk);
       if (fix) {
@@ -326,7 +372,7 @@ export function scan(fix = false) {
         ...(source.includes('xstyle=')
           ? desktopXstyleShorthand(file, ast, walk, { root, parse: parseSource })
           : []),
-        ...desktopComposition(file, ast, walk, catalogueNames),
+        ...desktopComposition(file, ast, walk, catalogueNames, texts),
       ];
     });
   return [...catalogue, ...sourceFindings];
@@ -362,7 +408,15 @@ function describeFinding({ rule, file, line, text }) {
   return `${file}:${line} "${text}": ${RULES[rule].help} (${RULES[rule].section})`;
 }
 
-export const ZERO_BASELINE = new Set(['sheetSurface', 'sheetHeader', 'sheetChoice']);
+export const ZERO_BASELINE = new Set([
+  'surfaceBorder',
+  'bubbleTone',
+  'sheetSurface',
+  'sheetHeader',
+  'sheetChoice',
+  'hostTheme',
+  'loadingIndicator',
+]);
 
 export function compare(found, baseline) {
   const { grown, shrunk } = compareBaselineCounts(

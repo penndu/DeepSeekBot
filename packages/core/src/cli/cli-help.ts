@@ -131,7 +131,7 @@ Usage:
   tobs marketplace-avatar-apply <id> --bot <bot> [--operation-key <key>]  Apply to a Bot / 应用到 Bot
   tobs marketplace-avatar-apply-candidates  List eligible Bots / 列出可应用头像的 Bot
   tobs marketplace-avatar-publish (--file <image> | --from-bot <bot>) --name <name> [--description <text>] [--avatar-tag <tag> ...] [--operation-key <key>] --confirm
-    Publish a processed image as the Host owner / Host 所有者从文件发布已处理的头像
+    Publish a processed image as the Host Owner / Host Owner 从文件发布已处理的头像
   tobs marketplace-file <listing-id> <path>
   tobs marketplace-submit <github-repo-url>
   tobs marketplace-report <owner/repo> [--reason <text>]
@@ -176,6 +176,9 @@ Usage:
   tobs settings <namespace>
   tobs settings-set <namespace> --patch-stdin [--expected-revision <n> --previous-value <json>]
   tobs workspace-create <absolute-path>
+  tobs private-folders
+  tobs private-folder-add <absolute-path>
+  tobs private-folder-remove <absolute-path>
   tobs channel <channel-id>
   tobs group-create <name> [--member <bot-id> ...] [--human <human-id> ...] [--operation-key <key>]
   tobs group-member-picker [channel-id] [--query <text>]
@@ -194,6 +197,7 @@ Usage:
   tobs im-bind <id> --app <app-id>
   tobs im-unbind <id> --app <app-id>
   tobs im-reconnect <id> --app <app-id>
+  tobs im-setup-account <channel> --message-id <card-id> [--app <selection-id> [--reconnect|--confirm]]
   tobs im-status <id> [--read-mode saved|status]
   tobs im-connections [--read-mode saved|status]
   tobs channel-connect <channel> --bot <id> --conversation <external-id> [--app <app-id>]
@@ -316,7 +320,7 @@ Usage:
   tobs part-library-import-image --file <png> --slot <slot> --colors <n> [--name <text>]
   tobs part-library-export --out <absolute-file> [--part-id <id> | --part-stdin]
   tobs im-apps
-  tobs im-authorize <feishu|weixin>
+  tobs im-authorize <feishu|weixin|qq>
   tobs im-credentials <attempt-id> --credentials-stdin
   tobs im-verify <attempt-id> --verification-stdin
   tobs pairing-status <attempt-id> [--wait] [--timeout <seconds>]
@@ -351,7 +355,8 @@ Machine contract:
   unknown-bot, unknown-channel, duplicate-preset, git-not-found, git-clone-failed, git-clone-timeout,
   memory-unavailable, lease-unavailable, bad-credentials, invalid-input, invalid-avatar,
   file-unreadable). Human-readable lines go to stderr only.
-  Stop the Host before offline database commands: the writer lease is exclusive.
+  Stop the Host before offline database commands that require the writer lease.
+  database-check [--home <DSH_HOME>] checks a read-only snapshot on this machine.
 
 Live Host:
   Require --host <loopback-origin|tailnet-HTTPS-origin> or DEEPSEEKBOT_HOST.

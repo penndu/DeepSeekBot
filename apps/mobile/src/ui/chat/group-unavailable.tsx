@@ -23,7 +23,7 @@ export function GroupUnavailable({ onBack, reason }: GroupUnavailableProps) {
       <Text variant="display" style={{ textAlign: 'center' }}>
         {copy.title}
       </Text>
-      <Text tone="muted" style={{ textAlign: 'center' }}>
+      <Text variant="support" tone="muted" style={{ textAlign: 'center' }}>
         {copy.body}
       </Text>
       <Button label={t.backToChats} onPress={onBack} fit testID="group-unavailable-back" />

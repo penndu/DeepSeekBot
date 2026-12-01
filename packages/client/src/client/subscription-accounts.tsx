@@ -36,14 +36,14 @@ import { space } from './ds/tokens.stylex.js';
 import { Icon } from './ds/icon.js';
 import { ink, radius, status as statusColor, type as typeScale } from './ds/tobs.stylex.js';
 import {
-  engineApi,
-  engineLoginActions,
+  bridgeEngineApi,
   engineModelKey,
   useSubscriptionEngines,
   type EngineStatusView,
 } from './engine-choice.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { EngineBrandIcon } from './model-brand.js';
+import { secretRouteRefused } from './secret-input.js';
 import { engineAccountTitle, engineName } from './session-engine.js';
 import { aboveListToggle, ListCard, ListCardItem } from './ds/list-card.js';
 import { roleLabel } from './team-roles.js';
@@ -225,10 +225,11 @@ function ClaudeSignInCode({
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string>();
+  const [refused, setRefused] = useState(false);
   const sending = useRef(false);
 
   const send = async () => {
-    if (sending.current || submitted || code.trim() === '') return;
+    if (sending.current || submitted || refused || code.trim() === '') return;
     sending.current = true;
     setBusy(true);
     setError(undefined);
@@ -238,6 +239,11 @@ function ClaudeSignInCode({
       setSubmitted(true);
     } catch (cause) {
       const reason = cause instanceof BridgeCallError ? cause.code : undefined;
+      if (secretRouteRefused(cause)) {
+        setRefused(true);
+        setError(cause.message);
+        return;
+      }
       setError(
         t(
           reason === 'engine-code-not-requested'
@@ -275,7 +281,7 @@ function ClaudeSignInCode({
           spellCheck={false}
           value={code}
           onChange={(event) => setCode(event.currentTarget.value)}
-          disabled={busy || submitted}
+          disabled={busy || submitted || refused}
         />
         <Button type="submit" variant="outline" disabled={busy || submitted || code.trim() === ''}>
           {t('modelProviders.submitCode')}
@@ -290,18 +296,19 @@ function ClaudeSignInCode({
 export function SubscriptionAccounts({
   call,
   roles = [],
+  secretsBlocked = false,
   t,
 }: {
   call: BridgeCall;
   roles?: readonly TeamRole[];
+  secretsBlocked?: boolean;
   t: BotHarnessTranslate;
 }): ReactElement {
   const api = useMemo(() => {
     const host = bridgeHost(call);
     return {
-      ...engineApi,
+      ...bridgeEngineApi(call),
       read: () => loadEngineAccounts(host),
-      ...engineLoginActions(call),
     };
   }, [call]);
   const engines = useSubscriptionEngines(true, api, false, true);
@@ -420,7 +427,7 @@ export function SubscriptionAccounts({
               const title = engineAccountTitle(engine, status.accountName);
               const key = engineModelKey(engine, accountId);
               const canManage = accountId !== undefined && revision !== undefined;
-              const canSignIn = status.installed && !status.available;
+              const canSignIn = !secretsBlocked && status.installed && !status.available;
               const signingIn = engines.signingIn === key;
               const device = engines.deviceSignIn?.key === key ? engines.deviceSignIn : undefined;
               const roleNames = roles
@@ -510,7 +517,7 @@ export function SubscriptionAccounts({
                             <CopyLinkButton url={engines.loginUrl} t={t} />
                           </div>
                         )}
-                        {engine === 'claude' ? (
+                        {engine === 'claude' && !secretsBlocked ? (
                           <ClaudeSignInCode call={call} id={accountId ?? engine} t={t} />
                         ) : null}
                       </div>
@@ -587,6 +594,7 @@ export function SubscriptionAccounts({
             })}
           </ListCard>
         )}
+        {secretsBlocked ? <Note>{t('modelProviders.secretsBlocked')}</Note> : null}
         {engines.cancelFailed && engines.deviceSignIn === undefined ? (
           <Note tone="danger">{t('modelProviders.cancelSignInFailed')}</Note>
         ) : null}

@@ -89,7 +89,7 @@
 | 空闲提前压缩、窗口比例、余量                               | Bot 运行                | 本 Host               | `idleCompactionSet`、`compactionThresholdSet`                                                          | 同上                                                    | `models.configure`                                      | `idle-compaction(-set)`、`compaction-threshold-set`                                          |
 | Assignment 并发上限                                        | Bot 运行                | 本 Host               | `botharness-client.assignmentConcurrencyLimit`                                                         | 同上                                                    | `models.configure`                                      | `settings-set`                                                                               |
 | 默认预设、预设增删改、路由组                               | 模型配置                | 本 Host               | `modelPreset*`、`modelGroup*`                                                                          | 读：所有人；写：`models.configure` ✓                    | 同左                                                    | `model-presets`、`model-preset-*`、`model-group*`                                            |
-| 审批员模型、全局默认模板、审批模板                         | 自动审批                | 本 Host               | `approvalReviewerModelSet`、`approvalTemplate*`                                                        | 成员看不到；Host 只许 Owner                             | 审批员模型：`models.configure`；模板：Owner             | `approval-reviewer-model(-set)`、`approval-template(-set)`、`approval-template-global-set`   |
+| 审批员模型、全局默认模板、审批模板                         | 自动审批                | 本 Host               | `approvalReviewerModelSet`、`approvalTemplate*`                                                        | 成员看不到；Host 只许 Owner                             | Owner（审批员模型以后有自己的权限，Vain 2026-11-30）    | `approval-reviewer-model(-set)`、`approval-template(-set)`、`approval-template-global-set`   |
 | 全局提示词预设、预设增删改                                 | 提示词                  | 本 Host               | `promptGlobalSet`、`promptPreset*`                                                                     | 同上                                                    | Owner（以后可开放给 `models.configure`）                | `prompt-presets`、`prompt-preset-*`、`prompt-global-set`                                     |
 | TTS / ASR 提供商、全局默认、说话阈值                       | 语音                    | 本 Host               | `voiceProvider*`、`voiceDefaultSet`、`voiceSpeechThresholdSet`                                         | 同上                                                    | 提供商：`modelSources.manage`；默认：`models.configure` | `voice-providers`、`voice-provider-*`、`voice-default-set`、`voice-vad-set`                  |
 | Composio key、Google 客户端、已连接账号、账号到 Bot 的授权 | 应用连接                | 本 Host               | `connectorKey*`、`connectorGoogleSetup`、`connector*`、`connectorGrantSet`                             | Owner                                                   | Owner；授权给 Bot：`bots.manageGrants`                  | `connector-*`、`connector-grant`                                                             |
@@ -138,7 +138,7 @@
 
 远程没有对应分区的本机分区：模型提供商、Bot 运行、IM 应用、应用连接、电脑与浏览器、团队、连接方式、数据与隐私（存储除外）、高级、关于、个人资料（名字除外）。其中提供商、团队、高级、个人资料、IM 的 bridge 方法已经可以远程调用，只缺 UI。
 
-离线时：外观和通知照常显示；模型页保留上次的数据，只读；其他分区整页换成一条红色 Note，没有重连按钮（U2）。#4364 的变更说明写着「Host 拒绝经 Connect 写入设置」，本次没有在代码里找到这条通用拒绝，只找到私密输入（API key）的拒绝，所以记为**未核实**。
+离线时：外观和通知照常显示；模型页保留上次的数据，只读；其他分区整页换成一条红色 Note，没有重连按钮（U2）。#4364 的变更说明写着「Host 拒绝经 Connect 写入设置」，本次没有在代码里找到这条通用拒绝，只找到私密输入（API key）的拒绝，所以记为**未核实**。2026-12-01 核实：`secret-route.ts` 的名单只拦未加密的 Connect，而 Connect 源站对普通 API 路径一律返回 404；加密配对经 Noise 通道，不受这份名单限制（在隔离测试台上用桩 Host 验证过，没有用真实账号或中继）。
 
 ### 2.4 Team 工作台
 
@@ -329,7 +329,7 @@ Bot 私聊的设置条目（`channel-sidebar-builtins.tsx:632-776`）如下。�
 | ------------- | ---------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | 模型          | `models.use`                       | 默认、预设、路由组：`models.configure`；提供商与订阅：`modelSources.manage` | 无                                                                      |
 | Bot 运行      | `models.configure`                 | `models.configure`                                                          | 把 `botModeDefaultSet`、模板、压缩方法、并发字段加入 `models.configure` |
-| 自动审批      | 成员可读模板                       | 审批员模型：`models.configure`；模板：Owner                                 | 把 `approvalReviewerModelSet` 加入 `models.configure`                   |
+| 自动审批      | 成员可读模板                       | Owner（审批员模型以后有自己的权限，Vain 2026-11-30）                        | 无                                                                      |
 | 提示词        | 成员可读                           | Owner                                                                       | 无                                                                      |
 | 语音          | 成员可读提供商                     | 提供商：`modelSources.manage`；默认：`models.configure`                     | 两组方法都要加                                                          |
 | IM 与协作     | `im.bind`                          | 绑定：`im.bind`；应用、外部默认、协作字段：`team.settings`                  | `messagingDefaultsSet` 和两个协作字段加入 `team.settings`               |
@@ -449,12 +449,20 @@ Bot 私聊的设置条目（`channel-sidebar-builtins.tsx:632-776`）如下。�
   - 离线时显示「重连」，点了以后恢复内容。
   - 侧栏滚到底，选择器仍然可见。
 
+**S2 的移动端后续（Mobile follow-ups，单独排期）**
+
+手机的设置页已经有自己的环境行（`settings-environment`），选中的环境会显示在设置首页。S2 在 Web 和桌面端做的两件事，手机上还没有：
+
+- 环境行的选择器里加「连接其他电脑」：放在最后一项，直接进入已有的连接流程。iOS 用 pull-down menu，Android 用 exposed dropdown menu，与现有的环境选择器一致。
+- 切换 Host 时停在同一页：在某个设置页里切换环境，如果另一台 Host 也有这一页，就留在这一页；没有就回到「模型」。对应关系读同一份 `settings-catalog`（`twin`、`sectionForHost`），不在手机端另写一份。
+- 验收：iOS 和 Android 各录一段从「自动审批」切到另一台 Host、仍停在「自动审批」的操作；从环境行进入「连接其他电脑」并回到设置。按 [device QA](../agents/device-qa.md) 排队，在模拟器和真机上分别记录。
+
 **S3 Team 可见性跟随权限（M2）**
 
 - 内容：
   - 删除 `MEMBER_SETTINGS_SECTIONS` 和 `MEMBER_REMOTE_SECTIONS`。可见性改为从描述表的 `read`、`write` 和所选环境的 viewer 计算。
   - 远程环境的 viewer 来自 `loadTeamMode(remoteHostSettings(client).call)`，先调 `isolateTeamIdentity`，避免覆盖本机身份。
-  - Host 侧按 §3.3 对齐：把 Bot 运行和审批员模型的方法加入 `models.configure`；把外部平台默认和两个协作字段加入 `team.settings`。核实成员写 `configForms` 时是否被拦截，没拦就补上。
+  - Host 侧按 §3.3 对齐：把 Bot 运行的方法加入 `models.configure`（审批员模型保持只有 Owner，以后单独给权限）；把外部平台默认和两个协作字段加入 `team.settings`。核实成员写 `configForms` 时是否被拦截，没拦就补上。
   - 删除两处死代码。
 - 验收：
   - 在 fast-check 的 `*.property.test.ts` 里断言：对任意角色组合，侧栏可见集合 ⊆ Host 实际允许的方法集合（UI 显示的写操作，Host 都接受）。
@@ -497,7 +505,7 @@ Bot 私聊的设置条目（`channel-sidebar-builtins.tsx:632-776`）如下。�
 
 **S6 远程 Host 功能对齐**
 
-- 内容：在远程视图里补上 bridge 已经支持的条目：模型的提供商与订阅、Bot 运行、IM 与协作、团队摘要、我在这台 Host、高级。都用本机同一个组件，只换 `call`。API key 的私密输入经 Connect 时照旧拒绝，页内说明换用 LAN 或 Tailscale。
+- 内容：在远程视图里补上 bridge 已经支持的条目：模型的提供商与订阅、Bot 运行、IM 与协作、团队摘要、我在这台 Host、高级。都用本机同一个组件，只换 `call`。密钥和登录码按 `client.secretInputAllowed()` 开放，规则与私密输入卡片相同；不允许时不显示输入框，并说明原因。
 - 验收：
   - 两台隔离 Host 配对，每个新条目都截一张远程的图。
   - 每个条目都用 `--host --token-file` 的 CLI 读回，结果和 UI 一致。

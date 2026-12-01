@@ -1,7 +1,8 @@
 import { decodeHTML } from 'entities';
 import type { Token } from 'marked';
 import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Pressable } from './primitives/press';
 import { HorizontalScroll } from './primitives/horizontal-scroll';
 
 import { copyMessage } from './chat/message-menu';

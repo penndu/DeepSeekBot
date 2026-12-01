@@ -4,11 +4,11 @@ Connect a PersonaBot to Slack: configure an application, connect it locally and 
 
 ## Understand the three settings
 
-| Setting                   | Location                                                      | Purpose                                                                                        |
-| ------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| IM application connection | Settings → IM bots → Slack (overview: Settings → IM apps)     | Connect this Host to a Slack application bot                                                   |
-| External identity         | Bot DM → Channel sidebar → External identities → **Bind app** | Bind the app to this Bot, then manage its conversations: mute, rules, block, sync to a Channel |
-| External connector        | Bot DM → Channel sidebar → External connectors                | Advanced: edit Channel syncs and saved send targets                                            |
+| Setting                   | Location                                                             | Purpose                                                                                        |
+| ------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| IM application connection | Settings → IM bots → Slack (overview: Settings → IM & collaboration) | Connect this Host to a Slack application bot                                                   |
+| External identity         | Bot DM → Channel sidebar → External identities → **Bind app**        | Bind the app to this Bot, then manage its conversations: mute, rules, block, sync to a Channel |
+| External connector        | Bot DM → Channel sidebar → External connectors                       | Advanced: edit Channel syncs and saved send targets                                            |
 
 Where the Bot can speak is decided by Slack: the channels the app was invited to and the scopes you installed. Binding an app does not mirror messages into a local DM, and an app belongs to one Bot.
 

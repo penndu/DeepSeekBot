@@ -1,5 +1,7 @@
+import { addAbortListener } from 'node:events';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 import type { Context } from '@deepseek-ai/cordis';
 import { SandboxUnavailableError } from '@deepseek-ai/dsh-sandbox';
@@ -26,6 +28,8 @@ export type ConfinementCore = Pick<
   BotHarnessCore,
   'ownership' | 'runtime' | 'grants' | 'registry'
 > & {
+  attachments: Pick<BotHarnessCore['attachments'], 'rootDir'>;
+  privateFolders?: Pick<BotHarnessCore['privateFolders'], 'planPaths'>;
   team?: Pick<BotHarnessCore['team'], 'ownerContext' | 'enabled'>;
 };
 
@@ -96,18 +100,28 @@ export function memberExecutionPlan(
     return { kind: 'refused', reason: 'the Session has no authorized folder' };
   const home = join(dirname(memory), 'home');
   mkdirSync(home, { recursive: true, mode: 0o700 });
-  const allowed = [...readable, real(home)];
-  const others = [
-    ...core.registry.list().flatMap((record) => {
+  const protectedPaths = [
+    ...core.registry.listHistorical().flatMap((record) => {
       const dir = core.registry.memoryDirFor(record.slug);
-      return dir === undefined ? [] : [real(dir)];
+      return dir === undefined ? [] : [dir];
     }),
-    ...core.grants.availableWorkspaces().map((workspace) => real(workspace.path)),
-  ].filter((path) => !allowed.some((root) => within(root, path)));
+    ...core.grants.availableWorkspaces().map((workspace) => workspace.path),
+  ];
+  const privatePaths = core.privateFolders?.planPaths() ?? [];
   return {
     kind: 'plan',
     botSlug: root.botSlug,
-    plan: shellReach({ readable, writable, home, protected: [dshHome, ...others] }, host),
+    plan: shellReach(
+      {
+        readable,
+        writable,
+        home,
+        protected: protectedPaths,
+        privateFolders: privatePaths,
+        requiredHidden: [dshHome, core.attachments.rootDir],
+      },
+      host,
+    ),
   };
 }
 
@@ -129,18 +143,117 @@ export function confineMemberCommand(
   };
 }
 
+const CONFINEMENT_STATUS_WAIT_MS = 10_000;
+const CONFINEMENT_REFRESH_MS = 30_000;
+const CONFINEMENT_MAX_REFRESH_MS = 300_000;
+
+function confinementRank(status: ConfinementStatus): number {
+  if (status.enforcement === 'full') return 2;
+  return status.filesystem ? 1 : 0;
+}
+
 export class MemberConfinement {
   #status: ConfinementStatus | undefined;
+  #refreshing: Promise<void> | undefined;
 
   constructor(
     private readonly core: ConfinementCore,
     private readonly dshHome: string,
-    private readonly probe: () => ConfinementStatus = probeConfinement,
+    private readonly probe: (
+      signal?: AbortSignal,
+    ) => ConfinementStatus | Promise<ConfinementStatus> = (signal) =>
+      probeConfinement(undefined, process.platform, signal),
   ) {}
 
-  status(): ConfinementStatus {
-    this.#status ??= this.probe();
+  status(): ConfinementStatus | undefined {
     return this.#status;
+  }
+
+  refresh(signal?: AbortSignal): Promise<void> {
+    this.#refreshing ??= Promise.resolve()
+      .then(() => {
+        signal?.throwIfAborted();
+        return this.probe(signal);
+      })
+      .catch((): ConfinementStatus => ({
+        enforcement: 'unavailable',
+        filesystem: false,
+        network: false,
+        missing: ['probe'],
+        probeFailed: true,
+      }))
+      .then((result) => {
+        if (signal?.aborted) return;
+        const current = this.#status;
+        if (current !== undefined) {
+          if (confinementRank(result) < confinementRank(current)) return;
+          if (result.probeFailed && !current.probeFailed) return;
+        }
+        this.#status = result;
+      })
+      .finally(() => {
+        this.#refreshing = undefined;
+      });
+    return this.#refreshing;
+  }
+
+  async #refreshInitialStatus(signal?: AbortSignal): Promise<void> {
+    await this.refresh();
+    if (this.#status === undefined && !signal?.aborted) await this.refresh();
+  }
+
+  async waitForStatus(): Promise<void> {
+    if (this.#status !== undefined) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, CONFINEMENT_STATUS_WAIT_MS).unref();
+    });
+    try {
+      await Promise.race([this.#refreshInitialStatus(), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  start(subscribe: (onModeChange: () => void) => () => void): () => void {
+    let active: AbortController | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => {
+      clearTimeout(timer);
+      active?.abort();
+      active = undefined;
+    };
+    const update = () => {
+      if (!this.core.team?.enabled()) {
+        stop();
+        return;
+      }
+      if (active !== undefined || this.#status?.enforcement === 'full') return;
+      const controller = new AbortController();
+      active = controller;
+      const { signal } = controller;
+      let delay = CONFINEMENT_REFRESH_MS;
+      const tick = async () => {
+        const before = this.#status;
+        await this.refresh(signal);
+        if (signal.aborted || this.status()?.enforcement === 'full') return;
+        if (!isDeepStrictEqual(before, this.#status)) delay = CONFINEMENT_REFRESH_MS;
+        timer = setTimeout(() => void tick(), delay).unref();
+        delay = Math.min(delay * 2, CONFINEMENT_MAX_REFRESH_MS);
+      };
+      const pending = this.#refreshing;
+      if (pending === undefined) void tick();
+      else
+        void pending.then(() => {
+          if (!signal.aborted && this.status()?.enforcement !== 'full') return tick();
+        });
+    };
+    const unsubscribe = subscribe(update);
+    update();
+    return () => {
+      unsubscribe();
+      stop();
+    };
   }
 
   async confine(
@@ -154,8 +267,32 @@ export class MemberConfinement {
     if (result.kind === 'refused') throw new SandboxUnavailableError(mode, result.reason);
     const confined = await original(argv, policy, signal);
     if (result.kind === 'unconfined') return confined;
-    const status = this.status();
-    if (!status.filesystem) return { ...confined, enforcement: 'partial' };
+    signal?.throwIfAborted();
+    if (this.#status === undefined) {
+      const refreshing = this.#refreshInitialStatus(signal);
+      if (signal === undefined) await refreshing;
+      else {
+        let listener: ReturnType<typeof addAbortListener> | undefined;
+        const aborted = new Promise<never>((_, reject) => {
+          listener = addAbortListener(signal, () => {
+            const reason = signal.reason;
+            reject(
+              reason instanceof Error
+                ? reason
+                : new Error('Confinement probe wait aborted', { cause: reason }),
+            );
+          });
+        });
+        try {
+          await Promise.race([refreshing, aborted]);
+        } finally {
+          listener?.[Symbol.dispose]();
+        }
+      }
+    }
+    signal?.throwIfAborted();
+    const status = this.#status;
+    if (!status?.filesystem) return { ...confined, enforcement: 'partial' };
     return confineMemberCommand(result.plan, argv, policy, status);
   }
 }

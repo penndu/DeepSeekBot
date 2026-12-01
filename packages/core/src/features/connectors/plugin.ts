@@ -5,11 +5,14 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 import * as mcpClient from '@deepseek-ai/dsh-mcp-client';
 import { defineTool, type ToolExecution } from '@deepseek-ai/dsh-tools';
 
+import { composioActionSummary } from '../../connectors/action-summary.js';
 import { CONNECTOR_CATALOG, matchesCatalog } from '../../connectors/catalog.js';
-import { COMPOSIO_EXECUTE_TOOL } from '../../kernel/composio-tool-effects.js';
-import type { BotHarnessCore } from '../../plugin-types.js';
-import type { ChannelToolApproval } from '../../workspaces/tool-approval.js';
-import { GOOGLE_STATE_PREFIX, googleRedirectUri } from '../../connectors/google-oauth.js';
+import { COMPOSIO_READ_SERVICES } from '../../connectors/composio-reads.js';
+import {
+  GOOGLE_SERVICE,
+  GOOGLE_STATE_PREFIX,
+  googleRedirectUri,
+} from '../../connectors/google-oauth.js';
 import {
   CONNECTOR_MCP_SERVER,
   CONNECTOR_TOOL_PREFIX,
@@ -19,6 +22,7 @@ import {
   connectorToolDenial,
   composioCallAccounts,
   composioWriteInput,
+  noReviewedReads,
   remoteMcpServerName,
   remoteMcpServerNames,
   remoteMcpToolDenial,
@@ -31,11 +35,30 @@ import {
   type ConnectorSessionScope,
 } from '../../connectors/service.js';
 import type { ConnectorAccess } from '../../connectors/store.js';
+import { COMPOSIO_EXECUTE_TOOL } from '../../kernel/composio-tool-effects.js';
+import type { BotHarnessCore } from '../../plugin-types.js';
+import type { ChannelToolApproval } from '../../workspaces/tool-approval.js';
 import { googleToolNames, mountGoogleTools } from './google-tools.js';
+import { IM_CONFIGURATION, imCatalogFor, matchingImPlatforms } from './im-catalog.js';
+import { imConnectTool, type ImConnectRuntime } from './im-connect-tool.js';
 
 type Fiber = ReturnType<Context['plugin']>;
 
 const CATALOG_LIMIT = 15;
+
+const catalogDescription =
+  'Search messaging (QQ, WeChat/微信, Feishu/飞书, Lark, Discord, Slack), App connections (Google Workspace, Composio), and remote MCP. Use the user’s words, including 接群 or IM. Call this before saying you cannot do something in an outside app, and always call it first for a request to connect a messaging account or group. External messaging is account configuration: use the existing form and never write code, inspect protocols or request secrets in chat. For an explicit setup request follow the matching result’s next step.';
+const catalogParameters = {
+  query: {
+    type: 'string',
+    description: 'Words from the request, such as "接群", "飞书", "email" or "日历".',
+  },
+} as const;
+export const connectorCatalogDirectTool = {
+  name: 'connector_catalog',
+  description: catalogDescription,
+  inputSchema: catalogParameters,
+};
 
 interface RemoteMount {
   accountId: string;
@@ -51,6 +74,9 @@ interface Mounted {
   composioScope: string | undefined;
   signature: string | undefined;
   fiber: Fiber | undefined;
+  mountFailures: number;
+  failedSignature: string | undefined;
+  blocked: string | undefined;
   remote: Map<string, RemoteMount>;
   queue: Promise<void>;
   disposed: boolean;
@@ -59,6 +85,9 @@ interface Mounted {
 }
 
 const SESSION_RETRY_MS = 30_000;
+const MOUNT_RETRY_MS = 5_000;
+const MOUNT_RETRY_MAX_MS = 300_000;
+const MOUNT_RETRIES = 8;
 const RENEW_EARLY_MS = 60_000;
 const LOOKUP_RETRY_MS = 30_000;
 export const CONNECTOR_CALLBACK_PATH = '/botharness/connectors/oauth/callback';
@@ -221,22 +250,21 @@ export async function runComposioInvocation<T>({
 }): Promise<T> {
   const { name, agent, arguments: args, callId, signal } = execution;
   const access = authorize();
+  const composioAccounts = () =>
+    service
+      .forBot(botSlug, scope)
+      .filter((account) => account.provider === 'composio' && account.status === 'active')
+      .map((account) => ({
+        ...account,
+        externalId: service.account(account.accountId)?.externalId,
+      }));
+  const callAccounts = () => composioCallAccounts(name, args, composioAccounts());
+  callAccounts();
   const dispatchOnce = (checkApproval?: () => void) =>
     dispatch(() => {
       authorize();
       checkApproval?.();
-      const accounts = service
-        .forBot(botSlug, scope)
-        .filter((account) => account.provider === 'composio' && account.status === 'active')
-        .map((account) => ({
-          ...account,
-          externalId: service.account(account.accountId)?.externalId,
-        }));
-      return service.consumeOnce(
-        botSlug,
-        scope.sessionId,
-        composioCallAccounts(name, args, accounts),
-      );
+      return service.consumeOnce(botSlug, scope.sessionId, callAccounts());
     });
   const input = composioWriteInput(name, args, access);
   if (input === undefined) return dispatchOnce();
@@ -246,6 +274,12 @@ export async function runComposioInvocation<T>({
   const untrack = approve.track(tracked, 'each-use', false, undefined, undefined, {
     requireExplicitApproval: true,
     authorizationScope: () => composioAuthorizationScope(service, botSlug, scope),
+    connectorAction: (approved) =>
+      composioActionSummary(approved, {
+        services: Object.keys(access),
+        appName: (name) => service.appName(name),
+        accounts: composioAccounts(),
+      }),
   });
   if (untrack === undefined) throw new Error('Human Tool Approval is unavailable.');
   try {
@@ -278,13 +312,20 @@ export function connectorCatalogFor(
       .googleForBot(botSlug, scope)
       .map((connector) => [connector.accountId, googleToolNames(connector.access)]),
   );
-  const requestable = service
-    .available()
-    .filter((account) => !grantedIds.has(account.accountId) && account.status === 'active');
-  const catalog = (apps ?? CONNECTOR_CATALOG.filter((entry) => matchesCatalog(entry, query))).slice(
-    0,
-    CATALOG_LIMIT,
+  const available = service.available();
+  const requestable = available.filter(
+    (account) => !grantedIds.has(account.accountId) && account.status === 'active',
   );
+  const googleApp = {
+    service: GOOGLE_SERVICE,
+    name: 'Google Workspace',
+    summary: 'Read or use Gmail, Calendar and Contacts',
+    keywords: ['gmail', 'calendar', 'email', 'google workspace', '邮箱', '日历', '谷歌'],
+  };
+  const catalog = [
+    ...(matchesCatalog(googleApp, query) ? [googleApp] : []),
+    ...(apps ?? CONNECTOR_CATALOG.filter((entry) => matchesCatalog(entry, query))),
+  ].slice(0, CATALOG_LIMIT);
   const usable = granted.some(
     (connector) => connector.status === 'active' && connector.provider === 'composio',
   );
@@ -297,10 +338,18 @@ export function connectorCatalogFor(
       (word) =>
         query === undefined ||
         query.trim() === '' ||
+        /^(?:remote )?mcp(?: servers?)?$/iu.test(query.trim()) ||
         query.toLowerCase().includes(word.toLowerCase()) ||
         word.toLowerCase().includes(query.trim().toLowerCase()),
     ),
   ).slice(0, 5);
+  const unreviewed = [
+    ...new Set(
+      [...granted, ...requestable].flatMap(({ provider, service: app }) =>
+        provider === 'composio' && !COMPOSIO_READ_SERVICES.has(app) ? [service.appName(app)] : [],
+      ),
+    ),
+  ];
   const steps = [
     ...(usable
       ? [
@@ -310,6 +359,21 @@ export function connectorCatalogFor(
     ...(remote.length > 0 ? [`Use the MCP tools named ${remote.join(', ')}.`] : []),
     ...(google.size > 0 ? ['Use the Google Workspace tools listed for the account.'] : []),
   ];
+  const connection = (service: string) => {
+    const ready = granted.some(
+      (account) => account.service === service && account.status === 'active',
+    );
+    const request = requestable.find((account) => account.service === service);
+    return {
+      connected: ready || request !== undefined,
+      next: ready
+        ? 'Already connected to this Bot.'
+        : request
+          ? 'Request access with connector_request using the listed account_id.'
+          : 'Use connector_request with this service to show the Owner a card to connect an account.',
+      ...(request === undefined ? {} : { account_id: request.accountId }),
+    };
+  };
   return {
     configured,
     granted: granted.map((connector) => ({
@@ -332,24 +396,33 @@ export function connectorCatalogFor(
       label: account.label,
     })),
     catalog: catalog.map((entry) => ({
+      kind: 'app',
       service: entry.service,
       name: entry.name,
-      summary: entry.summary,
+      summary:
+        entry.service === GOOGLE_SERVICE || COMPOSIO_READ_SERVICES.has(entry.service)
+          ? entry.summary
+          : [entry.summary, noReviewedReads(entry.name)].filter(Boolean).join(' '),
+      ...connection(entry.service),
     })),
     mcp_servers: mcp.map((server) => ({
+      kind: 'mcp',
       service: server.service,
       name: server.name,
       summary: server.summary,
       sign_in: 'OAuth, no Composio key needed',
+      ...connection(server.service),
     })),
-    next:
+    next: [
       steps.length > 0
         ? steps.join(' ')
         : requestable.length > 0
           ? 'Call connector_request with the account_id the user needs; the Owner approves it on a card.'
           : configured
-            ? 'Tell the user which app connection would help and ask the Owner to connect it in Settings › App connections; then call connector_request.'
-            : 'Ask the Owner to connect the app in Settings › App connections: many apps (for example PostHog, Notion, Linear) connect by signing in, and others need a Composio API key.',
+            ? 'Call connector_request with the service to ask the Owner to connect it.'
+            : 'Call connector_request with the service to ask the Owner to connect it. Many apps (for example PostHog, Notion, Linear) connect by signing in, and others need a Composio API key.',
+      ...(unreviewed.length > 0 ? [noReviewedReads(unreviewed.join(', '))] : []),
+    ].join(' '),
   };
 }
 
@@ -359,6 +432,7 @@ export function mountConnectors(
   service: ConnectorService,
   callback?: ReturnType<typeof connectorCallback>,
   approval: () => ComposioApproval | undefined = () => undefined,
+  im?: ImConnectRuntime,
 ): void {
   const mounted = new Map<Agent, Mounted>();
   if (callback !== undefined) mountCallback(ctx, service, callback);
@@ -429,8 +503,58 @@ export function mountConnectors(
         Math.max(5_000, renewAt - Date.now()),
       );
   };
-  const sync = (entry: Mounted): Promise<void> => {
-    entry.queue = entry.queue.then(async () => {
+  const enqueue = (entry: Mounted, task: () => Promise<void>): Promise<void> => {
+    entry.queue = entry.queue
+      .then(task)
+      .catch((error: unknown) =>
+        ctx.logger.warn(
+          'botharness: connector sync failed %j',
+          error instanceof Error ? error.name : 'error',
+        ),
+      );
+    return entry.queue;
+  };
+  const retryLater = (entry: Mounted, delay: number): void => {
+    if (entry.disposed) return;
+    if (entry.retry !== undefined) clearTimeout(entry.retry);
+    entry.retry = setTimeout(() => {
+      entry.retry = undefined;
+      entry.blocked = undefined;
+      void sync(entry);
+    }, delay);
+  };
+  const mountState = (entry: Mounted): string =>
+    JSON.stringify([
+      composioAuthorizationScope(service, entry.botSlug, entry.scope),
+      service.keyRevision(),
+    ]);
+  const mountFailed = async (
+    entry: Mounted,
+    fiber: Fiber | undefined,
+    session: { url: string; signature: string },
+    state: string,
+  ): Promise<void> => {
+    if (entry.fiber !== fiber) return;
+    entry.fiber = undefined;
+    entry.signature = undefined;
+    entry.composioScope = undefined;
+    entry.blocked = state;
+    if (fiber !== undefined) await Promise.resolve(fiber.dispose()).catch(() => undefined);
+    await service.forgetSession(entry.botSlug, entry.scope.sessionId, session.url);
+    entry.mountFailures = entry.failedSignature === session.signature ? entry.mountFailures + 1 : 1;
+    entry.failedSignature = session.signature;
+    const retry = entry.mountFailures <= MOUNT_RETRIES;
+    ctx.logger.warn(
+      `botharness: connector mount failed ${JSON.stringify({ attempt: entry.mountFailures, retry })}`,
+    );
+    if (retry)
+      retryLater(
+        entry,
+        Math.min(MOUNT_RETRY_MAX_MS, MOUNT_RETRY_MS * 2 ** (entry.mountFailures - 1)),
+      );
+  };
+  const sync = (entry: Mounted): Promise<void> =>
+    enqueue(entry, async () => {
       if (entry.disposed) return;
       await remote(entry).catch((error: unknown) =>
         ctx.logger.warn(
@@ -439,6 +563,9 @@ export function mountConnectors(
         ),
       );
       if (entry.disposed) return;
+      const state = mountState(entry);
+      if (entry.blocked === state) return;
+      entry.blocked = undefined;
       if (entry.retry !== undefined) clearTimeout(entry.retry);
       entry.retry = undefined;
       const authorization = composioAuthorizationScope(service, entry.botSlug, entry.scope);
@@ -450,11 +577,7 @@ export function mountConnectors(
           'botharness: connector session unavailable %j',
           error instanceof ConnectorError ? error.code : 'error',
         );
-        if (!entry.disposed)
-          entry.retry = setTimeout(() => {
-            entry.retry = undefined;
-            void sync(entry);
-          }, SESSION_RETRY_MS);
+        retryLater(entry, SESSION_RETRY_MS);
         return;
       }
       if (
@@ -477,18 +600,32 @@ export function mountConnectors(
         authorization !== composioAuthorizationScope(service, entry.botSlug, entry.scope)
       )
         return;
-      entry.fiber = entry.agentCtx.plugin(mcpClient, {
-        transport: 'streamable-http',
-        serverName: CONNECTOR_MCP_SERVER,
-        url: session.url,
-        headers: session.headers,
-        toolCallTimeoutMs: 120_000,
-      });
+      let fiber: Fiber;
+      try {
+        fiber = entry.agentCtx.plugin(mcpClient, {
+          transport: 'streamable-http',
+          serverName: CONNECTOR_MCP_SERVER,
+          url: session.url,
+          headers: session.headers,
+          toolCallTimeoutMs: 120_000,
+          failOnStartupError: true,
+        });
+      } catch {
+        await mountFailed(entry, undefined, session, state);
+        return;
+      }
+      entry.fiber = fiber;
       entry.signature = session.signature;
       entry.composioScope = authorization;
+      void Promise.resolve(fiber).then(
+        () => {
+          if (entry.fiber !== fiber) return;
+          entry.mountFailures = 0;
+          entry.failedSignature = undefined;
+        },
+        () => enqueue(entry, () => mountFailed(entry, fiber, session, state)),
+      );
     });
-    return entry.queue;
-  };
   ctx.effect(
     () =>
       service.onChange(() => {
@@ -630,45 +767,60 @@ export function mountConnectors(
             }),
           'botharness: Google Workspace tools',
         );
-        if (info.rootRole === 'orchestrator')
+        if (info.rootRole === 'orchestrator') {
           agentCtx.tools.register(
             defineTool({
               name: 'connector_catalog',
-              description:
-                'List the apps (App connections such as Gmail, Google Calendar, Drive, Notion, Slack, GitHub) you can use for the user, the Host accounts you could ask for, and the services the Owner could connect. Call it whenever the user asks what you can do, or asks for something in an outside app ("check my email", "我明天有什么会") before saying you cannot. Pass query with the user\'s words to search every app Composio supports (about 2,000); English words such as "email" or "crm" match best. It returns what to do next.',
-              parameters: {
-                query: {
-                  type: 'string',
-                  description: 'Optional words from the request, for example "email" or "日历".',
-                },
-              },
+              description: catalogDescription,
+              parameters: catalogParameters,
               output: {
                 schema: { type: 'string' },
                 render: (_args, value) => [{ type: 'text', text: value }],
               },
               execute: async (args, call) => {
                 if (!live(call)) throw new Error('connector_catalog: this Session ended');
-                const configured = (await service.view()).configured;
-                const found = await service.searchApps(args.query ?? '').catch(() => undefined);
-                return JSON.stringify(
-                  connectorCatalogFor(
+                const imForQuery = matchingImPlatforms(args.query).length > 0 ? im : undefined;
+                const [view, found, inventory, setups] = await Promise.all([
+                  service.view(),
+                  service.searchApps(args.query ?? '').catch(() => undefined),
+                  imForQuery?.externalMessaging.appInventory?.() ??
+                    imForQuery?.externalMessaging
+                      .apps()
+                      .then((apps) => ({ apps, reconnectOnly: [] })) ?? {
+                      apps: [],
+                      reconnectOnly: [],
+                    },
+                  imForQuery?.externalMessaging.setups() ?? [],
+                ]);
+                return JSON.stringify({
+                  ...connectorCatalogFor(
                     service,
                     info.botSlug,
-                    configured,
+                    view.configured,
                     args.query,
                     found?.apps,
                     scope,
                   ),
-                );
+                  messaging: imCatalogFor({
+                    botSlug: info.botSlug,
+                    query: args.query,
+                    ...inventory,
+                    setups,
+                  }),
+                  messaging_setup: IM_CONFIGURATION,
+                });
               },
             }),
           );
-        if (info.rootRole === 'orchestrator')
+          if (im)
+            agentCtx.tools.register(
+              imConnectTool({ core: im, live, botSlug: info.botSlug, approval }),
+            );
           agentCtx.tools.register(
             defineTool({
               name: 'connector_request',
               description:
-                'Ask the Owner to let you use one connected account listed as requestable by connector_catalog. The Owner approves or rejects it on a card that shows your reason. Ask for read unless the user asked you to send, create or change something there. A remote MCP account (service starting with mcp_) keeps the read or write access it was signed in with, whatever you ask for. After approval use the tool names it returns. A Google Workspace account may need the Owner to sign in again to approve Write access at Google. When no account fits, pass service from the catalog instead of account_id: the card asks the Owner to connect one first.',
+                'Ask the Owner to let you use one connected account listed as requestable by connector_catalog. The Owner approves or rejects it on a card that shows your reason. Ask for read unless the user asked you to send, create or change something there. A Composio app outside the featured ones has no reviewed reads: Read runs nothing there and Write calls need approval, so tell the user and let them choose instead of asking for write. A remote MCP account (service starting with mcp_) keeps the read or write access it was signed in with, whatever you ask for. After approval use the tool names it returns. A Google Workspace account may need the Owner to sign in again to approve Write access at Google. When no account fits, pass service from the catalog instead of account_id: the card asks the Owner to connect one first.',
               parameters: {
                 account_id: {
                   type: 'string',
@@ -727,6 +879,10 @@ export function mountConnectors(
                 return JSON.stringify({
                   granted: true,
                   ...(decision === 'once' ? { duration: 'once' } : {}),
+                  ...(account.provider === 'composio' &&
+                  !COMPOSIO_READ_SERVICES.has(account.service)
+                    ? { note: noReviewedReads(service.appName(account.service)) }
+                    : {}),
                   service: account.service,
                   access:
                     service
@@ -747,6 +903,7 @@ export function mountConnectors(
               },
             }),
           );
+        }
         const entry: Mounted = {
           botSlug: info.botSlug,
           agentCtx,
@@ -754,6 +911,9 @@ export function mountConnectors(
           composioScope: undefined,
           signature: undefined,
           fiber: undefined,
+          mountFailures: 0,
+          failedSignature: undefined,
+          blocked: undefined,
           remote: new Map(),
           queue: Promise.resolve(),
           disposed: false,

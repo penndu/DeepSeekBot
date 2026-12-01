@@ -20,6 +20,7 @@ import { SheetSearchField } from '../primitives/sheet-search-field';
 import { SettingsGroupItem, SettingsRow } from '../primitives/settings-row';
 import { SheetPage } from '../primitives/sheet-page';
 import { useStrings } from '../strings';
+import { useMemberEngineNote } from './member-engine-text';
 import { ModelTargetIcon } from './model-target-icon';
 import { useModels } from './model-settings-screen';
 import { SHEET_GROUP, SheetFailed, SheetLoading, SheetNote } from './sheet';
@@ -42,6 +43,7 @@ export function SubChoicePicker({
   const router = useRouter();
   const models = useModels(client, scope);
   const engines = useEngineOptions(client);
+  const engineNote = useMemberEngineNote(client);
   const [query, setQuery] = useState('');
   const value = models.value;
   const title = field === 'sub-add' ? t.subChoices.add : t.subChoices.effort;
@@ -135,6 +137,10 @@ export function SubChoicePicker({
         ListHeaderComponent={
           <View>
             {modelsFull ? <SheetNote>{t.subChoices.full}</SheetNote> : null}
+            {engineNote !== undefined &&
+            options.some((option) => option.choice.kind === 'engine') ? (
+              <SheetNote>{engineNote}</SheetNote>
+            ) : null}
             {models.error === undefined ? null : <SheetNote>{models.error}</SheetNote>}
           </View>
         }

@@ -18,10 +18,11 @@ import type { ChannelStore } from '../../channels/store.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import { EngineLimitError } from '../../engines/engine-session.js';
 import { humanContext } from '../../humans/context.js';
+import { sourceAuthorizesMemoryObservation } from '../../memory/accepted-turn.js';
 import type { OutboundMessaging } from '../../messaging/outbound.js';
 import type { MessagingProcessing } from '../../messaging/typing.js';
 import type { PromptText } from '../../prompts/prompt-parts.js';
-import { requireSourceEffects } from '../../purge/fence.js';
+import { requireSourceEffects } from '../../database/source-fence.js';
 import type {
   OrchestratorReplacement,
   OrchestratorAgentRun,
@@ -446,7 +447,9 @@ export function createOrchestratorTurns(ports: OrchestratorTurnsPorts) {
       memoryObservation === 'source-event' &&
       sourceEventId !== undefined &&
       memorySource?.source_kind !== 'bridge-message' &&
-      !(memorySource?.source_kind === 'bot-message' && memorySource.ordinary === 1);
+      !(memorySource?.source_kind === 'bot-message' && memorySource.ordinary === 1) &&
+      (!ports.triageRunning.has(bot.slug) ||
+        sourceAuthorizesMemoryObservation(ports.database, bot.slug, sourceEventId));
     let memoryEventIds: string[] = [];
     let preserveObservation = false;
     const importedFiles = new Map<string, ChannelAttachmentRef>();

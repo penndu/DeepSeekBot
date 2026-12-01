@@ -23,7 +23,7 @@ import {
 import { BotHopLimitSetting } from './bot-hop-limit-setting.js';
 import { AssignmentConcurrencySetting } from './assignment-concurrency-setting.js';
 import { BotIcon } from './bot-icon.js';
-import type { BotModePrefsFace } from './bot-mode-prefs.js';
+import type { BotModePrefsFace, DevicePreferencesFace } from './bot-mode-prefs.js';
 import { isApplePlatform, KeyCombo, type ShortcutKey } from './ds/kbd.js';
 import { Select } from './ds/select.js';
 import { SettingsRow } from './ds/settings-row.js';
@@ -42,6 +42,7 @@ import {
 import type { BotHarnessKey } from './locale.js';
 
 export type BotModeSettingRowProps = PropsLocale<'botharness'> & InjectFace<BotModePrefsFace>;
+export type DeviceSettingRowProps = PropsLocale<'botharness'> & InjectFace<DevicePreferencesFace>;
 
 const SORT_OPTIONS: readonly { id: BotModeSortMode; label: BotHarnessKey }[] = [
   { id: 'updated', label: 'sort.updated' },
@@ -124,7 +125,7 @@ export function BotIconSetting({
   t,
   useBotModePrefs,
   setBotIcon,
-}: BotModeSettingRowProps): ReactElement {
+}: Pick<DeviceSettingRowProps, 't' | 'useBotModePrefs' | 'setBotIcon'>): ReactElement {
   const botIcon = useBotModePrefs((value) => value.botIcon);
   return (
     <SettingsRow title={t('icon.row.title')} description={t('icon.row.description')}>
@@ -147,15 +148,14 @@ export function MotionSetting({
   t,
   useBotModePrefs,
   setMotionPreference,
-}: BotModeSettingRowProps): ReactElement {
+}: DeviceSettingRowProps): ReactElement {
   const prefs = useBotModePrefs((value) => value);
   const effectiveLabel: BotHarnessKey =
     prefs.effectiveMotion === 'reduce' ? 'motion.preview.reduce' : 'motion.preview.full';
-  const memoryOnly = prefs.status === 'unavailable' && prefs.mode === 'memory';
   return (
     <SettingsRow
       title={t('motion.row.title')}
-      description={t(memoryOnly ? 'motion.row.memory' : 'motion.row.description')}
+      description={t('motion.row.description')}
       data={{ 'data-setting': 'motion' }}
       control={
         <SegmentedControl
@@ -225,7 +225,7 @@ export function SendKeySetting({
   useBotModePrefs,
   setSendKey,
   apple = isApplePlatform(),
-}: BotModeSettingRowProps & { apple?: boolean }): ReactElement {
+}: DeviceSettingRowProps & { apple?: boolean }): ReactElement {
   const sendKey = useBotModePrefs((value) => value.sendKey);
   return (
     <SettingsRow
@@ -261,7 +261,7 @@ export function AutoCollapseMessagesSetting({
   t,
   useBotModePrefs,
   setAutoCollapseMessages,
-}: BotModeSettingRowProps): ReactElement {
+}: DeviceSettingRowProps): ReactElement {
   const enabled = useBotModePrefs((value) => value.autoCollapseMessages);
   return (
     <SettingsRow
@@ -282,7 +282,7 @@ export function DmAvatarSetting({
   t,
   useBotModePrefs,
   setShowDmAvatar,
-}: BotModeSettingRowProps): ReactElement {
+}: DeviceSettingRowProps): ReactElement {
   const enabled = useBotModePrefs((value) => value.showDmAvatar);
   return (
     <SettingsRow
@@ -303,7 +303,7 @@ export function OwnAvatarSetting({
   t,
   useBotModePrefs,
   setShowOwnAvatar,
-}: BotModeSettingRowProps): ReactElement {
+}: DeviceSettingRowProps): ReactElement {
   const enabled = useBotModePrefs((value) => value.showOwnAvatar);
   return (
     <SettingsRow
@@ -324,7 +324,7 @@ export function DeliveryReceiptsSetting({
   t,
   useBotModePrefs,
   setShowDeliveryReceipts,
-}: BotModeSettingRowProps): ReactElement {
+}: DeviceSettingRowProps): ReactElement {
   const enabled = useBotModePrefs((value) => value.showDeliveryReceipts);
   return (
     <SettingsRow
@@ -345,12 +345,12 @@ export function StreamRepliesSetting({
   t,
   useBotModePrefs,
   setStreamReplies,
-}: BotModeSettingRowProps): ReactElement {
+}: DeviceSettingRowProps): ReactElement {
   const enabled = useBotModePrefs((value) => value.streamReplies);
   return (
     <SettingsRow
       title={t('message.stream.row.title')}
-      description={t('message.stream.row.description')}
+      info={{ label: t('message.stream.row.title'), text: t('message.stream.row.description') }}
       control={
         <Switch
           checked={enabled}
@@ -488,7 +488,7 @@ export function SessionDetailLevelSetting({
   t,
   useBotModePrefs,
   setSessionDetailLevel,
-}: BotModeSettingRowProps): ReactElement {
+}: DeviceSettingRowProps): ReactElement {
   const level = useBotModePrefs((value) => value.sessionDetailLevel);
   return (
     <SettingsRow
@@ -516,7 +516,7 @@ export function SessionCollapseSetting({
   t,
   useBotModePrefs,
   setSessionCollapse,
-}: BotModeSettingRowProps): ReactElement {
+}: DeviceSettingRowProps): ReactElement {
   const mode = useBotModePrefs((value) => value.sessionCollapse);
   return (
     <SettingsRow
@@ -543,7 +543,7 @@ export function SessionFoldedRepliesSetting({
   t,
   useBotModePrefs,
   setSessionFoldedReplies,
-}: BotModeSettingRowProps): ReactElement {
+}: DeviceSettingRowProps): ReactElement {
   const mode = useBotModePrefs((value) => value.sessionFoldedReplies);
   return (
     <SettingsRow

@@ -240,6 +240,13 @@ const styles = stylex.create({
     color: color.danger,
     fontSize: text.metaSize,
   },
+  note: {
+    paddingBlock: space.x2,
+    paddingInline: space.x3,
+    color: color.muted,
+    fontSize: text.metaSize,
+    lineHeight: text.metaLine,
+  },
   filterStatus: {
     display: 'flex',
     flexDirection: 'column',
@@ -286,6 +293,7 @@ export function FilterPicker({
   busy = false,
   favorites,
   notice,
+  note,
   anchorRef,
   portalContainer,
   onClose,
@@ -309,6 +317,7 @@ export function FilterPicker({
   busy?: boolean;
   favorites?: FilterPickerFavorites | undefined;
   notice?: string | undefined;
+  note?: string | undefined;
   anchorRef: RefObject<HTMLElement | null>;
   portalContainer?: Element | null;
   onClose(): void;
@@ -676,6 +685,11 @@ export function FilterPicker({
           </div>
         )}
       </div>
+      {note === undefined ? null : (
+        <div data-picker-note="" {...stylex.props(styles.note)}>
+          {note}
+        </div>
+      )}
       {notice === undefined ? null : (
         <div role="alert" {...stylex.props(styles.notice)}>
           {notice}

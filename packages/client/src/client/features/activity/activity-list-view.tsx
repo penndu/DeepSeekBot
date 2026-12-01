@@ -14,6 +14,7 @@ import {
   ActivityListSnoozeButton,
   ActivityListSourceButton,
 } from '../../activity-list-controls.js';
+import { approvalSummaryText } from '../../approval-text.js';
 import { canSnoozeActivityListItem } from '../../activity-list-snooze.js';
 import type { BridgeActions } from '../../actions.js';
 import {
@@ -452,7 +453,7 @@ export function ActivityListView({
           <h2>{itemTitle(source)}</h2>
           <ActivityListDismiss source={source} actions={actions!} t={t} onClose={onClose} />
         </div>
-        <p>{source.summary}</p>
+        <p>{approvalSummaryText(source, t)}</p>
         <ActivityListSourceButton
           item={source}
           bots={state.bots}
@@ -746,8 +747,11 @@ export function ActivityListView({
                       item.kind === 'assignment-blocked' ||
                       item.kind === 'assignment-report' ||
                       item.kind === 'bot-message-needs-repair' ? (
-                        <div className="bh-activity-list-row-summary" title={item.summary}>
-                          {item.summary}
+                        <div
+                          className="bh-activity-list-row-summary"
+                          title={approvalSummaryText(item, t)}
+                        >
+                          {approvalSummaryText(item, t)}
                         </div>
                       ) : null}
                       {item.kind === 'auto-rejection' ? (

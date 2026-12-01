@@ -83,7 +83,7 @@ try {
   await page.waitForSelector('::-p-aria(' + JSON.stringify(zh ? 'Bot 设置' : 'Bot settings') + ')');
   await dismiss();
   await click(zh ? 'Bot 设置' : 'Bot settings');
-  await click(zh ? '连接' : 'Connections');
+  await click(zh ? '连接与设备' : 'Connections & devices');
   await click(zh ? '管理' : 'Manage');
   const issue = await page.waitForSelector('[data-connect-issue="relay-unavailable"]');
   const message = await issue.evaluate((node) => node.textContent);

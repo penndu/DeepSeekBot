@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { attachOperationalModule } from '../src/database/owner.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { describe, expect, it, vi } from 'vitest';
 import type { OrchestratorAgentRun } from '../src/runtime/bot-runtime.js';
@@ -10,6 +14,209 @@ const resolveOldest = (run: OrchestratorAgentRun) => {
 };
 
 describe('Orchestrator triage continuation', () => {
+  it('completes triage anchored on a Memory change', async () => {
+    const warn = vi.fn<(message: string) => void>();
+    const f = await fixture({ triageContinuation: true, warn });
+    try {
+      await f.send('Start', (run) =>
+        run.triage!.resolve({ ids: run.triage!.current(), outcome: 'done' }),
+      );
+      writeFileSync(join(f.core.registry.memoryDirFor('ada')!, 'notes.md'), 'New notes\n');
+      await f.send(
+        'Please check the notes',
+        () => undefined,
+        async (run) => {
+          const [anchor] = run.triage!.current();
+          const items = run.triage!.list().groups;
+          expect(items.find((group) => group.ids.includes(anchor!))?.sourceKind).toBe(
+            'memory-change',
+          );
+          await f.core.channels.appendMessage(OWNER_HUMAN_CONTEXT, f.dm.id, {
+            id: 'unread-dm',
+            at: new Date().toISOString(),
+            author: { kind: 'human' },
+            body: 'Are the notes ready?',
+          });
+          const dm = f.sourceId('unread-dm');
+          expect(f.state(dm)).toBe('pending');
+          expect(run.channels.read({ channelId: f.dm.id })).toContainEqual(
+            expect.objectContaining({ message: expect.objectContaining({ id: 'unread-dm' }) }),
+          );
+          await run.channels.send({
+            channelId: f.dm.id,
+            replySourceEventId: dm,
+            replyTo: 'unread-dm',
+            body: 'Ready.',
+          });
+          return run.triage!.resolve({
+            ids: [...items.flatMap((group) => group.ids), dm],
+            outcome: 'done',
+          });
+        },
+      );
+      expect(f.runs.at(-1)!.message).toContain('[Triage]');
+      expect(
+        warn.mock.calls.flat().filter((entry) => entry.includes('triage-turn-failed')),
+      ).toEqual([]);
+      expect(f.state(f.sourceId('unread-dm'))).toBe('handled');
+      expect(f.core.channels.readMessages(f.dm.id)).toContainEqual(
+        expect.objectContaining({ body: 'Ready.', replyTo: 'unread-dm' }),
+      );
+      expect(f.core.attention.list({ botSlug: 'ada' }).items).toContainEqual(
+        expect.objectContaining({ sourceKind: 'memory-change', state: 'handled' }),
+      );
+    } finally {
+      await f.close();
+    }
+  }, 60000);
+
+  it.each([
+    { kind: 'human-message', reason: 'human-dm', authorized: true },
+    { kind: 'human-message', reason: 'group-ordinary', authorized: true },
+    { kind: 'human-message', reason: 'group-mention', authorized: true },
+    { kind: 'bot-message', reason: 'bot-dm', authorized: true },
+    { kind: 'bot-message', reason: 'group-mention', authorized: true },
+    { kind: 'bot-message', reason: 'group-ordinary', authorized: false },
+    { kind: 'system-message', reason: 'group-invite', authorized: true },
+    { kind: 'system-message', reason: 'group-join-request', authorized: true },
+    { kind: 'system-message', reason: 'group-join-decision', authorized: true },
+    { kind: 'system-message', reason: 'group-ordinary', authorized: false },
+    { kind: 'assignment-report', reason: 'assignment-report', authorized: true },
+    { kind: 'assignment-lifecycle', reason: 'assignment-lifecycle', authorized: true },
+    { kind: 'schedule', reason: 'schedule', authorized: true },
+    { kind: 'bridge-message', reason: 'human-dm', authorized: false },
+    { kind: 'bridge-message', reason: 'group-mention', authorized: false },
+    { kind: 'bridge-message', reason: 'group-ordinary', authorized: false },
+    { kind: 'memory-change', reason: 'memory-change', authorized: false },
+  ])(
+    'completes triage and preserves Memory attribution for $kind/$reason',
+    async ({ kind, reason, authorized }) => {
+      const warn = vi.fn<(message: string) => void>();
+      const f = await fixture({ triageContinuation: true, warn });
+      const probe = attachOperationalModule(f.core.operationalDatabase, 'triage-memory-test');
+      const anchor = 'triage-anchor';
+      try {
+        const root = f.core.registry.memoryDirFor('ada')!;
+        let head = '';
+        await f.send(
+          'Start',
+          (run) => {
+            const at = new Date(Date.now() + 1000).toISOString();
+            probe.transaction((db) => {
+              db.prepare(`INSERT INTO source_events
+            (source_event_id, source_kind, bot_slug, body, created_at, payload_json)
+            VALUES (?, ?, ?, 'Open item', ?, ?)`).run(
+                anchor,
+                kind,
+                reason.startsWith('group-') ? null : 'ada',
+                at,
+                kind === 'system-message' && reason === 'group-ordinary'
+                  ? JSON.stringify({
+                      author: { kind: 'system' },
+                      memberDeparture: { memberKind: 'bot' },
+                    })
+                  : null,
+              );
+              db.prepare(`INSERT INTO inbox_admissions
+            (source_event_id, bot_slug, reason, attempt_state, opened_at, observed_at, handled_at)
+            VALUES (?, 'ada', ?, 'handled', ?, ?, ?)`).run(anchor, reason, at, at, at);
+            });
+            return run.triage!.resolve({ ids: run.triage!.current(), outcome: 'done' });
+          },
+          (run) => {
+            expect(run.triage!.current()).toEqual([anchor]);
+            execFileSync(
+              'git',
+              [
+                '-c',
+                'user.name=Test',
+                '-c',
+                'user.email=test@example.test',
+                'commit',
+                '--allow-empty',
+                '-m',
+                'Triage commit',
+              ],
+              { cwd: root, shell: false, windowsHide: true },
+            );
+            head = execFileSync('git', ['rev-parse', 'HEAD'], {
+              cwd: root,
+              encoding: 'utf8',
+              shell: false,
+              windowsHide: true,
+            }).trim();
+            return run.triage!.resolve({ ids: [anchor], outcome: 'done' });
+          },
+        );
+        expect(f.runs).toHaveLength(2);
+        expect(f.runs[1]!.message).toContain('[Triage]');
+        expect(
+          warn.mock.calls.flat().filter((entry) => entry.includes('triage-turn-failed')),
+        ).toEqual([]);
+        expect(f.state(anchor)).toBe('handled');
+        expect(head).toMatch(/^[a-f0-9]{40}$/);
+        const commit = f.core.memory.history('ada').find((entry) => entry.sha === head);
+        const notice = probe.read((db) =>
+          db
+            .prepare(`SELECT json_extract(payload_json, '$.causeSourceEventId') AS cause
+            FROM source_events WHERE source_kind = 'self-record'
+              AND json_extract(payload_json, '$.memoryCommit.sha') = ?`)
+            .get(head),
+        );
+        if (authorized) {
+          expect(commit).toMatchObject({ causeKind: 'source-event', causeId: anchor });
+          expect(notice).toEqual({ cause: anchor });
+        } else {
+          expect(commit).toBeUndefined();
+          expect(notice).toBeUndefined();
+        }
+      } finally {
+        await f.close();
+      }
+    },
+    60000,
+  );
+
+  it.each(['Shell', 'connector_request'])(
+    'keeps a %s approval request out of Bot triage',
+    async (toolName) => {
+      const f = await fixture({ triageContinuation: true });
+      try {
+        await f.send('Start', async (run) => {
+          await f.core.channels.appendMessage(OWNER_HUMAN_CONTEXT, f.dm.id, {
+            id: 'approval-card',
+            at: new Date().toISOString(),
+            author: { kind: 'bot', slug: 'ada' },
+            body: 'Approve this tool?',
+            toolApprovalRequest: {
+              sessionId: run.sessionId,
+              callId: 'approval-call',
+              toolName,
+              role: 'orchestrator',
+              cwd: f.core.registry.memoryDirFor('ada')!,
+              input: '{}',
+              ...(toolName === 'connector_request'
+                ? {
+                    connectorRequest: {
+                      service: 'example',
+                      name: 'Example',
+                      access: 'read',
+                      reason: 'QA',
+                    },
+                  }
+                : {}),
+            },
+          });
+          return run.triage!.resolve({ ids: run.triage!.current(), outcome: 'done' });
+        });
+        expect(f.state(f.sourceId('approval-card'))).toBeUndefined();
+        expect(f.runs).toHaveLength(1);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
   it('wakes again while an item stays open and stops when a round makes no progress', async () => {
     const f = await fixture({ triageContinuation: true });
     try {

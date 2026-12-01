@@ -4,11 +4,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { dmChannelId } from '../channels/channel.js';
 import { parseMemoryGitUrl, type HttpsFallback } from '../memory/clone.js';
 import { hasPresetEngines } from '../models/presets.js';
-import {
-  BOT_DESCRIPTOR_PATH,
-  parseBotDescriptor,
-  type BotDescriptor,
-} from '../marketplace/descriptor.js';
+import { BOT_DESCRIPTOR_PATH, parseBotDescriptor, type BotDescriptor } from '../bots/descriptor.js';
 import {
   bundleBotHistory,
   readBotZip,

@@ -4,6 +4,7 @@ import { requireNativeView } from 'expo';
 import { View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { useSelectionFeedback } from '../selection-feedback';
 import type { IconTabsProps } from './icon-tabs';
@@ -26,11 +27,7 @@ export function IconTabs<T extends string>({ label, options, value, onChange }: 
   const select = useSelectionFeedback(value, onChange);
   return (
     <View accessibilityLabel={label} style={{ minHeight: theme.touch }}>
-      <Host
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
-        style={{ width: '100%', height: theme.touch }}
-      >
+      <Host {...hostTheme(theme)} style={{ width: '100%', height: theme.touch }}>
         <NativeButtonGroup
           modifiers={[testID('profile-tabs')]}
           items={options.map((option) => ({

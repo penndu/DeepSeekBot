@@ -49,27 +49,19 @@ vi.mock('@expo/ui/jetpack-compose', async () => {
       children,
     );
   };
-  const Toolbar = ({
-    children,
-    modifiers,
-    colors,
-  }: {
-    children?: ReactNode;
-    modifiers?: Modifier[];
-    colors?: { toolbarContainerColor?: string };
-  }) =>
+  const Row = ({ children, modifiers }: { children?: ReactNode; modifiers?: Modifier[] }) =>
     createElement(
       'nav',
       {
         'data-shadow': modifiers?.find((modifier) => modifier.shadow !== undefined)?.shadow,
-        'data-container': colors?.toolbarContainerColor,
+        'data-fill': modifiers?.find((modifier) => modifier.fill)?.fill,
       },
       children,
     );
   return {
     ...components,
     Box,
-    HorizontalFloatingToolbar: Toolbar,
+    Row,
     BadgedBox: Object.assign(pass, {
       Badge: ({ children }: { children?: ReactNode }) =>
         createElement('span', { 'data-slot': 'badge' }, children),
@@ -131,7 +123,7 @@ function item(slot: TabSlot, extra: Partial<NavigationDestination> = {}): Naviga
   };
 }
 
-it('floats five icon-only items flat on the page colour with a tonal selected pill and the Pinned avatar', () =>
+it('floats five icon-only items flat on the floating-control tone with a tonal selected pill and the Pinned avatar', () =>
   withAssets(() => {
     const host = document.createElement('div');
     const root = createRoot(host);
@@ -156,7 +148,7 @@ it('floats five icon-only items flat on the page colour with a tonal selected pi
       );
       const nav = host.querySelector('nav')!;
       expect(nav.getAttribute('data-shadow')).toBeNull();
-      expect(nav.getAttribute('data-container')).toBe(resolveTheme('light').color.base);
+      expect(nav.getAttribute('data-fill')).toBe(resolveTheme('light').tone.field.fill);
       const buttons = [...host.querySelectorAll('button')];
       expect(buttons.map((button) => button.getAttribute('data-testid'))).toEqual([
         'navigation-chats',
@@ -168,12 +160,15 @@ it('floats five icon-only items flat on the page colour with a tonal selected pi
       expect(
         buttons.map((button) => button.querySelector('i')?.getAttribute('data-icon') ?? null),
       ).toEqual(['chats', null, 'activity', 'code', 'settings-outline']);
-      expect(buttons[1]!.querySelector('em')?.getAttribute('data-avatar')).toBe('file:///ring.png');
+      expect(buttons[1]!.querySelector('em')?.getAttribute('data-avatar')).toBe(
+        'file:///plain.png',
+      );
       expect(buttons[1]!.querySelector('[data-slot="badge"]')?.textContent).toBe('3');
       expect(buttons[2]!.querySelector('[data-slot="badge"]')?.textContent).toBe('2');
       expect(
         buttons.filter((button) => button.getAttribute('data-fill') !== 'transparent'),
       ).toEqual([buttons[1]]);
+      expect(buttons[1]!.getAttribute('data-fill')).toBe(resolveTheme('light').tone.action.fill);
       expect(host.textContent).not.toContain(t.chats);
       expect(
         [...host.querySelectorAll('[role="tab"]')].map((tab) => [
@@ -213,7 +208,7 @@ it('routes a tap to onPress and a long press to onLongPress', () =>
     }
   }));
 
-it('shows the Pin until both captures are available, then displays the focused or unfocused avatar', () =>
+it('shows the Pin until both captures are available, then displays the plain avatar in either state', () =>
   withAssets(() => {
     const host = document.createElement('div');
     const root = createRoot(host);
@@ -237,7 +232,7 @@ it('shows the Pin until both captures are available, then displays the focused o
       render(false);
       expect(face()?.getAttribute('data-avatar')).toBe('file:///plain.png');
       render(true);
-      expect(face()?.getAttribute('data-avatar')).toBe('file:///ring.png');
+      expect(face()?.getAttribute('data-avatar')).toBe('file:///plain.png');
     } finally {
       avatar.icons = captured;
       act(() => root.unmount());

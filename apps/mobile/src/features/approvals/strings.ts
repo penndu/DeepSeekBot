@@ -1,5 +1,7 @@
 import { tapVerb } from '../../ui/platform-copy';
 
+import { connectorPreviewSubject } from '@botharness/host-client/shared/connector-action';
+
 type ToolGroup = 'shell' | 'browser' | 'files' | 'other';
 
 function toolGroup(tool: string): ToolGroup {
@@ -65,11 +67,11 @@ export const en = {
     mismatch: 'Each prefix must match one subcommand of this command, in order.',
   },
   alwaysToolScope: (tool: string) =>
-    `Always allow lets this Bot use ${tool} in the current authorization scope without asking again, even with different inputs. Shell commands may access files outside the current folder.`,
+    `With Always allow, this Bot uses ${tool} in this folder without asking again, even with different inputs. Shell commands may reach outside this folder.`,
   alwaysServiceScope:
     'Allow and remember this service, keeping its independent access restrictions.',
   alwaysKindScope:
-    'Always allow lets this program run with any arguments, without asking, for the same account and environment variable names.',
+    'With Always allow, this program runs with any arguments, without asking, for the same account and environment variable names.',
   alwaysUnavailable: 'This operation needs individual confirmation and cannot be always allowed.',
   riskTool:
     'This tool may access files outside authorized folders. Review the full input and approval scope.',
@@ -102,7 +104,46 @@ export const en = {
   toolCategory: (tool: string) =>
     ({ shell: 'Terminal', browser: 'Browser', files: 'Files', other: 'Tool' })[toolGroup(tool)],
   runTool: (tool: string) => (toolGroup(tool) === 'shell' ? 'Run this command' : `Use ${tool}`),
-  approvalPreview: (tool: string) => `Requests approval to run ${tool}`,
+  approvalPreview: (tool: string) => {
+    const app = connectorPreviewSubject(tool);
+    if (app === undefined) return `Requests approval to run ${tool}`;
+    return app === '' ? 'Asks to use an app' : `Asks to use your ${app}`;
+  },
+  action: {
+    several: (count: number) => `Run ${count} app actions`,
+    moreInDetails: (count: number) => `${count} more in Details`,
+    inFullCall: (count: number) => `${count} more in the full call`,
+    other: (names: string) => `Other fields: ${names}`,
+    otherBatch: (names: string) => `Other batch fields: ${names}`,
+    settings: (names: string) => `Batch settings: ${names}`,
+    shortened: 'Text shortened',
+    accountUnclear: 'The account is unclear. Check Details.',
+    hidden: 'Only invisible characters',
+    useApp: 'Use a connected app',
+    unusual: 'unusual characters',
+    unread: 'These arguments could not be read. Check Details.',
+    verb: {
+      'send-email': 'Send email',
+      'draft-email': 'Save email draft',
+      'reply-email': 'Reply to email',
+      'create-event': 'Create event',
+      'update-event': 'Update event',
+      'delete-event': 'Delete event',
+    },
+    field: {
+      account: 'Account',
+      to: 'To',
+      cc: 'Cc',
+      bcc: 'Bcc',
+      subject: 'Subject',
+      title: 'Title',
+      time: 'Time',
+      duration: 'Duration',
+      timezone: 'Time zone',
+      attendees: 'Attendees',
+      body: 'Message',
+    },
+  },
   replyInChat: 'Or reply in the chat below.',
   option: (letter: string, label: string) => `${letter}. ${label}`,
   connector: {
@@ -240,25 +281,25 @@ export const zh: typeof en = {
   stopped: '会话已停止，这次调用不会执行。',
   outcome: {
     'allowed-once': '允许一次',
-    'allowed-always-tool': '始终允许此工具',
-    'allowed-always-exact': '始终允许这条命令',
-    'allowed-always-prefix': '始终允许',
-    'allowed-always-all': '始终允许这个工具',
+    'allowed-always-tool': '总是允许此工具',
+    'allowed-always-exact': '总是允许这条命令',
+    'allowed-always-prefix': '总是允许',
+    'allowed-always-all': '总是允许这个工具',
     rejected: '已拒绝',
   },
   decideFailed: '决定没有被接受：',
-  alwaysAllow: '始终允许',
+  alwaysAllow: '总是允许',
   shellScope: {
-    title: '始终允许的范围',
+    title: '总是允许的范围',
     all: (tool: string) => `所有 ${tool} 命令`,
     startsWith: (prefix: string) => `以 ${prefix} 开头`,
     each: (patterns: readonly string[]) => `每条子命令各存一条规则：${patterns.join('、')}`,
     exact: '只允许这一条',
     custom: '自定义…',
-    customTitle: '自定义始终允许',
+    customTitle: '自定义总是允许',
     customLabel: '命令前缀',
     customHint: '以空格加 * 结尾，例如 git status *',
-    save: '始终允许',
+    save: '总是允许',
     empty: '输入命令前缀。',
     trailingStar: '前缀要以空格加 * 结尾，* 只能放在末尾。',
     invalid: '这不是可用的命令前缀。',
@@ -266,11 +307,11 @@ export const zh: typeof en = {
     mismatch: '每个前缀都要按顺序对应这条命令里的一个子命令。',
   },
   alwaysToolScope: (tool: string) =>
-    `选择“始终允许”后，此 Bot 在当前授权范围使用 ${tool} 不再询问，换参数也一样。终端命令可能访问当前目录之外。`,
+    `选「总是允许」后，这个 Bot 在这个文件夹里用 ${tool} 不再问你，换参数也一样。终端命令可能访问这个文件夹之外。`,
   alwaysServiceScope: '允许并记住这个服务，仍保留其独立访问限制。',
   alwaysKindScope:
-    '选择“始终允许”后，这个程序用同一账号、同一组环境变量名运行时不再询问，参数不限。',
-  alwaysUnavailable: '此操作需要单独确认，不能设为始终允许。',
+    '选「总是允许」后，这个程序用同一账号、同一组环境变量名运行时不再问你，参数不限。',
+  alwaysUnavailable: '这个操作每次都要单独确认，不能设为总是允许。',
   riskTool: '此工具可能访问已授权文件夹以外的内容。检查完整输入和批准范围。',
   riskSecretCli:
     'Bot 想带着你填写的密钥运行一个命令行程序。这个程序会拿到密钥，也可能把它泄露出去。核对程序名和每一个参数。',
@@ -300,7 +341,46 @@ export const zh: typeof en = {
   toolCategory: (tool: string) =>
     ({ shell: '终端', browser: '浏览器', files: '文件', other: '工具' })[toolGroup(tool)],
   runTool: (tool: string) => (toolGroup(tool) === 'shell' ? '运行这条命令' : `使用 ${tool}`),
-  approvalPreview: (tool: string) => `请求批准执行 ${tool}`,
+  approvalPreview: (tool: string) => {
+    const app = connectorPreviewSubject(tool);
+    if (app === undefined) return `请求批准执行 ${tool}`;
+    return app === '' ? '请求使用一个应用' : `请求使用你的 ${app}`;
+  },
+  action: {
+    several: (count: number) => `执行 ${count} 项应用操作`,
+    moreInDetails: (count: number) => `详情里还有 ${count} 项`,
+    inFullCall: (count: number) => `完整调用中还有 ${count} 项`,
+    other: (names: string) => `其他字段：${names}`,
+    otherBatch: (names: string) => `批次里的其他字段：${names}`,
+    settings: (names: string) => `批次设置：${names}`,
+    shortened: '内容已截短',
+    accountUnclear: '无法确定账号，查看详情。',
+    hidden: '只有不可见字符',
+    useApp: '使用已连接的应用',
+    unusual: '含特殊字符',
+    unread: '无法读取这些参数，查看详情。',
+    verb: {
+      'send-email': '发送邮件',
+      'draft-email': '保存邮件草稿',
+      'reply-email': '回复邮件',
+      'create-event': '创建日程',
+      'update-event': '修改日程',
+      'delete-event': '删除日程',
+    },
+    field: {
+      account: '账号',
+      to: '收件人',
+      cc: '抄送',
+      bcc: '密送',
+      subject: '主题',
+      title: '标题',
+      time: '时间',
+      duration: '时长',
+      timezone: '时区',
+      attendees: '参加者',
+      body: '正文',
+    },
+  },
   replyInChat: '或者在下方聊天中回复。',
   option: (letter: string, label: string) => `${letter}. ${label}`,
   connector: {
@@ -332,10 +412,10 @@ export const zh: typeof en = {
   },
   cardOutcome: {
     'allowed-once': '已允许一次',
-    'allowed-always-tool': '已始终允许',
-    'allowed-always-exact': '已始终允许',
-    'allowed-always-prefix': '已始终允许',
-    'allowed-always-all': '已始终允许',
+    'allowed-always-tool': '已设为总是允许',
+    'allowed-always-exact': '已设为总是允许',
+    'allowed-always-prefix': '已设为总是允许',
+    'allowed-always-all': '已设为总是允许',
     rejected: '已拒绝',
   },
   cardDecided: '已处理',
@@ -356,18 +436,18 @@ export const zh: typeof en = {
   approvals: {
     permissions: '权限',
     history: '审批记录',
-    rules: '始终允许规则',
+    rules: '总是允许规则',
     historyFooter: '你对这个 Bot 审批请求的答复，最新的在前。',
     historyEmpty: '还没有审批记录。',
     historyFailed: '加载审批记录失败。',
     more: '显示更多',
     allowedOnce: '已允许一次',
-    allowedAlways: '已始终允许',
+    allowedAlways: '已设为总是允许',
     denied: '已拒绝',
     viaIm: '来自 IM',
     rulesFooter: '规则会不经询问地批准匹配的请求。撤销后，Bot 会重新询问你。',
-    rulesEmpty: '还没有始终允许规则。在审批卡片上选择“始终允许”即可添加。',
-    rulesFailed: '加载始终允许规则失败。',
+    rulesEmpty: '还没有总是允许规则。在审批卡片上选「总是允许」即可添加。',
+    rulesFailed: '加载总是允许规则失败。',
     inChat: '在聊天中',
     inAssignments: '在委派任务中',
     anyInput: '任意输入',

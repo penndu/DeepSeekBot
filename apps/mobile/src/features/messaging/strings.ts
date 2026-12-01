@@ -6,7 +6,7 @@ export const en = {
     appsHint: 'Every IM app on this Host, and the Bot that answers through it.',
     empty: 'No IM apps yet',
     emptyHint:
-      'Add an IM app on the computer first (DeepSeekBot Settings → IM apps). Then you can bind it to a Bot here.',
+      'Add an IM app on the computer first (DeepSeekBot Settings → IM & collaboration). Then you can bind it to a Bot here.',
     connected: 'Connected',
     disconnected: 'Not connected',
     unbound: 'Not bound',
@@ -44,8 +44,8 @@ export const en = {
       pending > 0
         ? `${pending} waiting for you`
         : approved > 0
-          ? `${approved} paired`
-          : 'No one paired yet',
+          ? `${approved} approved`
+          : 'No one approved yet',
     identities: 'IM accounts',
     identitiesHint: 'People reach this Bot by messaging these accounts.',
     noIdentities: 'This Bot isn’t bound to an IM app yet.',
@@ -57,19 +57,19 @@ export const en = {
         unavailable: 'Not receiving',
       })[state] ?? state,
     pending: 'Waiting for you',
-    pendingHint: 'People who messaged this Bot and asked to pair.',
+    pendingHint: 'People who messaged this Bot and asked to reach it.',
     noPending: 'No one is waiting.',
-    approved: 'Paired people',
-    noApproved: 'No one is paired yet.',
+    approved: 'Approved people',
+    noApproved: 'No one is approved yet.',
     history: 'Earlier requests',
     loadFailed: 'Couldn’t load external contacts.',
     unknownPerson: 'Unknown person',
     noRole: 'No role',
-    management: 'Management access',
+    management: 'Management capabilities',
     status: (status: string): string =>
       ({
         pending: 'Waiting',
-        approved: 'Paired',
+        approved: 'Approved',
         rejected: 'Rejected',
         revoked: 'Revoked',
         expired: 'Expired',
@@ -101,9 +101,12 @@ export const en = {
       })[capability] ?? capability,
     approve: 'Approve',
     reject: 'Reject',
-    revoke: 'Remove pairing',
+    revoke: 'Remove approval',
     revokeTitle: (name: string) => `Remove ${name}?`,
-    revokeBody: 'They will have to ask to pair again before the Bot answers them.',
+    revokeBody:
+      'Removes only this approval to chat. Approvals on other Bots or Apps stay in effect.',
+    revokeManagementBody:
+      'Removes only the management capabilities from this approval. Capabilities from a role and approval to chat stay in effect.',
     changed: 'This request changed. It was reloaded, so check it again.',
     failed: 'Couldn’t save the change.',
     gone: 'This request is no longer here.',
@@ -118,7 +121,7 @@ export const zh: typeof en = {
     appsHint: '这台 Host 上的所有 IM 应用，以及通过它回复的 Bot。',
     empty: '还没有 IM 应用',
     emptyHint:
-      '先在电脑上添加 IM 应用（DeepSeekBot 设置 → IM 应用），然后就能在这里把它绑定到 Bot。',
+      '先在电脑上添加 IM 应用（DeepSeekBot 设置 → IM 与协作），然后就能在这里把它绑定到 Bot。',
     connected: '已连接',
     disconnected: '未连接',
     unbound: '未绑定',
@@ -155,8 +158,8 @@ export const zh: typeof en = {
       pending > 0
         ? `${pending} 人等你审批`
         : approved > 0
-          ? `已配对 ${approved} 人`
-          : '还没有人配对',
+          ? `已批准 ${approved} 人`
+          : '还没有批准任何人',
     identities: 'IM 账号',
     identitiesHint: '别人给这些账号发消息，就能找到这个 Bot。',
     noIdentities: '这个 Bot 还没有绑定 IM 应用。',
@@ -168,19 +171,19 @@ export const zh: typeof en = {
         unavailable: '无法接收',
       })[state] ?? state,
     pending: '等你审批',
-    pendingHint: '给这个 Bot 发了消息、申请配对的人。',
+    pendingHint: '想联系这个 Bot、提交了申请的人。',
     noPending: '没有待审批的人。',
-    approved: '已配对的人',
-    noApproved: '还没有人配对。',
+    approved: '已批准的人',
+    noApproved: '还没有批准任何人。',
     history: '以前的申请',
     loadFailed: '读取外部联系人失败。',
     unknownPerson: '未知用户',
-    noRole: '未设角色',
-    management: '管理授权',
+    noRole: '没有角色',
+    management: '管理能力',
     status: (status: string): string =>
       ({
         pending: '待审批',
-        approved: '已配对',
+        approved: '已批准',
         rejected: '已拒绝',
         revoked: '已移除',
         expired: '已过期',
@@ -212,9 +215,10 @@ export const zh: typeof en = {
       })[capability] ?? capability,
     approve: '批准',
     reject: '拒绝',
-    revoke: '移除配对',
+    revoke: '移除批准',
     revokeTitle: (name: string) => `移除 ${name}？`,
-    revokeBody: '之后 Bot 不会再回复对方，除非对方重新申请配对。',
+    revokeBody: '只移除这次聊天批准，其他 Bot 或 App 上的批准仍然有效。',
+    revokeManagementBody: '只移除这次批准的管理能力，角色给的能力和聊天批准仍然有效。',
     changed: '这个申请已经变了，已重新读取，再确认一次。',
     failed: '没有保存成功。',
     gone: '这个申请已经不在了。',

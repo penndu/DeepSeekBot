@@ -16,7 +16,10 @@ import { randomUUID } from 'node:crypto';
 import { createInboundMessaging } from './inbound.js';
 import { createMessagingTyping } from './typing.js';
 import { createMessagingFeedback } from './feedback.js';
-import { createBotSourcePolicyStore, type BotSourcePolicyStore } from '../runtime/source-policy.js';
+import {
+  createBotSourcePolicyStore,
+  type BotSourcePolicyStore,
+} from '../channels/bot-source-policy-store.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { CONNECTOR_TYPES as TELEMETRY_CONNECTOR_TYPES } from '../telemetry/events.js';
 import type { TelemetryCapture } from '../telemetry/service.js';
@@ -718,7 +721,8 @@ export function createOutboundMessaging(options: OutboundMessagingOptions): Outb
     channelBridges: outboundSnapshot.channelBridges,
     deletionDependencies: outboundGrants.deletionDependencies,
     disableBot: outboundGrants.disableBot,
-    apps: outboundSnapshot.apps,
+    apps: () => outboundSnapshot.apps(),
+    appInventory: (providerId) => outboundSnapshot.appInventory(providerId),
     connections: outboundSnapshot.connections,
     setups: outboundSnapshot.setups,
     snapshot: outboundSnapshot.snapshot,

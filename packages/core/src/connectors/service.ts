@@ -151,6 +151,8 @@ export class ConnectorService {
   readonly remote: RemoteMcpConnectors;
   readonly google: GoogleConnectors;
 
+  #keyRevision = 0;
+
   constructor(options: {
     store: ConnectorStore;
     credentials: () => Credentials | undefined;
@@ -387,6 +389,7 @@ export class ConnectorService {
       payload: { apiKey: key, userId },
     }));
     this.#config = Promise.resolve({ apiKey: key, userId });
+    this.#keyRevision += 1;
     this.#log('key-set');
     this.#changed();
     return this.view();
@@ -395,6 +398,7 @@ export class ConnectorService {
   async clearKey(): Promise<ConnectorsView> {
     await this.#native().deleteRecord(CONFIG_KEY);
     this.#config = Promise.resolve(undefined);
+    this.#keyRevision += 1;
     this.#log('key-cleared');
     this.#changed();
     return this.view();
@@ -650,13 +654,17 @@ export class ConnectorService {
     if (account === undefined)
       throw new ConnectorError('not-found', 'The App connection does not exist.');
     const grant = this.#store.grants(botSlug).find((record) => record.accountId === accountId);
-    const effective = this.forBot(botSlug).find(
+    const connectors =
+      account.provider === 'google' ? this.googleForBot(botSlug) : this.forBot(botSlug);
+    const effective = connectors.find(
       (connector) => connector.accountId === accountId && connector.status === 'active',
     );
     const source =
       account.provider === 'mcp' && account.access !== undefined ? 'account-sign-in' : 'bot-grant';
     const permissionsSource =
       grant === undefined ? 'no-bot-grant' : effective === undefined ? 'account-inactive' : source;
+    const writeCappedByConsent =
+      account.provider === 'google' && grant?.access === 'write' && effective?.access === 'read';
     const { read, write, grant: manage } = connectorCapabilities(accountId);
     return {
       botSlug,
@@ -673,7 +681,11 @@ export class ConnectorService {
         {
           capability: write,
           allowed: effective?.access === 'write',
-          source: permissionsSource,
+          source: writeCappedByConsent ? 'google-consent' : permissionsSource,
+          ...(writeCappedByConsent && {
+            reason:
+              'Write access was granted, but Google consent is read-only. Reconnect with write access.',
+          }),
         },
         { capability: manage, allowed: false, source: 'host-owner-only' },
       ],
@@ -744,6 +756,18 @@ export class ConnectorService {
         if (found.get(grant.accountId) !== 'write') found.set(grant.accountId, grant.access);
       }
     return [...found].map(([accountId, access]) => ({ accountId, access }));
+  }
+
+  async forgetSession(botSlug: string, sessionId: string, url: string): Promise<void> {
+    for (const key of [botSlug, JSON.stringify([botSlug, sessionId])]) {
+      const cached = this.#sessions.get(key);
+      const session = await cached?.session.catch(() => undefined);
+      if (session?.url === url && this.#sessions.get(key) === cached) this.#sessions.delete(key);
+    }
+  }
+
+  keyRevision(): number {
+    return this.#keyRevision;
   }
 
   async session(

@@ -24,9 +24,12 @@ vi.mock('react-native', async () => ({
 vi.mock('@expo/ui/jetpack-compose', () => ({
   Host: ({ children }: { children: ReactNode }) => children,
   LoadingIndicator: () => createElement('i', { 'data-testid': 'native-loading' }),
-  CircularProgressIndicator: () => createElement('i', { 'data-testid': 'native-progress' }),
 }));
-vi.mock('@expo/ui/jetpack-compose/modifiers', () => ({ fillMaxSize: () => ({}) }));
+vi.mock('@expo/ui/jetpack-compose/modifiers', () => ({
+  fillMaxSize: () => ({}),
+  semantics: () => ({}),
+  size: () => ({}),
+}));
 import { LoadingIndicator } from '../src/ui/primitives/loading-indicator.android';
 import { t } from '../src/ui/strings';
 
@@ -44,7 +47,6 @@ it('shows the Material 3 loading indicator as one labelled progress node', async
     'Loading image',
   );
   await act(async () => root.render(<LoadingIndicator size="control" />));
-  expect(host.querySelector('[data-testid="native-progress"]')).not.toBeNull();
-  expect(host.querySelector('[data-testid="native-loading"]')).toBeNull();
+  expect(host.querySelector('[role="progressbar"] [data-testid="native-loading"]')).not.toBeNull();
   act(() => root.unmount());
 });

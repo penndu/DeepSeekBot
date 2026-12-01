@@ -199,6 +199,20 @@ export function checkCliParity({ surfaces, cliSource, baseline, readerMethods = 
   return errors;
 }
 
+export function checkSettingsCatalog(sections, cliSource, inventory) {
+  const errors = [];
+  const listed = new Set(inventory.groups.flatMap((group) => group.commands ?? []));
+  for (const section of sections) {
+    const commands = [...section.readWith, ...section.writeWith];
+    if (commands.length === 0 && !/^#\d+$/.test(section.issue ?? ''))
+      errors.push(`settings section ${section.id} needs a command or an issue reference`);
+    for (const command of commands)
+      if (!listed.has(command) && !cliSource.includes(`command: '${command}'`))
+        errors.push(`settings section ${section.id} references missing command ${command}`);
+  }
+  return errors;
+}
+
 function sourceFiles(directory) {
   const files = [];
   for (const entry of readdirSync(directory)) {
@@ -209,7 +223,9 @@ function sourceFiles(directory) {
   return files;
 }
 
-function main(root) {
+async function main(root) {
+  const { SETTINGS_SECTIONS } =
+    await import('../packages/host-client/src/shared/settings-catalog.ts');
   const read = (path) => readFileSync(join(root, path), 'utf8');
   const packages = readdirSync(join(root, 'packages')).map((name) =>
     join(root, 'packages', name, 'src'),
@@ -247,6 +263,7 @@ function main(root) {
   const errors = [
     ...checkCliParity({ surfaces, cliSource, baseline, readerMethods }),
     ...checkUiInventory(uiSurfaces, inventory, cliSource),
+    ...checkSettingsCatalog(SETTINGS_SECTIONS, cliSource, inventory),
   ];
   if (errors.length > 0) {
     for (const error of errors) process.stderr.write(`cli-parity ${error}\n`);
@@ -264,4 +281,4 @@ function main(root) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)
-  main(resolve(fileURLToPath(new URL('..', import.meta.url))));
+  await main(resolve(fileURLToPath(new URL('..', import.meta.url))));

@@ -174,6 +174,11 @@ export function createHostCoreOptions(
       return owner.create(path, 'Tob');
     },
     tobSettings: () => ctx.get('settings') as unknown as TobSettingsProvider | undefined,
+    liveSessionFolders: () =>
+      ctx.agents.list().flatMap((agent) => {
+        const cwd = agent.session.header.cwd;
+        return cwd !== undefined ? [{ sessionId: agent.session.id, cwd }] : [];
+      }),
     workspaces: () => ctx.get('workspaceRegistry') as unknown as DshWorkspaceLookup | undefined,
     sessionArchive: () =>
       ctx.get('workspaceRegistry') as unknown as NativeSessionArchive | undefined,

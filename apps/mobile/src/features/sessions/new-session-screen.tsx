@@ -8,13 +8,14 @@ import {
   loadWorkspaceOptions,
   resolveWorkspaceFolder,
 } from '@botharness/host-client/bot-settings';
+import { privateFolderRefused } from '@botharness/host-client/private-folders';
 import { MethodRefused, type HostClient } from '@botharness/host-client/client';
 import { createHostSession } from '@botharness/host-client/host-sessions';
 import { useMounted } from '../../ui/mounted';
 import { shownHostName } from '@botharness/host-client/ui/design/host-look';
 import { computerEnvironmentKey } from '../../host/conversation-environments';
 import { useHostSession, useHostSessions, useHostSnapshot } from '../../host/host-session';
-import { useConversationFilter } from '../../host/native-conversation-filter';
+import { useEnvironmentScope } from '../../host/environment-scope';
 import { useHostLook } from '../../host/native-host-look';
 import { Composer } from '../../ui/chat/composer';
 import {
@@ -64,7 +65,7 @@ export function NewSessionScreen({ stacked = false }: { stacked?: boolean }) {
   const insets = useSafeAreaInsets();
   const { saved } = useHostSession();
   const connected = useHostSessions();
-  const [scope] = useConversationFilter();
+  const [scope] = useEnvironmentScope();
   const computers = connected
     .filter(
       (host) =>
@@ -94,7 +95,7 @@ export function NewSessionScreen({ stacked = false }: { stacked?: boolean }) {
             <NewSessionLeading stacked={stacked} />
           </View>
           <View style={{ flex: 1, justifyContent: 'center', padding: space.x5 }}>
-            <Text tone="muted" style={{ textAlign: 'center' }}>
+            <Text variant="support" tone="muted" style={{ textAlign: 'center' }}>
               {saved != null && !canCreateNativeSession(saved) ? t.ownerOnly : t.noComputer}
             </Text>
           </View>
@@ -222,7 +223,13 @@ function NewSessionForm({
       if (!active.current) return;
       const left = createdSessionOf(cause);
       if (left !== undefined) setBlank(left);
-      setError(t.createFailed(errorText(cause)));
+      setError(
+        t.createFailed(
+          privateFolderRefused(cause)
+            ? strings.newFolderRefusal['private-folder']
+            : errorText(cause),
+        ),
+      );
     } finally {
       if (active.current) setBusy(false);
     }

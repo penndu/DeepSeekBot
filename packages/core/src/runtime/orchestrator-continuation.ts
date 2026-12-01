@@ -540,7 +540,11 @@ export function createOrchestratorContinuation(ports: OrchestratorContinuationPo
             throw new Error('The Routing Group switch was cancelled', { cause: error });
           if (next?.kind === 'exhausted')
             throw new RouteRestingError(next.rests, next.subscription);
-          if (next?.kind !== 'target') throw new RoutingGroupUnavailableError(error);
+          if (next?.kind !== 'target') {
+            if (error instanceof EngineRefusal && error.code === 'engine-member-unisolated')
+              throw error;
+            throw new RoutingGroupUnavailableError(error);
+          }
           if (
             attempted.size >= MAX_MIXED_GROUP_ATTEMPTS ||
             attempted.has(routingTargetRestKey(next.target))

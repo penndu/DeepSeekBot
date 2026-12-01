@@ -13,7 +13,7 @@ import {
   selectAssignmentRoute,
 } from '../../models/presets.js';
 import type { RoutingTarget } from '../../models/routing-groups.js';
-import { requireAssignmentSource } from '../../purge/fence.js';
+import { requireAssignmentSource } from '../../database/source-fence.js';
 import {
   ASSIGNMENT_DESCRIPTION_MAX_LENGTH,
   ASSIGNMENT_TITLE_MAX_LENGTH,
@@ -269,7 +269,7 @@ export function createAssignmentIntake(ports: AssignmentIntakePorts) {
       } catch (error) {
         if (error instanceof EngineLimitError)
           throw new AssignmentChoiceError('assignment-choice-resting', error.message);
-        if (error instanceof EngineRefusal)
+        if (error instanceof EngineRefusal && error.code !== 'engine-member-unisolated')
           throw new AssignmentChoiceError('assignment-choice-unavailable', error.message);
         throw error;
       }

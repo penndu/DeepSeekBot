@@ -1,6 +1,7 @@
 import type { useProfilePaging } from './profile-paging';
 import { NativePageHeader } from '../primitives/native-page-navigation';
-import { SelectionBar, SelectionIslands, SelectionScreenshot } from './message-selection-ui';
+import { SelectionBar, SelectionScreenshot } from './message-selection-ui';
+import { SelectionToolbar, SelectionToolbarSpace } from './selection-toolbar';
 import { selectionText } from './message-selection';
 import { Stack } from 'expo-router';
 import { Platform, View } from 'react-native';
@@ -67,14 +68,12 @@ import type {
   conversationHeader,
   conversationNotice,
 } from './conversation-header';
-import type { ConversationPresentation } from './conversation-screen';
 import { RequestCard } from './conversation-request-card';
 
 export function renderConversation({
   focused,
   islandFloor,
   overlaySettle,
-  presentation,
   t,
   theme,
   paging,
@@ -121,7 +120,6 @@ export function renderConversation({
   overlaySettle: ReturnType<typeof useOverlaySettle>;
   history: HistoryChrome;
   focused: boolean;
-  presentation: ConversationPresentation | undefined;
   t: ReturnType<typeof useStrings>;
   theme: ReturnType<typeof useDesignTheme>;
   paging: ReturnType<typeof useProfilePaging>;
@@ -324,7 +322,7 @@ export function renderConversation({
       <ChatOffline value={!online}>
         <GenuiViewHost value={client}>
           <GenuiInteraction value={genuiInteraction}>
-            {paging === undefined && presentation === undefined ? (
+            {paging === undefined ? (
               <Stack.Screen
                 options={{
                   ...chatStackOptions(theme.color.base),
@@ -335,30 +333,9 @@ export function renderConversation({
                         headerTitle: glassHeader ? () => nativeHeaderRow : '',
                         headerBackVisible: canGoBack && !headerIslands && !glassHeader,
                         unstable_headerRightItems: () =>
-                          !canOpenProfile || glassHeader
+                          headerActions === null || glassHeader
                             ? []
-                            : [
-                                {
-                                  type: 'button' as const,
-                                  label: t.openProfile,
-                                  identifier: 'chat-profile-button',
-                                  icon: { type: 'sfSymbol' as const, name: 'ellipsis' as const },
-                                  sharesBackground: placeCall !== undefined,
-                                  onPress: openProfile,
-                                },
-                                ...(placeCall === undefined
-                                  ? []
-                                  : [
-                                      {
-                                        type: 'button' as const,
-                                        label: t.call.button,
-                                        identifier: 'chat-call-button',
-                                        icon: { type: 'sfSymbol' as const, name: 'phone' as const },
-                                        sharesBackground: true,
-                                        onPress: placeCall,
-                                      },
-                                    ]),
-                              ],
+                            : [{ type: 'custom' as const, element: headerActions }],
                         unstable_headerLeftItems: () =>
                           glassHeader
                             ? []
@@ -468,12 +445,7 @@ export function renderConversation({
                       {android ? noticeView : null}
                       {missingGroup ? null : pickedTools !== undefined ? (
                         android ? (
-                          <SelectionIslands
-                            {...(composable ? { reply: { onPress: pickedTools.onReply } } : {})}
-                            {...(activeChannel && saved
-                              ? { feedback: { onPress: pickedTools.onFeedback } }
-                              : {})}
-                          />
+                          <SelectionToolbarSpace />
                         ) : (
                           <SelectionBar {...pickedTools} />
                         )
@@ -588,6 +560,17 @@ export function renderConversation({
                     })
                   )}
                 </ChatTimelineFrame>
+                {android && !missingGroup && pickedTools !== undefined ? (
+                  <SelectionToolbar
+                    count={pickedTools.count}
+                    onCopy={pickedTools.onCopy}
+                    onScreenshot={pickedTools.onScreenshot}
+                    {...(composable ? { reply: { onPress: pickedTools.onReply } } : {})}
+                    {...(activeChannel && saved
+                      ? { feedback: { onPress: pickedTools.onFeedback } }
+                      : {})}
+                  />
+                ) : null}
               </ChatBackdrop>
               {android ? (
                 <ConversationTopBar

@@ -38,6 +38,14 @@ const styles = stylex.create({
 });
 
 export function auditLabel(t: BotHarnessTranslate, row: AuditRecord): string {
+  if (row.kind === 'host-setting') {
+    if (row.memberEnginesAllowed !== undefined)
+      return t(
+        row.memberEnginesAllowed ? 'team.audit.memberEnginesOn' : 'team.audit.memberEnginesOff',
+        { viewer: row.viewerName },
+      );
+    return t('team.audit.hostSetting', { viewer: row.viewerName, object: row.objectName });
+  }
   return row.action === undefined
     ? t('team.audit.entry', {
         viewer: row.viewerName,
@@ -76,7 +84,7 @@ export function AuditLogSection({
     return () => controller.abort();
   }, [call]);
   return (
-    <SettingsSection title={t('team.audit.title')}>
+    <SettingsSection>
       <div ref={mount}>
         <SettingsRow
           title={t('team.audit.integrity')}
@@ -159,7 +167,7 @@ export function PrivateContentSection({
 }): ReactElement {
   const [open, setOpen] = useState(false);
   return (
-    <SettingsSection title={t('team.private.title')}>
+    <SettingsSection>
       <SettingsRow
         title={t('team.private.open')}
         description={t('team.private.listBody')}

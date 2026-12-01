@@ -2,7 +2,7 @@ import { Button } from './ds/button.js';
 import { useState, useSyncExternalStore, type KeyboardEvent, type ReactElement } from 'react';
 import type { Shortcuts, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client';
 import * as stylex from '@stylexjs/stylex';
-import type { BotModeSettingRowProps } from './bot-mode-setting-rows.js';
+import type { DeviceSettingRowProps } from './bot-mode-setting-rows.js';
 import { space } from './ds/tobs.stylex.js';
 import { Note } from './ds/note.js';
 import type { ShortcutBindings } from './shortcut-bindings.js';
@@ -39,7 +39,7 @@ export function KeyboardSettings({
   useBotModePrefs,
   shortcutBindings,
   shortcuts,
-}: Pick<BotModeSettingRowProps, 't' | 'useBotModePrefs'> & {
+}: Pick<DeviceSettingRowProps, 't' | 'useBotModePrefs'> & {
   shortcutBindings: ShortcutBindings;
   shortcuts: Shortcuts;
 }): ReactElement {

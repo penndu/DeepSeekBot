@@ -48,18 +48,20 @@ export function MarketplaceDetail({
           <Text variant="title" strong selectable>
             {bot.displayName ?? bot.name}
           </Text>
-          <Text tone="muted" selectable>
+          <Text variant="support" tone="muted" selectable>
             {bot.fullName}
           </Text>
           {bot.description ? <Text selectable>{bot.description}</Text> : null}
           {bot.roles.length > 0 ? <Text selectable>{bot.roles.join(' · ')}</Text> : null}
           {bot.topics.length > 0 ? (
-            <Text tone="muted" selectable>
+            <Text variant="support" tone="muted" selectable>
               {bot.topics.join(' · ')}
             </Text>
           ) : null}
-          <Text tone="muted">{t.marketplace.stars(bot.stars)}</Text>
-          <Text selectable tone="muted">
+          <Text variant="support" tone="muted">
+            {t.marketplace.stars(bot.stars)}
+          </Text>
+          <Text variant="support" selectable tone="muted">
             {t.marketplace.revision(detail.commitSha?.slice(0, 12) ?? t.marketplace.noRevision)}
           </Text>
           <Button
@@ -76,7 +78,9 @@ export function MarketplaceDetail({
       {detail.readme ? (
         <MarkdownView source={detail.readme} onOpenLink={openLink} />
       ) : (
-        <Text tone="muted">{t.marketplace.noReadme}</Text>
+        <Text variant="support" tone="muted">
+          {t.marketplace.noReadme}
+        </Text>
       )}
     </View>
   );

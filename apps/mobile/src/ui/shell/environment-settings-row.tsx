@@ -8,7 +8,7 @@ import {
   conversationEnvironments,
 } from '../../host/conversation-environments';
 import { useHostSession } from '../../host/host-session';
-import { useConversationFilter } from '../../host/native-conversation-filter';
+import { useEnvironmentScope } from '../../host/environment-scope';
 import { useHostLook } from '../../host/native-host-look';
 import { SHEET_GROUP } from '../chat/sheet';
 import { SettingsRow } from '../primitives/settings-row';
@@ -18,7 +18,7 @@ export function EnvironmentSettingsRow() {
   const t = useStrings();
   const router = useRouter();
   const { hosts, saved } = useHostSession();
-  const [filter] = useConversationFilter();
+  const [filter] = useEnvironmentScope();
   const cloud = useCloudSnapshot();
   const recentLook = useHostLook(saved?.hostId);
   const directory = useCloudConversations();
@@ -57,7 +57,7 @@ export function EnvironmentSettingsRow() {
 export function useEnvironmentFooter(): string | undefined {
   const t = useStrings();
   const { saved } = useHostSession();
-  const [filter] = useConversationFilter();
+  const [filter] = useEnvironmentScope();
   const look = useHostLook(saved?.hostId);
   if (saved == null) return undefined;
   const name = shownHostName(look, saved.hostName);

@@ -57,7 +57,7 @@ export function PairingVerification({
           {title}
         </Text>
         {pairing.computerName ? (
-          <Text tone="muted" style={{ textAlign: 'center' }}>
+          <Text variant="support" tone="muted" style={{ textAlign: 'center' }}>
             {pairing.computerName}
           </Text>
         ) : null}
@@ -116,7 +116,9 @@ export function PairingVerification({
         />
       )}
       {details && !pairing.paired ? (
-        <Text tone="muted">{t.pairingVerification.explanation}</Text>
+        <Text variant="support" tone="muted">
+          {t.pairingVerification.explanation}
+        </Text>
       ) : null}
     </ScrollView>
   );
