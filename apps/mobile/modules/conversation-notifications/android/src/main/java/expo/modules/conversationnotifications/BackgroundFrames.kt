@@ -1,9 +1,9 @@
 package expo.modules.conversationnotifications
 
-import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Choreographer.FrameCallback
+import androidx.core.os.HandlerCompat
 import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.internal.ChoreographerProvider
 import com.facebook.react.internal.ChoreographerProvider.Choreographer
@@ -70,7 +70,7 @@ internal object BackgroundFramesProvider : ChoreographerProvider {
   override fun getChoreographer(): Choreographer {
     UiThreadUtil.assertOnUiThread()
     val system = android.view.Choreographer.getInstance()
-    val handler = Handler(Looper.getMainLooper())
+    val handler = HandlerCompat.createAsync(Looper.getMainLooper())
     return BackgroundFrames(
       object : Choreographer {
         override fun postFrameCallback(callback: FrameCallback) = system.postFrameCallback(callback)
