@@ -13,6 +13,7 @@ import Animated, {
 import { Pressable } from './press';
 import { haptic } from '../haptics';
 import { useDesignTheme, type DesignTheme } from '../design/theme';
+import { useMounted } from '../mounted';
 import { spring } from '../design/motion';
 import { contrast } from '../design/resolve-theme';
 import { space, swipeRow } from '../design/tokens';
@@ -98,7 +99,12 @@ export function SwipeRow({
   const width = useSharedValue(0);
   const armed = useSharedValue(false);
   const [open, setOpen] = useState(false);
-  const [engaged, setEngaged] = useState(false);
+  const [engaged, setEngaged] = useState(fullSwipe);
+  const prepare = useMounted<unknown>(() => {
+    if (engaged || typeof requestIdleCallback === 'undefined') return;
+    const idle = requestIdleCallback(() => setEngaged(true));
+    return () => cancelIdleCallback(idle);
+  }, [engaged]);
   const reveal = swipeRow.actionWidth * actions.length;
   const iconSize = theme.type.body.line;
   const self = useRef<() => void>(() => undefined);
@@ -180,6 +186,7 @@ export function SwipeRow({
   const first = actions[0];
   return (
     <View
+      ref={prepare}
       testID={testID}
       onLayout={(event) => {
         width.value = event.nativeEvent.layout.width;
@@ -202,7 +209,7 @@ export function SwipeRow({
             stripStyle,
           ]}
         >
-          {(fullSwipe || engaged ? actions : []).map((action, index) => {
+          {(engaged ? actions : []).map((action, index) => {
             const { fill, ink } = colors(theme, action.tone);
             return (
               <Pressable
