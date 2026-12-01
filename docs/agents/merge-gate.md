@@ -32,17 +32,18 @@ gate status <pr> [--json]
   - a `package.json` field that could change which tool a check runs, including scripts and dependencies;
   - the lockfile, workspace file, `patches/` or `.npmrc`;
   - lint, format or typecheck configuration or ignore files;
+  - a TypeScript declaration file (`.d.ts`, `.d.mts`, `.d.cts`), because `skipLibCheck` leaves it unchecked while it decides how other files check;
   - check baselines;
   - any file listed in `scripts/gate/verifier-inventory.json`, or imported by one.
 
   The gate reads all of these rules from `main`, not from the PR.
 
 - **`unresolved verifier input` drops every PR.** A drop reason that starts this way means the gate can't trace a check on `main`. Fix `main`. Requeueing doesn't help.
-- **Keep the inventory current.** If you add or change a check, run `node scripts/gate/verifier-inventory.mjs --write` and then `--check`, with an up-to-date `origin/main`. Add new policy data files to `inputs` by hand. Add to `records` only with Vain's approval.
-- **After upgrading oxlint, oxfmt, TypeScript or pnpm:** run `pnpm lint`, `pnpm format:check` and `pnpm typecheck` under `strace -f -qq -s 4096 -e trace=file -o <log>` in the gate image, in a checkout at `/w/repo`. Then run `node scripts/gate/verifier-inventory.mjs --strace /w/repo <log>...`. It fails on any configuration lookup that no rule guards.
+- **Keep the inventory current.** A script that a check imports with a static path needs no entry: the gate traces it. If the inventory test reports an unlisted file, run `node scripts/gate/verifier-inventory.mjs --write` and then `--check`, with an up-to-date `origin/main`. Add new policy data files to `inputs` by hand. Add to `records` only with Vain's approval.
+- **After upgrading oxlint, oxfmt, TypeScript or pnpm:** run `pnpm lint`, `pnpm format:check` and `pnpm typecheck`, each with its own log, under `strace -f -qq -y -s 4096 -e trace=%file,%process,fchdir -o <log>` in the gate image, in a checkout at `/w/repo`. Run `git status` there first, or git rereads files it just checked out and the audit lists them. Then run `node scripts/gate/verifier-inventory.mjs --strace /w/repo <log>...`. It fails on any configuration lookup that no rule guards, and on a relative lookup whose directory the log doesn't show.
 - **Guardrail paths go through Vain.** The gate drops a PR that touches human merge guardrail paths (the `oneWayDoor` areas in `scripts/ci-plan.mjs`, including the gate itself) or carries `needs-human`. Pre-merge Evidence (#5772) will let permission changes through once it exists. Until then, Vain lands them the existing way.
 
-The gate runs `pnpm install --frozen-lockfile`, lint, format check and typecheck. It stops at the first failure, and `ci:status` prints that job's last lines. Tests, build and the rest of the CI Plan aren't part of the gate; they run in Post-merge Verification.
+The gate runs `pnpm install --frozen-lockfile`, lint, format check and typecheck. It stops at the first failure, and `ci:status` prints that job's last lines. Tests, build and the rest of the CI Plan aren't part of the gate; they run in [Post-merge Verification](#post-merge-verification).
 
 ## Landing (Vain)
 
@@ -100,3 +101,29 @@ To warm a new worker, start any run.
 Every job runs in a fresh container with only `CI=1` in its environment. Lint, format and typecheck also mount the worktree and its git metadata read-only, so parallel checks can't change the tree another check is reading, and every result describes the recorded Candidate Commit. Lint, format and typecheck containers also run with `--network none`: they have nothing to download, so an accidental reinstall fails at once instead of running lifecycle scripts, and PR code in those jobs can't reach the network. No model keys, tokens or ledger files are mounted.
 
 The gate reads PR state and fetches the repository with a read-only fine-grained token (`githubTokenFile`, Contents and Pull requests read-only, this repository only). git receives it through `GIT_CONFIG_*` environment variables, never argv. Without a token it reads anonymously, which works only while GitHub serves the repository publicly. The gate writes nothing to GitHub.
+
+## Post-merge Verification
+
+When the config has a `postMerge` section, the coordinator fetches `main` every minute and verifies its tip. At most one run is active. Commits that land during a run are verified together in the next one. The range starts at the last commit that passed, so a failing job stays selected until it passes.
+
+```bash
+gate status main   # last verified commit, failing jobs and the latest run; exits 1 while jobs fail
+```
+
+```json
+"postMerge": {
+  "image": "botharness-post-merge:local",
+  "jobs": ["build", "tests", "docs-site", "e2e-smoke", "mobile-export"],
+  "limits": { "cpus": 4, "memory": "8g", "cpu-shares": 256 },
+  "opsAlert": { "kind": "discord", "urlFile": "/srv/botharness-gate/ops-webhook" }
+}
+```
+
+- **Jobs.** The run installs dependencies, runs the build scripts that `allowBuilds` permits, and writes the CI Plan for the range with `scripts/gate/post-merge-plan.mjs`, taken from the tested commit. Every selected job gets a ledger record. A selected job that isn't in `jobs`, or that the gate has no command for (`android-native` and `private-relay`), is recorded as skipped. **A pass says nothing about a skipped job.** `gate status main` lists the jobs a pass covers and the selected ones that weren't run. Enabling another job verifies the whole tree again.
+- **Image.** Build it after the gate image: `docker build -t botharness-post-merge:local -f scripts/gate/Dockerfile.post-merge scripts/gate`. It adds Chromium, which tests with a real browser need. Both images use the Node version in `.node-version`, pinned by digest: on Node 24.22.3 27 tests failed because `fs.cp` changed.
+- **Enable a job only where it works.** The five jobs above passed in this image. `ui-visual` waits for re-rendered baselines (#5764). `confinement` fails because a container can't create the namespaces it needs. `perf-budget` hasn't been tried.
+- **Limits.** `limits` becomes `docker run` flags. Keep `cpu-shares` low so that Merge Gate jobs win when both run.
+- **Failures.** A failing job sends one alert. The same job alerts again only after a pass. A failed install, a killed job (exit 125 or 137) or a gate error isn't a failure of `main`: the run retries after 5 and 10 minutes and alerts after the third time on the same commit.
+- **Alerts.** `kind` is `discord`, `slack` or `lark`. Keep the webhook URL in a file only the gate user can read. Without `opsAlert`, alerts go to the service log. An alert that fails to send is retried every minute, even after a later commit passes. A crash between sending and recording an alert sends it twice. Nothing is posted to GitHub. A failed fetch of `main` only goes to the service log.
+
+Post-merge jobs run merged code with network access and a writable worktree. They mount no store, tokens or ledger. Their only environment is `CI=1` and the values in `POST_MERGE_JOBS`.

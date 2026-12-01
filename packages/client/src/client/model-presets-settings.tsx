@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactElement } from 'react';
+import { useMemo, useRef, useState, type ReactElement, type MutableRefObject } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import {
   DEFAULT_MODEL_PRESET_ID,
@@ -13,7 +13,7 @@ import {
 } from '@botharness/host-client/model-plans';
 import { cleanSub } from '@botharness/host-client/preset-sub';
 import type { BridgeActions } from './actions.js';
-import { bridgeHost, errorMessage, type BridgeCall } from './bridge.js';
+import { bridgeHost, BridgeCallError, errorMessage, type BridgeCall } from './bridge.js';
 import { CodexDeviceSignIn } from './codex-device-sign-in.js';
 import { Button } from './ds/button.js';
 import { ConfirmDialog, FormDialog } from './ds/form-dialog.js';
@@ -34,11 +34,18 @@ import { ListCard, ListCardItem } from './ds/list-card.js';
 import { RoutingGroupSettings, type RoutingGroupActions } from './routing-group-settings.js';
 import { canConfigureModels } from './team-bridge.js';
 import { useTeamMode } from './team-state.js';
+import { hostSettingsDrafts } from './host-settings-drafts.js';
 
 const styles = stylex.create({
   stack: { display: 'flex', flexDirection: 'column', gap: space.x1, minWidth: 0 },
   actions: { display: 'flex', flexWrap: 'wrap', gap: space.x2 },
 });
+
+interface PresetDraft {
+  dirty: boolean;
+  save(): Promise<boolean>;
+  discard(): void;
+}
 
 type Library = Awaited<ReturnType<typeof loadLibrary>>;
 type Editor = { kind: 'create' } | { kind: 'edit'; preset: ModelPreset };
@@ -99,19 +106,25 @@ function PresetEditor({
   library,
   call,
   owner,
+  secretsBlocked,
+  draftRef,
   t,
   onClose,
   onSaved,
   onRefreshed,
+  onUnconfirmed,
 }: {
   editor: Editor;
   library: Library;
   call: BridgeCall;
   owner: boolean;
+  secretsBlocked: boolean;
+  draftRef: MutableRefObject<PresetDraft | undefined>;
   t: BotHarnessTranslate;
   onClose(): void;
   onSaved(preset: ModelPreset): void;
   onRefreshed(preset: ModelPreset): void;
+  onUnconfirmed(): void;
 }): ReactElement {
   const preset = editor.kind === 'edit' ? editor.preset : undefined;
   const [revision, setRevision] = useState(preset?.revision);
@@ -132,6 +145,7 @@ function PresetEditor({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const api = useMemo(() => bridgeEngineApi(call), [call]);
   const engines = useSubscriptionEngines(true, api, true, true);
   const items = engineMenuItems(
@@ -139,14 +153,14 @@ function PresetEditor({
     engines.models,
     engines.signingIn,
     t,
-    owner,
-    engines.supportsDeviceSignIn,
+    owner && !secretsBlocked,
+    engines.supportsDeviceSignIn && !secretsBlocked,
   );
   const updateDraft = (change: (current: ModelDraft) => Partial<ModelDraft>) =>
     setDraft((current) => ({ ...current, ...change(current) }));
   const main = mainParts(draft);
-  const save = async (): Promise<void> => {
-    if (busy || main === undefined) return;
+  const save = async (): Promise<boolean> => {
+    if (busy || main === undefined || name.trim() === '' || unconfirmed) return false;
     const input = {
       name: name.trim(),
       ...main,
@@ -162,7 +176,14 @@ function PresetEditor({
           ? await createModelPreset(host, input)
           : await updateModelPreset(host, preset.id, revision ?? preset.revision, input),
       );
+      return true;
     } catch (cause) {
+      if (preset === undefined && !(cause instanceof BridgeCallError)) {
+        setUnconfirmed(true);
+        setError(t('environment.settings.createUnknown'));
+        onUnconfirmed();
+        return false;
+      }
       setError(errorMessage(cause));
       if (preset !== undefined) {
         const current = await loadModelPresetLibrary(host).then(
@@ -174,10 +195,20 @@ function PresetEditor({
           onRefreshed(current);
         }
       }
+      return false;
     } finally {
       setBusy(false);
     }
   };
+  const edited = JSON.stringify([name, draft, orchestratorEngine, sub]);
+  const opened = useRef(edited);
+  draftRef.current = { dirty: edited !== opened.current, save, discard: onClose };
+  const draftMount = useMountedResource<HTMLDivElement>(
+    () => () => {
+      draftRef.current = undefined;
+    },
+    [draftRef],
+  );
   return (
     <FormDialog
       title={
@@ -191,7 +222,7 @@ function PresetEditor({
       scroll
       labels={{ close: t('common.close'), cancel: t('common.cancel') }}
       submitLabel={t('modelPreset.save')}
-      submitDisabled={name.trim() === '' || main === undefined}
+      submitDisabled={name.trim() === '' || main === undefined || unconfirmed}
       busy={busy}
       error={error}
       onCancel={() => {
@@ -224,6 +255,7 @@ function PresetEditor({
         onSubChange={setSub}
         t={t}
       />
+      <div ref={draftMount} hidden />
       <div ref={engines.mount}>
         <CodexDeviceSignIn engines={engines} t={t} />
         {engines.signInUrl === undefined ? null : (
@@ -242,10 +274,14 @@ function PresetEditor({
 export function ModelPresetsSettings({
   call,
   actions,
+  hostId,
+  secretsBlocked = false,
   t,
 }: {
   call: BridgeCall;
   actions: RoutingGroupActions;
+  hostId?: string;
+  secretsBlocked?: boolean;
   t: BotHarnessTranslate;
 }): ReactElement {
   const viewer = useTeamMode(call)?.viewer;
@@ -280,6 +316,26 @@ export function ModelPresetsSettings({
       active = false;
     };
   }, [call, actions, loadAttempt]);
+  const draft = useRef<PresetDraft>();
+  const draftMount = useMountedResource<HTMLDivElement>(
+    () =>
+      hostId === undefined
+        ? undefined
+        : hostSettingsDrafts.register(hostId, {
+            dirty: () => draft.current?.dirty === true,
+            save: async () => {
+              const saved = (await draft.current?.save()) === true;
+              if (saved) draft.current = undefined;
+              return saved;
+            },
+            discard: () => {
+              const discarded = draft.current;
+              draft.current = undefined;
+              discarded?.discard();
+            },
+          }),
+    [hostId],
+  );
   const title = t('botSettings.section.modelPresets');
   const close = () => {
     setDialog(undefined);
@@ -355,7 +411,7 @@ export function ModelPresetsSettings({
   const pinned = library?.presets.filter((preset) => preset.id === DEFAULT_MODEL_PRESET_ID) ?? [];
   const others = library?.presets.filter((preset) => preset.id !== DEFAULT_MODEL_PRESET_ID) ?? [];
   return (
-    <SettingsRows>
+    <SettingsRows rootRef={draftMount}>
       <SettingsSection
         rootRef={mount}
         title={t('modelConfig.section.default')}
@@ -458,6 +514,8 @@ export function ModelPresetsSettings({
                 library={library}
                 call={call}
                 owner={viewer?.owner === true}
+                secretsBlocked={secretsBlocked}
+                draftRef={draft}
                 t={t}
                 onClose={close}
                 onSaved={(preset) => {
@@ -470,6 +528,7 @@ export function ModelPresetsSettings({
                   }));
                   close();
                 }}
+                onUnconfirmed={() => setLoadAttempt((attempt) => attempt + 1)}
                 onRefreshed={(preset) =>
                   editLibrary((current) => ({
                     ...current,

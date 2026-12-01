@@ -21,7 +21,7 @@ Everything else may stay blocked; Tobs answers 404 to any other path on that por
 
 ## Turn it on
 
-Bot settings → Connections → Add connection → Connect your phone to this computer → App installed, start connecting → Advanced methods → **Your own proxy or tunnel**. Enter the HTTPS address and choose **Save and check**. The page shows the local port to forward to. By default that port listens on `127.0.0.1`, so the proxy must run on the same computer; turn on **Accept forwarding from other LAN machines** when the proxy runs elsewhere on your LAN.
+Bot settings → Connections & devices → Add connection → Connect your phone to this computer → App installed, start connecting → Advanced methods → **Your own proxy or tunnel**. Enter the HTTPS address and choose **Save and check**. The page shows the local port to forward to. By default that port listens on `127.0.0.1`, so the proxy must run on the same computer; turn on **Accept forwarding from other LAN machines** when the proxy runs elsewhere on your LAN.
 
 CLI: `tobs private-ingress-enable --origin https://bot.example.com --confirm` (add `--lan` for a proxy on another machine), `tobs devices` for status (`privateTunnel.originPort` is the port to forward to), and `tobs private-ingress-disable --confirm`.
 
@@ -105,7 +105,7 @@ Use your own proxy with an internal name such as `https://bot.corp.internal`. No
 - **Internal DNS.** The name must resolve to the proxy for both the phone and this computer, for example through your company DNS or mDNS (`computer-name.local`).
 - **Certificate trust.** Issue the proxy certificate from your company CA and install that CA as trusted on the phones and on this computer through device management (MDM). Tobs only accepts certificates the operating system already trusts. It never imports a CA itself and never skips certificate checks.
 - **What you see if trust is missing.** This computer's check reports `tls` when the computer does not trust the certificate. The phone refuses pairing with "This phone does not trust the certificate…" and code `socket-tls`.
-- **When to use same-Wi-Fi instead.** If the phones join the same Wi-Fi as this computer, the encrypted local network mode (Settings → Connections → Manage → local access) needs no certificate, DNS or proxy and is the simplest choice.
+- **When to use same-Wi-Fi instead.** If the phones join the same Wi-Fi as this computer, the encrypted local network mode (Settings → Connections & devices → Manage → local access) needs no certificate, DNS or proxy and is the simplest choice.
 
 Verified 2026-11-09 on an iOS 27 Simulator with a test company CA: refusal without the CA, then pairing, a real reply and revocation over an mDNS `.local` name with the CA installed. Android is not yet verified.
 

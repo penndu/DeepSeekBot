@@ -78,6 +78,25 @@ describe('UI and CLI coverage inventory', () => {
     expect(cards).toEqual(rows);
   });
 
+  it('checks custom settings callbacks and pickers against their command mappings', () => {
+    const prefix = 'packages/client/src/client/';
+    const file = prefix + 'storage-settings.tsx';
+    const before = uiSurfacesFrom(file, 'storage.usage();');
+    const next = uiSurfacesFrom(file, 'storage.usage(); storage.previewMessages(scope);');
+    const inventory = {
+      groups: [group(before, { issue: undefined, commands: ['storage-usage'] })],
+    };
+    expect(checkUiInventory(next, inventory, "'storage-usage'")).toEqual([
+      expect.stringContaining('missing setting:' + file + ':storage.previewMessages'),
+    ]);
+    expect(uiSurfacesFrom(prefix + 'appearance-settings.tsx', '<ColorSchemePicker />;')).toEqual([
+      'setting:' + prefix + 'appearance-settings.tsx:ColorSchemePicker',
+    ]);
+    expect(
+      uiSurfacesFrom(prefix + 'connect-sign-in-block.tsx', '<Button onClick={onSignIn} />;'),
+    ).toEqual(['setting:' + prefix + 'connect-sign-in-block.tsx:onSignIn']);
+  });
+
   it('tracks constants, templates, shorthand paths, prefix routes and helper routes', () => {
     const host = 'packages/core/src/http.ts';
     const surfaces = uiSurfacesFrom(

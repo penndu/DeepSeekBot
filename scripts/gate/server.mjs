@@ -30,11 +30,12 @@ function send(response, status, body) {
   response.end(JSON.stringify(body));
 }
 
-export function createGateServer({ gate, token }) {
+export function createGateServer({ gate, token, postMerge }) {
   const routes = {
     'POST /queue': async (request) => gate.queue(await readJson(request)),
     'POST /landed': async (request) => gate.recordLanding(await readJson(request)),
     'GET /status': async (_request, url) => gate.status(Number(url.searchParams.get('pr'))) ?? null,
+    'GET /main': async () => postMerge?.status() ?? null,
     'GET /entries': async () => gate.entries(),
     'GET /eligible': async (_request, url) =>
       gate.eligibility({

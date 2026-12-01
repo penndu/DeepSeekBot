@@ -134,7 +134,7 @@ it('closes Bot Settings for DSH settings and reopens at IM apps when it returns'
       return () => undefined;
     },
   });
-  imApps.manage();
+  imApps.manage?.();
   expect(settings.getSnapshot().open).toBe(false);
   returned?.();
   expect(settings.getSnapshot()).toMatchObject({
@@ -145,7 +145,7 @@ it('closes Bot Settings for DSH settings and reopens at IM apps when it returns'
   });
   expect(imApps.takeNotice()).toBeUndefined();
 
-  imApps.manage();
+  imApps.manage?.();
   unavailable?.();
   expect(settings.getSnapshot()).toMatchObject({
     open: true,

@@ -69,6 +69,7 @@ export type WorkspaceSpace = {
   spaceId: string;
   name: string;
   canManage: boolean;
+  overridesPrivateFolder?: true;
 } & ({ kind: 'account'; ownerHumanId: string } | { kind: 'shared'; audience: SpaceAudience });
 type SpaceRow = z.infer<typeof rowSchema>;
 const botSchema = z.object({
@@ -81,6 +82,7 @@ const botSchema = z.object({
 });
 
 export class WorkspaceSpaces {
+  privateFolders?: import('./private-folders.js').PrivateFolders;
   readonly home: string;
   readonly botMemory: BotMemoryPlacement;
   constructor(
@@ -267,6 +269,7 @@ export class WorkspaceSpaces {
     let suffix = 2;
     while (this.rows().some((row) => row.space_id === spaceId) || existsSync(this.path(spaceId)))
       spaceId = 'shared/' + slug + '-' + suffix++;
+    const overridesPrivateFolder = this.privateFolders?.assertWorkspace(this.path(spaceId), human);
     this.ensureDirectory(spaceId);
     this.db.transaction(
       (connection) =>
@@ -276,7 +279,14 @@ export class WorkspaceSpaces {
       ['workspace-spaces'],
     );
     this.invalidate();
-    return { spaceId, kind: 'shared', name: normalized, audience, canManage: true };
+    return {
+      spaceId,
+      kind: 'shared',
+      name: normalized,
+      audience,
+      canManage: true,
+      ...(overridesPrivateFolder ? { overridesPrivateFolder: true } : {}),
+    };
   }
   update(
     human: HumanContext,

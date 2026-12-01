@@ -5,7 +5,7 @@
   "bot_management_grants": ["team"],
   "bot_schedule_firings": ["features/schedules"],
   "bot_schedules": ["runtime"],
-  "bot_source_policy_revisions": ["channels", "runtime"],
+  "bot_source_policy_revisions": ["channels"],
   "bot_source_wake_attempts": ["features/sessions"],
   "channel_change_epoch": ["runtime"],
   "channel_changes": ["team"],

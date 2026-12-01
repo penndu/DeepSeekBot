@@ -165,7 +165,6 @@ export const inject = [
 ];
 
 export const PANEL_ID = 'botharness' as MainPanelId;
-
 export function apply(ctx: ClientContext): void {
   const member = memberPage();
   ctx.effect(() => clearConversationDrafts);
@@ -369,6 +368,7 @@ export function apply(ctx: ClientContext): void {
             ctx.locale,
             desktopNotifications,
             shortcutBindings,
+            companion,
           ),
     'botharness: selected-Client settings control',
   );
