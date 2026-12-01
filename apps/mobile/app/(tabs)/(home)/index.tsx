@@ -72,6 +72,7 @@ import { useFloatingTabInset } from '../../../src/ui/shell/floating-tab-inset';
 import { useStrings } from '../../../src/ui/strings';
 import { ListSkeleton } from '../../../src/ui/primitives/list-skeleton';
 import { PullToRefresh } from '../../../src/ui/primitives/pull-to-refresh';
+import { closeSwipeRow } from '../../../src/ui/primitives/swipe-row';
 import { useHideChromeOnScroll } from '../../../src/ui/shell/tab-chrome';
 
 import {
@@ -127,6 +128,7 @@ const HomeContent = memo(function HomeContent({
   const navigation = useNavigationContainerRef();
   const prepared = useRef<typeof client>(undefined);
   const pairingOffered = useRef(false);
+  useFocusEffect(useCallback(() => closeSwipeRow, []));
   useFocusEffect(
     useCallback(() => {
       if (client === undefined || prepared.current === client) return;
@@ -679,6 +681,7 @@ const HomeContent = memo(function HomeContent({
             <Animated.FlatList<HomeItem>
               {...(browsing ? pull : {})}
               onScroll={hideChrome}
+              onScrollBeginDrag={closeSwipeRow}
               {...(glassHeader
                 ? {
                     contentInsetAdjustmentBehavior: 'automatic' as const,

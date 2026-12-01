@@ -446,6 +446,7 @@ export const swipeRow = {
   start: 12,
   verticalFail: 12,
   fullRatio: 0.55,
+  resistance: 0.2,
   flick: 1200,
 } as const;
 

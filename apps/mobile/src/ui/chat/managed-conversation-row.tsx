@@ -9,6 +9,7 @@ import type { DeletionTarget } from '../../host/deletion';
 import type { Inbox } from '@botharness/host-client/inbox';
 import type { HostLook } from '@botharness/host-client/ui/design/host-look';
 import { ItemMenu } from '../primitives/item-menu';
+import { SwipeRow } from '../primitives/swipe-row';
 import { conversationPeek } from '../shell/conversation-peek';
 import { conversationHref, openConversation } from '../shell/open-conversation';
 import {
@@ -19,6 +20,7 @@ import {
 import { conversationMenu } from './conversation-menu';
 import { conversationMenuEntries } from './conversation-menu-entries';
 import { ConversationRow } from './conversation-row';
+import { conversationSettingsHref, conversationSwipeActions } from './conversation-swipe';
 import { titleOf, type Conversation } from './conversations';
 
 export function ManagedConversationRow({
@@ -86,6 +88,14 @@ export function ManagedConversationRow({
         },
       })
     : [];
+  const settings = hostId === undefined ? undefined : conversationSettingsHref(row, hostId);
+  const swipeActions = client
+    ? conversationSwipeActions(row, {
+        ...state,
+        onAction,
+        onSettings: settings === undefined ? undefined : () => router.push(settings),
+      })
+    : [];
   const common = {
     row,
     now: new Date(),
@@ -104,22 +114,29 @@ export function ManagedConversationRow({
           ?.id ?? null,
       ),
     );
-  if (conversationPeek || Platform.OS === 'android')
-    return (
-      <ConversationRow
-        {...common}
-        previewHref={conversationPeek && hostId ? conversationHref(row, hostId) : undefined}
-        menuActions={actions}
-        onLongPress={conversationPeek ? undefined : openMenu}
-        onMenu={openMenu}
-        onPress={openChannel}
-      />
-    );
   return (
-    <ItemMenu title={titleOf(row)} actions={actions}>
-      {(open) => (
-        <ConversationRow {...common} onLongPress={open} onMenu={open} onPress={openChannel} />
+    <SwipeRow
+      actions={swipeActions}
+      contextMenu={false}
+      fullSwipe={false}
+      testID={`conversation-swipe-${row.key}`}
+    >
+      {conversationPeek || Platform.OS === 'android' ? (
+        <ConversationRow
+          {...common}
+          previewHref={conversationPeek && hostId ? conversationHref(row, hostId) : undefined}
+          menuActions={actions}
+          onLongPress={conversationPeek ? undefined : openMenu}
+          onMenu={openMenu}
+          onPress={openChannel}
+        />
+      ) : (
+        <ItemMenu title={titleOf(row)} actions={actions}>
+          {(open) => (
+            <ConversationRow {...common} onLongPress={open} onMenu={open} onPress={openChannel} />
+          )}
+        </ItemMenu>
       )}
-    </ItemMenu>
+    </SwipeRow>
   );
 }
