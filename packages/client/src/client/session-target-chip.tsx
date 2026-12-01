@@ -76,7 +76,10 @@ export function sessionTargetChipData({
   };
 }
 
-export function SessionAccountChip(props: SessionTargetChipProps) {
+export function SessionAccountChip({
+  folds = false,
+  ...props
+}: SessionTargetChipProps & { folds?: boolean }) {
   const { accountTitle, model } = sessionTargetChipData(props);
   if (accountTitle === undefined) return null;
   const external = props.t('engine.externalLabel');
@@ -92,8 +95,11 @@ export function SessionAccountChip(props: SessionTargetChipProps) {
           externalLabel={external}
         />
       }
+      folds={folds}
       label={accountTitle}
-      title={[accountTitle, model?.label, external].filter(Boolean).join(' · ')}
+      title={[accountTitle, props.catalog === undefined ? undefined : model?.label, external]
+        .filter(Boolean)
+        .join(' · ')}
     />
   );
 }

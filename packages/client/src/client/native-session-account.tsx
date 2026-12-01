@@ -35,7 +35,7 @@ export function NativeSessionAccount({
     <>
       <span ref={mount} hidden aria-hidden="true" />
       {session?.sessionId !== sessionId ? null : (
-        <SessionAccountChip target={session.currentTarget} engine={session.engine} t={t} />
+        <SessionAccountChip target={session.currentTarget} engine={session.engine} folds t={t} />
       )}
     </>
   );
