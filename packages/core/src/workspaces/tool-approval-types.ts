@@ -110,6 +110,7 @@ export type TrackedCall = ToolApprovalRequestCard &
     automatic?: boolean;
     automaticPrefix?: boolean;
     requireExplicitApproval?: boolean;
+    beforeApprove?(human: import('../humans/context.js').HumanContext): Promise<boolean>;
     humanReviewed?: boolean;
     reviewerApproved?: boolean;
     authorizationScope?: () => string;
