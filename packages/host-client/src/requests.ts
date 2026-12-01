@@ -3,6 +3,10 @@ import {
   type ConnectorActionSummary,
 } from '@botharness/host-protocol/connector-action';
 import {
+  parseConnectorRuleOffer,
+  type ConnectorRuleOffer,
+} from '@botharness/host-protocol/connector-rule';
+import {
   answerUserQuestion,
   decideToolApproval,
   readToolApprovalStatus,
@@ -64,6 +68,7 @@ export interface ApprovalRequest extends RequestRef {
   canDecide?: boolean;
   connectorRequest?: ConnectorRequestView;
   connectorAction?: ConnectorActionSummary;
+  connectorRule?: ConnectorRuleOffer;
 }
 
 export type ApprovalContent = Pick<
@@ -76,6 +81,7 @@ export type ApprovalContent = Pick<
   | 'effects'
   | 'connectorRequest'
   | 'connectorAction'
+  | 'connectorRule'
 >;
 
 export function approvalContent(value: unknown): ApprovalContent | undefined {
@@ -94,15 +100,21 @@ export function approvalContent(value: unknown): ApprovalContent | undefined {
       : undefined;
   const connectorAction =
     'connectorAction' in value ? parseConnectorActionSummary(value.connectorAction) : undefined;
+  const connectorRule =
+    connectorAction !== undefined && 'connectorRule' in value
+      ? parseConnectorRuleOffer(value.connectorRule)
+      : undefined;
   return {
     ...(connectorRequest === undefined ? {} : { connectorRequest }),
     ...(connectorAction === undefined ? {} : { connectorAction }),
+    ...(connectorRule === undefined ? {} : { connectorRule }),
     toolName: value.toolName,
     ...(effects === undefined ? {} : { effects }),
     role: value.role,
     cwd: value.cwd,
     input: value.input,
-    allowAlways: 'allowAlways' in value && value.allowAlways === true,
+    allowAlways:
+      ('allowAlways' in value && value.allowAlways === true) || connectorRule !== undefined,
   };
 }
 
@@ -169,6 +181,7 @@ export async function loadApproval(client: HostClient, ref: RequestRef): Promise
     allowAlways: card.allowAlways === true,
     ...(card.connectorRequest === undefined ? {} : { connectorRequest: card.connectorRequest }),
     ...(card.connectorAction === undefined ? {} : { connectorAction: card.connectorAction }),
+    ...(card.connectorRule === undefined ? {} : { connectorRule: card.connectorRule }),
     ...(approval?.masked === false && approval.canDecide === false ? { canDecide: false } : {}),
     status:
       decision !== undefined

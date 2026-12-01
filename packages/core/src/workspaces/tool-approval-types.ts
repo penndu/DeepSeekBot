@@ -13,6 +13,8 @@ import type {
 import type { ToolApprovalActor } from './tool-approval-actor.js';
 import type { ToolEffects } from './tool-effects.js';
 import type { ConnectorActionSummary } from '@botharness/host-protocol/connector-action';
+import type { ConnectorRuleOffer } from '@botharness/host-protocol/connector-rule';
+import type { ConnectorCallActions } from '../kernel/connector-call-action.js';
 import type { ConnectorRequestPreview } from '../connectors/service.js';
 
 export type { ConnectorRequestPreview };
@@ -53,6 +55,7 @@ export interface ToolApprovalRequestCard {
   botCreatePreview?: BotCreatePreview;
   connectorRequest?: ConnectorRequestPreview;
   connectorAction?: ConnectorActionSummary;
+  connectorRule?: ConnectorRuleOffer;
   allowAlways?: boolean;
 }
 
@@ -108,6 +111,8 @@ export type TrackedCall = ToolApprovalRequestCard &
     reviewerApproved?: boolean;
     authorizationScope?: () => string;
     origin?: ToolApprovalOrigin;
+    connectorActions?: ConnectorCallActions;
+    delegated?: true;
     rememberable?: boolean;
     remembered?: boolean;
     execution: ToolExecution;

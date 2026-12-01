@@ -11,13 +11,14 @@ import {
   shellApprovalInput,
   shellPrefixScope,
 } from './shell-approval-prefix.js';
-import type { ToolApprovalRuleStore } from './tool-approval-rules.js';
-import type { Pending, TrackedCall } from './tool-approval-types.js';
+import type { ToolApprovalRuleStore, ToolRuleKind } from './tool-approval-rules.js';
+import type { Pending, ToolApprovalDecision, TrackedCall } from './tool-approval-types.js';
 
 export type ToolApprovalPolicyOptions = {
   fullAccess?: boolean;
-  standingRule?: 'none' | 'ordinary' | 'explicit';
+  standingRule?: 'none' | 'ordinary' | 'explicit' | 'connector';
   reviewer?: boolean;
+  connectorRule?: boolean;
 };
 
 export function toolApprovalPolicy(
@@ -34,7 +35,12 @@ export function toolApprovalPolicy(
     fullAccess: options.fullAccess === true,
     standingRule: options.standingRule ?? 'none',
     reviewer: options.reviewer === true,
-    rememberable: tracked.rememberable === true,
+    rememberable:
+      tracked.connectorActions === undefined
+        ? tracked.rememberable === true
+        : options.connectorRule === true,
+    connector: tracked.connectorActions !== undefined,
+    delegated: tracked.delegated === true,
   });
 }
 
@@ -119,4 +125,31 @@ export async function commitShellPrefixDecision({
   tracked.humanReviewed = true;
   pending.notice.savedPrefixRuleIds = prepared.rules.map((rule) => rule.id);
   return true;
+}
+
+type SavedOutcome = Exclude<ToolApprovalDecision['outcome'], 'allowed-always-prefix'>;
+
+export function decidedRuleKind(
+  outcome: SavedOutcome,
+  eachUse: boolean,
+  secretCli: boolean,
+): Exclude<ToolRuleKind, 'prefix'> | undefined {
+  if (eachUse) return undefined;
+  if (outcome === 'allowed-always-tool') return secretCli ? 'secret-cli' : 'tool';
+  if (outcome === 'allowed-always-exact') return secretCli ? 'secret-cli' : 'exact';
+  return outcome === 'allowed-always-all' ? 'all-opaque' : undefined;
+}
+
+export function toolDecisionBody(
+  outcome: SavedOutcome,
+  kind: Exclude<ToolRuleKind, 'prefix'> | undefined,
+  remember: boolean,
+): string {
+  if (outcome === 'rejected') return '已拒绝这一次工具调用';
+  if (remember) return '已批准并记住这个服务';
+  if (kind === undefined) return '已批准这一次工具调用';
+  if (kind === 'tool') return '已始终允许此工具并批准这一次调用';
+  return kind === 'secret-cli'
+    ? '已总是允许此类命令并批准这一次调用'
+    : '已保存自动批准规则并批准这一次调用';
 }

@@ -46,6 +46,15 @@ const resolutions = [
   'privateInputResolution',
 ] as const;
 
+function hiddenConnectorReview(review: Record<string, unknown>): Record<string, unknown> {
+  const { connector, ...rest } = review;
+  const apps = (Array.isArray(connector) ? connector : []).flatMap((entry) => {
+    const app = object(entry)?.['app'];
+    return typeof app === 'string' ? [app] : [];
+  });
+  return { ...rest, input: '', reason: [...new Set(apps)].join(', ') || 'App' };
+}
+
 const envelopeFields = new Set([
   'approval',
   'id',
@@ -135,6 +144,34 @@ export class TeamApprovals {
       });
     if (opaque === 'host-owner' && human.humanId !== this.roles.ownerContext().humanId)
       throw new TeamError('approval-not-allowed');
+  }
+
+  connectorRuleScope(botSlug: string): string | undefined {
+    const owner = this.botOwner(botSlug);
+    return owner === undefined
+      ? undefined
+      : JSON.stringify([owner, this.roles.ownerContext().humanId]);
+  }
+
+  maySaveConnectorRule(human: HumanContext, botSlug: string, toolName: string): boolean {
+    return human.caller !== 'bot' && this.canApprove(human, botSlug, approvalGate(toolName));
+  }
+
+  private seesConnectorReview(
+    human: HumanContext,
+    review: Record<string, unknown>,
+    channelId: string | undefined,
+  ): boolean {
+    const { botSlug, toolName } = review;
+    if (typeof botSlug !== 'string' || typeof toolName !== 'string') return false;
+    if (this.canApprove(human, botSlug, approvalGate(toolName))) return true;
+    const channel = channelId === undefined ? undefined : this.channels.get(channelId);
+    return (
+      channel?.type === 'group' &&
+      channel.deletedAt === undefined &&
+      this.access.usesChannelApprovalPolicy(channel.id) &&
+      this.access.allowsAction(human, channel.id, 'seeApprovals')
+    );
   }
 
   private active(human: HumanContext): boolean {
@@ -529,6 +566,9 @@ export class TeamApprovals {
             typeof author.displayName === 'string' ? author.displayName : undefined,
           ),
         );
+      const review = object(record['toolAutoApproval']);
+      if (review?.['connector'] !== undefined && !this.seesConnectorReview(human, review, channel))
+        Reflect.set(entry, 'toolAutoApproval', hiddenConnectorReview(review));
       const card = channel && message ? cardOf(channel, message) : undefined;
       if (
         !card &&
@@ -554,6 +594,12 @@ export class TeamApprovals {
         for (const field of kinds) {
           const request = object(record[field]);
           if (request) {
+            if (
+              request['connectorRule'] !== undefined &&
+              (typeof request['toolName'] !== 'string' ||
+                !this.maySaveConnectorRule(human, card.botSlug, request['toolName']))
+            )
+              Reflect.deleteProperty(Reflect.get(entry, field), 'connectorRule');
             Reflect.set(Reflect.get(entry, field), 'opaque', card.opaque);
             if (card.decidedBy) Reflect.set(Reflect.get(entry, field), 'decidedBy', card.decidedBy);
           }

@@ -747,6 +747,25 @@ export class ConnectorService {
     };
   }
 
+  ruleAuthority(botSlug: string, accountId: string): string | undefined {
+    const account = this.account(accountId);
+    const grant = this.#store.grants(botSlug).find((record) => record.accountId === accountId);
+    if (account?.status !== 'active' || grant?.access !== 'write') return undefined;
+    if (account.provider !== 'composio' && account.access !== 'write') return undefined;
+    return createHash('sha256')
+      .update(
+        JSON.stringify([
+          account.provider,
+          account.service,
+          account.externalId,
+          account.identity ?? null,
+          account.revision,
+          grant.grantedAt,
+        ]),
+      )
+      .digest('hex');
+  }
+
   onceGrants(botSlug: string): Array<{ accountId: string; access: ConnectorAccess }> {
     const found = new Map<string, ConnectorAccess>();
     for (const grants of this.#once.values())

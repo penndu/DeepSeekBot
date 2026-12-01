@@ -1,7 +1,12 @@
 import type { ApprovalRequest } from '@botharness/host-client/requests';
+import { connectorRuleText } from './chat/connector-action-lines';
 import { t } from './strings';
 
-export function alwaysNote(request: Pick<ApprovalRequest, 'toolName' | 'allowAlways'>): string {
+export function alwaysNote(
+  request: Pick<ApprovalRequest, 'toolName' | 'allowAlways' | 'connectorRule'>,
+): string {
+  if (request.connectorRule !== undefined)
+    return t.alwaysConnectorScope(request.connectorRule.actions.map(connectorRuleText));
   if (!request.allowAlways) return t.alwaysUnavailable;
   if (request.toolName === 'secret_cli') return t.alwaysKindScope;
   if (request.toolName === 'secret_mcp_connect') return t.alwaysServiceScope;

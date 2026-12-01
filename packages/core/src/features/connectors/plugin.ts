@@ -6,6 +6,7 @@ import * as mcpClient from '@deepseek-ai/dsh-mcp-client';
 import { defineTool, type ToolExecution } from '@deepseek-ai/dsh-tools';
 
 import { composioActionSummary } from '../../connectors/action-summary.js';
+import { composioRuleActions } from '../../connectors/rule-actions.js';
 import { CONNECTOR_CATALOG, matchesCatalog } from '../../connectors/catalog.js';
 import { COMPOSIO_READ_SERVICES } from '../../connectors/composio-reads.js';
 import {
@@ -271,9 +272,15 @@ export async function runComposioInvocation<T>({
   if (approve === undefined || agent === undefined)
     throw new Error('Human Tool Approval is unavailable.');
   const tracked = { ...execution, name: COMPOSIO_EXECUTE_TOOL, arguments: input };
-  const untrack = approve.track(tracked, 'each-use', false, undefined, undefined, {
-    requireExplicitApproval: true,
+  const untrack = approve.track(tracked, 'web-only', false, undefined, undefined, {
     authorizationScope: () => composioAuthorizationScope(service, botSlug, scope),
+    connectorActions: (approved) =>
+      composioRuleActions(approved, {
+        services: Object.keys(connectorAccessMap(service, botSlug, scope)),
+        accounts: composioAccounts(),
+        appName: (app) => service.appName(app),
+        authority: (accountId) => service.ruleAuthority(botSlug, accountId),
+      }),
     connectorAction: (approved) =>
       composioActionSummary(approved, {
         services: Object.keys(access),
@@ -814,7 +821,7 @@ export function mountConnectors(
             defineTool({
               name: 'connector_request',
               description:
-                'Ask the Owner to let you use one connected account listed as requestable by connector_catalog. The Owner approves or rejects it on a card that shows your reason. Ask for read unless the user asked you to send, create or change something there. A Composio app outside the featured ones has no reviewed reads: Read runs nothing there and Write calls need approval, so tell the user and let them choose instead of asking for write. A remote MCP account (service starting with mcp_) keeps the read or write access it was signed in with, whatever you ask for. After approval use the tool names it returns. A Google Workspace account may need the Owner to sign in again to approve Write access at Google. When no account fits, pass service from the catalog instead of account_id: the card asks the Owner to connect one first.',
+                'Ask the Owner to let you use one connected account listed as requestable by connector_catalog. The Owner approves or rejects it on a card that shows your reason. Ask for read unless the user asked you to send, create or change something there. A Composio app outside the featured ones has no reviewed reads: Read runs nothing there and each Write action needs approval, a saved Always allow or your Approval Template, so tell the user and let them choose instead of asking for write. A remote MCP account (service starting with mcp_) keeps the read or write access it was signed in with, whatever you ask for. After approval use the tool names it returns. A Google Workspace account may need the Owner to sign in again to approve Write access at Google. When no account fits, pass service from the catalog instead of account_id: the card asks the Owner to connect one first.',
               parameters: {
                 account_id: {
                   type: 'string',

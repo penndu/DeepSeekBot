@@ -2298,6 +2298,8 @@ deepseekbot appearance-reset --client-id <id> --expected-revision <appearance-re
 
 `tool-approval-decide ... --outcome allowed-always-tool` 对应网页的“总是允许”：批准本次并记住此 Bot、角色及当前授权范围中的当前工具。参数变化仍可匹配；其他工具和变化后的范围不能匹配。`tool-approval-rules` 返回 `tool` 类型；`tool-approval-rule-revoke --confirm` 撤销后恢复询问。旧 exact／broad／Secret 规则不改义。权限与策略变更、浏览器与电脑授权，以及 Tob 安装更新、重启和删除 Bot 均可用相同命令保存“总是允许”。这些操作使用独立范围，旧普通规则不会自动扩大权限；撤销规则或切换设备目标后恢复询问。Secret CLI 仍只记住程序、账号及环境变量名；MCP 服务记忆保留独立检查。
 
+连接器调用（自有 Google 客户端或 Composio）有自己的规则。可以“总是允许”时，请求带有 `connectorRule.actions`，列出每个会询问的操作的应用、操作和账号；`allowAlways` 仍为 `false`。此时 `tool-approval-decide ... --outcome allowed-always-tool` 为列出的每个操作和账号各存一条规则，并批准这一次。`tool-approval-rules` 返回类型 `exact` 并带 `connector`（`app`、`action`、`account`），用 `tool-approval-rule-revoke --confirm` 撤销。一条规则只覆盖此 Bot、角色和文件夹范围内的一个操作加一个账号；账号、登录、权限、Composio 密钥、Bot 所有者、Host 所有者或保存者的权限变化后失效。Full Access 不能答复这类调用，Bot 的审批模板可以。
+
 Full Access 保留原生 `ask`，使识别出的权限变更可以到达 Human；明确范围内的普通请求自动回答，不再逐次弹卡。不会扩大选定 mode／scope 或已有 Assignment 权限。原生 `never` 仍表示直接拒绝，没有绕过它。目录授权仍使用 `grant-request-approve --confirm`。
 
 Connect 使用 Noise XK 加密通道。`deepseekbot connect-status` 的 `connect.encryption` 字段包含 `protocol`、`required`、`state`、`publicKey` 和 Host 指纹；`state` 为 `negotiating`、`encrypted` 或 `disconnected`，仅开启 tunnel 不代表已有加密会话。`devices` 同时返回待批准的 `pendingKeys`。核对新设备显示的完整指纹与设备页后，使用 `deepseekbot device-approve-key --confirm -- <receipt> <公钥>` 批准准确的公钥；缺少确认或公钥无效会拒绝。配对链接、设备私钥和 bearer 不出现在这些状态输出中。

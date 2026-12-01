@@ -2,6 +2,7 @@ import type {
   ConnectorAction,
   ConnectorActionSummary,
 } from '@botharness/host-protocol/connector-action';
+import type { ConnectorRuleName } from '@botharness/host-protocol/connector-rule';
 import {
   connectorActionCount,
   connectorActionOthers,
@@ -21,7 +22,15 @@ export interface ConnectorActionLine {
 }
 
 function actionTitle(action: ConnectorAction): string {
-  return `${action.app} · ${action.verb === undefined ? action.action : t.action.verb[action.verb]}`;
+  return connectorRuleTitle({ ...action, account: '' });
+}
+
+export function connectorRuleTitle(rule: ConnectorRuleName): string {
+  return `${rule.app} · ${rule.verb === undefined ? rule.action : t.action.verb[rule.verb]}`;
+}
+
+export function connectorRuleText(rule: ConnectorRuleName): string {
+  return `${connectorRuleTitle(rule)} · ${rule.account}`;
 }
 
 function othersText(source: ConnectorAction | ConnectorActionSummary): string {

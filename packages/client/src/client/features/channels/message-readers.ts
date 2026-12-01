@@ -1,4 +1,8 @@
 import { parseConnectorActionSummary } from '@botharness/host-protocol/connector-action';
+import {
+  parseConnectorRuleNames,
+  parseConnectorRuleOffer,
+} from '@botharness/host-protocol/connector-rule';
 import { parseConnectorRequest } from '@botharness/host-client/shared/connector-request';
 import { readPrivateAccessNoticeDetails } from '@botharness/host-protocol/private-access-notice';
 import { parseAuthor } from '../../bridge-channel-author.js';
@@ -147,6 +151,8 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
           }
         : undefined;
     const connectorAction = parseConnectorActionSummary(request['connectorAction']);
+    const connectorRule =
+      connectorAction === undefined ? undefined : parseConnectorRuleOffer(request['connectorRule']);
     const connectorRequest = parseConnectorRequest(request['connectorRequest']);
     const effects = parseToolEffects(request['effects']);
     const review = asRecord(request['approvalReview']);
@@ -184,6 +190,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
       ...(botCreatePreview === undefined ? {} : { botCreatePreview }),
       ...(connectorRequest === undefined ? {} : { connectorRequest }),
       ...(connectorAction === undefined ? {} : { connectorAction }),
+      ...(connectorRule === undefined ? {} : { connectorRule }),
     };
   }
   let userQuestionRequest: ChannelMessage['userQuestionRequest'];
@@ -317,6 +324,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
         auto['outcome'] !== 'ask-human')
     )
       return undefined;
+    const connector = parseConnectorRuleNames(auto['connector']);
     toolAutoApproval = {
       botSlug: auto['botSlug'] as string,
       sessionId: auto['sessionId'] as string,
@@ -329,6 +337,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
         : {}),
       outcome: auto['outcome'],
       reason: auto['reason'] as string,
+      ...(connector === undefined ? {} : { connector }),
     };
   } else if (record['memberDeparture'] !== undefined) {
     const departure = asRecord(record['memberDeparture']);

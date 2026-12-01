@@ -5,6 +5,7 @@ import type {
 } from '../../host/approval-records';
 import { readableInput } from '@botharness/host-client/requests';
 import { shellPrefixHead } from '@botharness/host-client/shared/shell-approval-scope';
+import { connectorRuleTitle } from './connector-action-lines';
 import { t } from '../strings';
 
 const SUMMARY = 120;
@@ -67,20 +68,23 @@ export function historyDetail(entry: ApprovalHistoryEntry, now: number): string 
 }
 
 export function ruleTitle(rule: ApprovalRule): string {
+  if (rule.connector !== undefined) return connectorRuleTitle(rule.connector);
   return rule.kind === 'all-opaque' ? t.approvals.allTools : rule.toolName;
 }
 
 export function ruleDetail(rule: ApprovalRule): string {
   const target =
-    rule.kind === 'all-opaque'
-      ? t.approvals.allToolsDetail
-      : rule.kind === 'tool'
-        ? t.approvals.anyInput
-        : rule.kind === 'prefix'
-          ? t.approvals.startsWith(shellPrefixHead(rule.input))
-          : rule.kind === 'secret-cli'
-            ? secretCliSummary(rule.input)
-            : inputSummary(rule.input) || t.approvals.anyInput;
+    rule.connector !== undefined
+      ? rule.connector.account
+      : rule.kind === 'all-opaque'
+        ? t.approvals.allToolsDetail
+        : rule.kind === 'tool'
+          ? t.approvals.anyInput
+          : rule.kind === 'prefix'
+            ? t.approvals.startsWith(shellPrefixHead(rule.input))
+            : rule.kind === 'secret-cli'
+              ? secretCliSummary(rule.input)
+              : inputSummary(rule.input) || t.approvals.anyInput;
   const scope = rule.role === 'assignment' ? t.approvals.inAssignments : t.approvals.inChat;
   return [
     target,

@@ -2013,6 +2013,8 @@ Connectors Feature 注册目录、授权卡片操作、原生 Agent 挂载和引
 
 自有 Google 客户端和 Composio 的写操作经 Tool Approval 审批。登记调用时，Connector 域从审批绑定的完整参数生成 `connectorAction` 摘要，包含应用、操作、账号、收件人、主题、时间和正文开头，随 `toolApprovalRequest` 保存并受同一套 Team 脱敏约束。客户端只负责展示。通知、频道预览和外部聊天只使用其中的应用名。
 
+连接器调用可以使用“总是允许”和 Approval Reviewer。Connector 域为每个会询问的操作给出操作名、账号和账号授权摘要，`workspaces/connector-approval-rules.ts` 用它们加上角色、Grant 范围、Bot 与 Host 所有者组成规则的 scope key。规则存放在现有 `tool_approval_rules` 表，`features/connectors/approval-rules.ts` 在账号、授权、Team 权限或 Composio 密钥变化时撤销失效规则。Full Access、普通规则和 Subagent 不能答复连接器调用。[审批决策](../decisions/approvals.md#connector-always-allow)
+
 ## Google Workspace App connections
 
 The application-defined Connectors Feature Contribution adapts Owner management through Typert, binds the existing OAuth callback through the DSH web server, and registers deferred Google tools in the current Bot Agent scope. The Connector domain owns Google authorization and API calls. The existing Operational Database account and grant tables hold identity and access facts. The DSH Credentials Provider holds the client secret and account refresh tokens. Access tokens stay in Host memory and refresh when needed, including after restart. When refresh fails, the account becomes expired and its tools are removed. The same Tool Approval and live grant checks apply to model calls and direct CLI calls. [Connector custody decision](../decisions/core-architecture.md#google-workspace-connector-custody)

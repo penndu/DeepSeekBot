@@ -209,6 +209,11 @@ export const zh = {
     '选「总是允许」后，这个 Bot 在这个文件夹里用 {tool} 不再问你，换参数也一样。终端命令可能访问这个文件夹之外。',
   'approval.alwaysServiceScope': '允许并记住这个服务，仍保留其独立访问限制。',
   'approval.alwaysMemoryScope': '选「总是允许」后，这个 Bot 修改你的 Bot 的记忆时不再问你。',
+  'approval.alwaysConnectorScope':
+    '选「总是允许」后，这个 Bot 只有下面这些操作不再问你，内容不限。账号、账号的权限或这个文件夹的授权变化后失效：',
+  'approval.connectorRule': '总是允许 {rule}',
+  'approval.connectorRuleScope':
+    '只在这个角色、这个文件夹里，且账号、账号权限和文件夹授权没变时有效',
   'approval.alwaysUnavailable': '这个操作每次都要单独确认，不能设为总是允许。',
   'approval.toolRule': '总是允许 {tool}',
   'approval.allowExact': '总是允许相同调用',
@@ -620,6 +625,11 @@ export const en = {
     'With Always allow, this Bot changes your Bots’ memory without asking again.',
   'approval.alwaysServiceScope':
     'Allow and remember this service, keeping its independent access restrictions.',
+  'approval.alwaysConnectorScope':
+    'With Always allow, this Bot runs only these actions without asking again, with any content. It ends when the account, its access or this folder’s access changes:',
+  'approval.connectorRule': 'Always allow {rule}',
+  'approval.connectorRuleScope':
+    'Only for this role and folder, while the account, its access and the folder’s access stay the same',
   'approval.alwaysUnavailable':
     'This operation needs individual confirmation and cannot be always allowed.',
   'approval.toolRule': 'Always allow {tool}',

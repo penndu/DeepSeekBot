@@ -423,6 +423,31 @@ function actionName(slug: string, service: string): string {
   return line(words.charAt(0).toUpperCase() + words.slice(1), NAME_LENGTH).value;
 }
 
+export function connectorAppLabel(app: string): string {
+  return line(app, NAME_LENGTH).value;
+}
+
+export function composioActionLabel(
+  slug: string,
+  service: string,
+): { action: string; verb?: ConnectorActionVerb } {
+  const verb = Object.hasOwn(VERBS, slug) ? VERBS[slug] : undefined;
+  return { action: actionName(slug, service), ...(verb === undefined ? {} : { verb }) };
+}
+
+export function googleActionLabel(
+  toolName: string,
+): { app: string; action: string; verb?: ConnectorActionVerb } | undefined {
+  const known = Object.hasOwn(GOOGLE_ACTIONS, toolName) ? GOOGLE_ACTIONS[toolName] : undefined;
+  return known === undefined
+    ? undefined
+    : { app: known.app, ...composioActionLabel(known.slug, googleService(known.slug)) };
+}
+
+function googleService(slug: string): string {
+  return slug.slice(0, slug.indexOf('_')).toLowerCase();
+}
+
 function action(
   slug: string,
   service: string,
@@ -430,12 +455,10 @@ function action(
   fields: Fields,
   incomplete = false,
 ): ConnectorAction {
-  const verb = Object.hasOwn(VERBS, slug) ? VERBS[slug] : undefined;
   return {
     service,
-    app: line(app, NAME_LENGTH).value,
-    action: actionName(slug, service),
-    ...(verb === undefined ? {} : { verb }),
+    app: connectorAppLabel(app),
+    ...composioActionLabel(slug, service),
     fields: fields.list(),
     ...fields.others.list(),
     ...(textKeys(slug) === undefined ? {} : { known: true }),
@@ -457,7 +480,7 @@ export function googleActionSummary(
     Object.fromEntries(Object.entries(input).filter(([name]) => known.parameters.includes(name))),
     textKeys(known.slug),
   );
-  const service = known.slug.slice(0, known.slug.indexOf('_')).toLowerCase();
+  const service = googleService(known.slug);
   return { actions: [action(known.slug, service, known.app, fields)], omitted: 0 };
 }
 

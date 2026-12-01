@@ -3,6 +3,7 @@ import type { RosterView } from '@botharness/host-client/client';
 import type { ConversationMessage } from '@botharness/host-client/conversation';
 import { t } from '../strings';
 import { callRecordLines } from './call-record-text';
+import { connectorRuleText } from './connector-action-lines';
 
 export type ActivityTarget =
   | { pathname: '/channel/[id]'; params: { id: string; focus: string; focusWindow: 'latest' } }
@@ -70,7 +71,7 @@ export function activityText(
         botSlug: review.botSlug,
         name: botName(review.botSlug),
         verb: copy.review[review.outcome](review.template),
-        detail: review.reason,
+        detail: [...(review.connector ?? []).map(connectorRuleText), review.reason].join(' · '),
       };
     }
     case 'dm-action':

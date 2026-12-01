@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 
+import type { ConnectorRuleName } from '@botharness/host-protocol/connector-rule';
+
 import type { ChannelMessage } from '../channels/channel.js';
 import type { ChannelStore } from '../channels/store.js';
 import { OWNER_HUMAN_CONTEXT } from '../humans/context.js';
@@ -35,6 +37,17 @@ export function approvalOverrideKey(call: {
   input: string;
 }): string {
   return JSON.stringify([call.sessionId, call.toolName, canonicalInput(call.input)]);
+}
+
+function connectorNames(tracked: TrackedCall): ConnectorRuleName[] | undefined {
+  return tracked.connectorActions === undefined
+    ? undefined
+    : tracked.connectorAction?.actions.map(({ app, action, verb, fields }) => ({
+        app,
+        action,
+        ...(verb === undefined ? {} : { verb }),
+        account: fields.find(({ key }) => key === 'account')?.values[0] ?? '',
+      }));
 }
 
 export async function reviewToolApproval(
@@ -89,6 +102,7 @@ export async function reviewToolApproval(
     const { sessionId, callId } = tracked;
     if (signal?.aborted || dependencies.findTrackedCall(sessionId, callId) !== tracked)
       return false;
+    const connector = connectorNames(tracked);
     const record: ChannelMessage = {
       id: randomUUID(),
       at: new Date().toISOString(),
@@ -97,13 +111,17 @@ export async function reviewToolApproval(
         (outcome === 'allowed' ? 'Auto-approved by ' : 'Sent to Human by ') +
         template.name +
         ': ' +
-        reason,
+        (connector === undefined ? reason : connector.map(({ app }) => app).join(', ')),
       toolAutoApproval: {
         botSlug: tracked.botSlug,
         sessionId: tracked.sessionId,
         callId: tracked.callId,
         toolName: tracked.toolName,
-        input: reviewerCallInput(tracked.toolName, tracked.input),
+        input:
+          connector === undefined
+            ? reviewerCallInput(tracked.toolName, tracked.input)
+            : JSON.stringify({ actions: connector }, null, 2),
+        ...(connector === undefined ? {} : { connector }),
         template: template.name,
         templateVersion,
         outcome,
@@ -139,6 +157,9 @@ export async function reviewToolApproval(
         cwd: tracked.cwd,
         role: tracked.role,
         channelId,
+        ...(tracked.connectorAction === undefined
+          ? {}
+          : { connectorAction: tracked.connectorAction }),
         ...(tracked.device === undefined
           ? {}
           : { authorization: { device: tracked.device, sessionId: tracked.sessionId } }),

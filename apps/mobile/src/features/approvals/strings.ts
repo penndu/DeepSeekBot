@@ -68,6 +68,8 @@ export const en = {
   },
   alwaysToolScope: (tool: string) =>
     `With Always allow, this Bot uses ${tool} in this folder without asking again, even with different inputs. Shell commands may reach outside this folder.`,
+  alwaysConnectorScope: (actions: readonly string[]) =>
+    `With Always allow, this Bot runs only these actions without asking again, with any content. It ends when the account, its access or this folder’s access changes:\n${actions.join('\n')}`,
   alwaysServiceScope:
     'Allow and remember this service, keeping its independent access restrictions.',
   alwaysKindScope:
@@ -308,6 +310,8 @@ export const zh: typeof en = {
   },
   alwaysToolScope: (tool: string) =>
     `选「总是允许」后，这个 Bot 在这个文件夹里用 ${tool} 不再问你，换参数也一样。终端命令可能访问这个文件夹之外。`,
+  alwaysConnectorScope: (actions: readonly string[]) =>
+    `选「总是允许」后，这个 Bot 只有下面这些操作不再问你，内容不限。账号、账号的权限或这个文件夹的授权变化后失效：\n${actions.join('\n')}`,
   alwaysServiceScope: '允许并记住这个服务，仍保留其独立访问限制。',
   alwaysKindScope:
     '选「总是允许」后，这个程序用同一账号、同一组环境变量名运行时不再问你，参数不限。',

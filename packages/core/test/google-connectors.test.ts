@@ -643,7 +643,8 @@ describe('Google Workspace Connector Accounts', () => {
         expect(card.toolApprovalRequest).toMatchObject({
           toolName: name,
           effects: { changes: 'irreversible', reach: 'external' },
-          externalDecision: 'each-use',
+          externalDecision: 'web-only',
+          allowAlways: false,
           connectorAction: { omitted: 0, actions: [{ other: 0, ...shown }] },
         });
         expect(card.body).not.toContain('@');
