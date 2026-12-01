@@ -105,6 +105,8 @@ const REFUSAL_COPY: Record<TeamRefusal, BotHarnessKey> = {
   'grant-foreign-space': 'team.error.grantForeignSpace',
   'grant-protected-path': 'team.error.grantProtectedPath',
   'grant-outside-audience': 'team.error.grantOutsideAudience',
+  'private-folder-owner-required': 'privateFolders.refused',
+  'private-folder-approval-required': 'privateFolders.refused',
   'role-in-use': 'team.error.roleInUse',
   'model-not-allowed': 'team.error.modelNotAllowed',
   'bot-principal-inactive': 'team.error.botPrincipalInactive',
