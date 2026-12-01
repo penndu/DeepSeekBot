@@ -10,6 +10,7 @@ import {
   type SocialProvider,
 } from '@botharness/host-client/connect-account';
 import { useDesignTheme } from '../design/theme';
+import { surfaceEdge } from '../design/surface-edge';
 import { edge, radius, signInBrand, space } from '../design/tokens';
 import { Button } from '../primitives/button';
 import { KeyboardFormScroll } from '../primitives/keyboard-form';
@@ -52,8 +53,7 @@ function Heading({
             width: signInBrand.appIcon,
             height: signInBrand.appIcon,
             borderRadius: radius.lg,
-            borderWidth: edge.hairline,
-            borderColor: theme.color.border,
+            ...surfaceEdge(theme.color.border),
             marginBottom: space.x3,
           }}
         />

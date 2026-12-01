@@ -1,7 +1,6 @@
 import { canExternalContactSpeak, coversBot } from '../../team-policy/external-contact.js';
 import { approvedConversationPairing, externalContactRoles } from './contact-roles.js';
 import { OWNER_HUMAN_CONTEXT } from '../../humans/context.js';
-import { cloudMessageAllowed } from '../../cloud/admission.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { readMessagingIdentity } from '../identity.js';
@@ -52,6 +51,7 @@ import {
   isSingleBotRole,
   readExternalRoleForBot,
 } from './roles.js';
+import { tobAdmissionAllowed } from './tob-admission.js';
 
 export type ExternalUserRole = Omit<
   HostExternalRole,
@@ -773,7 +773,7 @@ function senderAdmissionAllowed(
   botSlug: string,
   event: Omit<MessagingInboundEvent, 'text'>,
 ): boolean {
-  if (event.channel === 'tob') return cloudMessageAllowed(db, botSlug, event, false);
+  if (event.channel === 'tob') return tobAdmissionAllowed(db, botSlug, event, false);
   if (externalBotTurnsExhausted(db, botSlug, event)) return false;
   return (
     !chatPairingApplies(event) ||
@@ -834,7 +834,7 @@ function senderContextAllowed(
   botSlug: string,
   event: Omit<MessagingInboundEvent, 'text'>,
 ): boolean {
-  if (event.channel === 'tob') return cloudMessageAllowed(db, botSlug, event, true);
+  if (event.channel === 'tob') return tobAdmissionAllowed(db, botSlug, event, true);
   if (senderAdmissionAllowed(db, botSlug, event)) return true;
   if (
     !platformPeople(event.channel)?.groups ||
@@ -922,9 +922,9 @@ export function sourceAdmission(
     JSON.parse(row.payload_json) as { external?: { event?: Omit<MessagingInboundEvent, 'text'> } }
   ).external?.event;
   if (event?.channel === 'tob')
-    return cloudMessageAllowed(db, botSlug, event, false)
+    return tobAdmissionAllowed(db, botSlug, event, false)
       ? 'wake'
-      : cloudMessageAllowed(db, botSlug, event, true)
+      : tobAdmissionAllowed(db, botSlug, event, true)
         ? 'context'
         : 'refused';
   if (event?.fingerprint && sourceBlocked(db, botSlug, event)) return 'refused';

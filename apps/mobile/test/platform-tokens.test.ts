@@ -7,15 +7,8 @@ vi.mock('react-native', () => ({
   Platform: { OS: 'ios', Version: '18.5' },
   PlatformColor: (name: string) => ({ semantic: [name] }),
 }));
-vi.mock('@expo/ui/jetpack-compose', () => ({
-  useMaterialColors: (options: { colorScheme: string; seedColor: string }) => ({
-    primary: `${options.colorScheme}:${options.seedColor}`,
-  }),
-}));
-vi.mock('../src/ui/design/theme', () => ({
-  useDesignTheme: () => ({ scheme: 'dark', color: { accent: '#3366ff' } }),
-}));
-import { materialType, useMaterialRoles } from '../src/ui/design/material-tokens';
+import { hostTheme, materialType } from '../src/ui/design/material-tokens';
+import { resolveTheme } from '../src/ui/design/resolve-theme';
 import { systemColors, systemType } from '../src/ui/design/system-tokens';
 
 const mobileRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -31,8 +24,27 @@ function platformFiles(dir: string): string[] {
 }
 
 describe('platform token layers', () => {
-  it('derive Android Material roles from the theme seed and scheme', () => {
-    expect(useMaterialRoles().primary).toBe('dark:#3366ff');
+  it('give React Native and Compose the same roles for the same seed and scheme', () => {
+    for (const scheme of ['light', 'dark'] as const)
+      for (const accent of [undefined, 'forest-green', '#8a5a34', '#888888']) {
+        const theme = resolveTheme(scheme, accent === undefined ? {} : { accent }, 'android');
+        const host = hostTheme(theme);
+        expect(host.colorScheme).toBe(scheme);
+        expect(host.colorOverrides).toMatchObject({
+          primary: theme.color.accent,
+          onPrimary: theme.color.onAccent,
+          surface: theme.color.base,
+          surfaceContainer: theme.tone.chrome.fill,
+          surfaceContainerHigh: theme.tone.bubbleBot.fill,
+          surfaceContainerHighest: theme.tone.field.fill,
+          primaryContainer: theme.tone.bubbleMine.fill,
+          secondaryContainer: theme.tone.selected.fill,
+          tertiaryContainer: theme.tone.special.fill,
+        });
+      }
+  });
+
+  it('name the Android type roles', () => {
     expect(materialType).toEqual({
       meta: 'bodySmall',
       body: 'bodyMedium',

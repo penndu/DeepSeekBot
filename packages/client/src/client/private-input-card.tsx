@@ -4,8 +4,7 @@ import { hooked } from './ds/hooked.js';
 import { RequestCard, RequestHeading, requestCardStyles as styles } from './ds/request-card.js';
 import { Input } from './ds/input.js';
 import { ActionButton, ActionGroup } from './ds/action-button.js';
-import { MethodRefused } from '@botharness/host-client/client';
-import { isConnectRoute } from '@botharness/host-protocol/route';
+import { secretInputBlocked, secretRouteRefused } from './secret-input.js';
 import { BridgeCallError } from './bridge.js';
 import { useMessageHost } from './message-host.js';
 import { useId, useRef, useState, type ReactElement } from 'react';
@@ -71,12 +70,7 @@ export function PrivateInputCard({
   const [error, setError] = useState(false);
   const [routeRefused, setRouteRefused] = useState(false);
   const [refusal, setRefusal] = useState<string>();
-  const connectBlocked =
-    (host !== undefined &&
-      (host.client.secretInputAllowed?.() === false ||
-        (host.client.secretInputAllowed === undefined &&
-          isConnectRoute(host.client.resource('/').uri)))) ||
-    routeRefused;
+  const connectBlocked = (host !== undefined && secretInputBlocked(host.client)) || routeRefused;
   const [retry, setRetry] = useState(0);
   const mount = useMountedResource<HTMLFormElement>(
     (node) => {
@@ -173,11 +167,7 @@ export function PrivateInputCard({
         setStatus(current);
       }
     } catch (failure) {
-      if (
-        (failure instanceof BridgeCallError || failure instanceof MethodRefused) &&
-        failure.code === 'secret-route-refused'
-      )
-        setRouteRefused(true);
+      if (secretRouteRefused(failure)) setRouteRefused(true);
       if (
         lease.active &&
         failure instanceof BridgeCallError &&

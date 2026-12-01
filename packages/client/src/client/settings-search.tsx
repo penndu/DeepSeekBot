@@ -35,18 +35,16 @@ export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> 
   ],
   general: [
     'general.section.language',
-    'general.section.motion',
     'general.section.onboarding',
-    'general.section.icon',
     'settings.language',
-    'motion.row.title',
-    'icon.row.title',
     'zoom.setup.enable',
     'zoom.setup.disable',
     'onboarding.settings.title',
   ],
   appearance: [
     'environment.settings.device',
+    'general.section.icon',
+    'icon.row.title',
     'recovery.title',
     'recovery.clear',
     'recovery.reset',
@@ -118,6 +116,8 @@ export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> 
     'sessions.settings.level.title',
     'sessions.settings.collapse.title',
     'sessions.settings.replies.title',
+    'general.section.motion',
+    'motion.row.title',
   ],
   'im-apps': ['imApps.allApps', 'team.imConnections.title'],
   'im-defaults': [
@@ -211,7 +211,6 @@ export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> 
     'connections.methods',
     'connections.lan',
     'privateTunnel.title',
-    'connections.hosts.account',
     'connections.hosts.other',
     'connections.hosts.routes',
     'connections.hosts.preference',
@@ -290,6 +289,7 @@ export const SETTINGS_DESCRIPTIONS: Partial<Record<BotHarnessKey, BotHarnessKey>
   'privateTunnel.ingressLan': 'privateTunnel.ingressLanDescription',
   'onboarding.settings.title': 'onboarding.settings.description',
   'icon.row.title': 'icon.row.description',
+  'motion.row.title': 'motion.row.description',
   'onboarding.defaultTitle': 'onboarding.defaultDescription',
   'idleCompaction.row.title': 'idleCompaction.row.description',
   'compactionThreshold.ratio': 'compactionThreshold.ratio.hint',
@@ -356,6 +356,7 @@ const SECTION_LABELS: Readonly<Record<string, BotHarnessKey>> = {
 
 const FORMER_NAMES: Readonly<Record<string, readonly string[]>> = {
   account: ['个人资料', 'Profile'],
+  messaging: ['聊天', 'Chat'],
   appearance: ['界面设置'],
   'im-apps': ['IM 应用', 'IM apps'],
   'data-privacy': ['数据与隐私', 'Data & privacy'],

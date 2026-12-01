@@ -46,7 +46,7 @@ import type {
 } from './runtime/bot-runtime.js';
 import type { BotAttentionQuery } from './runtime/attention.js';
 import type { InboxHistoryQuery } from './runtime/inbox-history.js';
-import type { BotSourcePolicyStore } from './runtime/source-policy.js';
+import type { BotSourcePolicyStore } from './channels/bot-source-policy-store.js';
 import type { BotScheduleStore } from './schedules/bot-schedules.js';
 import type { HumanAttentionQuery, HumanAttentionDecisions } from './runtime/human-attention.js';
 import type { AssignmentAccessStore } from './workspaces/assignment-access.js';
@@ -124,6 +124,7 @@ export interface BotHarnessCore {
   humanAttention: HumanAttentionQuery;
   humanAttentionDecisions: HumanAttentionDecisions;
   grants: WorkspaceGrantStore;
+  privateFolders: import('./workspaces/private-folders.js').PrivateFolders;
   externalMessaging: OutboundMessaging;
   cloudConnections?: CloudConnections;
   voiceProviders: VoiceProviders;
@@ -143,6 +144,7 @@ export type BotAgentSetup = (
 ) => void;
 
 export interface CoreOptions {
+  liveSessionFolders?: () => readonly { sessionId: string; cwd: string }[];
   nativeSessions?: () => import('./features/sessions/host-sessions.js').NativeSessions | undefined;
   externalSessions?: import('./features/sessions/external-sessions.js').ExternalSessionReader;
   botNetwork?: import('./runtime/bot-network.js').BotNetworkPort;

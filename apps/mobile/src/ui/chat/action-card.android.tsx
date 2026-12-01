@@ -25,7 +25,7 @@ import {
   testID as composeTestID,
 } from '@expo/ui/jetpack-compose/modifiers';
 
-import { materialType, useMaterialRoles } from '../design/material-tokens';
+import { hostTheme, materialType } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { edge, radius, space } from '../design/tokens';
 import { ComposeTreeContext } from '../primitives/compose-tree';
@@ -43,14 +43,14 @@ import type {
 type Props<T extends (...args: never[]) => unknown> = Parameters<T>[0];
 
 function Well({ children }: { children: ReactNode }) {
-  const roles = useMaterialRoles();
+  const theme = useDesignTheme();
   return (
     <Column
       verticalArrangement={{ spacedBy: space.x4 }}
       modifiers={[
         fillMaxWidth(),
         clip(Shapes.RoundedCorner(radius.md)),
-        background(roles.surfaceContainerLow),
+        background(theme.color.sheet),
         padding(space.x4, space.x3, space.x4, space.x3),
       ]}
     >
@@ -65,12 +65,12 @@ function StatusPill({ label }: { label: string }) {
     <Box
       modifiers={[
         clip(Shapes.RoundedCorner(radius.round)),
-        background(theme.color.warningSoft),
+        background(theme.tone.special.fill),
         padding(space.x4, space.x1, space.x4, space.x1),
       ]}
     >
       <Text
-        color={theme.color.warning}
+        color={theme.tone.special.ink}
         style={{ typography: materialType.meta, fontWeight: 'bold' }}
       >
         {label}
@@ -100,11 +100,11 @@ function Details({ children }: { children: ReactNode }) {
 }
 
 export function DetailRow({ label, value }: { label: string; value: string }) {
-  const roles = useMaterialRoles();
+  const theme = useDesignTheme();
   return (
     <Column verticalArrangement={{ spacedBy: space.x1 }}>
       {label === '' ? null : (
-        <Text color={roles.onSurfaceVariant} style={{ typography: materialType.meta }}>
+        <Text color={theme.color.muted} style={{ typography: materialType.meta }}>
           {label}
         </Text>
       )}
@@ -114,10 +114,10 @@ export function DetailRow({ label, value }: { label: string; value: string }) {
 }
 
 export function CardNote({ children, variant = 'note', testID }: Props<typeof SharedCardNote>) {
-  const roles = useMaterialRoles();
+  const theme = useDesignTheme();
   return (
     <Text
-      {...(variant === 'note' ? { color: roles.onSurfaceVariant } : {})}
+      {...(variant === 'note' ? { color: theme.color.muted } : {})}
       style={{ typography: variant === 'note' ? materialType.meta : materialType.body }}
       modifiers={testID ? [composeTestID(testID)] : []}
     >
@@ -134,10 +134,10 @@ export function CardPreview({
   tone = 'fg',
   maxLines,
 }: Props<typeof SharedCardPreview>) {
-  const roles = useMaterialRoles();
+  const theme = useDesignTheme();
   const body = (
     <Text
-      {...(tone === 'muted' ? { color: roles.onSurfaceVariant } : {})}
+      {...(tone === 'muted' ? { color: theme.color.muted } : {})}
       {...(maxLines === undefined ? {} : { maxLines, overflow: 'ellipsis' as const })}
       style={{
         typography: variant === 'meta' ? materialType.meta : materialType.body,
@@ -242,19 +242,20 @@ export function ActionCard({
   children,
 }: Props<typeof SharedActionCard>) {
   const theme = useDesignTheme();
-  const roles = useMaterialRoles();
   return (
     <View style={{ paddingHorizontal: space.x4, paddingTop: space.x3 }}>
       <Host
         matchContents={{ vertical: true }}
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
+        {...hostTheme(theme)}
         ignoreSafeAreaKeyboardInsets
         style={{ width: wide ? '100%' : '92%' }}
       >
         <ComposeTreeContext.Provider value={{ fill: true }}>
           <Card
-            colors={{ containerColor: theme.layer.raised.fill, contentColor: theme.color.fg }}
+            colors={{
+              containerColor: theme.tone.bubbleBot.fill,
+              contentColor: theme.tone.bubbleBot.ink,
+            }}
             {...(focused ? { border: { width: edge.focus, color: theme.color.accent } } : {})}
             modifiers={[fillMaxWidth(), composeTestID('action-card')]}
           >
@@ -277,7 +278,7 @@ export function ActionCard({
               {details === undefined ? null : <Details>{details}</Details>}
               {busy ? <LoadingIndicator /> : children}
               {error === undefined ? null : (
-                <Text color={roles.error} style={{ typography: materialType.meta }}>
+                <Text color={theme.color.danger} style={{ typography: materialType.meta }}>
                   {error}
                 </Text>
               )}

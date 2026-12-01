@@ -142,7 +142,7 @@ it.each(['light', 'dark'] as const)(
       );
     }
     const screen = await render(<Preference />, scheme);
-    const theme = resolveTheme(scheme, { scheme });
+    const theme = resolveTheme(scheme, { scheme }, 'android');
     const node = screen.querySelector<HTMLElement>('[data-testid="memory-row"]')!;
     const item = node.querySelector<HTMLElement>('[data-list-item]')!;
 
@@ -159,7 +159,7 @@ it.each(['light', 'dark'] as const)(
     );
     expect(slot(item, 'trailing')!.querySelector('[data-native-switch]')).not.toBeNull();
     expect(item.getAttribute('data-toggle-role')).toBe('switch');
-    expect(item.getAttribute('data-fill')).toBe(theme.layer.sheet.fill);
+    expect(item.getAttribute('data-fill')).toBe(theme.layer.raised.fill);
     expect(node.querySelector('[data-host]')!.getAttribute('data-host')).toBe('match-vertical');
     expect(screen.querySelector('[data-height]')).toBeNull();
 
@@ -202,7 +202,7 @@ it('gives navigation, value, check and busy rows native trailing content and row
       <SettingsRow testID="danger" title="Unpair" icon="unpair" iconTone="danger" tone="danger" />
     </SettingsSection>,
   );
-  const theme = resolveTheme('light', { scheme: 'light' });
+  const theme = resolveTheme('light', { scheme: 'light' }, 'android');
   const row = (id: string) => screen.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
   const icons = (id: string, name: string) =>
     [...slot(row(id), name)!.querySelectorAll('i')].map((icon) => icon.getAttribute('data-icon'));
@@ -309,7 +309,7 @@ it('keeps native Settings text props as strings through live font and theme chan
   );
   expect(screen.querySelector('[data-list-item]')).toBe(item);
   expect(item.getAttribute('data-fill')).toBe(
-    resolveTheme('dark', { scheme: 'dark' }).layer.sheet.fill,
+    resolveTheme('dark', { scheme: 'dark' }, 'android').layer.raised.fill,
   );
   expect(nativeText()).toEqual(['Environment', computer]);
   await act(async () => headline()[0]!.click());

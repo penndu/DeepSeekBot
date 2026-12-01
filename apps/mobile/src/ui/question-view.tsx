@@ -25,6 +25,8 @@ import { useMounted } from './mounted';
 import { KeyboardFormScroll } from './primitives/keyboard-form';
 import { haptic } from './haptics';
 import { useStrings, t } from './strings';
+import { surfaceEdge } from './design/surface-edge';
+import { edge } from './design/tokens';
 import { useTheme } from './theme';
 
 export interface QuestionPort {
@@ -188,8 +190,9 @@ export function QuestionView({
                     onPress={() => update(question, toggleOption(question, draft, option.label))}
                     style={{
                       borderRadius: 12,
-                      borderWidth: chosen ? 2 : 1,
-                      borderColor: chosen ? theme.accent : theme.border,
+                      ...(chosen
+                        ? { borderWidth: edge.focus, borderColor: theme.accent }
+                        : surfaceEdge(theme.border)),
                       backgroundColor: theme.surface,
                       padding: 12,
                       gap: 2,

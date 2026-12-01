@@ -935,6 +935,7 @@ export function SessionDetail({
             disabled={savingModel}
             modelControl={sessionModelControl({
               action: actions.sessionModel,
+              teamCall: actions.teamCall,
               botSlug,
               sessionId,
               catalog,

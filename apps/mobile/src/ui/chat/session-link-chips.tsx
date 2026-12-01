@@ -52,7 +52,7 @@ function Chip({
 
 function Connector({ kind, first }: { kind: WireSessionLink['kind']; first: boolean }) {
   const theme = useDesignTheme();
-  const color = theme.layer.raised.edge;
+  const color = theme.color.borderStrong;
   if (!first && kind === 'created') return null;
   return (
     <View

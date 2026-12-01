@@ -9,6 +9,7 @@ import { useDesignTheme } from '../design/theme';
 import { edge, radius, space } from '../design/tokens';
 import { haptic } from '../haptics';
 import { useStrings } from '../strings';
+import { surfaceEdge } from '../design/surface-edge';
 import { Text } from './text';
 
 export interface DayBar {
@@ -81,8 +82,7 @@ function Callout({ reading, x, width }: { reading: BarReading; x: number; width:
                 paddingHorizontal: space.x3,
                 paddingVertical: space.x2,
                 borderRadius: radius.sm,
-                borderWidth: edge.hairline,
-                borderColor: theme.color.border,
+                ...surfaceEdge(theme.color.border),
                 backgroundColor: theme.layer.raised.fill,
                 alignItems: 'center',
                 maxWidth: '100%',

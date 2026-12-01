@@ -4,6 +4,23 @@ import { join, relative } from 'node:path';
 
 export const INVENTORY_PATH = 'scripts/cli-ui-inventory.json';
 
+const CLIENT_OPERATIONS = {
+  'appearance-settings.tsx': ['#ColorSchemePicker', '#StylePicker'],
+  'behavior-permission-settings.tsx': ['change'],
+  'connect-sign-in-block.tsx': ['@onSignIn'],
+  'failure-alert-settings.tsx': ['save', 'test', 'retry'],
+  'lan-bot-settings.tsx': ['fetch'],
+  'overview-memory-view.tsx': ['actions.overviewMemory'],
+  'overview-usage-view.tsx': ['actions.overviewUsage'],
+  'permission-group-settings.tsx': ['change'],
+  'release-notes.ts': ['this.call'],
+  'sender-block-settings.tsx': ['change'],
+  'storage-settings.tsx': ['storage.*'],
+  'thread-reception-settings.tsx': ['save'],
+  'voice-settings.tsx': ['&actions'],
+  'wake-policy-entry.tsx': ['actions.*'],
+};
+
 function walk(node, visit, ancestors = []) {
   if (!node || typeof node !== 'object') return;
   if (Array.isArray(node)) {
@@ -23,6 +40,9 @@ export function uiSurfacesFrom(file, source) {
   const surfaces = new Set();
   const add = (kind, value) => surfaces.add(`${kind}:${file}:${value}`);
   const client = file.startsWith('packages/client/src/') || file.includes('/src/client/');
+  const operations = file.startsWith('packages/client/src/client/')
+    ? (CLIENT_OPERATIONS[file.slice('packages/client/src/client/'.length)] ?? [])
+    : [];
   walk(ast, (node, ancestors) => {
     if (node.type === 'ObjectExpression') {
       const property = (name) =>
@@ -53,7 +73,31 @@ export function uiSurfacesFrom(file, source) {
     )
       add('field', node.init.value);
     if (!client) return;
+    if (node.type === 'CallExpression' && operations.length) {
+      const callee = text(node.callee);
+      const receiver = callee.slice(0, callee.lastIndexOf('.'));
+      if (operations.includes(callee) || operations.includes(`${receiver}.*`)) {
+        const argument = node.arguments[0];
+        const detail = argument?.type === 'StringLiteral' ? `(${argument.value})` : '';
+        add('setting', callee + detail);
+      }
+    }
+    if (
+      node.type === 'MemberExpression' &&
+      node.object.type === 'Identifier' &&
+      node.property.type === 'Identifier' &&
+      !node.computed &&
+      operations.includes(`&${node.object.name}`)
+    ) {
+      add('setting', `${node.object.name}.${node.property.name}`);
+    }
     if (node.type === 'JSXOpeningElement') {
+      if (operations.includes(`#${node.name.name}`)) add('setting', node.name.name);
+      for (const attr of node.attributes) {
+        const value = attr.value?.expression;
+        if (value?.type === 'Identifier' && operations.includes(`@${value.name}`))
+          add('setting', value.name);
+      }
       const field = node.attributes.find((attr) => attr.name?.name === 'field');
       const scope = node.attributes.find((attr) => attr.name?.name === 'scope');
       if (field?.value && scope) add('field-control', text(field.value));

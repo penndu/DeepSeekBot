@@ -709,6 +709,7 @@ export interface ToolApprovalRequestCard {
   input: string;
   allowAlways?: boolean;
   connectorRequest?: unknown;
+  connectorAction?: unknown;
 }
 
 export type ToolApprovalOutcome =
@@ -973,6 +974,7 @@ export type {
   WireProfileActivity,
   WireRosterSnapshot,
   WireTeamMode,
+  WireMemberEnginePolicy,
   WireWorkspaceGrant,
 } from './management-wire';
 

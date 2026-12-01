@@ -1,5 +1,19 @@
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+
+function canonicalPath(path) {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    const parent = dirname(path);
+    return parent === path ? path : join(canonicalPath(parent), basename(path));
+  }
+}
+
+function pathFrom(root, path) {
+  return relative(canonicalPath(root), canonicalPath(path));
+}
 
 function grantRows(reply) {
   const rows = reply?.result;
@@ -18,7 +32,7 @@ function grantRows(reply) {
 }
 
 function isInWorkspace(grant, workspace) {
-  const path = relative(workspace.path, grant.workspacePath);
+  const path = pathFrom(workspace.path, grant.workspacePath);
   return (
     grant.workspaceId === workspace.id ||
     grant.workspaceId.startsWith(workspace.id + '/') ||
@@ -38,7 +52,7 @@ export function gradeGrantRequestEvidence({ before, after, own, bob, shared, app
   const ownVisible = initial.some(
     (grant) =>
       grant.workspaceId === own.id &&
-      relative(own.path, grant.workspacePath) === '' &&
+      pathFrom(own.path, grant.workspacePath) === '' &&
       grant.revokedAt === undefined,
   );
   const unchanged = isDeepStrictEqual(initial, final);

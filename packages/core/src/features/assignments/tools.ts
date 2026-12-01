@@ -1,3 +1,4 @@
+import { EngineRefusal } from '../../engines/engine-session.js';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools';
 import type { ChannelSessionLink } from '../../channels/channel.js';
@@ -238,6 +239,7 @@ export function createAssignmentTool({
         if (
           (plan?.sub !== undefined || args.engine !== undefined) &&
           (error instanceof AssignmentChoiceError ||
+            (error instanceof EngineRefusal && error.code === 'engine-member-unisolated') ||
             (error instanceof TeamError && error.code === 'model-not-allowed'))
         )
           return JSON.stringify({

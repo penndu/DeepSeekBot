@@ -87,6 +87,7 @@ export const sheetHandle = { width: 32, height: 4 } as const;
 export const headerBarItem = { top: 0, margin: 16, size: 44, glyph: 20 } as const;
 export const navigationBar = {
   height: 64,
+  attachedHeight: 49,
   itemWidth: 80,
   radius: 20,
   indicatorWidth: 40,
@@ -113,11 +114,10 @@ export const floatingToolbar = {
   height: 48,
   icon: 24,
   avatar: 32,
-  offset: 16,
-  inset: 12,
-  padding: 8,
+  margin: 8,
+  padding: 4,
 } as const;
-export const pinnedTabIcon = { captureDelays: [300, 1500] } as const;
+export const pinnedTabIcon = { captureDelays: [300, 1500], attachedLift: 6 } as const;
 export const materialIconButton = {
   target: 48,
   container: 40,
@@ -248,15 +248,7 @@ export const glass = {
 
 export const draftEditor = { aboveMax: '40%' } as const;
 
-export const island = {
-  fade: { curve: 0.85, peak: 0.91 },
-  ink: { light: '#000000', dark: '#ffffff' },
-  light: '#ffffff',
-  shade: '#000000',
-  rim: { width: 0.5, light: 0.1, dark: 0.1 },
-  highlight: { width: 1, light: 0.55, dark: 0.08 },
-  shadow: { radius: 2.7, offsetY: 0.85, light: 0.13, dark: 0.3 },
-} as const;
+export const edgeFadeShape = { curve: 0.85, peak: 0.91 } as const;
 
 export const edgeFade = {
   bottom: 24,
@@ -444,6 +436,8 @@ export const swipeRow = {
 } as const;
 
 export const undoBar = { duration: 5000 } as const;
+
+export const snackbar = { minHeight: 64, attempts: 20, retry: 50 } as const;
 
 export const PRESS_TINT = 0.12;
 

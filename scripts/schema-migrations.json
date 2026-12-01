@@ -858,5 +858,13 @@
   {
     "id": "team-foreign-key-indexes",
     "sha256": "af7448b1a2ba6bb6353c06c362cffd5f2ca4c9b204b52eed963ae3f834d019db"
+  },
+  {
+    "id": "host-private-folders",
+    "sha256": "8da7fcbcd98fd052c2c12abcc396b31a30ebebbe5fc4b4d8a6dabab2aca6387e"
+  },
+  {
+    "id": "member-engine-policy",
+    "sha256": "705a5c88a9640e33d384c352809ffa4d9dd7b52302d72524d536c38b2090813b"
   }
 ]
