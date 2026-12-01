@@ -17,11 +17,14 @@ import type {
   WireReaction,
   WireReplyPreview,
 } from '@botharness/host-protocol/wire';
+import { MethodRefused } from './client-errors';
 import {
+  ADMISSION_REFUSALS,
   loadChannelChangeCursor,
   readChannelChanges,
   reactToMessage,
   readChannelJournal,
+  readChannelTimeline,
   sendToChannel,
   wireMessage,
 } from './channel-messages';
@@ -741,9 +744,24 @@ export function createConversation(options: ConversationOptions): Conversation {
     );
   };
 
-  const deliver = async (item: Outgoing): Promise<void> => {
+  const savedByHost = async (channelId: string, messageId: string): Promise<boolean> => {
     try {
-      const id = await ensureChannel();
+      const { page } = await readChannelTimeline(
+        options.host,
+        channelId,
+        { direction: 'around', around: messageId, olderLimit: 0, newerLimit: 0 },
+        wireMessage,
+      );
+      return page.entries.some((message) => message.id === messageId);
+    } catch {
+      return false;
+    }
+  };
+
+  const deliver = async (item: Outgoing): Promise<void> => {
+    let id: string | undefined;
+    try {
+      id = await ensureChannel();
       for (const [index, file] of item.files.entries())
         item.refs[index] ??= await options.host.upload(file.name, await file.read());
       const attachments = item.refs.filter((ref) => ref !== undefined);
@@ -773,9 +791,16 @@ export function createConversation(options: ConversationOptions): Conversation {
       item.delivery = 'committed';
       delete item.error;
     } catch (error) {
+      const saved =
+        id !== undefined &&
+        error instanceof MethodRefused &&
+        ADMISSION_REFUSALS.has(error.code) &&
+        (await savedByHost(id, item.id));
+      if (saved) accepted(item);
       if (outgoing.get(item.id) !== item) return;
-      item.delivery = 'failed';
-      item.error = error instanceof Error ? error.message : 'The message was not sent.';
+      item.delivery = saved ? 'committed' : 'failed';
+      if (saved) delete item.error;
+      else item.error = error instanceof Error ? error.message : 'The message was not sent.';
     }
     publish();
   };
