@@ -18,6 +18,7 @@ import {
   runConversationAction,
 } from './conversation-actions';
 import { conversationMenu } from './conversation-menu';
+import { profileTabMemory } from './native-profile-tab-memory';
 import { conversationMenuEntries } from './conversation-menu-entries';
 import { ConversationRow } from './conversation-row';
 import { conversationSettingsHref, conversationSwipeActions } from './conversation-swipe';
@@ -93,7 +94,13 @@ export function ManagedConversationRow({
     ? conversationSwipeActions(row, {
         ...state,
         onAction,
-        onSettings: settings === undefined ? undefined : () => router.push(settings),
+        onSettings:
+          settings === undefined
+            ? undefined
+            : () => {
+                profileTabMemory.remember(row.kind === 'bot' ? 'bot' : 'group', 'settings');
+                router.push(settings);
+              },
       })
     : [];
   const common = {

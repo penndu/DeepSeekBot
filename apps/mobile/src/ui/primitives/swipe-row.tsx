@@ -151,7 +151,7 @@ export function SwipeRow({
 
   const pan = Gesture.Pan()
     .enabled(actions.length > 0)
-    .activeOffsetX(open ? [-swipeRow.start, swipeRow.start] : -swipeRow.start)
+    .activeOffsetX(open || !fullSwipe ? [-swipeRow.start, swipeRow.start] : -swipeRow.start)
     .failOffsetY([-swipeRow.verticalFail, swipeRow.verticalFail])
     .onStart(() => {
       start.value = offset.value;
