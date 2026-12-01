@@ -13,7 +13,14 @@ import {
   removeWorktree,
   worktreeGitMounts,
 } from './candidate.mjs';
-import { removeRunContainers, runJob, splitScriptJob, THIN_GATE_JOBS } from './jobs.mjs';
+import {
+  removeRunContainers,
+  removeStrayRuns,
+  retryContainerRemoval,
+  runJob,
+  splitScriptJob,
+  THIN_GATE_JOBS,
+} from './jobs.mjs';
 import {
   entryFor,
   foldEntries,
@@ -249,6 +256,7 @@ export function createGate({
     if (busy) return undefined;
     busy = true;
     try {
+      retryContainerRemoval();
       return await runOne();
     } finally {
       busy = false;
@@ -358,6 +366,7 @@ export function createGate({
       const { seq } = ledger.append('recovered', pr, { entrySeq, runId });
       if (entryFor(entries(pr), pr)?.queuedSeq === seq) requeued.push(pr);
     }
+    removeStrayRuns(workDir);
     pruneWorktrees(repo);
     return requeued;
   }
