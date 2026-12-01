@@ -1,7 +1,8 @@
 import type { BridgeActions } from './actions.js';
 import { Tag } from './ds/tag.js';
-import { useRef, useState, type ReactElement } from 'react';
+import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 
+import { BotApprovalReviewerSetting } from './bot-approval-reviewer-setting.js';
 import { PersonaBotAvatar } from './avatar.js';
 import { ChannelSidebarIcon } from './channel-sidebar-icon.js';
 import { Note } from './ds/note.js';
@@ -251,12 +252,14 @@ export function ApprovalTemplateEntry({
   actions,
   disabled,
   hostDefault = false,
+  reviewer,
   t,
 }: {
   botSlug: string;
   actions: TemplateActions & Pick<BridgeActions, 'teamCall'>;
   disabled: boolean;
   hostDefault?: boolean;
+  reviewer?: ReactNode;
   t: BotHarnessTranslate;
 }): ReactElement | null {
   const state = useApprovalTemplates<HTMLDivElement>(botSlug, actions);
@@ -327,6 +330,7 @@ export function ApprovalTemplateEntry({
             t={t}
           />
         ) : null}
+        {reviewer}
       </SettingsSection>
       {state.error === undefined ? null : (
         <Note tone="danger" inset>
@@ -340,11 +344,26 @@ export function ApprovalTemplateEntry({
 export function AutoApprovalSettingsEntry({
   botSlug,
   actions,
+  refreshRevision,
   t,
 }: ChannelSidebarEntryProps): ReactElement | null {
   if (botSlug === undefined) return null;
   return (
-    <ApprovalTemplateEntry botSlug={botSlug} actions={actions} disabled={false} hostDefault t={t} />
+    <ApprovalTemplateEntry
+      botSlug={botSlug}
+      actions={actions}
+      disabled={false}
+      hostDefault
+      reviewer={
+        <BotApprovalReviewerSetting
+          botSlug={botSlug}
+          actions={actions}
+          refreshRevision={refreshRevision}
+          t={t}
+        />
+      }
+      t={t}
+    />
   );
 }
 

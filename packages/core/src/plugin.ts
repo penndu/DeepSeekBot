@@ -512,7 +512,12 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
     hooks.modelRetry?.(ctx, core, routeRests, routingDefaults.effectivePlan),
   );
   requireHostFeatureHook(featureContributions, 'sessionOverflowRecovery')(ctx, core);
-  const { approvalTemplates, approvalReviewer } = approvalsFeature.apply(dshHome);
+  const { approvalTemplates, approvalReviewer } = approvalsFeature.apply(
+    dshHome,
+    core.operationalDatabase,
+    () =>
+      ctx.logger.warn('Could not mirror the approval reviewer model to the legacy settings file'),
+  );
   const { liveAgent, idleCompaction, compactReservedSession, compactBot } = requireHostFeatureHook(
     featureContributions,
     'sessionIdleCompaction',

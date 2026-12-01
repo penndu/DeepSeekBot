@@ -261,6 +261,13 @@ export function createHostBridgeDependencies(
     cloudConnections,
     cloudWork,
     approvalReviewer,
+    defaultReviewerRoute: () => {
+      try {
+        return defaultModel.currentSelection();
+      } catch {
+        return undefined;
+      }
+    },
     botModes: {
       settings: botModeSettings,
       productDefault: productBotMode,

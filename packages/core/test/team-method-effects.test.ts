@@ -7,6 +7,7 @@ import {
 
 const READS = [
   'activitySnapshot',
+  'approvalReviewerModel',
   'approvalTemplates',
   'assignment',
   'assignmentAccessGet',
@@ -16,6 +17,7 @@ const READS = [
   'auditVerify',
   'botAccessDirectory',
   'botAccessRoles',
+  'botApprovalReviewerModel',
   'botAttention',
   'botContext',
   'botImportLookup',
@@ -163,8 +165,10 @@ const READS = [
 ];
 
 const WRITES_THAT_KEEP_THE_CALLERS_ACCESS = [
+  'approvalReviewerModelSet',
   'assignmentAccessSet',
   'botAppearanceSet',
+  'botApprovalReviewerModelSet',
   'botApprovalTemplateSet',
   'botAsrSet',
   'botAvatarSet',

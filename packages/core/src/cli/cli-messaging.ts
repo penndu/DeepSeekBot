@@ -95,7 +95,7 @@ export const MESSAGING_COMMANDS = [
   {
     command: 'messaging-group-interactions',
     description:
-      "place one Bot binding's questions and approvals in IM groups (both), neither, or follow its platform",
+      "place one Bot binding's questions and approvals in IM groups (both), neither, or follow its platform; with --disabled, one already in a group can't be decided there and stays pending until the setting changes, it is decided in Web, or it expires",
   },
   {
     command: 'messaging-send',

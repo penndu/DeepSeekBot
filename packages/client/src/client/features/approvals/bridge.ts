@@ -9,6 +9,11 @@ import {
   unwrap,
   type BridgeCall,
 } from '../../bridge-transport.js';
+import {
+  readHostReviewer,
+  setHostReviewer,
+  type HostReviewerView,
+} from '@botharness/host-client/approval-reviewer';
 import * as approvalReaders from '@botharness/host-client/approval-readers';
 import type { WireApprovalRule, WireToolApprovalExecution } from '@botharness/host-protocol/wire';
 import type { UserQuestionAnswerItem, ApprovalCardView } from '../../store.js';
@@ -190,59 +195,17 @@ export async function setBotApprovalTemplate(
   await approvalReaders.setBotApprovalTemplate(bridgeHost(call), slug, template);
 }
 
-export interface ApprovalReviewerModelView {
-  follows: 'bot' | 'model' | 'invalid';
-  model: ModelRouteView | null;
-  available?: boolean;
-  unavailableReason?: string;
+export type ApprovalReviewerModelView = HostReviewerView;
+
+export function loadApprovalReviewerModel(call: BridgeCall): Promise<ApprovalReviewerModelView> {
+  return readHostReviewer(bridgeHost(call));
 }
 
-function approvalReviewerModelView(response: unknown, method: string): ApprovalReviewerModelView {
-  const view = asRecord(response);
-  const follows = view?.['follows'];
-  const model = asRecord(view?.['model']);
-  if (
-    (follows !== 'bot' && follows !== 'model' && follows !== 'invalid') ||
-    (view?.['model'] !== null &&
-      (typeof model?.['provider'] !== 'string' || typeof model['model'] !== 'string'))
-  )
-    throw new Error(`invalid ${method} response`);
-  return {
-    follows,
-    model:
-      model === undefined
-        ? null
-        : {
-            provider: model['provider'] as string,
-            model: model['model'] as string,
-            ...(typeof model['reasoningEffort'] === 'string'
-              ? { reasoningEffort: model['reasoningEffort'] }
-              : {}),
-          },
-    ...(typeof view?.['available'] === 'boolean' ? { available: view['available'] } : {}),
-    ...(typeof view?.['unavailableReason'] === 'string'
-      ? { unavailableReason: view['unavailableReason'] }
-      : {}),
-  };
-}
-
-export async function loadApprovalReviewerModel(
-  call: BridgeCall,
-): Promise<ApprovalReviewerModelView> {
-  return approvalReviewerModelView(
-    await unwrap(call, 'approvalReviewerModel', {}),
-    'approvalReviewerModel',
-  );
-}
-
-export async function setApprovalReviewerModel(
+export function setApprovalReviewerModel(
   call: BridgeCall,
   model: ModelRouteView | null,
 ): Promise<ApprovalReviewerModelView> {
-  return approvalReviewerModelView(
-    await unwrap(call, 'approvalReviewerModelSet', { model }),
-    'approvalReviewerModelSet',
-  );
+  return setHostReviewer(bridgeHost(call), model);
 }
 
 export async function revokeToolApprovalRule(

@@ -164,7 +164,13 @@ it('never hands Host writers to a device-local section', () => {
   }
 });
 
-const PERMISSIONS = ['models.configure', 'modelSources.manage', 'team.settings', 'im.bind'];
+const PERMISSIONS = [
+  'models.configure',
+  'modelSources.manage',
+  'team.settings',
+  'im.bind',
+  'approvals.reviewer',
+];
 
 function teamViewer(owner: boolean, permissions: readonly string[]) {
   return {
@@ -219,6 +225,11 @@ it('shows Team members the sections their permissions let them read, and the Own
     expect(settingsSectionVisible(id, configurer), id).toBe(true);
     expect(settingsSectionWritable(id, configurer), id).toBe(true);
   }
+  const reviewer = { member: true, team: teamViewer(false, ['approvals.reviewer']) };
+  expect(
+    [...SETTINGS_CATALOG.keys()].filter((id) => settingsSectionVisible(id, reviewer)).sort(),
+  ).toEqual([...memberIds, 'auto-approval', 'environment-approvals'].sort());
+  expect(settingsSectionWritable('auto-approval', reviewer)).toBe(true);
   expect(settingsSectionWritable('model-presets', member)).toBe(false);
   expect(settingsSectionWritable('environment-models', member)).toBe(false);
   expect(settingsSectionWritable('general', member)).toBe(false);
