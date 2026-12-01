@@ -113,8 +113,12 @@ export class MailBudget {
   #scan = CALL_SCAN;
   #html: HtmlBudget | undefined;
 
+  get open(): boolean {
+    return this.#left >= FIXED_COST + OPENING_COST && this.#scan > 0;
+  }
+
   mail(): boolean {
-    if (this.#left < FIXED_COST + OPENING_COST) return false;
+    if (!this.open) return false;
     this.#left -= FIXED_COST;
     return true;
   }

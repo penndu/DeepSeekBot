@@ -261,6 +261,7 @@ describe('HTML email text', () => {
     ['a form', '<form action="https://evil.example"><input value="Pay"></form>'],
     ['a button', '<button formaction="https://evil.example">x</button>'],
     ['a base address', '<base href="https://evil.example">'],
+    ['noscript', '<noscript><a href="https://evil.example">x</a></noscript>'],
     ['a refresh', '<meta http-equiv="refresh" content="0; URL=\'https://evil.example\'">'],
     ['SVG', '<svg><a xlink:href="https://evil.example"><text>x</text></a></svg>'],
     [
@@ -344,6 +345,26 @@ describe('HTML email text', () => {
 });
 
 describe('the size and time of one call', () => {
+  it('charges every part, every email and every read to one budget', () => {
+    const images = html('<img>'.repeat(5_000));
+    expect(images.parts.length).toBeLessThan(520);
+    expect(images.cut).toBe(true);
+    const small = { tool_slug: 'GMAIL_SEND_EMAIL', arguments: { body: 'Hi' } };
+    const kept = batch(Array.from({ length: 50 }, () => small))!.actions.filter(
+      (entry) => entry.mail !== undefined,
+    );
+    expect(kept.length).toBeGreaterThan(20);
+    expect(kept.length).toBeLessThan(40);
+    const budget = new MailBudget();
+    const read = () => budget.body(`<p>Hi${' '.repeat(127_990)}</p>`, 'html');
+    expect([read(), read(), read()].map((body) => body?.parts[0]?.text)).toEqual([
+      'Hi',
+      'Hi',
+      'Hi',
+    ]);
+    expect(read()?.parts[0]?.text).not.toBe('Hi');
+  });
+
   const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value) ?? '');
   const names = [
     'body',
@@ -405,6 +426,7 @@ describe('the size and time of one call', () => {
     for (const { fields, mail: details } of summary.actions) {
       expect(fields.some(({ key }) => key === 'body')).toBe(true);
       if (details === undefined) continue;
+      expect(details.bodies.length).toBeGreaterThan(0);
       expect(details.bodies.length + details.other).toBeGreaterThanOrEqual(names.length);
       expect(details.from!.values.length + (details.from!.omitted ?? 0)).toBe(200);
       expect(details.attachments!.values.length + (details.attachments!.omitted ?? 0)).toBe(200);

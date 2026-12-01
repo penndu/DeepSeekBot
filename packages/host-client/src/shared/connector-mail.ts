@@ -85,9 +85,6 @@ export function connectorMailPreview(body: ConnectorMailBody): ConnectorMailPart
 }
 
 const words = (text: string): ReadonlySet<string> => new Set(text.split(' '));
-const FILE_ENDS = words(
-  'csv doc docx fig gif htm html jpeg jpg js json key md numbers pages pdf png ppt pptx py ts txt xls xlsx xml zip',
-);
 const TOP_LEVEL = words(
   'ai app biz br ca cc ch cloud cn co com de dev edu es eu example fr gov hk info io jp kr local mil net nl nz online org ru se sg shop site store test tv tw uk xyz',
 );
@@ -109,7 +106,7 @@ function hostName(word: string, named: boolean): string | undefined {
   if (!/^(?:\p{L}{2,24}|xn--[a-z0-9-]+)$/u.test(last)) return undefined;
   const loud = given === given.toUpperCase();
   const titled = /^\p{Lu}/u.test(given.split('.').at(-1)!) && !loud;
-  const known = TOP_LEVEL.has(last) && !FILE_ENDS.has(last) && !titled;
+  const known = TOP_LEVEL.has(last) && !titled;
   if (!named && !host.startsWith('www.') && !known) return undefined;
   return host.startsWith('www.') && labels.length > 2 ? host.slice(4) : host;
 }

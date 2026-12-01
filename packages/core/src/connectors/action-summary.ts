@@ -344,9 +344,8 @@ function action(
 }
 
 function fieldsFor(slug: string, budget: MailBudget, account?: { identity?: string }): Fields {
-  return new Fields(
-    MAIL_SLUGS.has(slug) ? new MailFields(slug, budget, account?.identity) : undefined,
-  );
+  const mail = MAIL_SLUGS.has(slug) && budget.open;
+  return new Fields(mail ? new MailFields(slug, budget, account?.identity) : undefined);
 }
 
 export function googleActionSummary(

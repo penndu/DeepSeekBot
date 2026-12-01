@@ -10,6 +10,7 @@ import { addresses, line, NAME_LENGTH, plainText, unusualAddress, VISIBLE } from
 import type { MailBudget, MailFormat } from './mail-body.js';
 
 const VALUE_LIMIT = 100;
+const COLLECTED = 400;
 const BODY_LIMIT = 10;
 const FILE_HEAD = 120;
 const FILE_TAIL = 60;
@@ -127,6 +128,7 @@ export class MailFields {
     inside: () => undefined,
     take: (value, path) => {
       if (typeof value !== 'string') return false;
+      if (this.#from.length >= COLLECTED) return false;
       const people = addresses(value).filter((person) => person.value !== '');
       if (!people.some((person) => VISIBLE.test(person.value))) return false;
       for (const person of people) this.#from.push({ ...person, source: path });
@@ -135,7 +137,7 @@ export class MailFields {
   };
 
   readonly #takeFile = (value: unknown, path: string): boolean => {
-    if (typeof value !== 'string') return false;
+    if (typeof value !== 'string' || this.#files.length >= COLLECTED) return false;
     const file = fileName(value);
     if (!VISIBLE.test(file.value)) return false;
     this.#files.push({ ...file, source: path });

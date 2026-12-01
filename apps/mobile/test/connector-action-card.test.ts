@@ -368,6 +368,7 @@ it('collapses a long message, expands it in place and opens the full call at its
   const toggle = button(view, t.action.mail.expand);
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   expect(view.textContent).toContain('Line 6…');
+  expect(view.querySelector('[data-testid="mail-flagged"]')?.textContent).toContain('evil.example');
   for (const folded of ['Line 7', 'SECRET']) expect(view.textContent).not.toContain(folded);
   for (const note of [
     t.action.mail.html,

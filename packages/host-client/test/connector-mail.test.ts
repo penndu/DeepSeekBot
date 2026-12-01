@@ -144,6 +144,7 @@ describe('email links', () => {
     ['Pay now', 'https://evil.example'],
     ['\u8bae\u7a0b\u3002\u8c22\u8c22', 'https://a.example'],
     ['Done.Please read', 'https://a.example'],
+    ['Order now.Online only', 'https://a.example'],
     ['We met Mr.Smith at 3.30', 'https://a.example'],
     ['Use node.js or e.g. main.py', 'https://a.example'],
     ['St.North', 'https://a.example'],
