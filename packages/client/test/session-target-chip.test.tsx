@@ -2,7 +2,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 
 import { zhTranslate } from '../src/client/locale.js';
-import { SessionTargetChip, sessionTargetChipData } from '../src/client/session-target-chip.js';
+import {
+  SessionAccountChip,
+  SessionTargetChip,
+  sessionTargetChipData,
+} from '../src/client/session-target-chip.js';
 import type { TurnTargetCatalog } from '@botharness/host-client/turn-target';
 
 const catalog: TurnTargetCatalog = {
@@ -33,7 +37,7 @@ it('makes the executing engine account available separately from the model', () 
 it('can describe an older engine Session before its model is known', () => {
   expect(
     sessionTargetChipData({ engine: { engine: 'claude', account: 'Claude Max' }, t: zhTranslate }),
-  ).toMatchObject({ accountTitle: 'Claude Code · Claude Max', model: undefined });
+  ).toMatchObject({ accountTitle: 'Claude Code · Max', model: undefined });
 });
 
 it('does not attribute a native target to a previously used engine', () => {
@@ -100,3 +104,44 @@ it('can show an unknown model ID and omits a model label until an engine reports
   );
   expect(missing).toBe('');
 });
+
+it('names the engine and account in the Session header with the external-engine badge', () => {
+  const header = renderToStaticMarkup(
+    <SessionAccountChip
+      target={{ kind: 'engine', engine: 'codex', account: 'ChatGPT pro', model: 'gpt-6.2-sol' }}
+      catalog={catalog}
+      t={zhTranslate}
+    />,
+  );
+  expect(header).toContain('>Codex · ChatGPT Pro<');
+  expect(header).toContain('title="Codex · ChatGPT Pro · GPT-6.2-Sol · 外部引擎"');
+  expect(header).toContain('data-model-brand="openai"');
+  expect(header).toContain('aria-label="外部引擎"');
+});
+
+it('leaves the header of a native Session unchanged', () => {
+  expect(
+    renderToStaticMarkup(
+      <SessionAccountChip
+        target={{ kind: 'dsh', provider: 'fixture-provider', model: 'fixture-model' }}
+        engine={{ engine: 'codex', account: 'ChatGPT Pro' }}
+        t={zhTranslate}
+      />,
+    ),
+  ).toBe('');
+});
+
+it.each(['someone@example.invalid', 'codex-default', 'codex-6f1a2b3c-0000-4000-8000-1234567890ab'])(
+  'never shows %s as the account',
+  (account) => {
+    const header = renderToStaticMarkup(
+      <SessionAccountChip
+        target={{ kind: 'engine', engine: 'codex', account, model: 'gpt-6.2-sol' }}
+        catalog={catalog}
+        t={zhTranslate}
+      />,
+    );
+    expect(header).toContain('>Codex<');
+    expect(header).not.toContain(account);
+  },
+);

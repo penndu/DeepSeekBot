@@ -2,10 +2,13 @@ import * as stylex from '@stylexjs/stylex';
 import { useContext } from 'react';
 import { createPortal } from 'react-dom';
 
-import type { SessionGoal, SessionTodo } from './bridge.js';
+import type { TurnTargetCatalog } from '@botharness/host-client/turn-target';
+
+import type { SessionGoal, SessionTodo, SessionTranscript } from './bridge.js';
 import { space } from './ds/tokens.stylex.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { SessionHeaderSlot } from './session-header-slot.js';
+import { SessionAccountChip, sessionTargetChipData } from './session-target-chip.js';
 import { SessionProgressChips } from './session-progress-view.js';
 
 const styles = stylex.create({
@@ -20,12 +23,16 @@ const styles = stylex.create({
 });
 
 export function SessionDetailHeaderChips({
+  transcript,
+  catalog,
   goal,
   todos,
   open,
   toggle,
   t,
 }: {
+  transcript: Pick<SessionTranscript, 'currentTarget' | 'engine'> | undefined;
+  catalog: TurnTargetCatalog;
   goal: SessionGoal | undefined;
   todos: SessionTodo[] | undefined;
   open: 'goal' | 'todos' | undefined;
@@ -33,9 +40,15 @@ export function SessionDetailHeaderChips({
   t: BotHarnessTranslate;
 }) {
   const slot = useContext(SessionHeaderSlot);
-  if (goal === undefined && todos === undefined) return null;
+  const target = transcript?.currentTarget;
+  const engine = transcript?.engine;
+  const account = sessionTargetChipData({ target, engine, t }).accountTitle;
+  if (goal === undefined && todos === undefined && account === undefined) return null;
   const chips = (
-    <SessionProgressChips goal={goal} todos={todos} open={open} toggle={toggle} t={t} />
+    <>
+      <SessionAccountChip target={target} engine={engine} catalog={catalog} t={t} />
+      <SessionProgressChips goal={goal} todos={todos} open={open} toggle={toggle} t={t} />
+    </>
   );
   return slot === null ? (
     <div {...stylex.props(styles.chips)}>{chips}</div>

@@ -1,4 +1,8 @@
-import { turnTargetLabel, type TurnTargetCatalog } from '@botharness/host-client/turn-target';
+import {
+  engineAccountLabel,
+  turnTargetLabel,
+  type TurnTargetCatalog,
+} from '@botharness/host-client/turn-target';
 import { engineEffortName, isEngineId } from '@botharness/host-protocol/subscription-engine';
 import { modelShortName } from '@botharness/host-client/shared/model-brand';
 import type { TurnTarget } from '@botharness/host-protocol/turn-target';
@@ -6,7 +10,6 @@ import type { TurnTarget } from '@botharness/host-protocol/turn-target';
 import type { SessionEngine, SessionModelRoute } from './bridge.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { TargetBrandIcon } from './model-brand.js';
-import { engineAccountTitle } from './session-engine.js';
 import { SessionMetaChip } from './session-progress-view.js';
 
 interface SessionTargetChipProps {
@@ -36,7 +39,7 @@ export function sessionTargetChipData({
         ? undefined
         : { kind: 'dsh', provider: route.provider, model: route.model });
   const accountTitle =
-    selected?.kind === 'engine' ? engineAccountTitle(selected.engine, selected.account) : undefined;
+    selected?.kind === 'engine' ? engineAccountLabel(selected.engine, selected.account) : undefined;
   if (selected?.model === undefined) return { accountTitle, model: undefined };
   const label = turnTargetLabel(selected, catalog);
   const short =
@@ -71,6 +74,28 @@ export function sessionTargetChipData({
       title: effortId === undefined || effortId === '' ? full : `${full} · ${effortId}`,
     },
   };
+}
+
+export function SessionAccountChip(props: SessionTargetChipProps) {
+  const { accountTitle, model } = sessionTargetChipData(props);
+  if (accountTitle === undefined) return null;
+  const external = props.t('engine.externalLabel');
+  const engine = props.target?.kind === 'engine' ? props.target.engine : props.engine?.engine;
+  return (
+    <SessionMetaChip
+      kind="engine-account"
+      icon={
+        <TargetBrandIcon
+          brand={engine === 'codex' ? 'openai' : 'claude'}
+          external
+          size={14}
+          externalLabel={external}
+        />
+      }
+      label={accountTitle}
+      title={[accountTitle, model?.label, external].filter(Boolean).join(' · ')}
+    />
+  );
 }
 
 export function SessionTargetChip(props: SessionTargetChipProps) {

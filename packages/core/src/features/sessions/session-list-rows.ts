@@ -7,6 +7,7 @@ import {
   type HostSessionSourceOption,
 } from '@botharness/host-protocol/host-sessions';
 import type { SessionsBridgeDeps } from './bridge-deps.js';
+import { engineModelTarget, sessionTarget } from '../../kernel/session-target.js';
 import { botAvatarUrl } from '../../bots/avatar-http.js';
 import type { HumanContext } from '../../humans/context.js';
 import type { AssignmentReport } from '@botharness/host-protocol/wire';
@@ -191,6 +192,12 @@ export async function readVisibleSessionRows(
     const assignment = assignments.get(row.sessionId);
     const assignedTitle = assignment?.title;
     const engine = deps.describeEngineSession?.(row.sessionId);
+    const target =
+      engine === undefined
+        ? undefined
+        : engineModelTarget(
+            sessionTarget(deps.runtime?.sessionTurnTarget?.(row.sessionId), engine),
+          );
     const running = row.running || (engine !== undefined && engine.state !== 'idle');
     const report = currentReport(assignment, running, row.lastPromptAt);
     const attention: HostSessionAttention | undefined =
@@ -207,6 +214,7 @@ export async function readVisibleSessionRows(
     sessions.push({
       ...base,
       ...(assignedTitle === undefined ? {} : { title: assignedTitle }),
+      ...(target === undefined ? {} : { currentTarget: target }),
       running,
       ...(row.waiting === true || engine?.state === 'waiting-approval'
         ? { waiting: true as const }

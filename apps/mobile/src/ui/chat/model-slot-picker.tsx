@@ -44,6 +44,7 @@ export interface SlotPresets {
     id: string;
     name: string;
     brand?: ModelBrand | undefined;
+    external?: true | undefined;
     detail: string;
     tag?: string;
   }[];
@@ -117,6 +118,7 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
               name: row.name,
               source: 'preset',
               brand: row.brand,
+              external: row.external,
               detail: row.detail,
               tag: row.tag,
             })),
@@ -312,6 +314,7 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
             key: row.key,
             name: row.name,
             brand: row.brand,
+            external: row.external,
             detail: row.detail,
             tag: row.tag,
             disabled: row.disabled,

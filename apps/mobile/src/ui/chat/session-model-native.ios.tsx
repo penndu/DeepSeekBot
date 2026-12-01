@@ -51,7 +51,7 @@ import { PlatformColor, View } from 'react-native';
 import type { ModelBrand } from '@botharness/host-client/shared/model-brand';
 import { space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
-import { ModelBrandIcon } from './model-brand-icon';
+import { ModelTargetIcon } from './model-target-icon';
 import { FILTER_SKELETON_CHIPS, ModelFilterGlyph } from './session-model-filter-strip';
 import type { SessionModelSheetProps } from './session-model-native';
 import { iosMajor } from '../platform-version';
@@ -59,6 +59,7 @@ import { iosMajor } from '../platform-version';
 function RowContent({
   name,
   brand,
+  external = false,
   detail,
   tag,
   dim,
@@ -66,6 +67,7 @@ function RowContent({
 }: {
   name: string;
   brand: ModelBrand | undefined;
+  external?: boolean | undefined;
   detail: string | undefined;
   tag: string | undefined;
   dim: boolean;
@@ -77,7 +79,7 @@ function RowContent({
     <HStack spacing={12}>
       <RNHostView matchContents>
         <View style={{ width: icon, height: icon }}>
-          <ModelBrandIcon brand={brand} size={icon} color={theme.color.muted} />
+          <ModelTargetIcon target={{ brand, external }} size={icon} color={theme.color.muted} />
         </View>
       </RNHostView>
       <VStack alignment="leading" spacing={2}>
@@ -366,6 +368,7 @@ export function NativeSessionModelSheet({
                             <RowContent
                               name={item.name}
                               brand={item.brand}
+                              external={item.external}
                               detail={saving === item.key ? savingLabel : item.detail}
                               tag={item.tag}
                               dim={item.disabled === true}

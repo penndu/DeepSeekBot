@@ -36,7 +36,7 @@ import { SettingsRow, SettingsSection } from '../primitives/settings-row';
 import { SheetPage } from '../primitives/sheet-page';
 import { TextField } from '../primitives/text-field';
 import { useStrings } from '../strings';
-import { ModelBrandIcon } from './model-brand-icon';
+import { ModelTargetIcon } from './model-target-icon';
 import { useSlotPicker } from './model-slot-picker';
 import {
   linkedPreset,
@@ -210,6 +210,7 @@ export function ModelSlotsView({ client, scope }: { client: HostClient; scope: S
                   id: entry.id,
                   name: entry.name,
                   brand: label.brand,
+                  external: label.external,
                   detail: copy.presetMain(
                     label.detail ?? entry.orchestrator.model,
                     copy.presetSubs(entry.sub?.choices.length ?? 0),
@@ -273,8 +274,8 @@ export function ModelSlotsView({ client, scope }: { client: HostClient; scope: S
             title={mainLabel.detail ?? t.noModel}
             detail={mainDetail}
             leading={
-              <ModelBrandIcon
-                brand={mainLabel.brand}
+              <ModelTargetIcon
+                target={mainLabel}
                 size={theme.type.title.line * theme.fontScale}
                 color={theme.color.fg}
               />

@@ -4,7 +4,7 @@ import { turnTargetLabel, type TurnTargetCatalog } from '@botharness/host-client
 import type { TurnModelSwitch } from '@botharness/host-protocol/turn-target';
 
 import { ink, space, type } from './ds/tobs.stylex.js';
-import { ModelBrandIcon } from './model-brand.js';
+import { TargetBrandIcon } from './model-brand.js';
 import type { BotHarnessTranslate } from './locale.js';
 
 const styles = stylex.create({
@@ -55,7 +55,7 @@ export function SessionModelSwitch({
   const model = (label: ReturnType<typeof turnTargetLabel>) => (
     <span title={label.short} {...stylex.props(styles.model)}>
       <span {...stylex.props(styles.fixed)}>
-        <ModelBrandIcon brand={label.brand} size={14} />
+        <TargetBrandIcon brand={label.brand} external={label.external} size={14} />
       </span>
       <span {...stylex.props(styles.name)}>{label.short}</span>
     </span>

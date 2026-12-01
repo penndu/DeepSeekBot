@@ -13,7 +13,7 @@ export function EngineBrandIcon({
   label,
   size: preferredSize,
 }: {
-  brand: ModelBrand;
+  brand: ModelBrand | undefined;
   color: ColorValue;
   label?: string;
   size?: number;

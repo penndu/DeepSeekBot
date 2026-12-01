@@ -85,9 +85,17 @@ const styles = stylex.create({
   struck: { textDecoration: 'line-through', opacity: 0.6 },
   badge: {
     display: 'inline-flex',
-    flexShrink: { default: 0, ':has(.bh-channel-sidebar-summary)': 1 },
+    flexShrink: {
+      default: 0,
+      ':has(.bh-channel-sidebar-summary)': 1,
+      ':has([data-session-meta-chip="engine-account"])': 1,
+    },
     minWidth: 0,
-    maxWidth: { default: 'none', ':has(.bh-channel-sidebar-summary)': '55%' },
+    maxWidth: {
+      default: 'none',
+      ':has(.bh-channel-sidebar-summary)': '55%',
+      ':has([data-session-meta-chip="engine-account"])': '55%',
+    },
   },
   tabs: {
     display: 'flex',
