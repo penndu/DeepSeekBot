@@ -433,6 +433,27 @@ describe('live CLI over the authenticated DSH carrier', () => {
     expect(live.calls.filter((call) => call.method === 'channelSendStatus')).toHaveLength(1);
   });
 
+  it('uses the original status arguments when an older Host rejects the triage option', async () => {
+    const live = await host((method, args) => {
+      if (method !== 'channelSendStatus') return { ok: true, value: {} };
+      if (args['waitForReply'] === true)
+        return {
+          ok: false,
+          error: { code: 'gateway/arguments-invalid', message: 'unexpected "waitForReply"' },
+        };
+      return { ok: true, value: { state: 'handled', replies: [{ body: 'Legacy reply' }] } };
+    });
+
+    const result = await invoke(['send', 'ada', '--body', 'Hello'], live.url);
+
+    expect(result.code).toBe(0);
+    expect(result.json.replies).toEqual([{ body: 'Legacy reply' }]);
+    expect(live.calls.filter((call) => call.method === 'channelSend')).toHaveLength(1);
+    expect(
+      live.calls.filter((call) => call.method === 'channelSendStatus').map((call) => call.args),
+    ).toEqual([{ ...result.json.receipt, waitForReply: true }, result.json.receipt]);
+  });
+
   it('retains the receipt when triage reaches the deadline and never retries the send', async () => {
     const started = Date.now();
     const clock = vi.spyOn(Date, 'now').mockReturnValue(started);

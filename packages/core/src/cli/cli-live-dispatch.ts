@@ -752,6 +752,12 @@ export async function runLiveCli(
       channelId,
       messageId: messageId ?? `human-${randomUUID()}`,
     };
+    let waitForReply = true;
+    const readStatus = (includeTriage: boolean) =>
+      rpc<{ state: string; replies: unknown[]; triagePending?: unknown }>(
+        'channelSendStatus',
+        includeTriage ? { ...receipt, waitForReply: true } : receipt,
+      );
     let sent: unknown;
     try {
       sent = await rpc('channelSend', {
@@ -763,10 +769,16 @@ export async function runLiveCli(
         ...(skillTokens.length === 0 ? {} : { skillInvocations: skillTokens }),
       });
       while (Date.now() < deadline) {
-        const status = await rpc<{ state: string; replies: unknown[]; triagePending?: unknown }>(
-          'channelSendStatus',
-          { ...receipt, waitForReply: true },
-        );
+        const status = await readStatus(waitForReply).catch((error: unknown) => {
+          if (
+            !waitForReply ||
+            !(error instanceof CliLiveError) ||
+            error.code !== 'gateway/arguments-invalid'
+          )
+            throw error;
+          waitForReply = false;
+          return readStatus(false);
+        });
         if (!status || !Array.isArray(status.replies) || typeof status.state !== 'string')
           throw new CliLiveError(
             'host-protocol-error',
