@@ -46,6 +46,7 @@ import * as usageCopy from './features/usage/locale.js';
 import * as voiceCopy from './features/voice/locale.js';
 import * as voiceTemplateCopy from './features/voice/template-locale.js';
 import * as workspacesCopy from './features/workspaces/locale.js';
+import * as privateFoldersCopy from './features/workspaces/private-folders-locale.js';
 
 import * as modelProviderCopy from './model-provider-copy.js';
 import { AVATAR_LABELS } from '../../../core/src/bots/avatar-labels.js';
@@ -104,6 +105,7 @@ export const zh = {
   ...voiceCopy.zh,
   ...voiceTemplateCopy.zh,
   ...workspacesCopy.zh,
+  ...privateFoldersCopy.zh,
   'home.starters': '快捷提问',
   'home.greeting': '你好，我是托布',
   'home.description': '你在这里的第一个 Bot。了解 Bot 的状态，或告诉我你想调整什么。',
@@ -209,7 +211,8 @@ export const zh = {
   'sidebar.views.keepOne': '至少保留一个视图',
   'access.section': '权限',
   'access.title': '完全访问',
-  'access.description':
+  'access.description': '可访问所有文件，无需逐次确认；权限变更仍需确认。关闭只影响聊天和新事项。',
+  'access.info':
     '普通操作可访问所有文件，无需逐次确认；权限变更仍需确认。关闭后，聊天和新事项恢复工作区权限；已有事项保留原权限。',
   'access.confirmTitle': '开启危险文件权限？',
   'access.confirmRisk':
@@ -286,6 +289,7 @@ export const en = {
   ...voiceCopy.en,
   ...voiceTemplateCopy.en,
   ...workspacesCopy.en,
+  ...privateFoldersCopy.en,
   'home.starters': 'Suggested questions',
   'home.greeting': 'Hello, I’m Tob',
   'home.description':
@@ -396,6 +400,8 @@ export const en = {
   'access.section': 'Access',
   'access.title': 'Full access',
   'access.description':
+    'All files, no repeated prompts. Permission changes still ask. Off affects chat and new Assignments.',
+  'access.info':
     'Ordinary work can access all files without repeated prompts. Permission changes still need confirmation. Turning this off restores workspace permissions for chat and new Assignments; existing Assignments keep their permissions.',
   'access.confirmTitle': 'Enable dangerous file access?',
   'access.confirmRisk':

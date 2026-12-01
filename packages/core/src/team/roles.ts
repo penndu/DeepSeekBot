@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 import { humanContext, type HumanContext } from '../humans/context.js';
+import { recordAdmission } from '../humans/call-admission.js';
 import { TeamError } from '../team-policy/error.js';
 import { effectiveHostPermissions, type EffectiveHostPermissions } from './host-permissions.js';
 import {
@@ -161,6 +162,9 @@ export class TeamRoles {
     const effective = this.permissions(human);
     if (!permissions.some((permission) => effective.includes(permission)))
       throw new TeamError('permission-required', undefined, { permission: permissions[0] });
+    recordAdmission(human, `permission:${permissions.join()}`, () =>
+      this.require(human, ...permissions),
+    );
   }
 
   list(human: HumanContext): HostRole[] {

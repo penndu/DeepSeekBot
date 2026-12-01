@@ -5,16 +5,20 @@ import { t } from '../src/ui/strings';
 import { en, zh } from '../src/features/environments/pairing-strings';
 
 it('points both phone locales to the current Host pairing controls', () => {
-  expect(en.pairChoice.connectPath).toEqual(['Bot settings', 'Connections']);
-  expect(zh.pairChoice.connectPath).toEqual(['Bot 设置', '连接']);
-  expect(en.pairChoice.lanPath).toEqual(['Bot settings', 'Connections', 'Same Wi-Fi']);
-  expect(zh.pairChoice.lanPath).toEqual(['Bot 设置', '连接', '同一 Wi-Fi']);
-  expect(en.pairChoice.tailscalePath).toEqual(['Bot settings', 'Connections', 'Tailscale']);
-  expect(zh.pairChoice.tailscalePath).toEqual(['Bot 设置', '连接', 'Tailscale']);
+  expect(en.pairChoice.connectPath).toEqual(['Bot settings', 'Connections & devices']);
+  expect(zh.pairChoice.connectPath).toEqual(['Bot 设置', '连接与设备']);
+  expect(en.pairChoice.lanPath).toEqual(['Bot settings', 'Connections & devices', 'Same Wi-Fi']);
+  expect(zh.pairChoice.lanPath).toEqual(['Bot 设置', '连接与设备', '同一 Wi-Fi']);
+  expect(en.pairChoice.tailscalePath).toEqual([
+    'Bot settings',
+    'Connections & devices',
+    'Tailscale',
+  ]);
+  expect(zh.pairChoice.tailscalePath).toEqual(['Bot 设置', '连接与设备', 'Tailscale']);
   expect(en.pairChoice.privateHint).toContain('Manage Docker relay → Show phone pairing code');
   expect(zh.pairChoice.privateHint).toContain('管理 Docker 中继 → 显示手机配对码');
-  expect(en.pairAccount.empty).toContain('Bot settings → Connections → Tobs Connect');
-  expect(zh.pairAccount.empty).toContain('Bot 设置 → 连接 → Tobs Connect');
+  expect(en.pairAccount.empty).toContain('Bot settings → Connections & devices → Tobs Connect');
+  expect(zh.pairAccount.empty).toContain('Bot 设置 → 连接与设备 → Tobs Connect');
 });
 
 describe('pairing failure text', () => {

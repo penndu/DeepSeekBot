@@ -7,7 +7,7 @@ import type {
   HumanAttentionDecisions,
   HumanAttentionQuery,
 } from '../../runtime/human-attention.js';
-import type { BotSourcePolicyStore } from '../../runtime/source-policy.js';
+import type { BotSourcePolicyStore } from '../../channels/bot-source-policy-store.js';
 import type { SessionOwnership } from '../../sessions/ownership.js';
 import type { BotStateTracker } from '../../state/bot-state.js';
 import type { TeamService } from '../../team/service.js';
