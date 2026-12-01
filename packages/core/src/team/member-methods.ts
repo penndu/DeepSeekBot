@@ -167,6 +167,8 @@ export const MEMBER_GLOBAL_METHODS = [
   'channelAdminsSet',
   'channelPolicySet',
   'channelHumanAdd',
+  'channelHumanRemovalPreview',
+  'channelHumanRemove',
   'channelMemberCandidates',
   'channelGroupMemberPicker',
   'channelGroupMembersAdd',

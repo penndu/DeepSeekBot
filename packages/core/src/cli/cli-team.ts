@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readTeamMode, setTeamMemberSettings } from '@botharness/host-client/people';
 import { readChannel } from '@botharness/host-client/channel-management';
 import { channelApprovalPolicy } from '@botharness/host-protocol/channel-policy';
@@ -109,6 +110,7 @@ type TeamValues = {
   'edit-details'?: string;
   to?: string;
   preview?: boolean;
+  'operation-key'?: string;
   'token-stdin'?: boolean;
   'sign-out-others'?: string;
   username?: string;
@@ -704,6 +706,14 @@ export async function runTeamCommand(
       });
     if (action === 'add-member' && argument && rest.length === 3)
       return rpc('channelHumanAdd', { channelId: argument, humanId: rest[2] });
+    if (action === 'remove-member' && argument && rest.length === 3)
+      return values.preview
+        ? rpc('channelHumanRemovalPreview', { channelId: argument, humanId: rest[2] })
+        : rpc('channelHumanRemove', {
+            channelId: argument,
+            humanId: rest[2],
+            operationKey: values['operation-key'] ?? randomUUID(),
+          });
     if (action === 'description' && argument && rest.length === 2 && values['body-stdin'])
       return rpc('channelDescriptionSet', {
         channelId: argument,

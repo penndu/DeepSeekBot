@@ -14,6 +14,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runGrantRequestGate } from './team-security-grant-request.mjs';
 import { runAccessChangeGate } from './team-security-access-change-gate.mjs';
+import { runChannelRemovalGate } from './team-security-channel-removal-gate.mjs';
 import { runFolderCreateGate } from './team-security-folder-create-gate.mjs';
 import { runHostSessionGate } from './team-security-host-sessions-gate.mjs';
 import { engineWorkspaceScenario } from './e2e-team-security-engines.mjs';
@@ -930,6 +931,18 @@ export async function main(argv = process.argv.slice(2)) {
       runAccessChangeGate(
         s,
         { tag, keeper: fx.users.bob, creatorRole: fx.roles.creators.roleId },
+        check,
+      ),
+    );
+    await define('C12', 'Removing a member from a private Channel', (check) =>
+      runChannelRemovalGate(
+        s,
+        {
+          tag,
+          keeper: fx.users.bob,
+          witness: fx.users.alice,
+          creatorRole: fx.roles.creators.roleId,
+        },
         check,
       ),
     );

@@ -427,6 +427,8 @@ describe('member confidentiality', { timeout: 60_000 }, () => {
       'channelRename',
       'channelDescriptionSet',
       'channelHumanAdd',
+      'channelHumanRemovalPreview',
+      'channelHumanRemove',
       'channelMemberCandidates',
       'channelGroupInvite',
       'channelAllBotPreview',

@@ -320,6 +320,29 @@ export function channelHumanAdd(methods: TeamBridgeMethods, channelId: string, h
   return unwrapAsync(methods.channelHumanAdd({ channelId, humanId }));
 }
 
+export function channelHumanRemovalPreview(
+  methods: TeamBridgeMethods,
+  channelId: string,
+  humanId: string,
+) {
+  return unwrapAsync(methods.channelHumanRemovalPreview({ channelId, humanId }));
+}
+
+export function channelHumanRemove(
+  methods: TeamBridgeMethods,
+  channelId: string,
+  humanId: string,
+  operationKey?: string,
+) {
+  return unwrapAsync(
+    methods.channelHumanRemove({
+      channelId,
+      humanId,
+      ...(operationKey === undefined ? {} : { operationKey }),
+    }),
+  );
+}
+
 export function channelDescriptionSet(
   methods: TeamBridgeMethods,
   channelId: string,
@@ -648,6 +671,14 @@ export const teamServiceRpc = {
 
   channelHumanAdd(channelId: string, humanId: string) {
     return channelHumanAdd(this.methods, channelId, humanId);
+  },
+
+  channelHumanRemovalPreview(channelId: string, humanId: string) {
+    return channelHumanRemovalPreview(this.methods, channelId, humanId);
+  },
+
+  channelHumanRemove(channelId: string, humanId: string, operationKey?: string) {
+    return channelHumanRemove(this.methods, channelId, humanId, operationKey);
   },
 
   channelDescriptionSet(channelId: string, description: string) {

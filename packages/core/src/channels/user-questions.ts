@@ -815,9 +815,10 @@ export class ChannelUserQuestions {
     }
   }
 
-  cancelChannel(channelId: string): void {
+  cancelChannel(channelId: string, bots?: ReadonlySet<string>): void {
     for (const [messageId, pending] of this.#pending)
-      if (pending.channelId === channelId) void this.#cancel(messageId, false);
+      if (pending.channelId === channelId && bots?.has(pending.botSlug) !== false)
+        void this.#cancel(messageId, false);
   }
 
   async #cancel(messageId: string, record = true): Promise<void> {
@@ -830,7 +831,9 @@ export class ChannelUserQuestions {
     }
     pending.signal?.removeEventListener('abort', pending.abort);
     if (!record) {
-      pending.reject(new Error('DSH user question was cancelled because the group was disbanded'));
+      pending.reject(
+        new Error('DSH user question was cancelled because its Group ended or the Bot left it'),
+      );
       return;
     }
     pending.reject(new Error('DSH user question was cancelled'));

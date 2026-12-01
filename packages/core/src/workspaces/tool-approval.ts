@@ -488,9 +488,10 @@ export class ChannelToolApproval {
     return tracked?.agent === agent && tracked.automatic === true;
   }
 
-  cancelChannel(channelId: string): void {
+  cancelChannel(channelId: string, bots?: ReadonlySet<string>): void {
     for (const [messageId, pending] of this.#pending)
-      if (pending.channelId === channelId) this.#settle(messageId, 'cancelled');
+      if (pending.channelId === channelId && bots?.has(pending.botSlug) !== false)
+        this.#settle(messageId, 'cancelled');
   }
 
   cancelInvalid(): void {

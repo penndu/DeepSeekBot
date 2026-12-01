@@ -521,6 +521,7 @@ export function createSqliteChannelStore(options: SqliteChannelStoreOptions): Ch
     setGroupWakePolicy: groupMembership.setGroupWakePolicy,
     removeGroupMember: groupMembership.removeGroupMember,
     removeGroupMemberIn: groupMembership.removeGroupMemberIn,
+    removeGroupHumanIn: groupMembership.removeGroupHumanIn,
     appendMemoryCommits: notices.appendMemoryCommits,
     appendBotCreateAction: notices.appendBotCreateAction,
     appendSystemNotices: notices.appendSystemNotices,

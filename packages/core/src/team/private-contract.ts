@@ -62,7 +62,7 @@ export const auditRecordSchema = z
     objectName: z.string(),
     ownerHumanIds: z.array(z.string()),
     reason: z.string().optional(),
-    action: botAdminActionSchema.optional(),
+    action: z.union([botAdminActionSchema, z.literal('channelHumanRemove')]).optional(),
     prevHash: z.string(),
     hash: z.string(),
   })

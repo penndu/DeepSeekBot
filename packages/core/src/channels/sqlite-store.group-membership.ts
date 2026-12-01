@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { defaultGroupWakePolicy, type ChannelSourcePolicy } from './source-policy.js';
 import type {
+  ChannelMemberDeparture,
   ChannelMessage,
   ChannelRecord,
   GroupWakePolicyActor,
@@ -47,6 +48,74 @@ export function createGroupMembership({
     settleDisbandedGroupRequests: string;
   };
 }) {
+  const writeDeparture = (
+    db: DatabaseSync,
+    channel: ChannelRecord,
+    timestamp: string,
+    member: ChannelMemberDeparture,
+  ): (() => void) => {
+    const departure: ChannelMessage = {
+      id: 'member-left-' + randomUUID(),
+      at: timestamp,
+      author: { kind: 'system' },
+      body:
+        member.displayName +
+        (member.departureType === 'left' ? ' left the Channel.' : ' was removed from the Channel.'),
+      memberDeparture: member,
+      format: 'text',
+    };
+    const sourceEventId = randomUUID();
+    const row = db
+      .prepare(
+        'SELECT COALESCE(MAX(revision), 0) AS revision FROM channel_placements WHERE channel_id = ?',
+      )
+      .get(channel.id) as { revision: number };
+    const revision = row.revision + 1;
+    db.prepare('UPDATE channel_records SET record_json = ? WHERE channel_id = ?').run(
+      JSON.stringify(channel),
+      channel.id,
+    );
+    db.prepare(sql.insertDepartureSourceEvent).run(
+      sourceEventId,
+      channel.id,
+      departure.id,
+      departure.body,
+      timestamp,
+      eventPayload(departure),
+    );
+    db.prepare(sql.insertDeparturePlacement).run(channel.id, revision, sourceEventId, departure.id);
+    for (const recipientSlug of channel.members) {
+      if (!isBotActive(recipientSlug)) continue;
+      const sourceRule = sourcePolicy.resolveIn(db, recipientSlug, 'group-ordinary');
+      const policy = channel.wakePolicies?.[recipientSlug] ?? defaultGroupWakePolicy(sourceRule);
+      db.prepare(sql.insertDepartureAdmission).run(
+        sourceEventId,
+        recipientSlug,
+        policy.mode === 'all' ? 1 : policy.mode === 'digest' ? policy.count : null,
+        policy.mode === 'all' ? 0 : policy.mode === 'digest' ? policy.intervalSeconds * 1000 : null,
+        policy.revision,
+        policy.mode,
+        sourceRule.revision,
+        sourceRule.wake,
+      );
+    }
+    return () => {
+      try {
+        const deliveries = admissionStatuses(sourceEventId);
+        options.onCommitted?.({
+          channelId: channel.id,
+          message: {
+            ...departure,
+            channelRevision: revision,
+            ...(deliveries === undefined ? {} : { deliveries }),
+          },
+          revision,
+        });
+      } catch (error) {
+        options.warn?.('Channel post-commit notification failed: ' + String(error));
+      }
+    };
+  };
   const removeGroupMemberIn: ChannelStore['removeGroupMemberIn'] = (
     db,
     channelId,
@@ -85,56 +154,12 @@ export function createGroupMembership({
       (item) => item.status === 'pending' && item.inviterBotSlug === botSlug,
     );
     const displayName = options.botDisplayName?.(botSlug) ?? botSlug;
-    const departure: ChannelMessage = {
-      id: 'member-left-' + randomUUID(),
-      at: timestamp,
-      author: { kind: 'system' },
-      body:
-        displayName +
-        (departureType === 'left' ? ' left the Channel.' : ' was removed from the Channel.'),
-      memberDeparture: {
-        memberKind: 'bot',
-        memberId: botSlug,
-        displayName,
-        departureType,
-      },
-      format: 'text',
-    };
-    const sourceEventId = randomUUID();
-    const revisionRow = db
-      .prepare(
-        'SELECT COALESCE(MAX(revision), 0) AS revision FROM channel_placements WHERE channel_id = ?',
-      )
-      .get(channelId) as { revision: number };
-    const revision = revisionRow.revision + 1;
-    db.prepare('UPDATE channel_records SET record_json = ? WHERE channel_id = ?').run(
-      JSON.stringify(updated),
-      channelId,
-    );
-    db.prepare(sql.insertDepartureSourceEvent).run(
-      sourceEventId,
-      channelId,
-      departure.id,
-      departure.body,
-      timestamp,
-      eventPayload(departure),
-    );
-    db.prepare(sql.insertDeparturePlacement).run(channelId, revision, sourceEventId, departure.id);
-    for (const recipientSlug of updated.members) {
-      if (!isBotActive(recipientSlug)) continue;
-      const sourceRule = sourcePolicy.resolveIn(db, recipientSlug, 'group-ordinary');
-      const policy = updated.wakePolicies?.[recipientSlug] ?? defaultGroupWakePolicy(sourceRule);
-      db.prepare(sql.insertDepartureAdmission).run(
-        sourceEventId,
-        recipientSlug,
-        policy.mode === 'all' ? 1 : policy.mode === 'digest' ? policy.count : null,
-        policy.mode === 'all' ? 0 : policy.mode === 'digest' ? policy.intervalSeconds * 1000 : null,
-        policy.revision,
-        policy.mode,
-        sourceRule.revision,
-        sourceRule.wake,
-      );
-    }
+    const publishDeparture = writeDeparture(db, updated, timestamp, {
+      memberKind: 'bot',
+      memberId: botSlug,
+      displayName,
+      departureType,
+    });
     for (const invitation of cancelled)
       db.prepare(sql.settleDepartingBotInvitations).run(timestamp, invitation.id);
     if (channel.ownerBotSlug === botSlug) {
@@ -148,21 +173,29 @@ export function createGroupMembership({
       record: updated,
       publish: () => {
         publishRecordChanged();
-        try {
-          const deliveries = admissionStatuses(sourceEventId);
-          options.onCommitted?.({
-            channelId,
-            message: {
-              ...departure,
-              channelRevision: revision,
-              ...(deliveries === undefined ? {} : { deliveries }),
-            },
-            revision,
-          });
-        } catch (error) {
-          options.warn?.('Channel post-commit notification failed: ' + String(error));
-        }
+        publishDeparture();
       },
+    };
+  };
+
+  const removeGroupHumanIn: NonNullable<ChannelStore['removeGroupHumanIn']> = (
+    db,
+    channelId,
+    human,
+  ) => {
+    if (!db.isTransaction) throw new Error('Group departure requires an active transaction');
+    const channel = readRecord(channelId);
+    if (channel?.type !== 'group' || channel.deletedAt !== undefined)
+      throw new Error('Group member not found');
+    const publishDeparture = writeDeparture(db, channel, now().toISOString(), {
+      memberKind: 'human',
+      memberId: human.humanId,
+      displayName: human.displayName,
+      departureType: 'removed',
+    });
+    return () => {
+      publishRecordChanged();
+      publishDeparture();
     };
   };
 
@@ -343,6 +376,7 @@ export function createGroupMembership({
       return removal.record;
     },
     removeGroupMemberIn,
+    removeGroupHumanIn,
     deleteGroup(channelId) {
       const channel = readRecord(channelId);
       if (channel?.type !== 'group') throw new Error('Group Channel not found');
@@ -379,6 +413,7 @@ export function createGroupMembership({
     | 'setGroupWakePolicy'
     | 'removeGroupMember'
     | 'removeGroupMemberIn'
+    | 'removeGroupHumanIn'
     | 'deleteGroup'
   >;
 }

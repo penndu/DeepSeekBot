@@ -56,6 +56,8 @@ const channelGuardedMethods = new Set([
   'channelRoleDirectory',
   'channelBotSettings',
   'channelHumanAdd',
+  'channelHumanRemovalPreview',
+  'channelHumanRemove',
   'channelMemberCandidates',
   'channelGroupMemberPicker',
   'channelGroupMembersAdd',
