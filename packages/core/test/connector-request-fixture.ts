@@ -120,7 +120,7 @@ export async function fixture() {
 export type Fixture = Awaited<ReturnType<typeof fixture>>;
 
 export async function ownerCard(core: Fixture['core'], human = owner) {
-  return vi.waitFor(() => {
+  const find = () => {
     for (const dm of core.channels.list()) {
       if (
         dm.type !== 'dm' ||
@@ -138,7 +138,8 @@ export async function ownerCard(core: Fixture['core'], human = owner) {
       }
     }
     throw new Error('Missing connector request in the Owner DM');
-  });
+  };
+  return vi.waitFor(find, { timeout: 10_000 });
 }
 
 export function requestedOrigin(

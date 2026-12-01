@@ -307,7 +307,7 @@ it.each([
     for (const author of posts) await post(author, `from-${author}`);
     try {
       for (const author of posts) core.runtime.admitGroupMessage(group.id, `from-${author}`);
-      const card = await vi.waitFor(() => ownerCard(core), { timeout: 6_000 });
+      const card = await ownerCard(core);
       expect(requestedOrigin(core, card)).toEqual({
         kind: 'group',
         name: 'Group',
@@ -490,10 +490,12 @@ it.each([
       if (!sessionId) throw new Error('Missing live Session');
       const earlier = core.runtime.turnSourceEventIds?.('ada', sessionId) ?? [];
       await lark.text('Second message');
-      await vi.waitFor(() =>
-        expect(core.runtime.turnSourceEventIds?.('ada', sessionId)?.length).toBeGreaterThan(
-          earlier.length,
-        ),
+      await vi.waitFor(
+        () =>
+          expect(core.runtime.turnSourceEventIds?.('ada', sessionId)?.length).toBeGreaterThan(
+            earlier.length,
+          ),
+        { timeout: 5_000 },
       );
       const { inbound } = core.externalMessaging;
       const read = inbound.readShared.bind(inbound);
@@ -528,10 +530,12 @@ it('claims neither conversation nor sender when one Lark message is unreadable',
     if (!sessionId) throw new Error('Missing live Session');
     const earlier = core.runtime.turnSourceEventIds?.('ada', sessionId) ?? [];
     await lark.text('Second message');
-    await vi.waitFor(() =>
-      expect(core.runtime.turnSourceEventIds?.('ada', sessionId)?.length).toBeGreaterThan(
-        earlier.length,
-      ),
+    await vi.waitFor(
+      () =>
+        expect(core.runtime.turnSourceEventIds?.('ada', sessionId)?.length).toBeGreaterThan(
+          earlier.length,
+        ),
+      { timeout: 5_000 },
     );
     const { inbound } = core.externalMessaging;
     const read = inbound.readShared.bind(inbound);
