@@ -246,8 +246,8 @@ describe('connector rules in the list', () => {
 
 describe('Auto-approved record of a connector call', () => {
   it.each([
-    [[gmail], 'Gmail · Send email · Work'],
-    [[gmail, stripe], enTranslate('approval.action.several', { count: '2' })],
+    [[gmail], 'Gmail · Send email · Work · Mail is fine.'],
+    [[gmail, stripe], 'Gmail · Send email · Work · stripe · List charges · Books · Mail is fine.'],
   ])('names app, action and account', async (connector, shown) => {
     const message = parseChannelMessage({
       id: 'record',
@@ -279,7 +279,7 @@ describe('Auto-approved record of a connector call', () => {
         }),
       ),
     );
-    expect(host.querySelector('.bh-memory-commit-files')?.textContent).toBe(shown);
+    expect(host.querySelector('.bh-memory-commit-subject')?.textContent).toBe(shown);
     await act(async () => host.querySelector('button')!.click());
     expect(host.querySelector('pre')?.textContent?.split('\n')).toHaveLength(connector.length);
     expect(host.textContent).not.toContain('COMPOSIO');

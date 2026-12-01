@@ -365,12 +365,6 @@ export function AutoApprovalLine({
   const name = bot?.displayName ?? record.botSlug;
   const template = templateTitle(t, record.template, undefined);
   const actions = record.connector?.map((rule) => connectorRuleText(rule, t));
-  const called =
-    actions === undefined
-      ? record.toolName
-      : actions.length === 1
-        ? actions[0]
-        : t('approval.action.several', { count: String(actions.length) });
   return (
     <div className="bh-memory-commit-row" data-auto-approval={record.outcome}>
       <button
@@ -414,8 +408,12 @@ export function AutoApprovalLine({
             },
           )}
         </span>
-        <span className="bh-memory-commit-subject">{record.reason}</span>
-        <span className="bh-memory-commit-files">{called}</span>
+        <span className="bh-memory-commit-subject">
+          {[...(actions ?? []), record.reason].join(' · ')}
+        </span>
+        {actions === undefined ? (
+          <span className="bh-memory-commit-files">{record.toolName}</span>
+        ) : null}
       </button>
       {open ? (
         <pre className="bh-tool-approval-input">{actions?.join('\n') ?? record.input}</pre>
