@@ -1250,6 +1250,14 @@ deepseekbot host-preferences-set --show-bot-sessions on|off --show-review-sessio
 
 `host-preferences` is for the Host Owner. It returns `{revision, values}`: auto-accept Group invitations, the Bot-to-Bot hop limit, the Assignment limit, developer mode and the two Session visibility switches. `host-preferences-set` saves all the flags in one write or none. Pass `--expected-revision` from the read to refuse a change made since; without it, the command reads the current revision first. A Bot that runs `host-preferences-set` with `--developer-mode`, `--show-bot-sessions` or `--show-review-sessions` needs an explicit Human answer; the other flags follow the ordinary approval policy. `settings-set botharness-client` asks in the same way when its patch changes developer mode or Session visibility. Refusals: `usage`, `invalid-input` (an unknown preference or a value out of range), `permission-required`, `stale-revision`, `settings-unavailable` and `settings-write-failed` (the preference may not have been saved; read it again).
 
+### Bots with their own setting
+
+```bash
+deepseekbot bot-overrides approvals|prompts|voice|connectors|loadouts
+```
+
+Returns `{section, bots: [{slug, displayName}]}`: your own Bots that do not follow the Host default, the same list as **Bots with their own setting** on the Host settings pages. Bots of other Humans never appear. `approvals` includes a Bot turned off explicitly, and `connectors` lists Bots with a lasting grant, because App connections have no Host default. Host Owner only, except `loadouts`, which also accepts a member with `models.configure`. Others get `permission-required`; an unknown section is `invalid-input`. Read one Bot's value with `approval-template list --bot`, `bot-prompt`, `voice-providers`, `bot-connectors` or `loadouts <bot-id>`.
+
 ### LAN Bot collaboration
 
 The separate `approval` field retains the previously approved identity even if a nearby Host advertises a different key. It is `null` without an active local approval. Revoke that old approval explicitly; a newly advertised key never replaces it automatically.

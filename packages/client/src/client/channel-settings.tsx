@@ -11,6 +11,7 @@ import {
 } from './channel-sidebar.js';
 import { channelSidebarPrefs, type ChannelSidebarPrefs } from './channel-sidebar-prefs.js';
 import { ChannelSidebarIcon } from './channel-sidebar-icon.js';
+import { BotOwningHost } from './bot-settings-host.js';
 import { SettingsDialog } from './ds/settings-dialog.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { useMountedResource } from './mounted-resource.js';
@@ -128,6 +129,11 @@ export function ChannelSettingsDialog({
             ? t('channelSettings.captionBot')
             : t('channelSettings.captionGroup')}
         </span>
+        {scope === 'personabot' ? (
+          <span className="bh-channel-settings-caption-kind" data-bot-owning-host="">
+            <BotOwningHost t={t} />
+          </span>
+        ) : null}
       </span>
     </div>
   );
