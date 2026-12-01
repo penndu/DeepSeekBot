@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, View } from 'react-native';
 
 import {
   INBOX_SECTIONS,
   type InboxSection,
   type InboxSetAside,
 } from '@botharness/host-client/inbox';
+import { Pressable } from '../primitives/press';
 import { SHEET_GROUP, Sheet } from '../chat/sheet';
 import { useDesignTheme } from '../design/theme';
 import { androidSettings, space } from '../design/tokens';
@@ -58,6 +59,15 @@ export function withActivitySource(
   return source === 'native'
     ? { ...filter, source, bot: undefined, channel: undefined }
     : { ...filter, source };
+}
+
+export function toggleActivitySource(
+  filter: ActivityFilter,
+  source: ActivityItemSource,
+): ActivityFilter {
+  const other = source === 'bot' ? 'native' : 'bot';
+  if (filter.source === undefined) return withActivitySource(filter, other);
+  return filter.source === other ? withActivitySource(filter, undefined) : filter;
 }
 
 export function withActivityBot(filter: ActivityFilter, bot: string | undefined): ActivityFilter {
@@ -223,7 +233,7 @@ function TextAction({
         opacity: pressed ? 0.6 : 1,
       })}
     >
-      <Text tone="accent" strong>
+      <Text variant="label" tone="accent" strong>
         {label}
       </Text>
     </Pressable>

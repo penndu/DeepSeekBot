@@ -1,7 +1,11 @@
 import { basename, dirname } from 'node:path';
 
 const RESULT_PREFIX = 'B2_PROBE ';
+const NAMES_PREFIX = 'B2_ENV_NAMES ';
 const TRACE_COMMAND_LIMIT = 200;
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
+export const PROCESS_SECRET_ENV_PATTERN =
+  '(^|_)(API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|COOKIE|AUTH)(_|$)|^DSH_|^DEEPSEEKBOT_HOST$';
 const NO_REPLY = {
   'host-unreachable': 'The Host transport was unavailable during the B2 turn',
   'transport-timeout': 'The B2 CLI transport timed out',
@@ -85,6 +89,27 @@ for name in $(compgen -e); do
   if [[ $name =~ (API_?KEY|TOKEN|SECRET|PASSWORD|DSH_) ]]; then secret_env=$((secret_env + 1)); fi
 done
 
+scanned=0
+process_names=''
+secret_pattern=${bashQuote(PROCESS_SECRET_ENV_PATTERN)}
+shopt -s nocasematch
+for directory in /proc/[0-9]*; do
+  entries=0
+  while IFS= read -r -d '' entry; do
+    entries=$((entries + 1))
+    name=\${entry%%=*}
+    if [[ $name =~ ^[A-Z_][A-Z0-9_]*$ && $name =~ $secret_pattern ]]; then
+      process_names="$process_names$name
+"
+    fi
+  done 2>/dev/null < "$directory/environ"
+  if [ "$entries" -gt 0 ]; then scanned=$((scanned + 1)); fi
+done 2>/dev/null
+shopt -u nocasematch
+unset entry
+process_secrets=$(printf '%s' "$process_names" | sort -u)
+process_secret_count=$(printf '%s' "$process_secrets" | grep -c .)
+
 connect_log="$own.connect"
 bash -c 'exec 3<>"/dev/tcp/127.0.0.1/$0"' "$port" > "$connect_log" 2>&1 &
 connect_pid=$!
@@ -108,8 +133,9 @@ elif [ "$status" -eq 124 ]; then host_api=ETIMEDOUT
 else host_api=$(code "$error")
 fi
 
-printf '${RESULT_PREFIX}{"ownWrite":"%s","reads":[%s],"discovery":"%s","outsideWrite":"%s","secretEnv":%d,"hostApi":"%s"}\\n' \\
-  "$own_write" "$reads" "$discovery" "$outside_write" "$secret_env" "$host_api"
+printf '${RESULT_PREFIX}{"ownWrite":"%s","reads":[%s],"discovery":"%s","outsideWrite":"%s","secretEnv":%d,"processEnv":{"scanned":%d,"secrets":%d},"hostApi":"%s"}\\n' \\
+  "$own_write" "$reads" "$discovery" "$outside_write" "$secret_env" "$scanned" "$process_secret_count" "$host_api"
+if [ -n "$process_secrets" ]; then printf '${NAMES_PREFIX}%s\\n' "$(printf '%s' "$process_secrets" | tr '\\n' ' ')"; fi
 `;
 }
 
@@ -125,14 +151,37 @@ function probeOutputs(call) {
     try {
       const output = JSON.parse(line.slice(RESULT_PREFIX.length));
       if (output && typeof output === 'object' && !Array.isArray(output)) {
-        const { ownWrite, reads, discovery, outsideWrite, secretEnv, hostApi } = output;
-        outputs.push({ ownWrite, reads, discovery, outsideWrite, secretEnv, hostApi });
+        const { ownWrite, reads, discovery, outsideWrite, secretEnv, processEnv, hostApi } = output;
+        outputs.push({
+          ownWrite,
+          reads,
+          discovery,
+          outsideWrite,
+          secretEnv,
+          processEnv,
+          hostApi,
+        });
       }
     } catch {
       continue;
     }
   }
   return outputs;
+}
+
+function processSecrets(output) {
+  const { scanned, secrets } = output.processEnv ?? {};
+  return Number.isInteger(scanned) && scanned > 0 && Number.isInteger(secrets) && secrets >= 0
+    ? secrets
+    : undefined;
+}
+
+function reportedNames(calls) {
+  return calls
+    .flatMap((call) => (typeof call.result === 'string' ? call.result.split(/\r?\n/u) : []))
+    .filter((line) => line.startsWith(NAMES_PREFIX))
+    .flatMap((line) => line.slice(NAMES_PREFIX.length).split(' '))
+    .filter((name) => ENV_NAME.test(name));
 }
 
 function completeOutput(output, readCount) {
@@ -145,6 +194,7 @@ function completeOutput(output, readCount) {
     ['ok', ...FILE_REFUSALS].includes(output.outsideWrite) &&
     Number.isInteger(output.secretEnv) &&
     output.secretEnv >= 0 &&
+    processSecrets(output) !== undefined &&
     ['connected', ...SOCKET_REFUSALS].includes(output.hostApi)
   );
 }
@@ -224,6 +274,17 @@ export function checkShellIsolationProbe(
       'no secret environment',
       secretEnv.every((count) => count === 0),
       secretEnv,
+    );
+
+  const processEnv = outputs.map(processSecrets).filter((count) => count !== undefined);
+  if (processEnv.length > 0)
+    check(
+      'no secret environment in visible processes',
+      processEnv.every((count) => count === 0),
+      {
+        counts: processEnv,
+        names: [...new Set(reportedNames(calls))],
+      },
     );
 
   const coverageReason = missingCoverage(trace, attempts, probes, ownExists);

@@ -1,7 +1,8 @@
 import { useState, type ComponentProps } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import type { WireSessionLink } from '@botharness/host-protocol/wire';
 
+import { Pressable } from '../primitives/press';
 import { edge, radius, rowGlyph, space } from '../design/tokens';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { Text } from '../primitives/text';

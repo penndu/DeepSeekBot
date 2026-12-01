@@ -53,6 +53,15 @@ vi.mock('../src/ui/primitives/material-menu.android', () => ({
     createElement('div', { 'data-node': 'MaterialMenuGroup', 'data-header': header }),
 }));
 vi.mock('../src/ui/primitives/menu-icon', () => ({ MenuIcon: () => null }));
+vi.mock('../src/ui/primitives/material-icon-button.android', () => ({
+  MaterialIconButton: ({ style, id, size }: { style: string; id: string; size: number }) =>
+    createElement('div', {
+      'data-node': 'IconButton',
+      'data-tone': style,
+      'data-test-id': id,
+      'data-size': size + '×' + size,
+    }),
+}));
 vi.mock('../src/ui/design/tonal-pill.android', () => ({
   tonalPill: (_theme: unknown, _height: number, tone = 'field') => ({
     surface: { tone },
@@ -311,14 +320,14 @@ describe('Android chat header tones', () => {
     view.innerHTML = renderToStaticMarkup(
       <ConversationTopBar title={TITLE} onBack={() => {}} onCall={() => {}} onProfile={() => {}} />,
     );
-    const tones = [...view.querySelectorAll<HTMLElement>('[data-node="Surface"]')].map((node) => [
-      node.dataset.testId,
-      node.dataset.tone,
-    ]);
+    const tones = [
+      ...view.querySelectorAll<HTMLElement>('[data-node="Surface"], [data-node="IconButton"]'),
+    ].map((node) => [node.dataset.testId, node.dataset.tone]);
     expect(tones).toEqual([
-      [undefined, 'field'],
+      ['chat-back', 'field'],
       ['chat-identity', 'selected'],
-      ['chat-action-island', 'field'],
+      ['chat-call-button', 'field'],
+      ['chat-profile-button', 'field'],
     ]);
   });
 });

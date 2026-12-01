@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
+import { Pressable } from '../primitives/press';
 import { ResourceImage as Image } from '../primitives/resource-image';
-import { Modal, Pressable, useWindowDimensions, View } from 'react-native';
+import { Modal, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   Easing,

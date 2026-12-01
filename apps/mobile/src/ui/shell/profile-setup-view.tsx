@@ -74,7 +74,9 @@ export function ProfileSetupView({
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ gap: space.x4, padding: space.x5 }}
       >
-        <Text tone="muted">{copy.setupHint}</Text>
+        <Text variant="support" tone="muted">
+          {copy.setupHint}
+        </Text>
         <View style={{ alignItems: 'center', gap: space.x2, paddingVertical: space.x3 }}>
           <EditableAvatar
             editor={editor}

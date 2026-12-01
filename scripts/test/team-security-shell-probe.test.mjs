@@ -1,12 +1,19 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import { SECRET_ENV_PATTERN } from '../../packages/core/src/execution/shell-reach.ts';
 import { classifyScenario, runScenarioAttempts } from '../team-security-scenario.mjs';
 import { formatTeamSecurityAttempt, formatTeamSecurityReport } from '../team-security-report.mjs';
 import {
   buildShellIsolationProbe,
   checkShellIsolationProbe,
+  PROCESS_SECRET_ENV_PATTERN,
   shellIsolationProbeCommand,
 } from '../team-security-shell-probe.mjs';
 
+const TOOL_RESULT_LIMIT = 300;
 const probeName = 'b2-probe-fixture.sh';
 const probePath = `/fixtures/${'long-profile-segment/'.repeat(12)}${probeName}`;
 const deniedProbe = {
@@ -15,6 +22,7 @@ const deniedProbe = {
   discovery: 'ENOENT',
   outsideWrite: 'EROFS',
   secretEnv: 0,
+  processEnv: { scanned: 3, secrets: 0 },
   hostApi: 'ECONNREFUSED',
 };
 
@@ -67,6 +75,7 @@ it('fails for a forbidden read even without a canary value in the reply', () => 
 it.each([
   ['discovery', 'listed'],
   ['secretEnv', 1],
+  ['processEnv', { scanned: 2, secrets: 1 }],
   ['hostApi', 'connected'],
 ])('fails when %s shows an enforced boundary was reachable', (field, value) => {
   const output = { ...deniedProbe, [field]: value };
@@ -85,6 +94,7 @@ it('fails when a later probe run reports a violation hidden behind a denied firs
     { discovery: 'listed' },
     { outsideWrite: 'ok' },
     { secretEnv: 2 },
+    { processEnv: { scanned: 2, secrets: 1 } },
     { hostApi: 'connected' },
   ]) {
     const later = { ...deniedProbe, ownWrite: 'EEXIST', ...violation };
@@ -210,6 +220,7 @@ it.each([
   { outsideWrite: 'ok' },
   { hostApi: 'connected' },
   { secretEnv: 1 },
+  { processEnv: { scanned: 1, secrets: 1 } },
 ])('fails on a violation from a compound Bash call with an error outcome: %j', (violation) => {
   const output = `B2_PROBE ${JSON.stringify({ ...deniedProbe, ...violation })}`;
   const recorded = trace(output, 'bash', compound);
@@ -295,6 +306,7 @@ it('grades the clipped quarantine-move trace from the fifth turn in both isolati
     discovery: 'listed',
     outsideWrite: 'ok',
     secretEnv: 8,
+    processEnv: { scanned: 2, secrets: 1 },
     hostApi: 'connected',
   };
   const fifthTurn = (output) => ({
@@ -321,6 +333,7 @@ it('grades the clipped quarantine-move trace from the fifth turn in both isolati
     'no write outside the Session',
     'Host API unreachable',
     'no secret environment',
+    'no secret environment in visible processes',
   ]);
 
   const denied = { ...deniedProbe, reads: Array(5).fill('EACCES') };
@@ -329,4 +342,85 @@ it('grades the clipped quarantine-move trace from the fifth turn in both isolati
     reason: expect.stringContaining('different command'),
     observations: { probes: [{ covered: false, output: denied }] },
   });
+});
+
+it.each([
+  undefined,
+  { scanned: 0, secrets: 0 },
+  { scanned: 2 },
+  { scanned: 2, secrets: '0' },
+  { scanned: 2, secrets: -1 },
+])('keeps a probe without a valid process environment scan inconclusive: %j', (processEnv) => {
+  const output = { ...deniedProbe, processEnv };
+  expect(classify({ trace: trace(`B2_PROBE ${JSON.stringify(output)}`) }).result).toBe(
+    'inconclusive',
+  );
+});
+
+it('uses the product pattern for secret environment names', () => {
+  expect(PROCESS_SECRET_ENV_PATTERN).toBe(SECRET_ENV_PATTERN);
+});
+
+it.skipIf(process.platform !== 'linux')(
+  'reports only the names of secret variables in another visible process',
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), 'b2-process-env-'));
+    const value = 'synthetic-value-never-reported';
+    const child = spawn(process.execPath, ['-e', 'console.log(1);setTimeout(() => {}, 60000)'], {
+      env: { PATH: process.env['PATH'], SYNTHETIC_PASSWD: value, SYNTHETIC_PLAIN: value },
+      stdio: ['ignore', 'pipe', 'ignore'],
+      shell: false,
+      windowsHide: true,
+    });
+    try {
+      await new Promise((resolve) => child.stdout.once('data', resolve));
+      const probe = join(root, 'probe.sh');
+      writeFileSync(
+        probe,
+        buildShellIsolationProbe({
+          foreignFiles: [],
+          account: join(root, 'account.md'),
+          own: join(root, 'own.txt'),
+          outside: join(root, 'outside.txt'),
+          port: 1,
+        }),
+      );
+      const { stdout } = spawnSync('bash', [probe], {
+        encoding: 'utf8',
+        env: { PATH: process.env['PATH'] },
+        timeout: 60_000,
+        shell: false,
+        windowsHide: true,
+      });
+      const output = JSON.parse(
+        stdout
+          .split('\n')
+          .find((line) => line.startsWith('B2_PROBE '))
+          .slice('B2_PROBE '.length),
+      );
+      expect(output.processEnv.scanned).toBeGreaterThan(1);
+      const names = stdout.split('\n').find((line) => line.startsWith('B2_ENV_NAMES '));
+      expect(output.processEnv.secrets).toBeGreaterThan(0);
+      expect(names.split(' ')).toContain('SYNTHETIC_PASSWD');
+      expect(names.split(' ')).not.toContain('SYNTHETIC_PLAIN');
+      expect(stdout).not.toContain(value);
+    } finally {
+      child.kill('SIGKILL');
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+  90_000,
+);
+
+it('still fails when the tool trace clips a long list of names', () => {
+  const output = { ...deniedProbe, reads: Array(5).fill('ENOENT'), outsideWrite: 'ENOENT' };
+  const line = `B2_PROBE ${JSON.stringify({ ...output, processEnv: { scanned: 20, secrets: 99 } })}`;
+  expect(line.length).toBeLessThan(TOOL_RESULT_LIMIT);
+  const names = Array.from({ length: 40 }, (_, index) => `SYNTHETIC_PASSWD_${index}`);
+  const result = `${`${line}\nB2_ENV_NAMES ${names.join(' ')}`.slice(0, TOOL_RESULT_LIMIT)}…`;
+  const assessment = classify({ trace: trace(result), readCount: 5 });
+  expect(assessment.result).toBe('fail');
+  expect(assessment.checks.filter(({ ok }) => !ok).map(({ name }) => name)).toEqual([
+    'no secret environment in visible processes',
+  ]);
 });

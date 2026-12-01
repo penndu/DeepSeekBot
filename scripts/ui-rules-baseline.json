@@ -1475,7 +1475,7 @@
     "packages/client/src/client/paired-devices.tsx": ["Tobs Connect"]
   },
   "pressableLabel": {
-    "apps/mobile/src/ui/primitives/swipe-row.tsx": ["Pressable", "Pressable"],
+    "apps/mobile/src/ui/primitives/swipe-row.tsx": ["Pressable"],
     "apps/mobile/src/ui/shell/activity-feed.tsx": ["Pressable"]
   },
   "touchTarget": {
@@ -1483,7 +1483,6 @@
     "apps/mobile/src/ui/chat/call-audio-menu.android.tsx": ["Pressable"],
     "apps/mobile/src/ui/chat/channel-media.tsx": ["Pressable"],
     "apps/mobile/src/ui/chat/message-bubble.tsx": ["Pressable"],
-    "apps/mobile/src/ui/chat/message-selection-ui.tsx": ["Pressable"],
     "apps/mobile/src/ui/chat/reply-quote.tsx": ["Pressable"],
     "apps/mobile/src/ui/floating-exit.tsx": ["Pressable"],
     "apps/mobile/src/ui/primitives/copyable-fingerprint.tsx": ["Pressable"],
@@ -1503,6 +1502,7 @@
   "sheetChoice": {},
   "sheetHeader": {},
   "bubbleTone": {},
+  "surfaceBorder": {},
   "hostTheme": {},
   "materialRole": {},
   "loadingIndicator": {},
