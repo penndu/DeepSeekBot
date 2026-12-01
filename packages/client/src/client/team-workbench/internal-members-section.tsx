@@ -314,6 +314,7 @@ export function InternalMembersSection({
         aside={
           settingsOpen ? (
             <MemberSettingsPage
+              call={call}
               t={t}
               view={view}
               roles={roles}

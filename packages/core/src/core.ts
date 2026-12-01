@@ -1,3 +1,5 @@
+import { cloudMessageAllowed } from './cloud/admission.js';
+import { registerTobAdmission } from './messaging/permissions/index.js';
 import { createWorkspaceLooks } from './workspaces/workspace-looks.js';
 import * as profileStorage from './features/profile-storage/plugin.js';
 import * as personabotsFeature from './features/personabots/plugin.js';
@@ -69,6 +71,7 @@ import type {} from '@deepseek-ai/dsh-agent-loop';
 import type {} from '@deepseek-ai/dsh-tools';
 
 export function createBotRuntime(options: BotRuntimeOptions): BotRuntime {
+  registerTobAdmission(cloudMessageAllowed);
   if (options.runtimeFeatures !== undefined)
     return createRuntime(options, contributedRuntimeServices(defaultFeatureContributions));
   const wakeSource = botSchedules.createWakeSource(
@@ -82,6 +85,7 @@ export function createBotRuntime(options: BotRuntimeOptions): BotRuntime {
 }
 
 export function createCore(options: CoreOptions = {}): BotHarnessCore {
+  registerTobAdmission(cloudMessageAllowed);
   const startup = createCoreStartup(options.startupDiagnostic);
   try {
     const core = initializeCore(options, startup);
@@ -362,7 +366,7 @@ function initializeCore(
     () =>
       (options.liveSessionFolders?.() ?? []).flatMap(({ sessionId, cwd }) => {
         const session = ownership.resolve(sessionId);
-        return session && isMemberBot(session.botSlug) ? [cwd] : [];
+        return session && isMemberBot(session.botSlug) ? [{ sessionId, cwd }] : [];
       }),
     () => team.mode(team.ownerContext()).confinement?.filesystem === true,
     memberShellToolPaths,
