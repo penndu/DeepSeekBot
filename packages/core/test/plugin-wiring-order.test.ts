@@ -164,6 +164,7 @@ it('preserves the startup order and Fiber ownership of feature wiring', async ()
       "root | botharness: roster",
       "root | ctx.on("tools/execute")",
       "tools: guard",
+      "root | botharness: connector approval rules",
       "tools: guard",
       "tools: guard",
       "root | ctx.on("tools/execute")",
