@@ -172,8 +172,10 @@ export function mountDevicePairing(
     record: (event) => write('device-pairing', event.phase, `device-pairing ${detail(event)}`),
     ...(options.onDevicesChanged ? { onChange: options.onDevicesChanged } : {}),
     onRelayCapabilityChanged: () => privateAdmissionChanged?.(),
-    onRevoked: (deviceId) => {
-      privateAdmissionChanged?.(true);
+    onRevoked: (deviceId, departed) => {
+      const withdrawAdmission = () => privateAdmissionChanged?.(true);
+      if (departed === undefined) withdrawAdmission();
+      else void departed.then(withdrawAdmission);
       push?.unregister(deviceId);
       const activityStarted = Date.now();
       void activity

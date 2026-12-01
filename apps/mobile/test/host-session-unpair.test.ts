@@ -383,7 +383,7 @@ describe('unpairing a Computer', () => {
       ).map((entry) => entry.id),
     ).toEqual(['coder']);
     await vi.waitFor(() => expect(conversationFilter.getSnapshot()).toBe('all'));
-    expect(await result?.revoked).toBe(false);
+    expect(await result?.outcome).toBe('unreachable');
   });
 
   it('moves to the next Computer when the shown one is unpaired', async () => {
