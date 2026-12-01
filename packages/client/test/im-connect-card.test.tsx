@@ -183,6 +183,10 @@ it('opens the full call from the keyboard and keeps the decision shortcuts', asy
       'im-card',
       'rejected',
     );
+    expect(view.container.querySelector('.bh-request-done')?.textContent).toBe(
+      'Chat platform · Denied',
+    );
+    expect(view.button('Reject')).toBeUndefined();
   } finally {
     view.container.remove();
     await view.dispose();

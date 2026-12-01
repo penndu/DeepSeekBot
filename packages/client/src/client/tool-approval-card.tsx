@@ -768,7 +768,7 @@ export function ToolApprovalCard({
             {t(status === 'loading' ? 'approval.loading' : 'companion.requestUnavailable')}
           </div>
         ) : null
-      ) : effectiveDecision !== undefined || actionable ? (
+      ) : actionable || (effectiveDecision !== undefined && imPlatform === undefined) ? (
         <ActionGroup groupRef={focusMount} className="bh-tool-approval-actions" stack>
           {imPlatform && botSlug && actions.messagingIdentity && actionable ? (
             <ImConnectAction
