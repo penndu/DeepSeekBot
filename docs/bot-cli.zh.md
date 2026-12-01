@@ -1526,6 +1526,10 @@ deepseekbot connector-key-clear --confirm
 
 `bot-connectors <bot-id>` 在 `connectors` 中返回 Bot 的长期授权，在 `once` 中返回尚未用掉的一次性授权（`accountId`、`access`）；`connector revoke` 会同时撤销两者。`connector list` 和 `connector revoke` 分别是 `connectors` 和 `connector-grant … --access none` 的别名。`connector request-decide` 回应 Bot 的 `connector_request` 卡片：`persistent` 为这个 Bot 开启该账号，`once` 只允许该 Session 调用一次，`deny` 拒绝。没有合适账号时，Bot 用 `service` 代替 `account_id` 发起请求；卡片会引导到设置 › 应用连接，之后的选择会使用该服务唯一的已连接账号。
 
+授权请求来自群聊或外部 IM 时，使用 Host Owner 与 Bot 私聊中卡片的 Channel ID 和消息 ID。用 `channel-messages <channel-id>` 读取卡片时，可以看到 Host 记录的来源，中英文标签在 `connectorRequestOriginLabels` 和 `connectorSenderLabels` 中。`connectorRequestOrigin.sender.kind`（`owner`、`member`、`outside`、`bot`、`several` 或 `unknown`）说明最新消息的发件人类别，或说明本轮消息有多个作者，不说明是谁提出了请求。每个授权请求都有 `connectorCaveatLabels`，说明 Bot 也可能是在处理其他人更早的消息。分诊、暂缓返回和迟到回答的轮次没有 `sender`。显示名由本人设置，不能证明身份。群聊中发起的 Composio 和 Google 写操作审批仍留在原群聊。
+
+当前轮次的事件都来自同一个群聊或外部会话线程时，Host 会在那里发送不含账号详情的简短状态消息。同一会话可以包含多条消息。分诊、暂缓返回和迟到回答的轮次不发送状态消息。成员自己与 Bot 的私聊不会收到状态消息。Host Owner 转移、Host 重启或请求等待满 24 小时后，待审批请求会结束，不发送结束通知。其他调用者尝试更改授权或处理请求时，Connector 服务返回 `permission-required`。成员的 CLI 连接在命令到达 Connector 服务之前拦截时，返回 `remote-access/denied`。
+
 `connector-search [关键词]` 列出可以连接的应用：先列出匹配的常用应用，再列出 Composio 支持的所有匹配应用（约 2000 个），返回的 `next` 可作为 `--cursor` 取下一页。中文关键词只匹配常用应用；英文词（如 `crm`、`email`）会搜索整个 Composio。没有 key 时只返回常用应用。Bot 的 `connector_catalog` 用的是同一个搜索。`connector-reconnect <account-id>` 用于重新登录已过期或失败的账号：断开旧的 Composio 账号、输出新的登录链接，并保留该账号已有的 Bot 授权。`connector-connect` 会输出登录链接；打开并登录该服务后，运行 `connector-refresh` 直到账号变为 `active`。`read` 只允许 Bot 查询；`write` 还允许发送、创建和修改。Bot 通过 `mcp__composio__` 工具使用已分配的账号，只读授权会拒绝任何不是已知读取的工具。已知读取是为 20 个常用应用审阅过的清单。会接收或返回凭据、或者用途就是给出免登录链接的工具不算。其他 Composio 工具都算写入，需要 `write` 权限和审批。`featured: false` 的应用没有审阅过的读取，`read` 在那里什么都不能运行。Bot 也可以调用 `connector_catalog` 查看自己能用什么，并用 `connector_request` 在审批卡片上向 Owner 申请账号。
 
 ### 应用连接（使用自己的 OAuth 客户端接入 Google Workspace）

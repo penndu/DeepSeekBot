@@ -701,6 +701,14 @@ export interface HumanAttentionPage {
   nextCursor?: string;
 }
 
+export type ConnectorSender =
+  | { kind: 'owner' | 'outside' | 'bot' | 'several' | 'unknown' }
+  | { kind: 'member'; name?: string; username?: string };
+
+export type ConnectorRequestOrigin =
+  | { kind: 'group' | 'dm' | 'external'; name?: string; sender?: ConnectorSender }
+  | { kind: 'ambiguous' | 'unknown'; sender?: ConnectorSender };
+
 export interface ToolApprovalRequestCard {
   effects?: ToolEffects;
   toolName: string;
@@ -709,6 +717,7 @@ export interface ToolApprovalRequestCard {
   input: string;
   allowAlways?: boolean;
   connectorRequest?: unknown;
+  connectorRequestOrigin?: ConnectorRequestOrigin;
   connectorAction?: unknown;
   connectorRule?: unknown;
   connectorRuleOff?: unknown;

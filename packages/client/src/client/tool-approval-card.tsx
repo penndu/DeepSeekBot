@@ -658,6 +658,7 @@ export function ToolApprovalCard({
       {connector !== undefined ? (
         <ConnectorRequestSubject
           request={connector}
+          origin={request.connectorRequestOrigin}
           live={actionable}
           actions={actions}
           onReady={setConnectorReady}

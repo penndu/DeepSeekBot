@@ -1,7 +1,9 @@
 import type { ChannelMessage } from '../channels/channel.js';
+import { connectorCardFields } from './connector-request-status.js';
 import type { ToolApprovalRule } from './tool-approval-rules.js';
 import type {
   ToolApprovalDecision,
+  ToolApprovalOrigin,
   ToolApprovalRequestCard,
   TrackedCall,
 } from './tool-approval-types.js';
@@ -11,6 +13,7 @@ export function toolApprovalRequestMessage(
   at: string,
   tracked: TrackedCall,
   allowAlways: boolean,
+  origin: ToolApprovalOrigin | undefined,
   connectorRule: Pick<ToolApprovalRequestCard, 'connectorRule' | 'connectorRuleOff'> = {},
 ): ChannelMessage & Required<Pick<ChannelMessage, 'toolApprovalRequest'>> {
   return {
@@ -30,7 +33,7 @@ export function toolApprovalRequestMessage(
       externalDecision: tracked.externalDecision ?? 'operation',
       allowAlways,
       ...(tracked.botCreatePreview && { botCreatePreview: tracked.botCreatePreview }),
-      ...(tracked.connectorRequest && { connectorRequest: tracked.connectorRequest }),
+      ...connectorCardFields(tracked, origin),
       ...(tracked.connectorAction && { connectorAction: tracked.connectorAction }),
       ...connectorRule,
     },

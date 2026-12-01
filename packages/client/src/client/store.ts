@@ -201,6 +201,7 @@ export interface ToolApprovalRequestCard {
   connectorRule?: import('@botharness/host-protocol/connector-rule').ConnectorRuleOffer;
   connectorRuleOff?: import('@botharness/host-protocol/connector-rule').ConnectorRuleOff;
   connectorRequest?: import('@botharness/host-client/shared/connector-request').ConnectorRequestView;
+  connectorRequestOrigin?: import('@botharness/host-protocol/wire').ConnectorRequestOrigin;
 }
 
 export type ApprovalCardView = import('../../../core/src/team/approval-contract.js').ApprovalCard;
