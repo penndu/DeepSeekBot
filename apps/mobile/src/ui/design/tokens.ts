@@ -88,6 +88,7 @@ export const headerBarItem = { top: 0, margin: 16, size: 44, glyph: 20 } as cons
 export const navigationBar = {
   height: 64,
   attachedHeight: 49,
+  attachedIconCentre: 19,
   itemWidth: 80,
   radius: 20,
   indicatorWidth: 40,

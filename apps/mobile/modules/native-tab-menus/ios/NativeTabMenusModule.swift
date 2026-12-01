@@ -26,9 +26,14 @@ public final class NativeTabMenusModule: Module {
       Prop("tabs") { (view: NativeTabMenusView, tabs: [NativeTabMenuSpec]) in view.update(tabs) }
       Prop("pill") { (view: NativeTabMenusView, pill: Bool) in view.pillEnabled = pill }
       Prop("pillFade") { (view: NativeTabMenusView, ms: Double) in view.pillFade = ms / 1000 }
+      Prop("iconDrop") { (view: NativeTabMenusView, points: Double) in view.iconDrop = points }
       Prop("pillHold") { (view: NativeTabMenusView, ms: Double) in view.pillHold = ms / 1000 }
     }
   }
+}
+
+func tabIconInsets(drop: Double) -> UIEdgeInsets {
+  UIEdgeInsets(top: drop, left: 0, bottom: -drop, right: 0)
 }
 
 final class NativeTabMenusView: ExpoView, UIContextMenuInteractionDelegate, UIGestureRecognizerDelegate {
@@ -37,6 +42,9 @@ final class NativeTabMenusView: ExpoView, UIContextMenuInteractionDelegate, UIGe
   var pillEnabled = false
   var pillFade = 0.16
   var pillHold = 0.7
+  var iconDrop = 0.0 {
+    didSet { if iconDrop != oldValue { dropIcons() } }
+  }
   private var specs: [NativeTabMenuSpec] = []
   private weak var controller: UITabBarController?
   private weak var attachedBar: UITabBar?
@@ -84,10 +92,20 @@ final class NativeTabMenusView: ExpoView, UIContextMenuInteractionDelegate, UIGe
         found.tabBar.addInteraction(interaction)
         found.tabBar.addGestureRecognizer(tap)
       }
+      dropIcons()
     }
     guard attempts < 12 else { return }
     attempts += 1
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.attach() }
+  }
+
+  private func dropIcons() {
+    if #available(iOS 26.0, *) { return }
+    guard let controller, controller.traitCollection.userInterfaceIdiom == .phone else { return }
+    let insets = tabIconInsets(drop: iconDrop)
+    for item in controller.tabBar.items ?? [] where item.imageInsets != insets {
+      item.imageInsets = insets
+    }
   }
 
   private func detach() {
