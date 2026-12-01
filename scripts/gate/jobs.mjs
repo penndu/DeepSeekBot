@@ -101,6 +101,7 @@ export function containerArgs({
   network,
   readOnly = false,
   gitReadOnly = false,
+  limits = {},
 }) {
   if (store && !storeDir) throw new Error(`Job ${name} needs a pnpm store directory`);
   const volumes = [
@@ -120,6 +121,7 @@ export function containerArgs({
     ...volumes.flatMap((volume) => ['--volume', volume]),
     ...(user ? ['--user', user, '--env', 'HOME=/tmp'] : []),
     ...(network ? ['--network', network] : []),
+    ...Object.entries(limits).flatMap(([name, value]) => [`--${name}`, String(value)]),
     ...Object.entries(env).flatMap(([key, value]) => ['--env', `${key}=${value}`]),
     '--workdir',
     dir,
@@ -144,6 +146,7 @@ function command({
   network,
   readOnly,
   gitReadOnly,
+  limits,
 }) {
   if (runner === 'host') {
     return { file: argv[0], args: argv.slice(1), cwd: dir, env };
@@ -164,6 +167,7 @@ function command({
         network,
         readOnly,
         gitReadOnly,
+        limits,
       }),
       cwd: dir,
     };
@@ -225,6 +229,7 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
     network: job.network,
     readOnly: job.readOnly,
     gitReadOnly: job.gitReadOnly,
+    limits: job.limits,
   });
   mkdirSync(logDir, { recursive: true });
   const log = join(logDir, `${runId}-${job.name}.log`);
@@ -313,6 +318,13 @@ function removeContainers(name, run) {
     run('rm', '--force', ...found);
   } catch (error) {
     if (list().length > 0) throw error;
+  }
+}
+
+export function reclaimRun({ runner, workDir, runId, reclaimContainers = removeRunContainers }) {
+  if (runner === 'docker') reclaimContainers(runId);
+  for (const path of [join(workDir, runId), join(workDir, `${runId}-store`)]) {
+    rmSync(path, { recursive: true, force: true });
   }
 }
 
