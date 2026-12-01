@@ -210,10 +210,19 @@ export const zh = {
   'approval.alwaysServiceScope': '允许并记住这个服务，仍保留其独立访问限制。',
   'approval.alwaysMemoryScope': '选「总是允许」后，这个 Bot 修改你的 Bot 的记忆时不再问你。',
   'approval.alwaysConnectorScope':
-    '选「总是允许」后，这个 Bot 只有下面这些操作不再问你，内容不限。账号、账号的权限或这个文件夹的授权变化后失效：',
+    '选「总是允许」后，这个 Bot 只有下面这些操作不再问你，内容不限。账号、账号的权限、这个文件夹的授权、Bot 或 Host 的所有者，或你的审批权限变化后失效：',
   'approval.connectorRule': '总是允许 {rule}',
   'approval.connectorRuleScope':
     '只在这个角色、这个文件夹里，且账号、账号权限和文件夹授权没变时有效',
+  'approval.alwaysOff.authority':
+    '不能设为总是允许：只有 Bot 的所有者，或有权批准它的不透明工具的人，才能保存。',
+  'approval.alwaysOff.once':
+    '不能设为总是允许：这个 Bot 只有一次性授权。先为这个 Bot 开启这个账号。',
+  'approval.alwaysOff.too-long': '不能设为总是允许：这次调用有超过 20 个不同操作，列不下。',
+  'approval.alwaysOff.unclear': '不能设为总是允许：Host 无法列出这次调用的全部操作和账号。',
+  'approval.alwaysOff.policy':
+    '不能设为总是允许：这次调用的文字里提到了修改审批、发布记忆或 Marketplace。',
+  'approval.alwaysOff.delegated': '不能设为总是允许：这次调用来自子代理，或由 bot-tool 发起。',
   'approval.alwaysUnavailable': '这个操作每次都要单独确认，不能设为总是允许。',
   'approval.toolRule': '总是允许 {tool}',
   'approval.allowExact': '总是允许相同调用',
@@ -270,8 +279,9 @@ export const zh = {
   'autoApproval.templatesSection': '全部模板',
   'autoApproval.activeTag': '生效中',
   'autoApproval.hintOff':
-    '选一个模板后，审批员会先按模板替你回答此 Bot 的工具审批，拿不准的才发卡片给你。',
-  'autoApproval.hintOn': '{description} 审批员按这个模板替你回答，拿不准的仍发卡片给你。',
+    '选一个模板后，审批员会先按模板替你回答此 Bot 的工具审批，拿不准的才发卡片给你。审批员的模型服务商会收到调用内容，包括邮件的收件人、主题和正文。',
+  'autoApproval.hintOn':
+    '{description} 审批员按这个模板替你回答，拿不准的仍发卡片给你。审批员的模型服务商会收到调用内容，包括邮件的收件人、主题和正文。',
   'autoApproval.allowed': '按「{template}」自动批准',
   'autoApproval.askHuman': '「{template}」已转交你确认',
   'autoApproval.rejected': '按「{template}」自动拒绝',
@@ -626,10 +636,22 @@ export const en = {
   'approval.alwaysServiceScope':
     'Allow and remember this service, keeping its independent access restrictions.',
   'approval.alwaysConnectorScope':
-    'With Always allow, this Bot runs only these actions without asking again, with any content. It ends when the account, its access or this folder’s access changes:',
+    'With Always allow, this Bot runs only these actions without asking again, with any content. It ends when the account, its access, this folder’s access, the Bot’s or Host’s owner or your right to approve changes:',
   'approval.connectorRule': 'Always allow {rule}',
   'approval.connectorRuleScope':
     'Only for this role and folder, while the account, its access and the folder’s access stay the same',
+  'approval.alwaysOff.authority':
+    'Always allow is off: only the Bot’s owner, or someone who may approve its opaque tools, can save it.',
+  'approval.alwaysOff.once':
+    'Always allow is off: this Bot holds the account just this once. Turn the account on for the Bot first.',
+  'approval.alwaysOff.too-long':
+    'Always allow is off: this call has more than 20 different actions, too many to list here.',
+  'approval.alwaysOff.unclear':
+    'Always allow is off: the Host cannot list every action and account of this call.',
+  'approval.alwaysOff.policy':
+    'Always allow is off: this call’s text names a change to approvals, Memory publishing or Marketplace.',
+  'approval.alwaysOff.delegated':
+    'Always allow is off: this call comes from a Subagent or was started with bot-tool.',
   'approval.alwaysUnavailable':
     'This operation needs individual confirmation and cannot be always allowed.',
   'approval.toolRule': 'Always allow {tool}',
@@ -689,9 +711,9 @@ export const en = {
   'autoApproval.templatesSection': 'All templates',
   'autoApproval.activeTag': 'Active',
   'autoApproval.hintOff':
-    "Pick a template: the Approval Reviewer answers by it and sends you only calls it can't decide.",
+    "Pick a template: the Approval Reviewer answers by it and sends you only calls it can't decide. Its model provider receives the call, including an email’s recipients, subject and body.",
   'autoApproval.hintOn':
-    '{description} The Approval Reviewer answers by it and sends you calls it is unsure about.',
+    '{description} The Approval Reviewer answers by it and sends you calls it is unsure about. Its model provider receives the call, including an email’s recipients, subject and body.',
   'autoApproval.allowed': 'auto-approved by {template}',
   'autoApproval.askHuman': '{template} sent this to you',
   'autoApproval.rejected': 'auto-rejected by {template}',

@@ -26,7 +26,7 @@ import type {
   ConnectorSessionScope,
 } from '../../connectors/service.js';
 
-type Account = Pick<BotConnector, 'accountId' | 'label' | 'access'>;
+type Account = Pick<BotConnector, 'accountId' | 'label' | 'access' | 'identity'>;
 type RequestBatch = readonly [GoogleRequest, ...GoogleRequest[]];
 type Execute = (input: {
   call: ToolRunContext;

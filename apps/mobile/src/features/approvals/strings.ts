@@ -69,11 +69,22 @@ export const en = {
   alwaysToolScope: (tool: string) =>
     `With Always allow, this Bot uses ${tool} in this folder without asking again, even with different inputs. Shell commands may reach outside this folder.`,
   alwaysConnectorScope: (actions: readonly string[]) =>
-    `With Always allow, this Bot runs only these actions without asking again, with any content. It ends when the account, its access or this folder’s access changes:\n${actions.join('\n')}`,
+    `With Always allow, this Bot runs only these actions without asking again, with any content. It ends when the account, its access, this folder’s access, the Bot’s or Host’s owner or your right to approve changes:\n${actions.join('\n')}`,
   alwaysServiceScope:
     'Allow and remember this service, keeping its independent access restrictions.',
   alwaysKindScope:
     'With Always allow, this program runs with any arguments, without asking, for the same account and environment variable names.',
+  alwaysOff: {
+    authority:
+      'Always allow is off: only the Bot’s owner, or someone who may approve its opaque tools, can save it.',
+    once: 'Always allow is off: this Bot holds the account just this once. Turn the account on for the Bot first.',
+    'too-long':
+      'Always allow is off: this call has more than 20 different actions, too many to list here.',
+    unclear: 'Always allow is off: the Host cannot list every action and account of this call.',
+    policy:
+      'Always allow is off: this call’s text names a change to approvals, Memory publishing or Marketplace.',
+    delegated: 'Always allow is off: this call comes from a Subagent or was started with bot-tool.',
+  },
   alwaysUnavailable: 'This operation needs individual confirmation and cannot be always allowed.',
   riskTool:
     'This tool may access files outside authorized folders. Review the full input and approval scope.',
@@ -239,7 +250,7 @@ export const en = {
   autoApprovalUnavailable: (name: string) => `${name} (unavailable)`,
   autoApprovalOffHint: 'You approve each card',
   autoApprovalFooter:
-    "A reviewer answers this Bot's approvals by the template. Anything it is unsure about still comes to you.",
+    "A reviewer answers this Bot's approvals by the template. Anything it is unsure about still comes to you. Its model provider receives the call, including an email’s recipients, subject and body.",
   autoApprovalCautious: 'Cautious',
   autoApprovalCautiousHint:
     'Allows reading and planning. Asks you before anything leaves the computer.',
@@ -311,10 +322,18 @@ export const zh: typeof en = {
   alwaysToolScope: (tool: string) =>
     `选「总是允许」后，这个 Bot 在这个文件夹里用 ${tool} 不再问你，换参数也一样。终端命令可能访问这个文件夹之外。`,
   alwaysConnectorScope: (actions: readonly string[]) =>
-    `选「总是允许」后，这个 Bot 只有下面这些操作不再问你，内容不限。账号、账号的权限或这个文件夹的授权变化后失效：\n${actions.join('\n')}`,
+    `选「总是允许」后，这个 Bot 只有下面这些操作不再问你，内容不限。账号、账号的权限、这个文件夹的授权、Bot 或 Host 的所有者，或你的审批权限变化后失效：\n${actions.join('\n')}`,
   alwaysServiceScope: '允许并记住这个服务，仍保留其独立访问限制。',
   alwaysKindScope:
     '选「总是允许」后，这个程序用同一账号、同一组环境变量名运行时不再问你，参数不限。',
+  alwaysOff: {
+    authority: '不能设为总是允许：只有 Bot 的所有者，或有权批准它的不透明工具的人，才能保存。',
+    once: '不能设为总是允许：这个 Bot 只有一次性授权。先为这个 Bot 开启这个账号。',
+    'too-long': '不能设为总是允许：这次调用有超过 20 个不同操作，列不下。',
+    unclear: '不能设为总是允许：Host 无法列出这次调用的全部操作和账号。',
+    policy: '不能设为总是允许：这次调用的文字里提到了修改审批、发布记忆或 Marketplace。',
+    delegated: '不能设为总是允许：这次调用来自子代理，或由 bot-tool 发起。',
+  },
   alwaysUnavailable: '这个操作每次都要单独确认，不能设为总是允许。',
   riskTool: '此工具可能访问已授权文件夹以外的内容。检查完整输入和批准范围。',
   riskSecretCli:
@@ -471,7 +490,8 @@ export const zh: typeof en = {
   autoApprovalInherited: (template: string) => `来自全局：${template}`,
   autoApprovalUnavailable: (name: string) => `${name}（不可用）`,
   autoApprovalOffHint: '每张卡片由你批准',
-  autoApprovalFooter: '审批员按模板替你处理此 Bot 的审批，拿不准的仍交给你。',
+  autoApprovalFooter:
+    '审批员按模板替你处理此 Bot 的审批，拿不准的仍交给你。审批员的模型服务商会收到调用内容，包括邮件的收件人、主题和正文。',
   autoApprovalCautious: '谨慎',
   autoApprovalCautiousHint: '允许读取和规划，离开这台电脑的操作都问你。',
   autoApprovalGetWorkDone: '把活干完',

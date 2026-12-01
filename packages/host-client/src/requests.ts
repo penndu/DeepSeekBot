@@ -3,7 +3,9 @@ import {
   type ConnectorActionSummary,
 } from '@botharness/host-protocol/connector-action';
 import {
+  parseConnectorRuleOff,
   parseConnectorRuleOffer,
+  type ConnectorRuleOff,
   type ConnectorRuleOffer,
 } from '@botharness/host-protocol/connector-rule';
 import {
@@ -69,6 +71,7 @@ export interface ApprovalRequest extends RequestRef {
   connectorRequest?: ConnectorRequestView;
   connectorAction?: ConnectorActionSummary;
   connectorRule?: ConnectorRuleOffer;
+  connectorRuleOff?: ConnectorRuleOff;
 }
 
 export type ApprovalContent = Pick<
@@ -82,6 +85,7 @@ export type ApprovalContent = Pick<
   | 'connectorRequest'
   | 'connectorAction'
   | 'connectorRule'
+  | 'connectorRuleOff'
 >;
 
 export function approvalContent(value: unknown): ApprovalContent | undefined {
@@ -104,10 +108,15 @@ export function approvalContent(value: unknown): ApprovalContent | undefined {
     connectorAction !== undefined && 'connectorRule' in value
       ? parseConnectorRuleOffer(value.connectorRule)
       : undefined;
+  const connectorRuleOff =
+    connectorAction !== undefined && connectorRule === undefined && 'connectorRuleOff' in value
+      ? parseConnectorRuleOff(value.connectorRuleOff)
+      : undefined;
   return {
     ...(connectorRequest === undefined ? {} : { connectorRequest }),
     ...(connectorAction === undefined ? {} : { connectorAction }),
     ...(connectorRule === undefined ? {} : { connectorRule }),
+    ...(connectorRuleOff === undefined ? {} : { connectorRuleOff }),
     toolName: value.toolName,
     ...(effects === undefined ? {} : { effects }),
     role: value.role,
@@ -182,6 +191,7 @@ export async function loadApproval(client: HostClient, ref: RequestRef): Promise
     ...(card.connectorRequest === undefined ? {} : { connectorRequest: card.connectorRequest }),
     ...(card.connectorAction === undefined ? {} : { connectorAction: card.connectorAction }),
     ...(card.connectorRule === undefined ? {} : { connectorRule: card.connectorRule }),
+    ...(card.connectorRuleOff === undefined ? {} : { connectorRuleOff: card.connectorRuleOff }),
     ...(approval?.masked === false && approval.canDecide === false ? { canDecide: false } : {}),
     status:
       decision !== undefined

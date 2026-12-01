@@ -1,4 +1,7 @@
-import { CONNECTOR_RULE_LIMIT } from '@botharness/host-protocol/connector-rule';
+import {
+  CONNECTOR_RULE_LIMIT,
+  type ConnectorRuleOff,
+} from '@botharness/host-protocol/connector-rule';
 
 import type { ConnectorCallAction } from '../kernel/connector-call-action.js';
 import { composioActionLabel, connectorAppLabel, googleActionLabel } from './action-summary.js';
@@ -23,26 +26,21 @@ export function composioRuleActions(
     appName(service: string): string;
     authority: ConnectorRuleAuthority;
   },
-): ConnectorCallAction[] | undefined {
+): ConnectorCallAction[] | ConnectorRuleOff {
   const calls = composioBatchCalls(args);
-  if (calls === undefined) return undefined;
+  if (calls === undefined) return 'unclear';
   const actions = new Map<string, ConnectorCallAction>();
   for (const { slug, entry, input } of calls) {
     const service = serviceFor(slug, context.services);
     const account = composioEntryAccount({ batch: args, entry, input }, service, context.accounts);
-    if (service === undefined || account === undefined) return undefined;
+    if (service === undefined || account === undefined) return 'unclear';
     if (composioRead(slug, input)) continue;
     const whole =
       input === undefined || (typeof input === 'object' && input !== null && !Array.isArray(input));
     const authority = context.authority(account.accountId);
-    if (
-      !whole ||
-      authority === undefined ||
-      account.access !== 'write' ||
-      !SLUG.test(slug) ||
-      slug.length > SLUG_LENGTH
-    )
-      return undefined;
+    if (!whole || account.access !== 'write' || !SLUG.test(slug) || slug.length > SLUG_LENGTH)
+      return 'unclear';
+    if (authority === undefined) return 'once';
     actions.set(JSON.stringify([slug, account.accountId]), {
       provider: 'composio',
       slug,
@@ -51,21 +49,23 @@ export function composioRuleActions(
       app: connectorAppLabel(context.appName(service)),
       ...composioActionLabel(slug, service),
       account: account.label,
+      ...(account.identity === undefined ? {} : { identity: account.identity }),
     });
-    if (actions.size > CONNECTOR_RULE_LIMIT) return undefined;
+    if (actions.size > CONNECTOR_RULE_LIMIT) return 'too-long';
   }
-  return actions.size === 0 ? undefined : [...actions.values()];
+  return actions.size === 0 ? 'unclear' : [...actions.values()];
 }
 
 export function googleRuleActions(
   toolName: string,
-  account: { accountId: string; label: string },
+  account: { accountId: string; label: string; identity?: string },
   authority: ConnectorRuleAuthority,
-): ConnectorCallAction[] | undefined {
+): ConnectorCallAction[] | ConnectorRuleOff {
   const label = googleActionLabel(toolName);
   const current = authority(account.accountId);
-  return label === undefined || current === undefined
-    ? undefined
+  if (label === undefined) return 'unclear';
+  return current === undefined
+    ? 'once'
     : [
         {
           provider: 'google',
@@ -74,6 +74,7 @@ export function googleRuleActions(
           authority: current,
           ...label,
           account: account.label,
+          ...(account.identity === undefined ? {} : { identity: account.identity }),
         },
       ];
 }

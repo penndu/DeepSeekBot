@@ -151,6 +151,7 @@ export class ConnectorService {
   readonly remote: RemoteMcpConnectors;
   readonly google: GoogleConnectors;
 
+  readonly #missed = new Set<string>();
   #keyRevision = 0;
 
   constructor(options: {
@@ -463,7 +464,12 @@ export class ConnectorService {
     for (const account of this.#store.accounts()) {
       if (account.provider !== 'composio') continue;
       const found = byId.get(account.externalId);
-      const status = found?.status ?? (account.status === 'pending' ? 'pending' : 'expired');
+      const missedBefore = this.#missed.has(account.externalId);
+      if (found === undefined) this.#missed.add(account.externalId);
+      else this.#missed.delete(account.externalId);
+      const status =
+        found?.status ??
+        (account.status === 'pending' || !missedBefore ? account.status : 'expired');
       const updated = this.#store.updateAccount(account.accountId, {
         status,
         ...(found?.identity === undefined ? {} : { identity: found.identity }),

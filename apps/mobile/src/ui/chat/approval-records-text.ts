@@ -5,6 +5,7 @@ import type {
 } from '../../host/approval-records';
 import { readableInput } from '@botharness/host-client/requests';
 import { shellPrefixHead } from '@botharness/host-client/shared/shell-approval-scope';
+import { connectorRuleAccount } from '@botharness/host-protocol/connector-rule';
 import { connectorRuleTitle } from './connector-action-lines';
 import { t } from '../strings';
 
@@ -75,7 +76,7 @@ export function ruleTitle(rule: ApprovalRule): string {
 export function ruleDetail(rule: ApprovalRule): string {
   const target =
     rule.connector !== undefined
-      ? rule.connector.account
+      ? connectorRuleAccount(rule.connector)
       : rule.kind === 'all-opaque'
         ? t.approvals.allToolsDetail
         : rule.kind === 'tool'

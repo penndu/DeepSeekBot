@@ -1,6 +1,7 @@
 import { parseConnectorActionSummary } from '@botharness/host-protocol/connector-action';
 import {
   parseConnectorRuleNames,
+  parseConnectorRuleOff,
   parseConnectorRuleOffer,
 } from '@botharness/host-protocol/connector-rule';
 import { parseConnectorRequest } from '@botharness/host-client/shared/connector-request';
@@ -153,6 +154,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
     const connectorAction = parseConnectorActionSummary(request['connectorAction']);
     const connectorRule =
       connectorAction === undefined ? undefined : parseConnectorRuleOffer(request['connectorRule']);
+    const connectorRuleOff = parseConnectorRuleOff(request['connectorRuleOff']);
     const connectorRequest = parseConnectorRequest(request['connectorRequest']);
     const effects = parseToolEffects(request['effects']);
     const review = asRecord(request['approvalReview']);
@@ -191,6 +193,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
       ...(connectorRequest === undefined ? {} : { connectorRequest }),
       ...(connectorAction === undefined ? {} : { connectorAction }),
       ...(connectorRule === undefined ? {} : { connectorRule }),
+      ...(connectorRuleOff === undefined ? {} : { connectorRuleOff }),
     };
   }
   let userQuestionRequest: ChannelMessage['userQuestionRequest'];

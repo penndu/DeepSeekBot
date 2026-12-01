@@ -108,7 +108,16 @@ describe('Always allow for own-client Google tools', () => {
     expect(request).toMatchObject({
       allowAlways: false,
       connectorRule: {
-        actions: [{ app: 'Gmail', action: 'Send email', verb: 'send-email', account: 'Work' }],
+        actions: [
+          {
+            app: 'Gmail',
+            action: 'Send email',
+            verb: 'send-email',
+            account: 'Work',
+            provider: 'google',
+            identity: 'Work@example.com',
+          },
+        ],
       },
     });
     expect(await f.decide('allowed-always-tool')).toBe(true);

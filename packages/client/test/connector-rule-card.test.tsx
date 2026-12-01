@@ -169,7 +169,7 @@ describe('Always allow on a connector card', () => {
     const view = await card(offer);
     try {
       expect(view.button('Always allow').disabled).toBe(true);
-      expect(await view.details()).toBeUndefined();
+      expect(await view.details()).toBe(enTranslate('approval.alwaysUnavailable'));
     } finally {
       await view.dispose();
     }
@@ -193,6 +193,20 @@ describe('Always allow on a connector card', () => {
       await view.dispose();
     }
   });
+
+  it.each(['authority', 'once', 'too-long', 'unclear', 'policy', 'delegated'] as const)(
+    'names the reason %s in EN and ZH',
+    async (reason) => {
+      for (const t of [enTranslate, zhTranslate]) {
+        const view = await card(undefined, t, { connectorRuleOff: reason });
+        const text = t(`approval.alwaysOff.${reason}`);
+        expect(text).not.toContain('approval.');
+        expect(view.button(t('approval.allowAlways')).disabled).toBe(true);
+        expect(await view.details()).toBe(text);
+        await view.dispose();
+      }
+    },
+  );
 
   it('reads the offer for a companion card', () => {
     const request = companionRequests(
@@ -233,6 +247,17 @@ describe('connector rules in the list', () => {
     createdAt: '2026-12-01T00:00:00.000Z',
     connector: gmail,
   };
+
+  it('tells two rules with the same app, action and label apart', () => {
+    const labels = [
+      { ...gmail, provider: 'google' as const, identity: 'work@example.com' },
+      { ...gmail, provider: 'composio' as const, identity: 'work@example.com' },
+      { ...gmail, provider: 'composio' as const, identity: 'other@example.com' },
+    ].map((connector) => approvalRuleLabel({ ...rule, connector }, enTranslate));
+    expect(labels[0]).toBe('Always allow Gmail · Send email · Work (work@example.com) · Google');
+    expect(labels[1]).toBe('Always allow Gmail · Send email · Work (work@example.com) · Composio');
+    expect(new Set(labels).size).toBe(3);
+  });
 
   it('names app, action and account and its folder', () => {
     expect(approvalRuleLabel(rule, enTranslate)).toBe('Always allow Gmail · Send email · Work');

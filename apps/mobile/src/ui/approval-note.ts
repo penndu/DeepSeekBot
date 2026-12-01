@@ -3,11 +3,14 @@ import { connectorRuleText } from './chat/connector-action-lines';
 import { t } from './strings';
 
 export function alwaysNote(
-  request: Pick<ApprovalRequest, 'toolName' | 'allowAlways' | 'connectorRule'>,
+  request: Pick<ApprovalRequest, 'toolName' | 'allowAlways' | 'connectorRule' | 'connectorRuleOff'>,
 ): string {
   if (request.connectorRule !== undefined)
     return t.alwaysConnectorScope(request.connectorRule.actions.map(connectorRuleText));
-  if (!request.allowAlways) return t.alwaysUnavailable;
+  if (!request.allowAlways)
+    return request.connectorRuleOff === undefined
+      ? t.alwaysUnavailable
+      : t.alwaysOff[request.connectorRuleOff];
   if (request.toolName === 'secret_cli') return t.alwaysKindScope;
   if (request.toolName === 'secret_mcp_connect') return t.alwaysServiceScope;
   return t.alwaysToolScope(request.toolName);

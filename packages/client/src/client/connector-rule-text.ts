@@ -1,6 +1,7 @@
-import type {
-  ConnectorRuleName,
-  ConnectorRuleOffer,
+import {
+  connectorRuleAccount,
+  type ConnectorRuleName,
+  type ConnectorRuleOffer,
 } from '@botharness/host-protocol/connector-rule';
 
 import type { BotHarnessTranslate } from './locale.js';
@@ -9,7 +10,7 @@ export function connectorRuleText(rule: ConnectorRuleName, t: BotHarnessTranslat
   return [
     rule.app,
     rule.verb === undefined ? rule.action : t(`approval.action.verb.${rule.verb}`),
-    rule.account,
+    connectorRuleAccount(rule),
   ].join(' · ');
 }
 

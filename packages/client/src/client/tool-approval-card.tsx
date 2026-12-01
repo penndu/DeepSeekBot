@@ -508,7 +508,11 @@ export function ToolApprovalCard({
                   : 'approval.alwaysToolScope',
               { tool: request.toolName },
             )
-          : t('approval.alwaysUnavailable')
+          : t(
+              request.connectorRuleOff === undefined
+                ? 'approval.alwaysUnavailable'
+                : `approval.alwaysOff.${request.connectorRuleOff}`,
+            )
       : undefined;
   const effects =
     request.effects === undefined
@@ -572,9 +576,9 @@ export function ToolApprovalCard({
           whole={connectorAction !== undefined}
           compact={compact}
         />
-        {connectorRule === undefined || scope === undefined ? null : (
+        {scope === undefined || connectorAction === undefined ? null : (
           <div {...hooked('bh-tool-approval-rule', styles.caption, local.lines)}>
-            {connectorRuleScope(connectorRule, t)}
+            {connectorRule === undefined ? scope : connectorRuleScope(connectorRule, t)}
           </div>
         )}
         <div {...stylex.props(styles.caption)}>

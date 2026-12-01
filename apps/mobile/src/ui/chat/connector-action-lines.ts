@@ -2,7 +2,10 @@ import type {
   ConnectorAction,
   ConnectorActionSummary,
 } from '@botharness/host-protocol/connector-action';
-import type { ConnectorRuleName } from '@botharness/host-protocol/connector-rule';
+import {
+  connectorRuleAccount,
+  type ConnectorRuleName,
+} from '@botharness/host-protocol/connector-rule';
 import {
   connectorActionCount,
   connectorActionOthers,
@@ -30,7 +33,7 @@ export function connectorRuleTitle(rule: ConnectorRuleName): string {
 }
 
 export function connectorRuleText(rule: ConnectorRuleName): string {
-  return `${connectorRuleTitle(rule)} · ${rule.account}`;
+  return `${connectorRuleTitle(rule)} · ${connectorRuleAccount(rule)}`;
 }
 
 function othersText(source: ConnectorAction | ConnectorActionSummary): string {

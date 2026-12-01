@@ -1,7 +1,11 @@
-import type { ConnectorRuleName } from '@botharness/host-protocol/connector-rule';
+import type {
+  ConnectorRuleName,
+  ConnectorRuleOff,
+  ConnectorRuleProvider,
+} from '@botharness/host-protocol/connector-rule';
 
 export interface ConnectorCallAction extends ConnectorRuleName {
-  provider: 'composio' | 'google';
+  provider: ConnectorRuleProvider;
   slug: string;
   accountId: string;
   authority: string;
@@ -9,4 +13,4 @@ export interface ConnectorCallAction extends ConnectorRuleName {
 
 export type ConnectorCallActions = (
   approved: unknown,
-) => readonly ConnectorCallAction[] | undefined;
+) => readonly ConnectorCallAction[] | ConnectorRuleOff;

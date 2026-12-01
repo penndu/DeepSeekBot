@@ -45,6 +45,7 @@ export function connectorFixture(options: ConnectorFixtureOptions = {}) {
     attachOperationalModule(core.operationalDatabase, 'connectors'),
   );
   const records = new Map<unknown, unknown>();
+  const listed: unknown[] = [];
   const service = new ConnectorService({
     store,
     credentials: () => ({
@@ -65,7 +66,7 @@ export function connectorFixture(options: ConnectorFixtureOptions = {}) {
         accountId: `ca_${records.size}_${Math.random()}`,
         url: 'https://x.test',
       }),
-      accounts: async () => [],
+      accounts: async () => listed,
     } as never,
   });
   const scopes = { base: '/project' };
@@ -192,6 +193,7 @@ export function connectorFixture(options: ConnectorFixtureOptions = {}) {
     dm,
     dshHome,
     scopes,
+    listed,
     claim,
     add,
     invoke,

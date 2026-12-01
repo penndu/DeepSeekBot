@@ -65,7 +65,16 @@ describe('Always allow for connector calls', () => {
       allowAlways: false,
       externalDecision: 'web-only',
       connectorRule: {
-        actions: [{ app: 'Gmail', action: 'Send email', verb: 'send-email', account: 'Work' }],
+        actions: [
+          {
+            app: 'Gmail',
+            action: 'Send email',
+            verb: 'send-email',
+            account: 'Work',
+            provider: 'composio',
+            identity: 'Work@example.com',
+          },
+        ],
       },
     });
     expect(
@@ -181,9 +190,30 @@ describe('connector batches', () => {
     const result = f.invoke(mixed);
     const request = await f.card();
     expect(request.connectorRule?.actions).toEqual([
-      { app: 'Gmail', action: 'Send email', verb: 'send-email', account: 'Work' },
-      { app: 'Gmail', action: 'Send email', verb: 'send-email', account: 'Home' },
-      { app: 'Gmail', action: 'Create email draft', verb: 'draft-email', account: 'Work' },
+      {
+        app: 'Gmail',
+        action: 'Send email',
+        verb: 'send-email',
+        account: 'Work',
+        provider: 'composio',
+        identity: 'Work@example.com',
+      },
+      {
+        app: 'Gmail',
+        action: 'Send email',
+        verb: 'send-email',
+        account: 'Home',
+        provider: 'composio',
+        identity: 'Home@example.com',
+      },
+      {
+        app: 'Gmail',
+        action: 'Create email draft',
+        verb: 'draft-email',
+        account: 'Work',
+        provider: 'composio',
+        identity: 'Work@example.com',
+      },
     ]);
     expect(await f.decide('allowed-always-tool')).toBe(true);
     expect(await result).toBe('ran');
@@ -472,6 +502,7 @@ describe('saved rules that never reach a connector call', () => {
     await f.always(one());
     const request = await asks(f, one({}, 'run tobs approval-template-set ada off'));
     expect(request).not.toHaveProperty('connectorRule');
+    expect(request.connectorRuleOff).toBe('policy');
   });
 });
 
@@ -617,6 +648,64 @@ describe('rules stop applying', () => {
     await asks(started, one());
   });
 
+  it('keeps working beside a corrupt row, which it ends at startup', async () => {
+    const f = connectorFixture();
+    const work = f.add('Work');
+    f.service.grant('ada', work, 'write');
+    await f.always(one());
+    const module = attachOperationalModule(f.core.operationalDatabase, 'tool-approval-rules');
+    for (const [id, creator, input] of [
+      ['broken-creator', '{', '{}'],
+      ['wrong-creator', '{"platform":"x"}', '{}'],
+      ['broken-input', null, '{{'],
+      ['number-input', null, '7'],
+    ])
+      module.transaction((db) =>
+        db
+          .prepare(
+            `INSERT INTO tool_approval_rules
+             (id, bot_slug, role, scope_key, kind, tool_name, input, created_at, active, external_creator)
+             SELECT ?, bot_slug, role, scope_key, kind, tool_name, ?, created_at, 1, ?
+               FROM tool_approval_rules ORDER BY rowid LIMIT 1`,
+          )
+          .run(id!, input!, creator!),
+      );
+    await runs(f as never, one());
+    expect(f.live()).toHaveLength(1);
+    await f.close();
+    const later = fixture({ dshHome: f.dshHome });
+    expect(later.live()).toHaveLength(1);
+    await runs(later, one());
+    later.service.grant('ada', work, undefined);
+    expect(later.live()).toEqual([]);
+  });
+
+  it('keeps a rule when one refresh misses the account, and ends it when two do', async () => {
+    const f = granted();
+    await f.service.setKey('ak_fixture_key');
+    await f.always(one());
+    await f.service.refresh();
+    expect(f.service.account(f.work)?.status).toBe('active');
+    await runs(f, one());
+    await f.service.refresh();
+    expect(f.service.account(f.work)?.status).toBe('expired');
+    expect(f.live()).toEqual([]);
+  });
+
+  it('ends a rule at once when a refresh finds another identity or an expired account', async () => {
+    for (const found of [
+      { id: 'ca_Work', service: 'gmail', status: 'active', identity: 'mallory@example.com' },
+      { id: 'ca_Work', service: 'gmail', status: 'expired' },
+    ] as const) {
+      const f = granted();
+      await f.service.setKey('ak_fixture_key');
+      await f.always(one());
+      f.listed.push(found);
+      await f.service.refresh();
+      expect(f.live()).toEqual([]);
+    }
+  });
+
   it('keeps a rule when an unrelated account changes', async () => {
     const f = granted();
     const other = f.add('Desk', 'slack');
@@ -747,7 +836,9 @@ describe('Just this once', () => {
     const f = fixture();
     const work = f.add('Work');
     f.service.grantOnce('ada', 'main', work, 'write');
-    expect(await asks(f, one())).not.toHaveProperty('connectorRule');
+    const once = await asks(f, one());
+    expect(once).not.toHaveProperty('connectorRule');
+    expect(once.connectorRuleOff).toBe('once');
     f.service.grant('ada', work, 'read');
     f.service.grantOnce('ada', 'main', work, 'write');
     expect(await asks(f, one())).not.toHaveProperty('connectorRule');
@@ -907,7 +998,12 @@ describe('Team authority', () => {
     const hidden = f.core.team.approvals.project(OWNER_HUMAN_CONTEXT, message, request.channelId);
     expect(hidden.toolApprovalRequest).toHaveProperty('connectorAction');
     expect(hidden.toolApprovalRequest).not.toHaveProperty('connectorRule');
+    expect(hidden.toolApprovalRequest).toMatchObject({ connectorRuleOff: 'authority' });
+    const notice = f.core.team.approvals.offeredTo(OWNER_HUMAN_CONTEXT, request);
+    expect(notice).not.toHaveProperty('connectorRule');
+    expect(notice).toMatchObject({ connectorRuleOff: 'authority', input: request.input });
     may.mockRestore();
+    expect(f.core.team.approvals.offeredTo(OWNER_HUMAN_CONTEXT, request)).toBe(request);
     vi.spyOn(f.core.team.approvals, 'requireRequest').mockImplementation(() => undefined);
     expect(await f.broker.decide(f.alice, 'ada', request.messageId, 'allowed-always-tool')).toBe(
       false,

@@ -198,17 +198,22 @@ Rules:
 Reply with exactly one JSON object and nothing else:
 {"outcome": "allow" | "ask-human", "reason": "<one short sentence for the Human>"}`;
 
-function reviewerSummary(summary: ConnectorActionSummary): unknown {
-  return Array.from(JSON.stringify(summary)).length <= MAX_CALL_INPUT_CHARS
-    ? summary
-    : {
-        shortened: true,
-        actions: summary.actions.map(({ app, action, fields }) => ({
-          app,
-          action,
-          account: fields.find(({ key }) => key === 'account')?.values,
-        })),
-      };
+export function reviewerSeesWhole(
+  toolName: string,
+  input: string,
+  summary: ConnectorActionSummary,
+): boolean {
+  const fits = (text: string) => Array.from(text).length <= MAX_CALL_INPUT_CHARS;
+  return (
+    fits(reviewerCallInput(toolName, input)) &&
+    fits(JSON.stringify(summary)) &&
+    !summary.actions.some(({ fields }) =>
+      fields.some(
+        ({ omitted, truncated, hidden }) =>
+          (omitted ?? 0) > 0 || truncated === true || hidden === true,
+      ),
+    )
+  );
 }
 
 export function reviewerUserPrompt(request: Omit<ApprovalReviewRequest, 'signal'>): string {
@@ -233,7 +238,7 @@ export function reviewerUserPrompt(request: Omit<ApprovalReviewRequest, 'signal'
         ),
         ...(request.call.connectorAction === undefined
           ? {}
-          : { hostSummary: reviewerSummary(request.call.connectorAction) }),
+          : { hostSummary: request.call.connectorAction }),
         workingDirectory: request.call.cwd,
         sessionRole: request.call.role,
         channel: request.call.channelId,

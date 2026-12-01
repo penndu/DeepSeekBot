@@ -3,12 +3,15 @@ import { randomUUID } from 'node:crypto';
 import {
   parseConnectorRuleName,
   type ConnectorRuleName,
+  type ConnectorRuleOff,
   type ConnectorRuleOffer,
 } from '@botharness/host-protocol/connector-rule';
 
+import type { ConnectorActionSummary } from '@botharness/host-protocol/connector-action';
 import type { HumanContext } from '../humans/context.js';
 import type { ConnectorCallAction } from '../kernel/connector-call-action.js';
 import type { ApprovalAuthority } from '../team/approval-contract.js';
+import { reviewerSeesWhole } from './approval-reviewer.js';
 import type { ToolApprovalRule, ToolApprovalRuleStore } from './tool-approval-rules.js';
 import type { ApprovalChannels, Pending, TrackedCall } from './tool-approval-types.js';
 
@@ -31,6 +34,8 @@ function names(action: ConnectorRuleName): ConnectorRuleName {
     action: action.action,
     ...(action.verb === undefined ? {} : { verb: action.verb }),
     account: action.account,
+    ...(action.provider === undefined ? {} : { provider: action.provider }),
+    ...(action.identity === undefined ? {} : { identity: action.identity }),
   };
 }
 
@@ -80,6 +85,30 @@ export function connectorRuleFacts(
   };
 }
 
+export function wholeSummary(
+  tracked: Pick<TrackedCall, 'connectorAction'>,
+): tracked is typeof tracked & { connectorAction: ConnectorActionSummary } {
+  const summary = tracked.connectorAction;
+  return (
+    summary !== undefined &&
+    summary.unavailable !== true &&
+    summary.omitted === 0 &&
+    !summary.actions.some(
+      ({ incomplete, accountUnclear }) => incomplete === true || accountUnclear === true,
+    )
+  );
+}
+
+export function reviewsConnectorCall(
+  tracked: Pick<TrackedCall, 'connectorAction' | 'connectorActions' | 'input' | 'toolName'>,
+): boolean {
+  return (
+    tracked.connectorActions === undefined ||
+    (wholeSummary(tracked) &&
+      reviewerSeesWhole(tracked.toolName, tracked.input, tracked.connectorAction))
+  );
+}
+
 export class ConnectorCallRules {
   constructor(
     private readonly rules: ToolApprovalRuleStore | undefined,
@@ -91,26 +120,22 @@ export class ConnectorCallRules {
     return this.approvals === undefined ? 'local' : this.approvals.connectorRuleScope?.(botSlug);
   }
 
-  #actions(tracked: TrackedCall): readonly ConnectorCallAction[] | undefined {
-    if (
-      tracked.connectorActions === undefined ||
-      tracked.delegated === true ||
-      !this.wholeSummary(tracked)
-    )
-      return undefined;
-    try {
-      return tracked.connectorActions(JSON.parse(tracked.input));
-    } catch {
-      return undefined;
-    }
-  }
-
-  #targets(tracked: TrackedCall): { scopeKey: string; action: ConnectorCallAction }[] | undefined {
-    const actions = this.#actions(tracked);
+  #targets(
+    tracked: TrackedCall,
+  ): { scopeKey: string; action: ConnectorCallAction }[] | ConnectorRuleOff {
+    if (tracked.delegated === true) return 'delegated';
+    if (tracked.connectorActions === undefined || !wholeSummary(tracked)) return 'unclear';
     const base = this.baseScope(tracked);
     const team = this.#team(tracked.botSlug);
-    if (actions === undefined || actions.length === 0 || base === undefined || team === undefined)
-      return undefined;
+    if (base === undefined || team === undefined) return 'unclear';
+    let actions: ReturnType<NonNullable<TrackedCall['connectorActions']>>;
+    try {
+      actions = tracked.connectorActions(JSON.parse(tracked.input));
+    } catch {
+      return 'unclear';
+    }
+    if (typeof actions === 'string') return actions;
+    if (actions.length === 0) return 'unclear';
     return actions.map((action) => ({
       action,
       scopeKey: JSON.stringify([
@@ -125,17 +150,21 @@ export class ConnectorCallRules {
     }));
   }
 
-  offer(tracked: TrackedCall): ConnectorRuleOffer | undefined {
-    if (this.rules === undefined) return undefined;
-    const targets = this.#targets(tracked);
-    return targets === undefined
-      ? undefined
-      : { actions: targets.map(({ action }) => names(action)) };
+  card(
+    tracked: TrackedCall,
+    rememberable: (offered: boolean) => boolean,
+  ): { connectorRule?: ConnectorRuleOffer; connectorRuleOff?: ConnectorRuleOff } {
+    if (tracked.connectorActions === undefined) return {};
+    const targets = this.rules === undefined ? 'unclear' : this.#targets(tracked);
+    if (typeof targets === 'string') return { connectorRuleOff: targets };
+    return rememberable(true)
+      ? { connectorRule: { actions: targets.map(({ action }) => names(action)) } }
+      : { connectorRuleOff: 'policy' };
   }
 
   match(tracked: TrackedCall): ToolApprovalRule[] | undefined {
     const targets = this.#targets(tracked);
-    if (targets === undefined) return undefined;
+    if (typeof targets === 'string') return undefined;
     const matched: ToolApprovalRule[] = [];
     for (const { action, scopeKey } of targets) {
       const rule = this.rules?.matchConnector({
@@ -148,18 +177,6 @@ export class ConnectorCallRules {
       matched.push(rule);
     }
     return matched;
-  }
-
-  wholeSummary(tracked: TrackedCall): boolean {
-    const summary = tracked.connectorAction;
-    return (
-      summary !== undefined &&
-      summary.unavailable !== true &&
-      summary.omitted === 0 &&
-      !summary.actions.some(
-        ({ incomplete, accountUnclear }) => incomplete === true || accountUnclear === true,
-      )
-    );
   }
 
   async save(options: {
@@ -212,7 +229,7 @@ export class ConnectorCallRules {
             return false;
           const targets = this.#targets(tracked);
           if (
-            targets === undefined ||
+            typeof targets === 'string' ||
             JSON.stringify(targets.map(({ action }) => names(action))) !==
               JSON.stringify(connectorRule.actions)
           )

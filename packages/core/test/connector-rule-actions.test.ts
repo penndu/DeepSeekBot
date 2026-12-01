@@ -43,7 +43,7 @@ describe('the actions one connector rule list names', () => {
         account: 'Work',
       },
     ]);
-    expect(actions({ tool_slug: 'GMAIL_LIST_THREADS', account: 'Home' })).toBeUndefined();
+    expect(actions({ tool_slug: 'GMAIL_LIST_THREADS', account: 'Home' })).toBe('unclear');
   });
 
   it.each([
@@ -57,18 +57,34 @@ describe('the actions one connector rule list names', () => {
     ['no tools', []],
     ['an unreadable entry', [send(), null]],
   ])('is absent for %s', (_name, tools) => {
-    expect(actions(...tools)).toBeUndefined();
+    expect(actions(...tools)).toBe('unclear');
+  });
+
+  it('names a one-time grant and a long list as the reason', () => {
+    const list = (count: number, authority: () => string | undefined) =>
+      composioRuleActions(
+        {
+          tools: Array.from({ length: count }, (_, index) => ({
+            tool_slug: `GMAIL_WRITE_${index}`,
+            account: 'Work',
+          })),
+        },
+        { services: ['gmail'], accounts, appName: () => 'Gmail', authority },
+      );
+    expect(list(20, () => 'x')).toHaveLength(20);
+    expect(list(21, () => 'x')).toBe('too-long');
+    expect(list(1, () => undefined)).toBe('once');
   });
 
   it('knows only the own-client Google tools that ask', () => {
     const account = { accountId: 'g', label: 'Work' };
     expect(googleRuleActions('google_gmail_send', account, () => 'x')).toHaveLength(1);
-    expect(googleRuleActions('google_gmail_search', account, () => 'x')).toBeUndefined();
-    expect(googleRuleActions('toString', account, () => 'x')).toBeUndefined();
-    expect(googleRuleActions('google_gmail_send', account, () => undefined)).toBeUndefined();
+    expect(googleRuleActions('google_gmail_search', account, () => 'x')).toBe('unclear');
+    expect(googleRuleActions('toString', account, () => 'x')).toBe('unclear');
+    expect(googleRuleActions('google_gmail_send', account, () => undefined)).toBe('once');
   });
 
-  it('never lets a Bot caller save, with or without Team authority', () => {
+  it('also refuses a save from a caller marked as a Bot', () => {
     const bot = { humanId: 'local-human', caller: 'bot' as const };
     const alone = new ConnectorCallRules(undefined, undefined, () => undefined);
     expect(alone.maySave({ humanId: 'local-human' }, 'ada', BATCH)).toBe(true);

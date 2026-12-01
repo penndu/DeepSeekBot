@@ -153,10 +153,29 @@ export function createToolApprovalRuleStore(
       return false;
     }
   };
+  const readConnector = (row: RuleRow): ToolApprovalRule | undefined => {
+    try {
+      return record(row);
+    } catch {
+      return undefined;
+    }
+  };
+  const endConnector = ({ id }: RuleRow): void => {
+    database.transaction(
+      (connection) => {
+        connection
+          .prepare(
+            'UPDATE tool_approval_rules SET revoked_at = ?, external_creator = NULL WHERE id = ? AND revoked_at IS NULL',
+          )
+          .run(new Date().toISOString(), id);
+      },
+      ['tool-approval-rules'],
+    );
+  };
   const store: ToolApprovalRuleStore = {
     list(botSlug) {
-      store.reconcileExternal(botSlug);
       store.reconcileConnectors();
+      store.reconcileExternal(botSlug);
       const rows = database.read((connection) =>
         connection
           .prepare(
@@ -312,9 +331,9 @@ export function createToolApprovalRuleStore(
           .all(botSlug, role, scopeKey, toolName),
       ) as unknown as RuleRow[];
       for (const row of rows) {
-        const rule = record(row);
-        if (rule.connector !== undefined && liveConnector(rule)) return rule;
-        store.revoke(rule.botSlug, rule.id);
+        const rule = readConnector(row);
+        if (rule?.connector !== undefined && liveConnector(rule)) return rule;
+        endConnector(row);
       }
       return undefined;
     },
@@ -349,8 +368,8 @@ export function createToolApprovalRuleStore(
           .all(),
       ) as unknown as RuleRow[];
       for (const row of rows) {
-        const rule = record(row);
-        if (applies(rule)) store.revoke(rule.botSlug, rule.id);
+        const rule = readConnector(row);
+        if (rule === undefined || applies(rule)) endConnector(row);
       }
     },
     activate(botSlug, id) {

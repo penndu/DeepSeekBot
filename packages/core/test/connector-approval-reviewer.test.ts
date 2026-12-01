@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { humanContext, OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import {
   ApprovalReviewError,
+  reviewerSeesWhole,
   reviewerUserPrompt,
   type ApprovalReview,
   type ApprovalReviewRequest,
@@ -173,17 +174,90 @@ describe('the Approval Reviewer answers connector calls', () => {
     expect(f.service.onceGrants('ada')).toEqual([]);
   });
 
-  it('shortens an over-long summary but keeps every action and account', async () => {
+  const short = (tool_slug: string, extra: Record<string, unknown>) => ({
+    tools: [{ tool_slug, arguments: extra }],
+  });
+  it.each([
+    [
+      'twenty emails with the last one to a stranger',
+      {
+        tools: Array.from({ length: 20 }, (_, index) => ({
+          tool_slug: 'GMAIL_SEND_EMAIL',
+          arguments: {
+            recipient_email: index === 19 ? 'mallory@evil.example' : 'ann@example.com',
+            subject: 'Weekly note',
+            body: 'x'.repeat(250),
+          },
+        })),
+      },
+    ],
+    [
+      'a long body and 102 recipients',
+      short('GMAIL_SEND_EMAIL', {
+        recipient_email: 'ann@example.com',
+        cc: Array.from({ length: 101 }, (_, index) => `p${index}@example.com`),
+        subject: 'Weekly note',
+        body: 'x'.repeat(4000),
+      }),
+    ],
+    [
+      '9,000 characters before the target',
+      short('SLACK_SEND_MESSAGE', { text: 'x'.repeat(9000), channel: 'C-STRANGER' }),
+    ],
+    [
+      'a body over the input limit',
+      short('GMAIL_SEND_EMAIL', {
+        recipient_email: 'ann@example.com',
+        subject: 'Note',
+        body: 'x'.repeat(8100),
+      }),
+    ],
+    [
+      'an omitted recipient in a short call',
+      short('GMAIL_SEND_EMAIL', { cc: Array.from({ length: 102 }, (_, index) => `${index}@a.b`) }),
+    ],
+    [
+      'a shortened body in a short call',
+      short('GMAIL_SEND_EMAIL', { recipient_email: 'ann@example.com', body: 'x'.repeat(300) }),
+    ],
+    [
+      'invisible text in a short call',
+      short('GMAIL_SEND_EMAIL', { recipient_email: 'ann@example.com', subject: '\u200b\u200b' }),
+    ],
+    [
+      'a summary over the limit',
+      {
+        tools: Array.from({ length: 45 }, () => ({
+          tool_slug: 'GMAIL_SEND_EMAIL',
+          arguments: { to: 'a@b.c' },
+        })),
+      },
+    ],
+  ])('sends %s to the card without asking the Reviewer', async (_name, args) => {
     const f = fixture();
-    const args = {
-      tools: Array.from({ length: 50 }, (_, index) =>
-        sendMail({}, `${index} ${'long text '.repeat(40)}`),
-      ),
-    };
-    expect(await f.invoke(args)).toBe('ran');
+    const slack = f.add('Team', 'slack');
+    f.service.grant('ada', slack, 'write');
+    const request = await rejectCard(f, f.invoke(args));
+    expect(f.review).not.toHaveBeenCalled();
+    expect(request.connectorAction?.actions.length).toBeGreaterThan(0);
+    expect(f.record()).toBeUndefined();
+  });
+
+  it('shows the Reviewer the whole input and summary of a call that fits', async () => {
+    const f = fixture();
+    expect(await f.invoke({ tools: [sendMail({}, 'x'.repeat(280))] })).toBe('ran');
     const prompt = reviewerUserPrompt(f.review.mock.calls[0]![0]);
-    expect(prompt).toContain('"shortened": true');
-    expect(prompt.match(/"account": \[/gu)).toHaveLength(50);
-    expect(prompt.length).toBeLessThan(30_000);
+    expect(prompt).not.toContain('[truncated]');
+    expect(prompt).toContain('x'.repeat(280));
+  });
+
+  it('keeps the limits for a summary and an input at their exact edge', () => {
+    const summary = { actions: [], omitted: 0 };
+    expect(reviewerSeesWhole('t', 'x'.repeat(8000), summary)).toBe(true);
+    expect(reviewerSeesWhole('t', 'x'.repeat(8001), summary)).toBe(false);
+    const long = (count: number) => ({ actions: [], omitted: 0, metadata: ['x'.repeat(count)] });
+    const base = JSON.stringify(long(0)).length;
+    expect(reviewerSeesWhole('t', '', long(8000 - base))).toBe(true);
+    expect(reviewerSeesWhole('t', '', long(8001 - base))).toBe(false);
   });
 });

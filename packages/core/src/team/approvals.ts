@@ -157,6 +157,19 @@ export class TeamApprovals {
     return human.caller !== 'bot' && this.canApprove(human, botSlug, approvalGate(toolName));
   }
 
+  offeredTo<T extends { botSlug: string; toolName: string; connectorRule?: unknown }>(
+    human: HumanContext,
+    notice: T,
+  ): T {
+    if (
+      notice.connectorRule === undefined ||
+      this.maySaveConnectorRule(human, notice.botSlug, notice.toolName)
+    )
+      return notice;
+    const { connectorRule: _connectorRule, ...rest } = notice;
+    return { ...rest, connectorRuleOff: 'authority' } as unknown as T;
+  }
+
   private seesConnectorReview(
     human: HumanContext,
     review: Record<string, unknown>,
@@ -598,8 +611,10 @@ export class TeamApprovals {
               request['connectorRule'] !== undefined &&
               (typeof request['toolName'] !== 'string' ||
                 !this.maySaveConnectorRule(human, card.botSlug, request['toolName']))
-            )
+            ) {
               Reflect.deleteProperty(Reflect.get(entry, field), 'connectorRule');
+              Reflect.set(Reflect.get(entry, field), 'connectorRuleOff', 'authority');
+            }
             Reflect.set(Reflect.get(entry, field), 'opaque', card.opaque);
             if (card.decidedBy) Reflect.set(Reflect.get(entry, field), 'decidedBy', card.decidedBy);
           }

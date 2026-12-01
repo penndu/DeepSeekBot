@@ -125,6 +125,7 @@ export interface ComposioAccount {
   service: string;
   label: string;
   externalId?: string | undefined;
+  identity?: string | undefined;
   access?: ConnectorAccess;
 }
 

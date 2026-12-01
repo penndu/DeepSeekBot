@@ -199,6 +199,7 @@ export interface ToolApprovalRequestCard {
   botCreatePreview?: BotCreatePreview;
   connectorAction?: import('@botharness/host-protocol/connector-action').ConnectorActionSummary;
   connectorRule?: import('@botharness/host-protocol/connector-rule').ConnectorRuleOffer;
+  connectorRuleOff?: import('@botharness/host-protocol/connector-rule').ConnectorRuleOff;
   connectorRequest?: import('@botharness/host-client/shared/connector-request').ConnectorRequestView;
 }
 
