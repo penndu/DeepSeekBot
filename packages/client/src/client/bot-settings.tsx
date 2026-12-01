@@ -443,8 +443,11 @@ export function BotSettingsView({
     ...rows.filter((row) => DEVICE_SETTINGS_SECTIONS.has(row.id)),
     ...(remoteViewer ? remoteSettingsRows(t, { ...remoteViewer, environment: 'device' }) : []),
   ];
-  const hostRows: readonly BotSettingsSectionRow[] = remoteViewer
+  const remoteRows: readonly BotSettingsSectionRow[] = remoteViewer
     ? remoteSettingsRows(t, remoteViewer)
+    : [];
+  const hostRows: readonly BotSettingsSectionRow[] = remoteViewer
+    ? settingsNavRows(remoteRows, t)
     : navSource.filter((row) => !DEVICE_SETTINGS_SECTIONS.has(row.id));
   const home = grouped && pins !== undefined;
   const homeRow: BotSettingsSectionRow = {
@@ -459,13 +462,13 @@ export function BotSettingsView({
       : state.sectionId;
   const active =
     navRows.find((row) => row.id === wanted) ??
-    (remote ? undefined : settingsPageTabs(wanted ?? '', rows).find((row) => row.id === wanted)) ??
+    settingsPageTabs(wanted ?? '', remote ? remoteRows : rows).find((row) => row.id === wanted) ??
     (home
       ? homeRow
       : remote
         ? hostRows[0]
         : (rows.find((row) => row.id === BOT_SETTINGS_DEFAULT_SECTION) ?? navRows[0]));
-  const tabs = active === undefined || remote ? [] : settingsPageTabs(active.id, rows);
+  const tabs = active === undefined ? [] : settingsPageTabs(active.id, remote ? remoteRows : rows);
   const navId = tabs[0]?.id ?? active?.id;
   const close = (): void => {
     void guard.leave(() => {
@@ -700,12 +703,23 @@ export function BotSettingsView({
               t={t}
             />
           ) : environments && remote && isRemoteSettingsSection(active.id) ? (
-            <RemoteEnvironmentSection
-              environments={environments}
-              hostId={remote.hostId}
-              name={remote.hostName}
-              section={active.id}
-              t={t}
+            <SettingsTabs
+              tabs={tabs}
+              active={active.id}
+              label={navRows.find((row) => row.id === navId)?.label ?? active.label}
+              onSelect={select}
+              render={(id) =>
+                isRemoteSettingsSection(id) ? (
+                  <RemoteEnvironmentSection
+                    key={id}
+                    environments={environments}
+                    hostId={remote.hostId}
+                    name={remote.hostName}
+                    section={id}
+                    t={t}
+                  />
+                ) : null
+              }
             />
           ) : active.id === HOST_LOOKS_SECTION ? (
             <HostLooksSection

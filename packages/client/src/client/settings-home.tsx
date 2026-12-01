@@ -25,7 +25,11 @@ export interface SettingsHomeRow {
 }
 
 const PIN_ALIASES: Readonly<Record<string, string>> = {
-  'environment-models': 'models',
+  'environment-models': 'model-presets',
+  'environment-model-providers': 'model-providers',
+  'environment-bot-run': 'models',
+  'environment-team': 'team',
+  'environment-account': 'account',
   'environment-approvals': 'auto-approval',
   'environment-prompts': 'prompts',
   'environment-voice': 'voice',
