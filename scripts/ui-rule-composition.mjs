@@ -164,13 +164,54 @@ function descriptionLines(value) {
   return count(value, breaks);
 }
 
+const DESCRIPTION_WIDTH = 100;
+
+function textWidth(text) {
+  return [...text].reduce((total, char) => total + (char.codePointAt(0) > 0x2e80 ? 2 : 1), 0);
+}
+
+export function localeTexts(asts, walk) {
+  const texts = new Map();
+  for (const ast of asts)
+    walk(ast.program, (node) => {
+      if (node.type !== 'ObjectProperty' || node.key.type !== 'StringLiteral') return;
+      const text =
+        node.value.type === 'StringLiteral'
+          ? node.value.value
+          : node.value.type === 'TemplateLiteral'
+            ? node.value.quasis.map((part) => part.value.cooked).join('…')
+            : undefined;
+      if (text === undefined) return;
+      texts.set(node.key.value, [...(texts.get(node.key.value) ?? []), text]);
+    });
+  return texts;
+}
+
+function describedTexts(value, texts, walk) {
+  if (!value) return [];
+  if (value.type === 'StringLiteral') return [[value.value, value.value]];
+  const found = [];
+  walk(value, (node) => {
+    if (node.type !== 'CallExpression' || node.callee.name !== 't') return;
+    const collect = (key) => {
+      if (key?.type === 'ConditionalExpression') {
+        collect(key.consequent);
+        collect(key.alternate);
+      } else if (key?.type === 'StringLiteral')
+        for (const text of texts.get(key.value) ?? []) found.push([key.value, text]);
+    };
+    collect(node.arguments[0]);
+  });
+  return found;
+}
+
 function isPrimary(node) {
   if (node?.type === 'ConditionalExpression')
     return isPrimary(node.consequent) || isPrimary(node.alternate);
   return node?.value === 'primary';
 }
 
-export function desktopComposition(file, ast, walk, catalogueNames) {
+export function desktopComposition(file, ast, walk, catalogueNames, texts = new Map()) {
   const imports = dsImports(ast, file);
   const found = [];
   const add = (rule, text, node) => found.push({ rule, file, line: node.loc.start.line, text });
@@ -224,6 +265,12 @@ export function desktopComposition(file, ast, walk, catalogueNames) {
           1
         )
           add('settingsRow', 'multiple controls', opening);
+      }
+      if (['SettingsRow', 'SettingsSection'].includes(nameOf(opening))) {
+        const long = describedTexts(jsxValue(attribute(opening, 'description')), texts, walk)
+          .filter(([, text]) => textWidth(text) > DESCRIPTION_WIDTH)
+          .map(([key]) => key);
+        for (const key of new Set(long)) add('settingsDescription', key, opening);
       }
       if (surface(opening)) {
         const actions = opening.attributes

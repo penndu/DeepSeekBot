@@ -12,7 +12,7 @@ import type {
 } from './permissions/index.js';
 import type { GrantReception, ReceptionPath } from './reception-paths.js';
 import type { QuoteResolution } from './retained-context.js';
-import type { BotSourcePolicyEditor } from '../runtime/source-policy.js';
+import type { BotSourcePolicyEditor } from '../channels/source-policy.js';
 import type { ChannelBridgeInput } from './channel-bridge.js';
 import type { RelatedReport } from './report.js';
 import type {

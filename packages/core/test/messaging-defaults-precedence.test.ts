@@ -4,7 +4,7 @@ import { createTempRoot } from './helpers.js';
 import { expect, it } from 'vitest';
 import { externalMemberWake, type MessagingDefaults } from '../src/messaging/defaults.js';
 import type { ChannelRecord } from '../src/channels/channel.js';
-import type { BotSourcePolicy } from '../src/runtime/source-policy.js';
+import type { BotSourcePolicy } from '../src/channels/source-policy.js';
 it.each(['feishu', 'slack', 'discord'] as const)(
   '%s resolves external ordinary wake per member without replacing local defaults',
   (platform) => {
