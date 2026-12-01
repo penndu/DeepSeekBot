@@ -1,0 +1,84 @@
+import type {
+  ConnectorAction,
+  ConnectorActionSummary,
+} from '@botharness/host-protocol/connector-action';
+import {
+  connectorActionCount,
+  connectorActionOthers,
+  connectorActionRows,
+  connectorActionShortened,
+  connectorActionUnread,
+} from '@botharness/host-client/shared/connector-action';
+
+import { locale, t } from '../strings';
+
+const ACTIONS_SHOWN = 3;
+
+export interface ConnectorActionLine {
+  key: string;
+  label?: string;
+  value: string;
+}
+
+function actionTitle(action: ConnectorAction): string {
+  return `${action.app} · ${action.verb === undefined ? action.action : t.action.verb[action.verb]}`;
+}
+
+function othersText(source: ConnectorAction | ConnectorActionSummary): string {
+  const { names, more } = connectorActionOthers(source);
+  return [
+    ...(names.length === 0 ? [] : [names.join(', ')]),
+    ...(more === 0 ? [] : [`+${more}`]),
+  ].join(' ');
+}
+
+export function connectorActionSentence(summary: ConnectorActionSummary): string {
+  if (summary.unavailable === true) return t.action.useApp;
+  const count = connectorActionCount(summary);
+  const only = summary.actions[0];
+  return count === 1 && only !== undefined ? actionTitle(only) : t.action.several(count);
+}
+
+export function connectorActionLines(
+  summary: ConnectorActionSummary,
+  full: boolean,
+): ConnectorActionLine[] {
+  const actions = full ? summary.actions : summary.actions.slice(0, ACTIONS_SHOWN);
+  const titled = connectorActionCount(summary) > 1;
+  const folded = summary.actions.length - actions.length;
+  const other = othersText(summary);
+  return [
+    ...actions.flatMap((action, index): ConnectorActionLine[] => [
+      ...(titled ? [{ key: `${index}-title`, value: actionTitle(action) }] : []),
+      ...(action.accountUnclear === true
+        ? [{ key: `${index}-account-unclear`, value: t.action.accountUnclear }]
+        : []),
+      ...connectorActionRows(action, locale).map((row) => ({
+        key: `${index}-${row.key}`,
+        label: t.action.field[row.key],
+        value: [
+          ...row.values.map((value, at) => {
+            const label = row.labels?.[at];
+            const shown = label === undefined ? value : `${label}: ${value}`;
+            return row.marked.includes(at) ? `${shown} (${t.action.unusual})` : shown;
+          }),
+          ...(row.hidden ? [t.action.hidden] : []),
+          ...(row.omitted === 0 ? [] : [t.action.inFullCall(row.omitted)]),
+        ].join('\n'),
+      })),
+      ...(othersText(action) === ''
+        ? []
+        : [{ key: `${index}-other`, value: t.action.other(othersText(action)) }]),
+    ]),
+    ...(folded === 0 ? [] : [{ key: 'folded', value: t.action.moreInDetails(folded) }]),
+    ...(summary.omitted === 0
+      ? []
+      : [{ key: 'omitted', value: t.action.inFullCall(summary.omitted) }]),
+    ...(other === '' ? [] : [{ key: 'other', value: t.action.otherBatch(other) }]),
+    ...(summary.metadata === undefined
+      ? []
+      : [{ key: 'settings', value: t.action.settings(summary.metadata.join(', ')) }]),
+    ...(connectorActionUnread(summary) ? [{ key: 'unread', value: t.action.unread }] : []),
+    ...(connectorActionShortened(summary) ? [{ key: 'shortened', value: t.action.shortened }] : []),
+  ];
+}

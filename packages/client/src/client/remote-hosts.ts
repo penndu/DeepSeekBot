@@ -148,7 +148,7 @@ export interface RemoteHosts {
     localHostId?: string,
     trust?: RemotePairTrust,
   ): Promise<HostPairResult>;
-  remove(hostId: string): Promise<void>;
+  remove(hostId: string): Promise<'revoked' | 'unreachable' | void>;
   forgetLocal(hostId: string): Promise<void>;
   select(tab: string): void;
   open(target: RemoteConversationTarget): void;
