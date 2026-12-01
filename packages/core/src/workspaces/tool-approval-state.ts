@@ -1,9 +1,15 @@
+import type { AssignmentActivity } from '@botharness/host-protocol/wire';
 import type { AssignmentExecutionWait } from './assignment-wait.js';
-import type { BotRuntime } from '../runtime/bot-runtime.js';
 import type { ChannelToolApproval, ToolApprovalNotice } from './tool-approval.js';
 
 type ApprovalReader = {
-  runtime?: Pick<BotRuntime, 'getAssignment' | 'assignmentApprovalWait'>;
+  runtime?: {
+    getAssignment(
+      botSlug: string,
+      sessionId: string,
+    ): { activity: AssignmentActivity; executionWait?: AssignmentExecutionWait } | undefined;
+    assignmentApprovalWait?(sessionId: string, callId: string): AssignmentExecutionWait | undefined;
+  };
   toolApproval?: Pick<ChannelToolApproval, 'status' | 'expiresAt'>;
 };
 

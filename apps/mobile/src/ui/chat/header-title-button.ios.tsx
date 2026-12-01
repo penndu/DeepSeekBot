@@ -9,13 +9,13 @@ import {
   accessibilityValue,
   buttonStyle,
   disabled,
-  glassEffect,
 } from '@expo/ui/swift-ui/modifiers';
 import { StyleSheet, View } from 'react-native';
 import { useDesignTheme } from '../design/theme';
 import { useStrings } from '../strings';
 import type { HeaderTitleButtonProps } from './header-title-button';
-import { glassHeader } from './header-kind';
+import { systemGlass } from '../surface/system-surface';
+import { glassShape } from '../surface/glass-modifiers.ios';
 
 export function HeaderTitleButton(props: HeaderTitleButtonProps) {
   const theme = useDesignTheme();
@@ -27,7 +27,7 @@ export function HeaderTitleButton(props: HeaderTitleButtonProps) {
       <Host style={{ width: '100%', height }} colorScheme={theme.scheme}>
         <HStack
           modifiers={[
-            ...(glassHeader ? [glassEffect({ shape: 'capsule' })] : []),
+            ...glassShape(systemGlass(), { shape: 'capsule' }),
             accessibilityElement(),
             accessibilityAddTraits(['isHeader']),
             accessibilityLabel(props.accessibilityLabel),
@@ -47,9 +47,7 @@ export function HeaderTitleButton(props: HeaderTitleButtonProps) {
         {...(props.onPress ? { onPress: props.onPress } : {})}
         modifiers={[
           buttonStyle('plain'),
-          ...(glassHeader
-            ? [glassEffect({ glass: { variant: 'regular', interactive: true }, shape: 'capsule' })]
-            : []),
+          ...glassShape(systemGlass(), { shape: 'capsule', interactive: true }),
           disabled(props.disabled === true),
           ...(props.accessibilityLabel ? [accessibilityLabel(props.accessibilityLabel)] : []),
           ...(props.accessibilityHint ? [accessibilityHint(props.accessibilityHint)] : []),

@@ -5,11 +5,11 @@ import { AppState, Platform, View } from 'react-native';
 import { useDesignTheme } from '../design/theme';
 import { floatingFill, surfaceEdge } from '../design/surface-edge';
 import { radius, space } from '../design/tokens';
-import { useLiquidGlass } from '../primitives/drawer-material';
 import { Button } from '../primitives/button';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import { ComposerFieldMaterial } from './composer-chrome';
+import { useLiquidGlass } from '../surface/liquid-glass';
 
 type ClipboardState = { image: boolean; generation: number };
 

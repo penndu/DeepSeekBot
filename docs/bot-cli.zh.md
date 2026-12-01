@@ -784,6 +784,8 @@ printf '{"message_id":"<message-id>","session_ids":["<assignment-session-id>"]}'
 
 `bot-sessions` 和 `session-transcript` 会在标题可用时返回 Orchestrator 会话的 `displayTitle`。能确认运行目标时，这两个命令还会返回正在运行或最近运行的 `currentTarget`。订阅引擎目标返回 `engine`、公开的订阅名称 `account` 和能确认的 `model`。原生目标返回 `provider` 和 `model`，混合路由组回退到 DSH 模型时也会如此。
 
+会话的模型目标可用时，`bot-sessions` 也会返回聊天链接使用的 `linkModel`。会话运行时使用当前路由，空闲时使用已保存的模型选择。该字段只包含提供方或引擎及模型标识。
+
 ### 在线 Host 上的定时任务
 
 ```bash

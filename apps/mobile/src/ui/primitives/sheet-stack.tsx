@@ -6,9 +6,9 @@ import { useStrings } from '../strings';
 import { sheetStackHeader } from './sheet-header';
 
 import { useDesignTheme } from '../design/theme';
-import { sheetFill } from './sheet-backdrop';
 import { SheetScreen } from './sheet-screen';
 import { profileRootHeader } from '../chat/profile-presentation';
+import { sheetFill } from '../surface/system-surface';
 
 export function SheetStack({
   children,
@@ -75,12 +75,12 @@ export function SheetStack({
         <Stack
           screenOptions={{
             header,
-            headerStyle: { backgroundColor: sheetFill(theme) },
+            headerStyle: { backgroundColor: sheetFill('sheet', theme) },
             headerTintColor: theme.color.fg,
             headerShadowVisible: false,
             headerBackButtonDisplayMode: 'minimal',
             headerBackTitle: t.back,
-            contentStyle: { backgroundColor: sheetFill(theme) },
+            contentStyle: { backgroundColor: sheetFill('sheet', theme) },
           }}
         >
           {children}

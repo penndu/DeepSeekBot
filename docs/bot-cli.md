@@ -842,6 +842,8 @@ In Team mode, use `--as <username>` to read the transcript, live updates, tools,
 
 `bot-sessions` and `session-transcript` include the Orchestrator Session’s `displayTitle` when available. Both commands report the running or last-used `currentTarget` when known. For Subscription Engine targets it includes `engine`, the public subscription label in `account`, and the executing `model` when known. For a native target it includes `provider` and `model`, including when a mixed Routing Group falls back to a DSH model.
 
+`bot-sessions` also returns `linkModel` when a Session has a known model target for its chat links. The target uses the running route during an active turn and the saved model choice when idle. It includes only the provider or engine and model identity.
+
 ### Schedules on a live Host
 
 ```bash
