@@ -29,7 +29,10 @@ type Props = Pick<HumanNameSettingsProps, 'call' | 't'>;
 export function MessagingDefaultsSettings({ call, t }: Props): ReactElement {
   const [platform, setPlatform] = useState<Platform>('feishu');
   return (
-    <SettingsSection title={t('defaults.title')} description={t('defaults.lead')}>
+    <SettingsSection
+      title={t('defaults.title')}
+      info={{ label: t('defaults.title'), text: t('defaults.lead') }}
+    >
       <SettingsRow
         title={t('identity.platform')}
         control={

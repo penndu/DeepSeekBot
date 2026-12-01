@@ -114,9 +114,9 @@ export const zh = {
   'privateTunnel.panel.turnOffHint': '关闭后手机不能再从外网连到这台电脑。',
   'privateTunnel.addressSignIn': '允许凭地址登录',
   'privateTunnel.addressSignInHint':
-    '地址会在公网上可被发现，任何人都可以尝试密码。多次猜错会让该用户名短时间内无法凭地址登录。',
+    '公网上的任何人都能发现此地址并尝试密码。多次猜错会让该用户名短时间内无法登录。',
   'privateTunnel.addressSignInLan':
-    '这个 HTTPS 入口的源端口也在局域网监听，不能凭地址登录。先把它替换为不开放局域网的入口。',
+    '此 HTTPS 入口也在局域网监听，不能凭地址登录。换成不开放局域网的入口。',
   'privateTunnel.addressSignInUnavailable': '先打开团队模式或 Owner 密码登录。',
   'privateRelay.panel.offTitle': '连到你自己的中继服务器',
   'privateRelay.panel.steps': '私有中继步骤',
@@ -422,7 +422,7 @@ export const en = {
   'privateTunnel.ingressOrigin': 'HTTPS address (for example https://bot.example.com)',
   'privateTunnel.ingressLan': 'Accept forwarding from other LAN machines',
   'privateTunnel.ingressLanDescription':
-    'Turn on when the proxy runs on another machine. Machines on the same LAN can then reach this port, which serves only the encrypted phone channel.',
+    'For a proxy on another machine. Your LAN can then reach this port (encrypted phone channel only).',
   'privateTunnel.ingressEnable': 'Save and check',
   'privateTunnel.ingressTarget': 'Forward your proxy to http://127.0.0.1:{port}',
   'privateTunnel.ingressTargetLan':
@@ -482,9 +482,9 @@ export const en = {
     'Phones can no longer reach this computer from outside your network.',
   'privateTunnel.addressSignIn': 'Allow sign-in by address',
   'privateTunnel.addressSignInHint':
-    'The address becomes discoverable on the public internet, and anyone can try a password. Repeated wrong guesses briefly block sign-in by address for that username.',
+    'Anyone online can find this address and try passwords. Repeated misses briefly block the username.',
   'privateTunnel.addressSignInLan':
-    'This HTTPS ingress also listens on your local network, so sign-in by address is unavailable. Replace it with an ingress that stays off the local network first.',
+    'This ingress also listens on your LAN, so address sign-in is off. Use one that stays off the LAN.',
   'privateTunnel.addressSignInUnavailable': 'Turn on Team mode or Owner password sign-in first.',
   'privateRelay.panel.offTitle': 'Connect through your own relay server',
   'privateRelay.panel.steps': 'Private relay steps',

@@ -738,9 +738,9 @@ export const en = {
   'autoApproval.templatesSection': 'All templates',
   'autoApproval.activeTag': 'Active',
   'autoApproval.hintOff':
-    "Pick a template and an Approval Reviewer answers this Bot's tool approvals by it first. Only calls it can't decide come to you as cards.",
+    "Pick a template: the Approval Reviewer answers by it and sends you only calls it can't decide.",
   'autoApproval.hintOn':
-    '{description} The Approval Reviewer answers by this template; calls it is unsure about still come to you as cards.',
+    '{description} The Approval Reviewer answers by it and sends you calls it is unsure about.',
   'autoApproval.allowed': 'auto-approved by {template}',
   'autoApproval.askHuman': '{template} sent this to you',
   'autoApproval.rejected': 'auto-rejected by {template}',
