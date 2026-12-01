@@ -170,6 +170,8 @@ const request = {
   standingRule: 'none',
   reviewer: false,
   rememberable: false,
+  connector: false,
+  delegated: false,
 } satisfies ToolApprovalContext;
 const local: ToolEffects = { changes: 'none', reach: 'local', personalData: false };
 const external: ToolEffects = { changes: 'irreversible', reach: 'external', personalData: true };

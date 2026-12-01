@@ -4,6 +4,7 @@ import type { ToolApprovalRule } from './tool-approval-rules.js';
 import type {
   ToolApprovalDecision,
   ToolApprovalOrigin,
+  ToolApprovalRequestCard,
   TrackedCall,
 } from './tool-approval-types.js';
 
@@ -13,6 +14,7 @@ export function toolApprovalRequestMessage(
   tracked: TrackedCall,
   allowAlways: boolean,
   origin: ToolApprovalOrigin | undefined,
+  connectorRule: Pick<ToolApprovalRequestCard, 'connectorRule' | 'connectorRuleOff'> = {},
 ): ChannelMessage & Required<Pick<ChannelMessage, 'toolApprovalRequest'>> {
   return {
     id,
@@ -33,6 +35,7 @@ export function toolApprovalRequestMessage(
       ...(tracked.botCreatePreview && { botCreatePreview: tracked.botCreatePreview }),
       ...connectorCardFields(tracked, origin),
       ...(tracked.connectorAction && { connectorAction: tracked.connectorAction }),
+      ...connectorRule,
     },
   };
 }

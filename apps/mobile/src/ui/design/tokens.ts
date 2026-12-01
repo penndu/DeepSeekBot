@@ -208,6 +208,8 @@ export const conversationType = {
   preview: { fontSize: 15, lineHeight: 20 },
 } as const;
 
+export const mailSubject = { fontSize: 20, lineHeight: 26 } as const;
+
 export const TYPE_ROLES = [
   'meta',
   'label',

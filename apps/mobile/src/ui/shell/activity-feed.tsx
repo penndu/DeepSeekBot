@@ -4,6 +4,7 @@ import { DEFAULT_HOST_LOOK } from '@botharness/host-client/ui/design/host-look';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { KeyboardFormScroll } from '../primitives/keyboard-form';
 import { PullToRefresh } from '../primitives/pull-to-refresh';
+import { RevealList } from '../chat/reveal-list';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   useCallback,
@@ -811,7 +812,7 @@ const ActivityPage = memo(function ActivityPage({
     >
       <PullToRefresh refreshing={refreshing} onRefresh={refresh}>
         {(pull) => (
-          <Animated.FlatList
+          <RevealList
             {...pull}
             contentInsetAdjustmentBehavior="never"
             contentContainerStyle={{

@@ -251,7 +251,14 @@ export function mount(
   );
   messaging.mountApprovals(ctx, core, toolApproval);
   ctx.effect(
-    () => core.companions.attachApprovals(toolApproval),
+    () =>
+      core.companions.attachApprovals({
+        requests: (slug) =>
+          toolApproval
+            .requests(slug)
+            .map((notice) => core.team.approvals.offeredTo(core.team.ownerContext(), notice)),
+        subscribe: (listener) => toolApproval.subscribe(listener),
+      }),
     'botharness: companion approval observation',
   );
   const userQuestions = new ChannelUserQuestions(

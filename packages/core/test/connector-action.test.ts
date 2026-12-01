@@ -34,7 +34,7 @@ describe('own-client Google action summaries', () => {
           subject: 'Renewal',
           body: 'Hi Ann,\r\n\r\nThe renewal is ready.',
         },
-        'Work',
+        { label: 'Work' },
       ),
     ).toEqual({
       omitted: 0,
@@ -52,6 +52,7 @@ describe('own-client Google action summaries', () => {
             { key: 'subject', values: ['Renewal'] },
             { key: 'body', values: ['Hi Ann,\nThe renewal is ready.'] },
           ],
+          mail: { other: 0, bodies: [{ parts: [{ text: 'Hi Ann,\n\nThe renewal is ready.' }] }] },
         },
       ],
     });
@@ -90,7 +91,7 @@ describe('own-client Google action summaries', () => {
       const summary = googleActionSummary(
         tool.name,
         Object.fromEntries(names.map((name) => [name, `value of ${name}`])),
-        'value of account',
+        { label: 'value of account' },
       );
       expect(summary?.actions[0]?.other, tool.name).toBe(0);
       for (const name of names)
@@ -201,7 +202,7 @@ describe('Composio action summaries', () => {
       { key: 'account', values: ['Home'] },
     ]);
     expect(
-      googleActionSummary('google_gmail_send', { account: 'boss', to: 'a@b.co' }, 'Work')
+      googleActionSummary('google_gmail_send', { account: 'boss', to: 'a@b.co' }, { label: 'Work' })
         ?.actions[0]?.fields[0],
     ).toEqual({ key: 'account', values: ['Work'] });
   });

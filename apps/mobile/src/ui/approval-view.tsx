@@ -1,8 +1,14 @@
 import { toolEffectLabels } from '../../../../packages/core/src/workspaces/tool-effect-labels';
 import { locale } from './strings';
 import { Text } from './primitives/system-text';
-import { useCallback, useRef, useState } from 'react';
-import { Platform, ScrollView, View, type ViewInstance } from 'react-native';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import {
+  Platform,
+  ScrollView,
+  View,
+  type ScrollViewInstance,
+  type ViewInstance,
+} from 'react-native';
 
 import {
   readableInput,
@@ -21,6 +27,8 @@ import {
   type NoticeTone,
 } from './request-parts';
 import { connectorActionLines, connectorActionSentence } from './chat/connector-action-lines';
+import { ConnectorMail } from './chat/connector-mail';
+import { REVEAL_TOP, RevealContext, type RevealTarget } from './chat/reveal-context';
 import { useMounted } from './mounted';
 import { haptic } from './haptics';
 import { useStrings, t } from './strings';
@@ -71,6 +79,16 @@ export function ApprovalView({
   const theme = useTheme();
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const own = useRef(false);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  const revealTarget = useMemo<RevealTarget>(
+    () => ({
+      top: REVEAL_TOP,
+      reveal: (delta) =>
+        scroll.current?.scrollTo({ y: Math.max(0, offset.current + delta), animated: false }),
+    }),
+    [],
+  );
   const current = useRef({ port, pending: false, active: false });
   if (current.current.port !== port) current.current = { port, pending: false, active: false };
   const submission = current.current;
@@ -159,110 +177,122 @@ export function ApprovalView({
 
   return (
     <View ref={mount} style={{ flex: 1 }}>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ padding: 16, gap: 16 }}
-        style={{ backgroundColor: theme.background }}
-      >
-        <Text style={{ color: theme.ink, fontSize: 22, fontWeight: '700' }}>
-          {t.wantsToRun(
-            botName,
-            request.connectorAction === undefined
-              ? request.toolName
-              : connectorActionSentence(request.connectorAction),
+      <RevealContext.Provider value={revealTarget}>
+        <ScrollView
+          ref={scroll}
+          scrollEventThrottle={32}
+          onScroll={({ nativeEvent }) => {
+            offset.current = nativeEvent.contentOffset.y;
+          }}
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerStyle={{ padding: 16, gap: 16 }}
+          style={{ backgroundColor: theme.background }}
+        >
+          <Text style={{ color: theme.ink, fontSize: 22, fontWeight: '700' }}>
+            {t.wantsToRun(
+              botName,
+              request.connectorAction === undefined
+                ? request.toolName
+                : connectorActionSentence(request.connectorAction),
+            )}
+          </Text>
+          {request.connectorAction === undefined
+            ? null
+            : connectorActionLines(request.connectorAction, true).map(
+                ({ key, label, value, mail }) =>
+                  mail !== undefined ? (
+                    <ConnectorMail key={key} view={mail} />
+                  ) : (
+                    <View key={key} style={{ gap: 4 }}>
+                      {label === undefined ? null : (
+                        <Text style={{ color: theme.inkSoft, fontSize: 13, fontWeight: '600' }}>
+                          {label}
+                        </Text>
+                      )}
+                      <Text selectable style={{ color: theme.ink, fontSize: 14 }}>
+                        {value}
+                      </Text>
+                    </View>
+                  ),
+              )}
+          {request.effects === undefined ? null : (
+            <Text>{toolEffectLabels(request.effects, locale).join(' · ')}</Text>
           )}
-        </Text>
-        {request.connectorAction === undefined
-          ? null
-          : connectorActionLines(request.connectorAction, true).map(({ key, label, value }) => (
-              <View key={key} style={{ gap: 4 }}>
-                {label === undefined ? null : (
-                  <Text style={{ color: theme.inkSoft, fontSize: 13, fontWeight: '600' }}>
-                    {label}
+          <View style={{ gap: 4 }}>
+            <Text style={{ color: theme.inkSoft, fontSize: 13, fontWeight: '600' }}>
+              {t.workingFolder}
+            </Text>
+            <Text selectable style={{ color: theme.ink, fontFamily: MONO, fontSize: 13 }}>
+              {request.cwd}
+            </Text>
+          </View>
+          <View style={{ gap: 8 }}>
+            <Text style={{ color: theme.inkSoft, fontSize: 13, fontWeight: '600' }}>
+              {t.arguments}
+            </Text>
+            {readableInput(request.input).map((row, index) => (
+              <View
+                key={`${row.label}-${index}`}
+                style={{
+                  backgroundColor: theme.surface,
+                  ...surfaceEdge(theme.border),
+                  borderRadius: 10,
+                  padding: 12,
+                  gap: 4,
+                }}
+              >
+                {row.label === '' ? null : (
+                  <Text style={{ color: theme.inkSoft, fontSize: 13 }}>
+                    {request.connectorAction === undefined ? row.label : visibleInput(row.label)}
                   </Text>
                 )}
-                <Text selectable style={{ color: theme.ink, fontSize: 14 }}>
-                  {value}
+                <Text selectable style={{ color: theme.ink, fontFamily: MONO, fontSize: 14 }}>
+                  {request.connectorAction === undefined ? row.value : visibleInput(row.value)}
                 </Text>
               </View>
             ))}
-        {request.effects === undefined ? null : (
-          <Text>{toolEffectLabels(request.effects, locale).join(' · ')}</Text>
-        )}
-        <View style={{ gap: 4 }}>
-          <Text style={{ color: theme.inkSoft, fontSize: 13, fontWeight: '600' }}>
-            {t.workingFolder}
-          </Text>
-          <Text selectable style={{ color: theme.ink, fontFamily: MONO, fontSize: 13 }}>
-            {request.cwd}
-          </Text>
-        </View>
-        <View style={{ gap: 8 }}>
-          <Text style={{ color: theme.inkSoft, fontSize: 13, fontWeight: '600' }}>
-            {t.arguments}
-          </Text>
-          {readableInput(request.input).map((row, index) => (
-            <View
-              key={`${row.label}-${index}`}
-              style={{
-                backgroundColor: theme.surface,
-                ...surfaceEdge(theme.border),
-                borderRadius: 10,
-                padding: 12,
-                gap: 4,
-              }}
-            >
-              {row.label === '' ? null : (
-                <Text style={{ color: theme.inkSoft, fontSize: 13 }}>
-                  {request.connectorAction === undefined ? row.label : visibleInput(row.label)}
-                </Text>
-              )}
-              <Text selectable style={{ color: theme.ink, fontFamily: MONO, fontSize: 14 }}>
-                {request.connectorAction === undefined ? row.value : visibleInput(row.value)}
-              </Text>
-            </View>
-          ))}
-        </View>
-        {phase.notice === undefined ? null : (
-          <Notice tone={phase.notice.tone}>{phase.notice.text}</Notice>
-        )}
-        {request.status === 'pending' ? (
-          <View style={{ gap: 12 }}>
-            {[
-              expiryLabel(request.expiresAt, Date.now()),
-              executionNote(request),
-              riskNote(request.toolName),
-              alwaysNote(request),
-            ].map((note) =>
-              note === undefined ? null : (
-                <Text key={note} style={{ color: theme.inkSoft, fontSize: 13 }}>
-                  {note}
-                </Text>
-              ),
-            )}
-            <ActionButton
-              label={t.allowOnce}
-              disabled={phase.busy !== undefined}
-              busy={phase.busy === 'allowed-once'}
-              onPress={() => void decide('allowed-once')}
-            />
-            <ActionButton
-              label={t.alwaysAllow}
-              tone="secondary"
-              disabled={phase.busy !== undefined || !request.allowAlways}
-              busy={phase.busy === 'allowed-always-tool'}
-              onPress={() => void decide('allowed-always-tool')}
-            />
-            <ActionButton
-              label={t.reject}
-              tone="danger"
-              disabled={phase.busy !== undefined}
-              busy={phase.busy === 'rejected'}
-              onPress={() => void decide('rejected')}
-            />
           </View>
-        ) : null}
-      </ScrollView>
+          {phase.notice === undefined ? null : (
+            <Notice tone={phase.notice.tone}>{phase.notice.text}</Notice>
+          )}
+          {request.status === 'pending' ? (
+            <View style={{ gap: 12 }}>
+              {[
+                expiryLabel(request.expiresAt, Date.now()),
+                executionNote(request),
+                riskNote(request.toolName),
+                alwaysNote(request),
+              ].map((note) =>
+                note === undefined ? null : (
+                  <Text key={note} style={{ color: theme.inkSoft, fontSize: 13 }}>
+                    {note}
+                  </Text>
+                ),
+              )}
+              <ActionButton
+                label={t.allowOnce}
+                disabled={phase.busy !== undefined}
+                busy={phase.busy === 'allowed-once'}
+                onPress={() => void decide('allowed-once')}
+              />
+              <ActionButton
+                label={t.alwaysAllow}
+                tone="secondary"
+                disabled={phase.busy !== undefined || !request.allowAlways}
+                busy={phase.busy === 'allowed-always-tool'}
+                onPress={() => void decide('allowed-always-tool')}
+              />
+              <ActionButton
+                label={t.reject}
+                tone="danger"
+                disabled={phase.busy !== undefined}
+                busy={phase.busy === 'rejected'}
+                onPress={() => void decide('rejected')}
+              />
+            </View>
+          ) : null}
+        </ScrollView>
+      </RevealContext.Provider>
     </View>
   );
 }

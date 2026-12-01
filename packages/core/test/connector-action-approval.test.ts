@@ -112,6 +112,7 @@ describe('connector action approvals', () => {
               { key: 'subject', values: ['Renewal'] },
               { key: 'body', values: ['Hi'] },
             ],
+            mail: { other: 0, bodies: [{ parts: [{ text: 'Hi' }] }] },
           },
           {
             service: 'gmail',
@@ -153,8 +154,8 @@ describe('connector action approvals', () => {
         if (mode === 'throws') throw new Error('unreadable');
         return undefined;
       });
-      state.broker.track(state.execution(), 'each-use', false, undefined, undefined, {
-        requireExplicitApproval: true,
+      state.broker.track(state.execution(), 'web-only', false, undefined, undefined, {
+        connectorActions: () => [],
         connectorAction: summarize,
       });
       const answer = state.broker.ask({ agent: state.agent, toolName: 'bash', callId: 'call-1' });

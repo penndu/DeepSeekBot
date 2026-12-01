@@ -11,6 +11,8 @@ import {
 } from './shell-approval-prefix.js';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 import { parseToolApprovalActor, type ToolApprovalActor } from './tool-approval-actor.js';
+import type { ConnectorRuleName } from '@botharness/host-protocol/connector-rule';
+import { connectorRuleName, isConnectorRule } from './connector-approval-rules.js';
 
 export type ToolRuleKind = 'exact' | 'tool' | 'all-opaque' | 'secret-cli' | 'prefix';
 
@@ -45,6 +47,7 @@ export interface ToolApprovalRule {
   revokedAt?: string;
   externalCreator?: ToolApprovalActor;
   autoApprovedCount: number;
+  connector?: ConnectorRuleName;
 }
 interface RuleRow {
   id: string;
@@ -66,6 +69,7 @@ function record(row: RuleRow): ToolApprovalRule {
       : parseToolApprovalActor(JSON.parse(row.external_creator));
   if (row.external_creator !== null && !externalCreator)
     throw new Error('External tool approval rule creator is invalid');
+  const connector = connectorRuleName({ toolName: row.tool_name, input: row.input });
   return {
     id: row.id,
     botSlug: row.bot_slug,
@@ -78,6 +82,7 @@ function record(row: RuleRow): ToolApprovalRule {
     autoApprovedCount: row.auto_approved_count,
     ...(row.revoked_at === null ? {} : { revokedAt: row.revoked_at }),
     ...(externalCreator ? { externalCreator } : {}),
+    ...(connector ? { connector } : {}),
   };
 }
 type RuleMatch = Pick<ToolApprovalRule, 'botSlug' | 'role' | 'scopeKey' | 'toolName' | 'input'> & {
@@ -121,6 +126,13 @@ export interface ToolApprovalRuleStore {
   preparePrefixes(
     input: Pick<RuleInput, 'botSlug' | 'role' | 'scopeKey' | 'toolName'> & { patterns: string[] },
   ): { rules: ToolApprovalRule[]; commit(connection: DatabaseSync): void };
+  matchConnector(
+    input: Pick<RuleInput, 'botSlug' | 'role' | 'scopeKey' | 'toolName'>,
+  ): ToolApprovalRule | undefined;
+  insertConnectors(connection: DatabaseSync, rules: Omit<RuleInput, 'kind'>[]): void;
+  bindConnectorAuthority(live: (rule: ToolApprovalRule) => boolean): void;
+  reconcileConnectors(): void;
+  revokeConnectors(applies: (rule: ToolApprovalRule) => boolean): void;
   activate(botSlug: string, id: string): void;
   revoke(botSlug: string, id: string): ToolApprovalRule | undefined;
   reconcileExternal(botSlug: string): void;
@@ -133,8 +145,36 @@ export function createToolApprovalRuleStore(
     if (!rule.externalCreator) return true;
     return authorizeExternal?.(rule.botSlug, rule.externalCreator) === true;
   };
+  let connectorLive: ((rule: ToolApprovalRule) => boolean) | undefined;
+  const liveConnector = (rule: ToolApprovalRule): boolean => {
+    try {
+      return connectorLive?.(rule) !== false;
+    } catch {
+      return false;
+    }
+  };
+  const readConnector = (row: RuleRow): ToolApprovalRule | undefined => {
+    try {
+      return record(row);
+    } catch {
+      return undefined;
+    }
+  };
+  const endConnector = ({ id }: RuleRow): void => {
+    database.transaction(
+      (connection) => {
+        connection
+          .prepare(
+            'UPDATE tool_approval_rules SET revoked_at = ?, external_creator = NULL WHERE id = ? AND revoked_at IS NULL',
+          )
+          .run(new Date().toISOString(), id);
+      },
+      ['tool-approval-rules'],
+    );
+  };
   const store: ToolApprovalRuleStore = {
     list(botSlug) {
+      store.reconcileConnectors();
       store.reconcileExternal(botSlug);
       const rows = database.read((connection) =>
         connection
@@ -146,6 +186,7 @@ export function createToolApprovalRuleStore(
       return rows.map(record);
     },
     match(input) {
+      if (isConnectorRule(input)) return undefined;
       const kind = input.toolName === 'secret_cli' ? secretCliKind(input.input) : undefined;
       if (input.toolName === 'secret_cli' && kind === undefined) return undefined;
       const rows = database.read((connection) =>
@@ -276,6 +317,60 @@ export function createToolApprovalRuleStore(
           for (const rule of rules) insertRule(connection, rule, true);
         },
       };
+    },
+    matchConnector({ botSlug, role, scopeKey, toolName }) {
+      if (!isConnectorRule({ toolName })) return undefined;
+      const rows = database.read((connection) =>
+        connection
+          .prepare(
+            `SELECT * FROM tool_approval_rules
+           WHERE bot_slug = ? AND role = ? AND scope_key = ? AND active = 1 AND revoked_at IS NULL
+             AND kind = 'exact' AND tool_name = ? AND external_creator IS NULL
+           ORDER BY created_at DESC, id`,
+          )
+          .all(botSlug, role, scopeKey, toolName),
+      ) as unknown as RuleRow[];
+      for (const row of rows) {
+        const rule = readConnector(row);
+        if (rule?.connector !== undefined && liveConnector(rule)) return rule;
+        endConnector(row);
+      }
+      return undefined;
+    },
+    insertConnectors(connection, rules) {
+      for (const input of rules) {
+        const row = newRule({ ...input, kind: 'exact' });
+        if (connectorRuleName(row) === undefined)
+          throw new Error('Connector approval rule is invalid');
+        const saved = connection
+          .prepare(
+            `SELECT 1 FROM tool_approval_rules
+             WHERE bot_slug = ? AND role = ? AND scope_key = ? AND tool_name = ? AND kind = 'exact'
+               AND active = 1 AND revoked_at IS NULL`,
+          )
+          .get(row.botSlug, row.role, row.scopeKey, row.toolName);
+        if (saved === undefined) insertRule(connection, row, true);
+      }
+    },
+    bindConnectorAuthority(live) {
+      connectorLive = live;
+    },
+    reconcileConnectors() {
+      store.revokeConnectors((rule) => !liveConnector(rule));
+    },
+    revokeConnectors(applies) {
+      const rows = database.read((connection) =>
+        connection
+          .prepare(
+            `SELECT * FROM tool_approval_rules
+           WHERE kind = 'exact' AND tool_name LIKE 'connector:%' AND active = 1 AND revoked_at IS NULL`,
+          )
+          .all(),
+      ) as unknown as RuleRow[];
+      for (const row of rows) {
+        const rule = readConnector(row);
+        if (rule === undefined || applies(rule)) endConnector(row);
+      }
     },
     activate(botSlug, id) {
       const row = database.read((db) =>

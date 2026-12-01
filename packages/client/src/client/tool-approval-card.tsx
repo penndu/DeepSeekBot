@@ -26,6 +26,7 @@ import { useClientStore, useConversationStore } from './use-client-store.js';
 import { useMountedResource } from './mounted-resource.js';
 import { subscribeWorkspaceGrantChanges } from './workspace-grant-events.js';
 import type { CompanionRequestTarget } from './companion-requests.js';
+import { connectorRuleScope } from './connector-rule-text.js';
 import { approvalCountdown } from './approval-countdown.js';
 import { ApprovalInput } from './approval-input.js';
 import { approvalMemoryEdit, approvalSummary } from '@botharness/host-client/shared/approval-diff';
@@ -71,6 +72,9 @@ function sourceBlockSentence(
     { name, app },
   );
 }
+
+const TIP_ACTIONS = 5;
+const local = stylex.create({ lines: { whiteSpace: 'pre-line', overflowWrap: 'anywhere' } });
 
 function isReadTimeout(error: unknown): boolean {
   const cause: unknown = error instanceof Error ? error.cause : undefined;
@@ -134,11 +138,11 @@ export function ToolApprovalCard({
   );
   const secretCli = request.toolName === 'secret_cli';
   const connector = connectorRequestOf(request);
-  const { connectorAction } = request;
+  const { connectorAction, connectorRule } = request;
   const [connectorChoice, setConnectorChoice] = useState<ConnectorRequestChoice>();
   const [busyConnector, setBusyConnector] = useState<ConnectorRequestChoice>();
   const [connectorReady, setConnectorReady] = useState(connector?.account !== undefined);
-  const canAlwaysAllow = request.allowAlways ?? false;
+  const canAlwaysAllow = request.allowAlways === true || connectorRule !== undefined;
   const [acceptedDecision, setAcceptedDecision] = useState<typeof decision>();
   const effectiveDecision = decision ?? acceptedDecision;
   const botSlug = message.author.kind === 'bot' ? message.author.slug : undefined;
@@ -495,16 +499,22 @@ export function ToolApprovalCard({
         : undefined;
   const scope =
     effectiveDecision !== undefined || actionable
-      ? canAlwaysAllow
-        ? t(
-            secretCli
-              ? 'approval.allowKindRisk'
-              : request.toolName === 'secret_mcp_connect'
-                ? 'approval.alwaysServiceScope'
-                : 'approval.alwaysToolScope',
-            { tool: request.toolName },
-          )
-        : t('approval.alwaysUnavailable')
+      ? connectorRule !== undefined
+        ? connectorRuleScope(connectorRule, t, TIP_ACTIONS)
+        : canAlwaysAllow
+          ? t(
+              secretCli
+                ? 'approval.allowKindRisk'
+                : request.toolName === 'secret_mcp_connect'
+                  ? 'approval.alwaysServiceScope'
+                  : 'approval.alwaysToolScope',
+              { tool: request.toolName },
+            )
+          : t(
+              request.connectorRuleOff === undefined
+                ? 'approval.alwaysUnavailable'
+                : `approval.alwaysOff.${request.connectorRuleOff}`,
+            )
       : undefined;
   const effects =
     request.effects === undefined
@@ -568,6 +578,11 @@ export function ToolApprovalCard({
           whole={connectorAction !== undefined}
           compact={compact}
         />
+        {scope === undefined || connectorAction === undefined ? null : (
+          <div {...hooked('bh-tool-approval-rule', styles.caption, local.lines)}>
+            {connectorRule === undefined ? scope : connectorRuleScope(connectorRule, t)}
+          </div>
+        )}
         <div {...stylex.props(styles.caption)}>
           {t(
             request.toolName === 'channel_attachment_open'
@@ -588,7 +603,7 @@ export function ToolApprovalCard({
     if (!event.currentTarget.contains(target)) return;
     if (
       target.closest(
-        'button, a, input, textarea, select, label, [role="group"], [data-approval-preset], .bh-tool-approval-details-body',
+        'button, a, input, textarea, select, label, [role="group"], [data-approval-preset], [data-mail], .bh-tool-approval-details-body',
       ) !== null
     )
       return;

@@ -1,4 +1,9 @@
 import { parseConnectorActionSummary } from '@botharness/host-protocol/connector-action';
+import {
+  parseConnectorRuleNames,
+  parseConnectorRuleOff,
+  parseConnectorRuleOffer,
+} from '@botharness/host-protocol/connector-rule';
 import { parseConnectorRequest } from '@botharness/host-client/shared/connector-request';
 import { parseConnectorRequestOrigin } from '@botharness/host-protocol/connector-request-origin';
 import { readPrivateAccessNoticeDetails } from '@botharness/host-protocol/private-access-notice';
@@ -148,6 +153,9 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
           }
         : undefined;
     const connectorAction = parseConnectorActionSummary(request['connectorAction']);
+    const connectorRule =
+      connectorAction === undefined ? undefined : parseConnectorRuleOffer(request['connectorRule']);
+    const connectorRuleOff = parseConnectorRuleOff(request['connectorRuleOff']);
     const connectorRequest = parseConnectorRequest(request['connectorRequest']);
     const connectorRequestOrigin =
       request['toolName'] === 'connector_request'
@@ -190,6 +198,8 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
       ...(connectorRequest === undefined ? {} : { connectorRequest }),
       ...(connectorRequestOrigin === undefined ? {} : { connectorRequestOrigin }),
       ...(connectorAction === undefined ? {} : { connectorAction }),
+      ...(connectorRule === undefined ? {} : { connectorRule }),
+      ...(connectorRuleOff === undefined ? {} : { connectorRuleOff }),
     };
   }
   let userQuestionRequest: ChannelMessage['userQuestionRequest'];
@@ -323,6 +333,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
         auto['outcome'] !== 'ask-human')
     )
       return undefined;
+    const connector = parseConnectorRuleNames(auto['connector']);
     toolAutoApproval = {
       botSlug: auto['botSlug'] as string,
       sessionId: auto['sessionId'] as string,
@@ -335,6 +346,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
         : {}),
       outcome: auto['outcome'],
       reason: auto['reason'] as string,
+      ...(connector === undefined ? {} : { connector }),
     };
   } else if (record['memberDeparture'] !== undefined) {
     const departure = asRecord(record['memberDeparture']);

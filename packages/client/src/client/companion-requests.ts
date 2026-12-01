@@ -1,4 +1,8 @@
 import { parseConnectorActionSummary } from '@botharness/host-protocol/connector-action';
+import {
+  parseConnectorRuleOff,
+  parseConnectorRuleOffer,
+} from '@botharness/host-protocol/connector-rule';
 import { parseConnectorRequest } from '@botharness/host-client/shared/connector-request';
 import { parseConnectorRequestOrigin } from '@botharness/host-protocol/connector-request-origin';
 import type { CompanionRequest } from '../../../core/src/companions/feed.js';
@@ -127,6 +131,9 @@ export function companionRequests(value: unknown, botSlug: string): CompanionReq
         ? parseConnectorRequestOrigin(item['connectorRequestOrigin'])
         : undefined;
     const connectorAction = parseConnectorActionSummary(item['connectorAction']);
+    const connectorRule =
+      connectorAction === undefined ? undefined : parseConnectorRuleOffer(item['connectorRule']);
+    const connectorRuleOff = parseConnectorRuleOff(item['connectorRuleOff']);
     return [
       {
         ...target,
@@ -141,6 +148,8 @@ export function companionRequests(value: unknown, botSlug: string): CompanionReq
         ...(connectorRequest === undefined ? {} : { connectorRequest }),
         ...(connectorRequestOrigin === undefined ? {} : { connectorRequestOrigin }),
         ...(connectorAction === undefined ? {} : { connectorAction }),
+        ...(connectorRule === undefined ? {} : { connectorRule }),
+        ...(connectorRuleOff === undefined ? {} : { connectorRuleOff }),
         ...(['operation', 'web-only', 'each-use'].includes(String(item['externalDecision']))
           ? { externalDecision: item['externalDecision'] as 'operation' | 'web-only' | 'each-use' }
           : {}),
