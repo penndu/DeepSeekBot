@@ -11,6 +11,7 @@ const CONFIG_PATTERNS = [
   /(^|\/)\.(oxfmt|oxlint|prettier|eslint|git)ignore$/,
   /(^|\/)\.(gitattributes|gitmodules|editorconfig)$/,
   /(^|\/)[tj]sconfig[^/]*\.json$/,
+  /\.d\.(?:[^/]+\.)?[cm]?ts$/,
   /(^|\/)(\.npmrc|\.pnpmrc|\.pnpmfile\.[cm]?js|pnpm-workspace\.yaml|pnpm-lock\.yaml)$/,
   /(^|\/)(\.pnp\.[cm]?js|package\.(yaml|json5)|[^/]*-suppressions\.json)$/,
   /(^|\/)node_modules(\/|$)/,
