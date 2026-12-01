@@ -394,8 +394,8 @@ export function renderPairedDeviceSetup({
               <Button
                 variant="outline"
                 disabled={!freshSnapshot || busy !== undefined}
-                title={t('connections.tailscaleStopHint')}
-                aria-description={t('connections.tailscaleStopHint')}
+                title={t('connections.tailscaleStopWarning')}
+                aria-description={t('connections.tailscaleStopWarning')}
                 onClick={() =>
                   void publish('disable').then((failure) => setError(failure !== undefined))
                 }

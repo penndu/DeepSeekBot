@@ -28,8 +28,8 @@ export const zh = {
   'connections.privateStopHint':
     '已建立的点对点连接可能继续使用。撤销设备授权可断开该设备的所有连接。',
   'connections.lanStopHint': '关闭此线路会断开设备的局域网连接。',
-  'connections.tailscaleStopHint':
-    '关闭托管 Tailscale 线路会断开通过此线路建立的连接。设备授权仍可在其他线路上使用。',
+  'connections.tailscaleStopWarning':
+    '关闭后，手机不能再通过此线路新建连接。已建立的点对点连接可能继续使用。撤销设备授权可断开该设备的所有连接。',
   'privateTunnel.routes.start': '恢复连接',
   'privateTunnel.routes.remove': '移除连接方式',
   'privateTunnel.routes.removeHint': '移除后需重新配置。已配对手机的授权不会撤销。',
@@ -384,8 +384,8 @@ export const en = {
   'connections.privateStopHint':
     'Existing peer connections may stay open. Revoke a device to disconnect it on every route.',
   'connections.lanStopHint': 'Stopping this route disconnects devices using it.',
-  'connections.tailscaleStopHint':
-    'Turning off the managed Tailscale route ends connections through it. Device authorizations still work on other routes.',
+  'connections.tailscaleStopWarning':
+    "Phones can't start new connections through this route. Existing peer connections may stay open. Revoke a device to disconnect it on every route.",
   'privateTunnel.routes.start': 'Resume',
   'privateTunnel.routes.remove': 'Remove method',
   'privateTunnel.routes.removeHint':
