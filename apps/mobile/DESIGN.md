@@ -39,7 +39,7 @@ Android chat uses floating rounded header controls on a `chrome` band (Human des
 
 **Icon buttons on Android (#5861).** The chat header, selection bar and composer buttons are `MaterialIconButton` (`filled`, `tonal`, `field`, `danger` or `standard`), separate 48dp buttons whose shape morphs while pressed through `modules/material-expressive`. Without that module (an older client) they are the plain Compose buttons.
 
-**Call controls on Android (#5864, trial).** Mute, Camera and Audio are round `field` buttons that turn `filled` while active. Hang up is a wide `danger` button on a row of its own.
+**Call controls on Android (#5864).** Mute, Camera and Audio are round `field` buttons that turn `filled` while active. Hang up is a wide `danger` button on a row of its own.
 
 **Selected messages on Android (#5863).** While messages are selected the header keeps Close and the count, and one Material floating toolbar with Reply, Copy, Screenshot and Feedback takes the place of the tab bar.
 
