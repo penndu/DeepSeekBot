@@ -26,7 +26,12 @@ export const EVENT_KINDS = new Set([
   'run-started',
   'job-finished',
   'run-finished',
+  'recovered',
   'landed',
+  'post-merge-started',
+  'post-merge-planned',
+  'post-merge-finished',
+  'ops-alerted',
 ]);
 
 export function openLedger(file, { now = () => new Date() } = {}) {

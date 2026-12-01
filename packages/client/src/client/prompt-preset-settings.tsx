@@ -7,6 +7,7 @@ import * as stylex from '@stylexjs/stylex';
 
 import type { BridgeActions } from './actions.js';
 import { errorMessage } from './bridge.js';
+import { BotDefaultRow } from './bot-default-row.js';
 import type { ChannelSidebarEntryProps } from './channel-sidebar.js';
 import { Callout } from './ds/callout.js';
 import { FieldStack, TextAreaField, TextField } from './ds/field.js';
@@ -864,6 +865,13 @@ export function BotPromptSettingsEntry({
           />
         </>
       ) : null}
+      <BotDefaultRow
+        section="prompts"
+        value={globalPreset?.name ?? t('prompts.builtIn')}
+        actions={actions}
+        disabled={draft !== undefined || Object.keys(limitDraft).length > 0}
+        t={t}
+      />
       <section aria-label={t('prompts.bot.presets')}>
         <GroupHeading
           quiet
