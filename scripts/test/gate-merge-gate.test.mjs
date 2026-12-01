@@ -516,25 +516,25 @@ it('removes containers of any earlier run on start, finished or not', () => {
   ]);
 });
 
-it('retries a container that could not be removed when its job stopped', () => {
+it('retries a container that could not be removed when its job stopped', async () => {
   const left = new Set(['c1']);
   let down = true;
   const calls = [];
-  const reaper = createContainerReaper((...args) => {
+  const reaper = createContainerReaper(async (...args) => {
     calls.push(args);
     if (args[0] === 'ps') return [...left].join('\n');
     if (down) throw new Error('docker is down');
     left.clear();
     return '';
   });
-  reaper.remove('gate-00000000-lint');
+  await reaper.remove('gate-00000000-lint');
   expect(left.size).toBe(1);
   down = false;
-  reaper.retry();
+  await reaper.retry();
   expect(left.size).toBe(0);
   expect(calls[0]).toEqual(['ps', '-aq', '--filter', 'name=^/?gate-00000000-lint$']);
   calls.length = 0;
-  reaper.retry();
+  await reaper.retry();
   expect(calls).toEqual([]);
 });
 
