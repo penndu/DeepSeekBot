@@ -1,5 +1,8 @@
 import { readTeamMode } from '@botharness/host-client/people';
-import { SETTINGS_SECTIONS, settingsAccessAllowed } from '../kernel/settings-catalog.js';
+import {
+  SETTINGS_SECTIONS,
+  settingsAccessAllowed,
+} from '@botharness/host-client/shared/settings-catalog';
 import { CliLiveError } from './cli-live-error.js';
 
 export const SETTINGS_CATALOG_COMMANDS = [

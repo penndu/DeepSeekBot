@@ -4,7 +4,7 @@ import {
   type SettingsSection,
   type SettingsSectionId,
   type SettingsViewer,
-} from '../../../core/src/kernel/settings-catalog.js';
+} from '@botharness/host-client/shared/settings-catalog';
 import type { BotHarnessKey } from './locale.js';
 
 export interface SettingsCatalogEntry extends SettingsSection {
