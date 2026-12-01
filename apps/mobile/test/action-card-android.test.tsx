@@ -152,14 +152,14 @@ describe('ActionCard on Android', () => {
     const card = all(view, 'Card')[0]!;
     expect(card.getAttribute('data-border')).toBeNull();
     expect(JSON.parse(card.getAttribute('data-colors')!)).toEqual({
-      containerColor: theme.layer.raised.fill,
-      contentColor: theme.color.fg,
+      containerColor: theme.tone.bubbleBot.fill,
+      contentColor: theme.tone.bubbleBot.ink,
     });
     expect(
       all(card, 'Text')
         .find((text) => text.textContent === 'Needs you')
         ?.getAttribute('data-color'),
-    ).toBe(theme.color.warning);
+    ).toBe(theme.tone.special.ink);
     expect(modifiers(card)).toContainEqual({ testID: 'action-card' });
     expect(texts(card)).toEqual(
       expect.arrayContaining(['Terminal', 'Needs you', 'Run this command', 'git status']),
