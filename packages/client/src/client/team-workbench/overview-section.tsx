@@ -13,7 +13,7 @@ import { Note } from '../ds/note.js';
 import { SettingsRow, SettingsRows, SettingsSection, SettingsValue } from '../ds/settings-row.js';
 import { Tag } from '../ds/tag.js';
 import { space } from '../ds/tobs.stylex.js';
-import { hostAcknowledgements } from '../host-acknowledgements.js';
+import { hostAcknowledgementsOf } from '../host-acknowledgements.js';
 import type { BotHarnessKey, BotHarnessTranslate } from '../locale.js';
 import { useMountedResource } from '../mounted-resource.js';
 import { loadAuditLog, type AuditRecord } from '../team-audit-bridge.js';
@@ -31,6 +31,7 @@ import {
 } from './overview-model.js';
 import { keepKnownPolicies, readPairingPolicies } from './pairing-policy-read.js';
 import { followRosterRead } from './roster-read.js';
+import { useMessageHost } from '../message-host.js';
 import type { TeamSectionId } from './sections.js';
 
 const RECENT_LIMIT = 5;
@@ -48,8 +49,8 @@ const CHECKLIST_ACK = 'team-setup-checklist';
 
 const noSubscription = (): (() => void) => () => undefined;
 
-function useChecklistClosed(): { readonly closed: boolean; close(): void } {
-  const acks = hostAcknowledgements();
+function useChecklistClosed(call: BridgeCall): { readonly closed: boolean; close(): void } {
+  const acks = hostAcknowledgementsOf(call);
   const [closedHere, setClosedHere] = useState(false);
   const closed = useSyncExternalStore(
     acks?.subscribe ?? noSubscription,
@@ -96,6 +97,7 @@ export function OverviewSection({
   const mount = useMountedResource<HTMLDivElement>(
     () =>
       followRosterRead(
+        call,
         (signal) => {
           void readOverview(call, signal).then(
             (next) => {
@@ -123,7 +125,8 @@ export function OverviewSection({
     [call, attempt],
   );
 
-  const checklist = useChecklistClosed();
+  const checklist = useChecklistClosed(call);
+  const remote = useMessageHost() !== undefined;
   const [reopened, setReopened] = useState(false);
   const state: OverviewState | undefined = reads === undefined ? undefined : { ...reads, teamMode };
   const unfinished = state !== undefined && openSteps(state).length > 0;
@@ -133,7 +136,7 @@ export function OverviewSection({
   const openStep = (step: OverviewStep): void => {
     const slug = state === undefined ? undefined : pendingPairingBot(state);
     const row = state?.connections.find((item) => item.botSlug === slug);
-    if (step.id !== 'pairing' || actions === undefined || row?.canOpenSettings !== true) {
+    if (step.id !== 'pairing' || remote || actions === undefined || row?.canOpenSettings !== true) {
       onOpen(step.target);
       return;
     }

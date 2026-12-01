@@ -83,6 +83,8 @@ For the member browser, relaunch the Host's web server on a LAN address with a t
 
 Canonical state: `deepseekbot members list` shows Bob without `mustChangePassword`; the group's `humanMembers` lists Bob; Bob's message author carries his Human ID and display name and its Source Event row carries `human_id`. Also check the plain-HTTP LAN page shows the insecure notice with a disabled form.
 
+Remote Team workbench (S11, #4198): pair two isolated Hosts and turn Team mode on for B. On A, open the Team workbench and choose B at the top. Change a role there and read it back with `roles list` and `members list` using B's `--host` and `--token-file`; A's roles must not change. Sign in to B as a member from another browser and check that only that member's sections appear. A local link (Settings › Team) switches the workbench back to A. Stop B: the workbench names it and offers Reconnect, with no local content.
+
 ## Gotchas
 
 - Password sign-in from anywhere other than loopback needs HTTPS or the encrypted device gateway; a plain `http://<lan-ip>` page shows the insecure notice and a disabled form.

@@ -22,9 +22,11 @@ import { useMountedResource } from '../mounted-resource.js';
 const COMPACT_WIDTH = 880;
 
 const styles = stylex.create({
+  frame: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, minWidth: 0 },
+  top: { flexShrink: 0, paddingBlock: space.x2, paddingInline: space.x3 },
   root: {
     display: 'flex',
-    height: '100%',
+    flexGrow: 1,
     minHeight: 0,
     minWidth: 0,
     color: ink.primary,
@@ -119,11 +121,13 @@ const styles = stylex.create({
 
 export function WorkbenchFrame({
   label,
+  top,
   nav,
   navRef,
   children,
 }: {
   label: string;
+  top?: ReactNode;
   navRef?: RefCallback<HTMLElement> | undefined;
   nav(compact: boolean): ReactNode;
   children: ReactNode;
@@ -138,16 +142,23 @@ export function WorkbenchFrame({
     return () => observer.disconnect();
   }, []);
   return (
-    <div ref={mount} {...stylex.props(styles.root)} data-team-workbench="" data-panel-columns="">
-      <nav
-        ref={navRef}
-        aria-label={label}
-        {...stylex.props(styles.nav, compact && styles.navCompact)}
-      >
-        {nav(compact)}
-      </nav>
-      <PanelGap />
-      {children}
+    <div {...stylex.props(styles.frame)}>
+      {top === undefined ? null : (
+        <div {...stylex.props(styles.top)} data-team-environment="">
+          {top}
+        </div>
+      )}
+      <div ref={mount} {...stylex.props(styles.root)} data-team-workbench="" data-panel-columns="">
+        <nav
+          ref={navRef}
+          aria-label={label}
+          {...stylex.props(styles.nav, compact && styles.navCompact)}
+        >
+          {nav(compact)}
+        </nav>
+        <PanelGap />
+        {children}
+      </div>
     </div>
   );
 }

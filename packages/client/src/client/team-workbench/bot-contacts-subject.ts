@@ -64,7 +64,7 @@ function publish(entry: Entry, state: BotContactsSubjectState): void {
 function subscribe(call: BridgeCall, slug: string, listener: () => void): () => void {
   const entry = entryFor(call, slug);
   entry.listeners.add(listener);
-  entry.stop ??= followRosterRead((signal) => {
+  entry.stop ??= followRosterRead(call, (signal) => {
     readSubject(call, slug, signal).then(
       (next) => {
         if (!signal.aborted) publish(entry, next);
