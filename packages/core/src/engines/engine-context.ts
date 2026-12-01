@@ -11,6 +11,30 @@ export interface EngineContextRecord {
   text: string;
 }
 
+export function engineCheckpointDisposition(input: {
+  session: Pick<Session, 'snapshotEvents'>;
+  lastEngineTurn: number;
+  continuingFromNative: boolean;
+}): 'resume' | 'seed' | 'recover' {
+  const { session, lastEngineTurn, continuingFromNative } = input;
+  const events = session.snapshotEvents();
+  const start = events.findLastIndex((event) => event.type === 'turn/start');
+  const latest = events[start];
+  if (latest?.type !== 'turn/start' || latest.data.turn < lastEngineTurn) return 'recover';
+  if (latest.data.turn === lastEngineTurn) return 'resume';
+  if (!events.some((event) => event.type === 'turn/end' && event.data.turn === lastEngineTurn))
+    return 'recover';
+  const ranOnDsh = events
+    .slice(start + 1)
+    .some(
+      (event) =>
+        event.type === 'request/header' ||
+        event.type === 'assistant/attempt' ||
+        (event.type === 'assistant/message' && event.data.stream.length > 0),
+    );
+  return continuingFromNative || ranOnDsh ? 'seed' : 'recover';
+}
+
 export function savedAssignmentRequest(
   session: Pick<Session, 'snapshotEvents'>,
   turn: number | undefined,

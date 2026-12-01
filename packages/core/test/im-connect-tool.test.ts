@@ -22,6 +22,37 @@ const account: MessagingApp = {
 };
 
 describe('external messaging search', () => {
+  it.each(['qq', 'weixin', 'feishu', 'discord', 'slack'] as const)(
+    'guides the Owner through each saved account state for %s',
+    (platform) => {
+      const app = { ...account, platform, providerId: `dsh-im/${platform}` };
+      const { boundBotSlug: _boundBotSlug, bindingId: _bindingId, ...unbound } = app;
+      const read = (apps: MessagingApp[]) =>
+        imCatalogFor({ query: 'IM', apps, setups: [], botSlug: 'tob' }).find(
+          (entry) => entry.id === platform,
+        );
+      const cases = [
+        { apps: [], state: 'none', next: /im_connect/ },
+        { apps: [app], state: 'bound-here', next: /Already connected/ },
+        {
+          apps: [unbound],
+          state: 'available',
+          next: /reuse/i,
+        },
+        {
+          apps: [{ ...app, boundBotSlug: 'another-bot' }],
+          state: 'bound-elsewhere',
+          next: /confirm/i,
+        },
+        { apps: [{ ...app, connected: false }], state: 'disconnected', next: /reconnect/i },
+      ];
+      for (const { apps, state, next } of cases) {
+        const entry = read(apps);
+        expect(entry).toMatchObject({ state, next: expect.stringMatching(next) });
+        expect(JSON.stringify(entry)).not.toMatch(/private-|QA WeChat|another-bot/);
+      }
+    },
+  );
   it('does not return platform results for unrelated app searches', () => {
     expect(
       imCatalogFor({ query: 'check my email', apps: [account], setups: [], botSlug: 'tob' }),
@@ -136,8 +167,8 @@ function fixture(
     tool,
     approval,
     untrack,
-    async execute() {
-      const result = await tool.execute({ platform: 'weixin' }, call);
+    async execute(platform = 'weixin') {
+      const result = await tool.execute({ platform }, call);
       if (typeof result !== 'string') throw new Error('Expected a JSON tool result');
       return result;
     },
@@ -145,6 +176,38 @@ function fixture(
 }
 
 describe('IM setup approval', () => {
+  it.each([
+    ['qq', /@mention it/u],
+    ['weixin', /WeChat direct message/u],
+    ['feishu', /@mention it/u],
+    ['discord', /@mention it/u],
+    ['slack', /@mention it/u],
+  ] as const)(
+    'only gives remaining conversation instructions after connecting %s',
+    async (platform, action) => {
+      const apps = [{ ...account, platform, providerId: `dsh-im/${platform}` }];
+      const result = JSON.parse(await fixture(undefined, apps).execute(platform));
+      const catalog = imCatalogFor({ apps, setups: [], botSlug: 'tob' }).find(
+        (entry) => entry.id === platform,
+      );
+      expect(result).toMatchObject({
+        status: 'connected',
+        steps: [expect.stringMatching(action)],
+        next: expect.stringMatching(action),
+      });
+      expect(catalog).toMatchObject({
+        state: 'bound-here',
+        steps: [expect.stringMatching(action)],
+        next: expect.stringMatching(action),
+      });
+      for (const text of [result, catalog]) {
+        expect(JSON.stringify(text)).not.toMatch(
+          /\bbind\b|authoriz(?:e|ing)|QR code|App Secret|Bot Token/iu,
+        );
+      }
+    },
+  );
+
   it('lets the tool validate the source and open its own approval without an outer approval', () => {
     expect(requiresHumanToolApproval('im_connect', { platform: 'qq' })).toBe(false);
   });
@@ -175,10 +238,10 @@ describe('IM setup approval', () => {
     const result = await state.execute();
     expect(JSON.parse(result)).toMatchObject({
       status: 'connected',
-      accounts: ['QA WeChat'],
+      accountCount: 1,
       groups: [],
     });
-    expect(result).not.toMatch(/private-|secret-sentinel/);
+    expect(result).not.toMatch(/private-|secret-sentinel|QA WeChat/);
     expect(state.approval.track).toHaveBeenCalledWith(
       expect.objectContaining({ arguments: { platform: 'weixin' } }),
       'each-use',

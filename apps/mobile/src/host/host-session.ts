@@ -41,7 +41,7 @@ import { nativeCarrier } from './native-carrier';
 import { nativeNotifications } from './native-notifications';
 import { notificationAvatars } from './native-notification-avatars';
 import { avatarInputs } from './notification-avatars';
-import { revokePairing } from '@botharness/host-client/pairing';
+import { revokePairing, type Unpairing } from '@botharness/host-client/pairing';
 import type { OwnerSignInOptions } from '@botharness/host-client/owner-sign-in';
 import {
   signInWithPassword,
@@ -840,7 +840,7 @@ export const hostSession = {
   },
   async unpair(
     hostId?: string,
-  ): Promise<{ current: boolean; revoked: Promise<boolean> } | undefined> {
+  ): Promise<{ current: boolean; outcome: Promise<Unpairing> } | undefined> {
     selectionIntent++;
     return serialize(async () => {
       const host =
@@ -867,11 +867,10 @@ export const hostSession = {
         if (conversationFilter.getSnapshot() === computerEnvironmentKey(host.hostId))
           conversationFilter.set('all');
       });
-      const revoked = pushSession
+      const outcome = pushSession
         .forget(host)
-        .then(() => revokePairing({ host, carrier: nativeCarrier() }))
-        .then((result) => result === 'revoked');
-      return { current, revoked };
+        .then(() => revokePairing({ host, carrier: nativeCarrier() }));
+      return { current, outcome };
     });
   },
 };
