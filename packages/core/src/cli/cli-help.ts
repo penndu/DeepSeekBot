@@ -3,6 +3,10 @@ export const BOT_CREATE_HELP = `tobs: manage your Bots
 Usage:
   tobs ssh-tunnel <alias> --pairing-file <private-file> --out <new-private-file>
     --local-port <port> --remote-port <port> [--ssh-config <absolute-file>]
+  tobs device-lan enable --confirm [--allow-new-port] --host <url>
+    --allow-new-port permits a different port only if the saved port is in use.
+    If the port changes, update the route on your phones.
+  tobs device-lan disable --host <url>
   tobs create --name <name> [--persona <text> | --persona-stdin]
                     [--core-memory <text> | --core-memory-stdin]
                     [--description <text>] [--role <tag> ...] [--avatar-file <image>]
