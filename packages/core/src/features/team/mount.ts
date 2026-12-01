@@ -7,6 +7,7 @@ import type { RemoteAccessService } from '@deepseek-ai/dsh-api-remote-access';
 import type { WebServer } from '@deepseek-ai/dsh-host-webserver';
 import type { ClientModuleRegistry } from '@deepseek-ai/dsh-client-modules';
 import { z } from 'zod';
+import { admittedCall } from './admission.js';
 import { createTeamHttp, TEAM_PATH, type TeamHttp } from './http.js';
 import { memberPolicy } from './member-remote-policy.js';
 import { TeamError } from '../../team-policy/error.js';
@@ -162,13 +163,19 @@ export function mountTeamGateway(
               .parse(await request.json());
             const value = await team.asMember(input.username, (peer) => {
               team.assertCall(peer.principal, input.method);
-              return gateway.invoke({
-                namespace: input.namespace,
-                method: input.method,
-                args: input.args,
+              return admittedCall(
+                team,
                 peer,
-                signal: request.signal,
-              });
+                { endpoint: `${input.namespace}/${input.method}`, args: input.args },
+                () =>
+                  gateway.invoke({
+                    namespace: input.namespace,
+                    method: input.method,
+                    args: input.args,
+                    peer,
+                    signal: AbortSignal.any([request.signal, peer.signal]),
+                  }),
+              );
             });
             return Response.json({ ok: true, value });
           } catch (error) {

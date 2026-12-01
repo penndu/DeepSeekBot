@@ -709,6 +709,7 @@ export interface ToolApprovalRequestCard {
   input: string;
   allowAlways?: boolean;
   connectorRequest?: unknown;
+  connectorAction?: unknown;
 }
 
 export type ToolApprovalOutcome =
@@ -985,22 +986,9 @@ export type {
   UserQuestionStatus,
 } from './user-question';
 
-export interface WireApprovalReviewerRoute {
-  provider: string;
-  model: string;
-  reasoningEffort?: string;
-}
-
-export interface WireApprovalReviewerModelView {
-  follows: 'bot' | 'model' | 'invalid';
-  model: WireApprovalReviewerRoute | null;
-  available?: boolean;
-  unavailableReason?: string;
-}
-
-export type WireBotApprovalReviewerOverride = WireApprovalReviewerRoute | 'bot' | null;
-
-export interface WireBotApprovalReviewerModelView {
-  override: WireBotApprovalReviewerOverride;
-  effective: WireApprovalReviewerModelView & { source: 'host' | 'bot' };
-}
+export type {
+  WireApprovalReviewerModelView,
+  WireApprovalReviewerRoute,
+  WireBotApprovalReviewerModelView,
+  WireBotApprovalReviewerOverride,
+} from './approval-reviewer-wire';

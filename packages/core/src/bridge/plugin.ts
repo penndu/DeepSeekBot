@@ -1,3 +1,4 @@
+import type { HostPreferenceSettings } from '../features/host-preferences/methods.js';
 import { sessionModelChoices } from '../runtime/session-model-choices.js';
 import type { MarketplaceClient } from '../marketplace/client.js';
 import type { MarketplaceUploads } from '../marketplace/uploaded-bots.js';
@@ -163,6 +164,8 @@ export function createHostBridgeDependencies(
     team,
     skills: skills.catalog,
     hostVersion: () => release.version(),
+    hostPreferenceSettings: () =>
+      ctx.get('settings') as unknown as HostPreferenceSettings | undefined,
     callText: createCallTextHarvest({
       calls: () => deps.voiceCalls,
       attachments: core.attachments,

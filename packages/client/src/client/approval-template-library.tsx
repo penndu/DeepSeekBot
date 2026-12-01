@@ -787,7 +787,10 @@ export function ApprovalTemplateLibrarySettings({
         rootRef={mount}
         data={{ 'data-approval-template-library': '' }}
         title={t('autoApproval.library.title')}
-        description={t('autoApproval.library.description')}
+        info={{
+          label: t('autoApproval.library.title'),
+          text: t('autoApproval.library.description'),
+        }}
       >
         {templates === undefined ? null : (
           <SettingsRow

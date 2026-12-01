@@ -1,3 +1,5 @@
+import { connectorActionApps } from '@botharness/host-protocol/connector-action';
+import type { ToolApprovalNotice } from '../workspaces/tool-approval-types.js';
 import type { ToolApprovalRule } from '../workspaces/tool-approval-rules.js';
 import type { PairingCapability } from './pairing.js';
 import type { MessagingApprovalCard } from './provider.js';
@@ -42,4 +44,15 @@ export function savedShellPrefixDetails(
       : 'Allowed Shell prefix / 已允许 Shell 前缀';
     return [status + ' ' + rule.input];
   });
+}
+
+export function approvalOperation(notice: ToolApprovalNotice, shared: boolean): string[] {
+  return [
+    notice.toolName,
+    notice.role,
+    ...(shared ? [] : [notice.cwd]),
+    ...(notice.connectorAction === undefined
+      ? [notice.input]
+      : connectorActionApps(notice.connectorAction)),
+  ];
 }

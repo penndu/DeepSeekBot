@@ -6,7 +6,12 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { compareBaselineCounts } from './baseline-counts.mjs';
-import { catalogueExports, desktopComposition, renderCatalogue } from './ui-rule-composition.mjs';
+import {
+  catalogueExports,
+  desktopComposition,
+  localeTexts,
+  renderCatalogue,
+} from './ui-rule-composition.mjs';
 import { desktopControls, fixDesktopIcons } from './ui-rule-controls.mjs';
 import { mobileFixedButtonHeight } from './ui-rule-mobile-button-height.mjs';
 import { mobileWrappingCapsule } from './ui-rule-mobile-capsule.mjs';
@@ -96,6 +101,10 @@ export const RULES = {
   settingsRow: {
     help: 'give each SettingsRow one title, one optional short description and one control; move additional controls to another row',
     section: 'G1 rule 11, docs/decisions/desktop-ui.md § Tobs owns Bot mode’s design system',
+  },
+  settingsDescription: {
+    help: 'keep a SettingsRow or SettingsSection description within two lines (100 columns, a CJK character counts as two); move the explanation to its info slot and keep warnings, permission and data-loss text visible and short',
+    section: 'G1 rule 11, docs/agents/ui-design.md § Product principles',
   },
   primaryAction: {
     help: 'keep one primary Button per dialog, including its built-in submit action; use an outline button for secondary actions',
@@ -285,6 +294,12 @@ export function scan(fix = false) {
   const catalogue = checkCatalogue(components, fix);
   if (fix && catalogue.length) return catalogue;
   const catalogueNames = new Set(components.map(({ name }) => name));
+  const texts = localeTexts(
+    files('packages/client/src')
+      .filter((file) => /locale\.ts$/u.test(file))
+      .map((file) => parseSource(readFileSync(join(root, file), 'utf8'), file)),
+    walk,
+  );
   const sourceFindings = SCAN.flatMap(files)
     .sort()
     .flatMap((file) => {
@@ -334,7 +349,7 @@ export function scan(fix = false) {
         ...(source.includes('xstyle=')
           ? desktopXstyleShorthand(file, ast, walk, { root, parse: parseSource })
           : []),
-        ...desktopComposition(file, ast, walk, catalogueNames),
+        ...desktopComposition(file, ast, walk, catalogueNames, texts),
       ];
     });
   return [...catalogue, ...sourceFindings];

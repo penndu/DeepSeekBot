@@ -78,6 +78,8 @@ export const bridgeMethodInventory = [
   'privateMcpServerEnable',
   'messagingDefaults',
   'messagingDefaultsSet',
+  'hostPreferences',
+  'hostPreferencesSet',
   'channelBridges',
   'channelBridge',
   'channelIngests',

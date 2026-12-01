@@ -1,6 +1,6 @@
 import { messagingPlatformIds } from './platforms/types.js';
 import type { ChannelRecord } from '../channels/channel.js';
-import { defaultGroupWakePolicy, type BotSourcePolicy } from '../runtime/source-policy.js';
+import { defaultGroupWakePolicy, type BotSourcePolicy } from '../channels/source-policy.js';
 import { z } from 'zod';
 import type { DatabaseSync } from 'node:sqlite';
 import { MessagingError } from './provider.js';

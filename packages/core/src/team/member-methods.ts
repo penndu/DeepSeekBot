@@ -1,3 +1,35 @@
+export const MEMBER_SELF_ENDING_METHODS: ReadonlySet<string> = new Set([
+  'teamModeSet',
+  'memberDeviceRevoke',
+  'ownerTransfer',
+]);
+
+export const MEMBER_AUTHORITY_CHANGE_METHODS: ReadonlySet<string> = new Set([
+  ...MEMBER_SELF_ENDING_METHODS,
+  'roleUpdate',
+  'roleDelete',
+  'roleBotScopeSet',
+  'memberRolesSet',
+  'memberDeactivate',
+  'memberReactivate',
+  'memberTransfer',
+  'memberPurgeConfirm',
+  'memberPasswordChange',
+  'managementGrantSet',
+  'botVisibilitySet',
+  'channelPublicSet',
+  'channelVisibilitySet',
+  'channelPolicySet',
+  'channelAdminsSet',
+  'deletionConfirm',
+  'deletionRetry',
+  'toolApprovalDecide',
+  'privateInputSubmit',
+  'privateInputCancel',
+  'userQuestionAnswer',
+  'grantRequestApprove',
+]);
+
 export const MEMBER_BOT_IMPORT_METHODS = [
   'createFromGit',
   'botImportPreview',
