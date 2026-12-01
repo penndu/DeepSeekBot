@@ -39,7 +39,7 @@ Android chat uses floating rounded header controls on a `chrome` band (Human des
 
 **Icon buttons on Android (#5861).** The chat header, selection bar and composer buttons are `MaterialIconButton` (`filled`, `tonal`, `field` or `standard`), separate 48dp buttons whose shape morphs while pressed through `modules/material-expressive`. Without that module (an older client) they are the plain Compose buttons.
 
-**Selected messages on Android (#5863, trial).** While messages are selected the header keeps Close and the count, and one Material floating toolbar with Reply, Copy, Screenshot and Feedback takes the place of the tab bar.
+**Selected messages on Android (#5863).** While messages are selected the header keeps Close and the count, and one Material floating toolbar with Reply, Copy, Screenshot and Feedback takes the place of the tab bar.
 
 **Press feedback on Android (#5858, #5859).** Controls use `Pressable` from `primitives/press`. On Android it draws a ripple clipped to the control, a borderless one where `overflow` is `visible`, and none on a full-screen scrim; opacity and pressed fills are iOS feedback only. Chats and Activity rows, message bubbles and the request cards keep their own feedback, named in the style guard.
 
