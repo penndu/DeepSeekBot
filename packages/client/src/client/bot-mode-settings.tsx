@@ -8,6 +8,7 @@ import {
   type BotModeTemplateView,
 } from './bot-mode-actions.js';
 import { errorMessage } from './bridge.js';
+import { BotDefaultRow } from './bot-default-row.js';
 import type { ChannelSidebarEntryProps } from './channel-sidebar.js';
 import { Button } from './ds/button.js';
 import { FieldStack, TextField } from './ds/field.js';
@@ -298,6 +299,12 @@ export function BotModeSettingsEntry({
           />
         </SettingsRows>
       )}
+      <BotDefaultRow
+        section="models"
+        value={modeName(view, view.globalDefault ?? view.productDefault, t)}
+        actions={actions}
+        t={t}
+      />
       <section aria-label={t('entry.mode')}>
         <SidebarCardList label={t('entry.mode')}>
           {cards.map((card) => {

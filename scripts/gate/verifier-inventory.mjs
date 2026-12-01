@@ -117,6 +117,8 @@ const CALL_PATTERN =
   /^(?:\d+\s+)?(\w+)\((?:(AT_FDCWD|-?\d+)(?:<([^>]*)>)?, )?"((?:[^"\\]|\\.)*)".*= (-1 ENOENT|\d+)/;
 const CHILD_PATTERN = /^(?:\d+\s+)?(?:clone3?|v?fork)\((.*)\)\s+= (\d+)/;
 const FCHDIR_PATTERN = /^(?:\d+\s+)?fchdir\(\d+(?:<([^>]*)>)?\)\s+= 0/;
+const RESOLVED_EXTENSION = /\.[cm]?[jt]sx?$/;
+const RESOLVABLE = ['js', 'jsx', 'ts', 'tsx', 'mjs', 'cjs', 'mts', 'cts'];
 const PATHS_FROM_WORKING_DIRECTORY = new Set(['inotify_add_watch']);
 const CONFIG_DATA = /\.(?:json[c5]?|ya?ml|toml|ini|txt)$/;
 const CHECKED_DATA = [
@@ -130,6 +132,15 @@ const GIT_REVISION_PATH = /^[\w./-]+:/;
 const IMPORT_PROBE = /\.[cm]?[jt]sx?\.(json|node)$|\.d\.[cm]?ts$/;
 const CONFIG_LIKE = /^\.|\.config\./;
 const HARMLESS_LOOKUPS = new Set(['package.json', '.mailmap']);
+
+function probesPlainSource(path, tracked, guarded) {
+  if (!RESOLVED_EXTENSION.test(path)) return false;
+  const stem = path.replace(RESOLVED_EXTENSION, '');
+  const siblings = RESOLVABLE.map((extension) => `${stem}.${extension}`).filter((sibling) =>
+    tracked.has(sibling),
+  );
+  return siblings.length > 0 && !siblings.some(guarded);
+}
 
 function pidOf(line) {
   return /^\d+/.exec(line)?.[0] ?? '';
@@ -221,13 +232,15 @@ export function lookupProblems({ strace, root, tracked, inventory }) {
     if (result !== '-1 ENOENT') {
       if (!syscall.startsWith('open') || !tracked.has(path) || formatsEveryFile) continue;
       if (inventoried.has(path) || isVerifierConfig(path) || SOURCE_PATTERN.test(path)) continue;
-      if (CHECKED_DATA.some((pattern) => pattern.test(path))) continue;
+      if (name === 'package.json' || CHECKED_DATA.some((pattern) => pattern.test(path))) continue;
       if (CONFIG_DATA.test(name) || CONFIG_LIKE.test(name))
         problems.add(`opened but not listed: ${path}`);
       continue;
     }
     if (tracked.has(path) || known.has(name) || isVerifierConfig(path)) continue;
     if (!CONFIG_LIKE.test(name) && (!name.includes('.') || SOURCE_PATTERN.test(name))) continue;
+    const guarded = (sibling) => inventoried.has(sibling) || isVerifierConfig(sibling);
+    if (probesPlainSource(path, tracked, guarded)) continue;
     problems.add(`looked up but not guarded: ${path}`);
   }
   return [...problems].sort();
