@@ -163,7 +163,8 @@ function PrivateFolderList({
             variant="outline"
             size="sm"
             icon={<Icon name="folder-plus" />}
-            disabled={busy || load.state === 'loading'}
+            aria-busy={busy || undefined}
+            disabled={load.state === 'loading'}
             data-private-folder-add=""
             onClick={browse}
           >

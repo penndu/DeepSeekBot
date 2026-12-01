@@ -282,6 +282,22 @@ describe('adding a private folder', () => {
     expect(document.activeElement).toBe(addButton());
   });
 
+  it('keeps Add folder focusable while it works and opens one picker', async () => {
+    let answer: (reply: Reply) => void = () => {};
+    const call = privateHost([], {
+      folderBrowse: () => new Promise<Reply>((resolve) => (answer = resolve)),
+    });
+    await render(call);
+    addButton().focus();
+    await press(addButton());
+    await press(addButton());
+    expect(addButton().disabled).toBe(false);
+    expect(document.activeElement).toBe(addButton());
+    expect(call.mock.calls.filter(([method]) => method === 'folderBrowse')).toHaveLength(1);
+    await act(async () => answer(refuse('folder-browse/timeout')));
+    await settle();
+  });
+
   it('returns focus to Add folder when the picker is cancelled', async () => {
     const call = privateHost([]);
     await render(call);
