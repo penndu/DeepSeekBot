@@ -6,10 +6,16 @@ import type { ShellExecutor } from '@deepseek-ai/dsh-shell';
 import * as fileTools from '@deepseek-ai/dsh-tool-fs';
 import * as bashTools from '@deepseek-ai/dsh-tool-bash';
 import * as pwshTools from '@deepseek-ai/dsh-tool-pwsh';
-import type { DshAgentPresetHost } from '../runtime/dsh-bot-agent-adapter.js';
 import { NATIVE_FILE_TOOL_NAMES } from './grant-native-tools.js';
 
 import { ACTIVE_FIBER_STATE } from '../kernel/cordis-fiber-state.js';
+
+export interface DshAgentPresetHost {
+  mount(agentCtx: Context, id?: string): Promise<unknown>;
+  presetForSession?(session: Agent['session']): string | null | undefined;
+  composedPreset?(agentCtx: Context): string | undefined;
+  serviceFor?(agent: Agent, name: string): unknown;
+}
 
 type Policy = ReturnType<SandboxPolicyService['resolve']>;
 

@@ -1,10 +1,17 @@
 import type { DshSessionEvent } from '../sessions/source.js';
+import type { CacheLifetimeSource, IdleCompactionRecord } from '../usage/idle-compaction.js';
 import {
   routeKey,
   type IdleCompactionRoute,
   type IdleCompactionSettings,
   type RouteCacheObservation,
 } from './idle-compaction-settings.js';
+
+export type {
+  CacheLifetimeSource,
+  IdleCompactionOutcome,
+  IdleCompactionRecord,
+} from '../usage/idle-compaction.js';
 
 export const MIN_IDLE_MS = 15 * 60 * 1000;
 export const DEEPSEEK_DEFAULT_LIFETIME_MS = 2 * 60 * 60 * 1000;
@@ -14,8 +21,6 @@ export const COLD_HIT_RATIO = 0.2;
 const MIN_SAMPLE_GAP_MS = 60 * 1000;
 
 const CATALOG_PROMPT_CACHE_SECONDS: Readonly<Record<string, number>> = { anthropic: 300 };
-
-export type CacheLifetimeSource = 'setting' | 'catalog' | 'observed' | 'default' | 'unknown';
 
 export interface ResolvedCacheLifetime {
   ms?: number;
@@ -212,25 +217,6 @@ export interface IdleCompactionAgent {
       | undefined;
     snapshotEvents(): readonly DshSessionEvent[];
   };
-}
-
-export type IdleCompactionOutcome = 'compacted' | 'nothing' | 'failed';
-
-export interface IdleCompactionRecord {
-  botSlug: string;
-  at: string;
-  provider: string;
-  model: string;
-  idleGapMs: number;
-  cacheLifetimeMs: number;
-  cacheLifetimeSource: CacheLifetimeSource;
-  tokensBefore: number;
-  tokensAfter: number | null;
-  outcome: IdleCompactionOutcome;
-  error?: string;
-  inputTokens: number | null;
-  cacheReadTokens: number | null;
-  outputTokens: number | null;
 }
 
 export interface IdleCompactionPorts<Agent extends IdleCompactionAgent> {
