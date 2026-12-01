@@ -27,6 +27,12 @@ export function pendingTeamFocus(): TeamSectionFocus {
   return request?.focus ?? {};
 }
 
+export function subscribeTeamSectionRequests(listener: () => void): () => void {
+  if (request !== undefined) listener();
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 export function consumeTeamSectionRequests(
   deliver: (section: TeamSectionId, focus: TeamSectionFocus, token: number) => void,
 ): () => void {

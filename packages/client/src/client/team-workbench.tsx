@@ -2,11 +2,10 @@ import { useCallback, useRef, useState, type ReactElement, type ReactNode } from
 
 import type { BridgeActions } from './actions.js';
 import { bridgeHost, type BridgeCall } from './bridge.js';
-import type { DockPanel } from './dock-panels.js';
 import { Button } from './ds/button.js';
 import { Note } from './ds/note.js';
+import { hostCallClient } from './host-call-client.js';
 import type { BotHarnessTranslate } from './locale.js';
-import { observeHumanAttention } from './messaging-defaults-live.js';
 import { useMountedResource } from './mounted-resource.js';
 import { readPairingRequests } from '@botharness/host-client/messaging';
 import { STALE_HOST_ROLE } from '@botharness/host-client/team-roles';
@@ -43,13 +42,13 @@ import { TeamNavigationContext, type TeamNavigation } from './team-workbench/nex
 import { OversightPage, type OversightPageId } from './team-workbench/oversight-pages.js';
 import { OverviewSection, type RequestCount } from './team-workbench/overview-section.js';
 import { withChoice, type PermissionChoice } from './team-workbench/permission-model.js';
+import { followAttention } from './team-workbench/roster-read.js';
 import { RoleBotScope } from './team-workbench/role-bot-scope.js';
 import { RoleChannels, type ChannelFocus } from './team-workbench/role-channels.js';
 import { RoleConflictNote, type RoleConflict } from './team-workbench/role-conflict.js';
 import { RolesSection, type Inspection } from './team-workbench/roles-section.js';
 import { SectionNav } from './team-workbench/section-nav.js';
 import {
-  TEAM_WORKBENCH_PANEL,
   imConnectionsOpener,
   teamSectionOpener,
   consumeTeamSectionRequests,
@@ -70,22 +69,28 @@ export {
   type PermissionChoice,
 } from './team-workbench/permission-model.js';
 
-export { TEAM_WORKBENCH_PANEL, imConnectionsOpener, teamSectionOpener };
+export { TEAM_WORKBENCH_PANEL } from './team-workbench/section-request.js';
+export { imConnectionsOpener, teamSectionOpener };
 
 export function TeamWorkbench({
   call,
   t,
   actions,
+  picker,
 }: {
   call: BridgeCall;
   t: BotHarnessTranslate;
   actions?: BridgeActions | undefined;
+  picker?: ReactNode;
 }): ReactElement {
   const [view, setView] = useState<TeamModeView>();
   const [roles, setRoles] = useState<readonly TeamRole[]>([]);
   const [catalog, setCatalog] = useState<readonly PermissionEntry[]>([]);
   const [members, setMembers] = useState<readonly TeamMember[]>([]);
-  const [requested, setRequested] = useState(pendingTeamSection);
+  const remote = hostCallClient(call) !== undefined;
+  const [requested, setRequested] = useState<TeamSectionId | undefined>(() =>
+    remote ? undefined : pendingTeamSection(),
+  );
   const [editingRole, setEditingRole] = useState<TeamRole | 'new'>();
   const [selectedRole, setSelectedRole] = useState<string>();
   const [channelFocus, setChannelFocus] = useState<ChannelFocus>();
@@ -138,15 +143,17 @@ export function TeamWorkbench({
   const mount = useMountedResource<HTMLElement>(() => {
     const controller = new AbortController();
     void refresh(controller.signal);
-    const stop = consumeTeamSectionRequests((id, focus, token) => {
-      setFocusToken(token);
-      setChannelFocus(focus.channel);
-      setPersonFocus(undefined);
-      setBotFocus(focus.botSlug);
-      setRequested(id);
-    });
+    const stop = remote
+      ? undefined
+      : consumeTeamSectionRequests((id, focus, token) => {
+          setFocusToken(token);
+          setChannelFocus(focus.channel);
+          setPersonFocus(undefined);
+          setBotFocus(focus.botSlug);
+          setRequested(id);
+        });
     return () => {
-      stop();
+      stop?.();
       controller.abort();
     };
   }, [call]);
@@ -168,7 +175,7 @@ export function TeamWorkbench({
         },
       );
     };
-    const stop = observeHumanAttention(read);
+    const stop = followAttention(call, read);
     return () => {
       stop();
       controller?.abort();
@@ -469,6 +476,7 @@ export function TeamWorkbench({
     <WorkbenchFrame
       navRef={navRef}
       label={t('team.workbench.title')}
+      top={picker}
       nav={(compact) => (
         <SectionNav
           t={t}
@@ -524,21 +532,4 @@ export function TeamWorkbench({
       )}
     </WorkbenchFrame>
   );
-}
-
-export function createTeamWorkbenchPanel(
-  call: BridgeCall,
-  t: BotHarnessTranslate,
-  actions: BridgeActions,
-): DockPanel {
-  return {
-    id: TEAM_WORKBENCH_PANEL,
-    title: t('team.workbench.title'),
-    icon: 'users',
-    scope: 'global',
-    order: 400,
-    presentation: 'workbench',
-    defaultPosition: { zone: 'center' },
-    component: () => <TeamWorkbench call={call} t={t} actions={actions} />,
-  };
 }

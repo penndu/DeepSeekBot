@@ -103,11 +103,8 @@ import { mountTabTitle } from './tab-title.js';
 import { createChannelSidebarRegistry } from './channel-sidebar.js';
 import { createDockPanelRegistry } from './dock-panels.js';
 import { createActivityCenterPanel } from './activity-center-panel.js';
-import {
-  createTeamWorkbenchPanel,
-  imConnectionsOpener,
-  teamSectionOpener,
-} from './team-workbench.js';
+import { createTeamWorkbenchPanel } from './team-workbench-environment.js';
+import { imConnectionsOpener, teamSectionOpener } from './team-workbench.js';
 import { registerBotContactsPanel } from './team-workbench/bot-contacts-panel.js';
 import { createEnvironmentPanel, openEnvironmentJoin } from './environment-panel.js';
 import { mountHostSettingsOpener } from './environment-settings-source.js';
