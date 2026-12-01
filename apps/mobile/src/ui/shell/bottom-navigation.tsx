@@ -23,6 +23,7 @@ import { TabChromeContext, useChromeHidden, useTabChrome } from './tab-chrome';
 import { TabNamePill, tabSlotCenter, type TabSlots } from './tab-name-pill';
 import { navigationAccessibilityLabel, navigationLabel } from './navigation-label';
 import { openTabMenu } from './tab-menu-sheet';
+import { useChatHidesTabBar } from './use-chat-tab-bar';
 import { useTabMenus, type TabMenuRoute } from './use-tab-menus';
 import { useSessionsTab, useTabOrder } from '../interface-preferences';
 import { useStrings } from '../strings';
@@ -143,6 +144,7 @@ function NavigationBar({
   const { width, height } = useWindowDimensions();
   const chrome = useTabChrome();
   const hiddenNow = useChromeHidden(chrome?.hidden);
+  const chatHidden = useChatHidesTabBar();
   const drawerOpen = useSessionDrawer().open;
   const [pill, setPill] = useState<{ index: number; label: string; seq: number }>();
   const routes = state.routes.filter((route) => {
@@ -217,11 +219,11 @@ function NavigationBar({
     : bottom + size / 2 + navigationBar.symbolBox / 2 + space.x1;
   const slide = useAnimatedStyle(() => ({
     opacity: 1 - sessionDrawerProgress.value,
-    transform: [{ translateY: (chrome?.hidden.value ?? 0) * band }],
+    transform: [{ translateY: (chatHidden ? 1 : (chrome?.hidden.value ?? 0)) * band }],
   }));
   return (
     <Animated.View
-      pointerEvents={hiddenNow || drawerOpen ? 'none' : 'box-none'}
+      pointerEvents={hiddenNow || chatHidden || drawerOpen ? 'none' : 'box-none'}
       style={[
         android
           ? {

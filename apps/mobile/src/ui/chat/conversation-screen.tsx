@@ -13,7 +13,7 @@ import { botColor } from '../bot-color';
 import { useChatInitialScroll, useChatTimelineChrome } from './chat-timeline-chrome';
 import { useStackRoot, useTabRoot } from '../shell/stack-root';
 import { HideChromeWhile } from '../shell/tab-chrome';
-import { ChatIslandInset } from '../primitives/chat-keyboard';
+import { TabScreen } from '../shell/tab-island-screen-context';
 import { useHistoryChrome } from './history-chrome';
 import { HistoryChromeContext } from './history-chrome-context';
 import { nativeChatRecycler } from '../primitives/chat-list';
@@ -49,8 +49,6 @@ import {
 } from './conversation-header';
 import { renderConversation } from './conversation-layout';
 import { useTimelineIslandFloor } from '../primitives/chat-scroll';
-import { useChatBottom } from '../primitives/chat-keyboard';
-import { useOverlaySettle } from '../primitives/composer-drop';
 
 export type { ChatPlace } from './chat-place';
 
@@ -183,7 +181,7 @@ function ChatConversation({
   }, [nestedChange, profileOpen]);
   const [profileVisited, setProfileVisited] = useState(false);
   const [profileOpening, setProfileOpening] = useState(false);
-  const island = use(ChatIslandInset) > 0;
+  const tabScreen = use(TabScreen);
   const prepareProfile = () => {
     setProfileVisited(true);
     setProfileOpening(true);
@@ -223,7 +221,7 @@ function ChatConversation({
   });
   const { viewportLayout, composable, compose } = composer;
   const history = useHistoryChrome({
-    enabled: island && focused && !composer.typing,
+    enabled: tabScreen && focused && !composer.typing,
     inverted: Platform.OS === 'android',
   });
   const stackRoot = useStackRoot();
@@ -379,11 +377,9 @@ function ChatConversation({
     profile,
   });
   const islandFloor = useTimelineIslandFloor();
-  const overlaySettle = useOverlaySettle(useChatBottom().island, history.hiddenNow);
   const screenTree = renderConversation({
     focused,
     islandFloor,
-    overlaySettle,
     presentation,
     t,
     theme,

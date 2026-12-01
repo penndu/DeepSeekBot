@@ -29,6 +29,7 @@ import { TabChromeContext, useChromeHidden } from './tab-chrome';
 import type { TabMenuEntry } from './tab-menu-model';
 import { tabRoute, visibleTabs, type TabRoute } from './tab-slots';
 import { menuSymbols, pinnedSymbols, tabSymbols } from './tab-symbols';
+import { useChatHidesTabBar } from './use-chat-tab-bar';
 import { useTabMenus, type TabMenuRoute } from './use-tab-menus';
 import { WorkspacePager } from './workspace-pager';
 
@@ -58,6 +59,7 @@ function NativeNavigation() {
   const pending = useActivityCount().count ?? 0;
   const hidden = useSharedValue(0);
   const hiddenNow = useChromeHidden(hidden);
+  const chatHidden = useChatHidesTabBar();
   const drawerOpen = useSessionDrawer().open;
   const islandTop = systemTabBarTop(insets.bottom);
   const chrome = useMemo(() => ({ hidden, islandTop }), [hidden, islandTop]);
@@ -130,7 +132,7 @@ function NativeNavigation() {
             <NativeTabs
               tintColor={theme.color.fg}
               disableTransparentOnScrollEdge
-              hidden={hiddenNow || (drawerOpen && !uikitSessionDrawer)}
+              hidden={hiddenNow || chatHidden || (drawerOpen && !uikitSessionDrawer)}
               screenListeners={({ route }) => ({
                 focus: () => setFocusedRoute(route.name),
                 tabPress: () => {

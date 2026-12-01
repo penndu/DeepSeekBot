@@ -96,6 +96,7 @@ it('restores before showing content, updates native appearance and refreshes sys
       appearance: 'system',
       sessionsTab: false,
       hideBarsOnScroll: false,
+      chatTabBar: true,
       tabOrder: ['chats', 'pinned', 'activity', 'sessions', 'settings'],
       sessionSort: 'last-human-turn',
       hideBotSessions: false,

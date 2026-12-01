@@ -13,6 +13,7 @@ export type InterfacePreferences = {
   appearance: AppearancePreference;
   sessionsTab: boolean;
   hideBarsOnScroll: boolean;
+  chatTabBar: boolean;
   tabOrder: readonly TabSlot[];
   sessionSort: HostSessionSort;
   hideBotSessions: boolean;
@@ -42,6 +43,7 @@ export function createInterfacePreferences() {
     appearance: 'system',
     sessionsTab: false,
     hideBarsOnScroll: false,
+    chatTabBar: true,
     tabOrder: defaultTabOrder,
     sessionSort: 'last-human-turn',
     hideBotSessions: false,
@@ -102,6 +104,12 @@ export function createInterfacePreferences() {
             typeof saved.hideBarsOnScroll === 'boolean'
           )
             value.hideBarsOnScroll = saved.hideBarsOnScroll;
+          if (
+            !touched.has('chatTabBar') &&
+            'chatTabBar' in saved &&
+            typeof saved.chatTabBar === 'boolean'
+          )
+            value.chatTabBar = saved.chatTabBar;
           if (!touched.has('tabOrder') && 'tabOrder' in saved)
             value.tabOrder = parseTabOrder(saved.tabOrder);
           if (
@@ -185,6 +193,9 @@ export function createInterfacePreferences() {
     setHideBarsOnScroll(hideBarsOnScroll: boolean) {
       change('hideBarsOnScroll', hideBarsOnScroll);
     },
+    setChatTabBar(chatTabBar: boolean) {
+      change('chatTabBar', chatTabBar);
+    },
     setTabOrder(tabOrder: readonly TabSlot[]) {
       change('tabOrder', parseTabOrder(tabOrder));
     },
@@ -226,6 +237,7 @@ export const interfacePreferences = createInterfacePreferences();
 
 const sessionsTabSnapshot = () => interfacePreferences.getSnapshot().sessionsTab;
 const hideBarsOnScrollSnapshot = () => interfacePreferences.getSnapshot().hideBarsOnScroll;
+const chatTabBarSnapshot = () => interfacePreferences.getSnapshot().chatTabBar;
 const tabOrderSnapshot = () => interfacePreferences.getSnapshot().tabOrder;
 const sessionSortSnapshot = () => interfacePreferences.getSnapshot().sessionSort;
 
@@ -260,6 +272,14 @@ export function useHideBarsOnScroll() {
     interfacePreferences.subscribe,
     hideBarsOnScrollSnapshot,
     hideBarsOnScrollSnapshot,
+  );
+}
+
+export function useChatTabBar() {
+  return useSyncExternalStore(
+    interfacePreferences.subscribe,
+    chatTabBarSnapshot,
+    chatTabBarSnapshot,
   );
 }
 
