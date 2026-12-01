@@ -46,8 +46,8 @@ vi.mock('../src/ui/primitives/material-menu.android', () => ({
     createElement('div', { 'data-node': 'MaterialMenuGroup', 'data-header': header }),
 }));
 vi.mock('../src/ui/primitives/menu-icon', () => ({ MenuIcon: () => null }));
-vi.mock('../src/ui/design/island-compose.android', () => ({
-  composeIsland: (_theme: unknown, _height: number, tone = 'field') => ({
+vi.mock('../src/ui/design/tonal-pill.android', () => ({
+  tonalPill: (_theme: unknown, _height: number, tone = 'field') => ({
     surface: { tone },
     modifiers: [],
   }),

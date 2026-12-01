@@ -3,7 +3,7 @@ import { background, clip } from '@expo/ui/jetpack-compose/modifiers';
 
 import type { DesignTheme, ToneName } from './resolve-theme';
 
-export function composeIsland(theme: DesignTheme, height: number, name: ToneName = 'field') {
+export function tonalPill(theme: DesignTheme, height: number, name: ToneName = 'field') {
   const { fill, ink } = theme.tone[name];
   const pill = { type: 'roundedCorner', radius: height / 2 } as const;
   return {

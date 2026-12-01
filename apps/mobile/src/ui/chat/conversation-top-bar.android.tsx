@@ -30,7 +30,7 @@ import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { clampScaledIconSize } from '../design/scaled-icon-size';
 import { cappedTextSize, headerLabelScaleCeiling } from '../design/capped-text';
-import { composeIsland } from '../design/island-compose.android';
+import { tonalPill } from '../design/tonal-pill.android';
 import { materialIconButton, materialMenu, radius, space } from '../design/tokens';
 import { InlineLoadingIndicator } from '../primitives/inline-loading-indicator.android';
 import { MaterialMenuGroup } from '../primitives/material-menu.android';
@@ -164,8 +164,8 @@ export function ConversationTopBar({
       <Icon source={source} size={materialIconButton.iconSize} />
     </IconButton>
   );
-  const { surface: island, modifiers: islandLook } = composeIsland(theme, islandHeight, 'selected');
-  const { surface: actionIsland, modifiers: actionLook } = composeIsland(theme, actionSize);
+  const { surface: island, modifiers: islandLook } = tonalPill(theme, islandHeight, 'selected');
+  const { surface: actionIsland, modifiers: actionLook } = tonalPill(theme, actionSize);
   const identity = (widthModifier: ReturnType<typeof weight>, onClick?: () => void) => (
     <Surface
       {...island}

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import * as tokenModule from '../src/ui/design/tokens';
 import { describe, expect, it } from 'vitest';
 
 import { mobileAccents, palette } from '@botharness/host-client/ui/design/palette.generated';
@@ -500,4 +501,10 @@ describe('message text across custom themes', () => {
       },
     );
   }
+});
+
+describe('the retired island look', () => {
+  it('has no rim, highlight or shadow tokens to bring back', () => {
+    expect(Object.keys(tokenModule)).not.toContain('island');
+  });
 });
