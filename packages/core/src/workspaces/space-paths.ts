@@ -1,9 +1,31 @@
-import { lstatSync, readlinkSync, realpathSync } from 'node:fs';
+import { lstatSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, parse, relative, sep } from 'node:path';
 
 export function within(root: string, target: string): boolean {
   const tail = relative(root, target);
   return tail === '' || (tail !== '..' && !tail.startsWith('..' + sep) && !isAbsolute(tail));
+}
+
+export function sameDirectory(left: string, right: string): boolean {
+  if (within(left, right) && within(right, left)) return true;
+  if (left.toLowerCase() !== right.toLowerCase()) return false;
+  try {
+    const a = statSync(left);
+    const b = statSync(right);
+    return a.ino !== 0 && a.dev === b.dev && a.ino === b.ino;
+  } catch {
+    return false;
+  }
+}
+
+export function withinFilesystem(root: string, path: string): boolean {
+  if (within(root, path)) return true;
+  if (!within(root.toLowerCase(), path.toLowerCase())) return false;
+  const prefix = path.slice(0, root.length);
+  return (
+    (path.length === root.length || path[root.length] === sep || root.endsWith(sep)) &&
+    sameDirectory(root, prefix)
+  );
 }
 
 export function canonicalPath(path: string, links = 0): string {

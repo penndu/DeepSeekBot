@@ -1,0 +1,65 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`plain text presenter > renders approval and question text 1`] = `
+[
+  "Tool approval / 工具审批
+
+Awaiting an authorized decision
+bash
+{"command":"date"}
+
+Reply to this message with allow or reject. / 回复本消息「允许」或「拒绝」。
+
+#11E594F48195",
+  "Tool approval / 工具审批
+
+Awaiting an authorized decision
+bash
+{"command":"date"}
+
+Reply to this message with allow. / 回复本消息「允许」。
+
+#11E594F48195",
+  "Tool approval / 工具审批
+
+Awaiting an authorized decision
+bash
+{"command":"date"}
+
+Reply to this message with reject. / 回复本消息「拒绝」。
+
+#11E594F48195",
+  "rejected
+#11E594F48195",
+  "expired
+#11E594F48195",
+  "executed
+#11E594F48195",
+  "1. [Pick] Which one?
+  A. Alpha — First
+  B. Beta
+
+2. Which ones? (多选 / multiple)
+  A. Gamma
+
+3. Why?
+
+Answer each question on its own line, or as 1A 2AC 3 your text. / 每行回答一题，或写成 1A 2AC 3 文字。
+#0123456789AB",
+  "[Pick] Which one?
+  A. Alpha — First
+  B. Beta
+
+Reply with one letter, or your own answer. / 回复一个字母，或直接写答案。
+#0123456789AB",
+  "Answered / 已回答
+Alpha
+#0123456789AB",
+  "Cancelled / 已取消
+#0123456789AB",
+  "Expired / 已过期
+#0123456789AB",
+  "Answer not confirmed; check in Web / 回答结果未确认，请在 Web 核对
+#0123456789AB",
+]
+`;

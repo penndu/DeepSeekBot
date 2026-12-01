@@ -15,7 +15,7 @@ import {
 } from '../src/bridge/rpc.js';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
-import { createBotSourcePolicyStore } from '../src/runtime/source-policy.js';
+import { createBotSourcePolicyStore } from '../src/channels/bot-source-policy-store.js';
 import { roots, setup, parameterNames } from './support/bridge-rpc.js';
 import {
   featureContributions,

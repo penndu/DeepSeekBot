@@ -1,0 +1,5 @@
+FROM botharness-gate:local
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+  bubblewrap chromium fonts-noto-cjk nftables slirp4netns \
+  && rm -rf /var/lib/apt/lists/*
+ENV PUPPETEER_SKIP_DOWNLOAD=1 PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
