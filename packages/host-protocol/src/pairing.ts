@@ -29,6 +29,7 @@ export type PairingRefusal =
   | 'lan-permission-denied'
   | 'already-paired'
   | 'host-key-required'
+  | 'local-tunnel-route-required'
   | 'host-key-changed'
   | 'host-key-confirmation-required'
   | 'channel-authentication-failed'
