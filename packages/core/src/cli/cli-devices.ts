@@ -19,7 +19,7 @@ export const DEVICES_COMMANDS = [
   {
     command: 'device-lan',
     description:
-      'enable --confirm [--allow-new-port] or disable encrypted LAN access and nearby Host discovery. If the saved port is busy, --allow-new-port permits a different port and phones will need a route update.',
+      'enable --confirm [--allow-new-port] or disable encrypted LAN access and nearby Host discovery; disable closes LAN sockets. If the saved port is busy, --allow-new-port permits a different port and phones will need a route update.',
   },
   {
     command: 'device-approve-key',

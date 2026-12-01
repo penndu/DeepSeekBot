@@ -752,6 +752,12 @@ export async function runLiveCli(
       channelId,
       messageId: messageId ?? `human-${randomUUID()}`,
     };
+    let waitForReply = true;
+    const readStatus = (includeTriage: boolean) =>
+      rpc<{ state: string; replies: unknown[]; triagePending?: unknown }>(
+        'channelSendStatus',
+        includeTriage ? { ...receipt, waitForReply: true } : receipt,
+      );
     let sent: unknown;
     try {
       sent = await rpc('channelSend', {
@@ -763,10 +769,16 @@ export async function runLiveCli(
         ...(skillTokens.length === 0 ? {} : { skillInvocations: skillTokens }),
       });
       while (Date.now() < deadline) {
-        const status = await rpc<{ state: string; replies: unknown[] }>(
-          'channelSendStatus',
-          receipt,
-        );
+        const status = await readStatus(waitForReply).catch((error: unknown) => {
+          if (
+            !waitForReply ||
+            !(error instanceof CliLiveError) ||
+            error.code !== 'gateway/arguments-invalid'
+          )
+            throw error;
+          waitForReply = false;
+          return readStatus(false);
+        });
         if (!status || !Array.isArray(status.replies) || typeof status.state !== 'string')
           throw new CliLiveError(
             'host-protocol-error',
@@ -774,7 +786,10 @@ export async function runLiveCli(
           );
         if (status.state === 'handled' && status.replies.length > 0)
           return { receipt, ...record(sent), ...status };
-        if (status.state === 'handled' || status.state === 'needs-repair')
+        if (
+          (status.state === 'handled' && status.triagePending !== true) ||
+          status.state === 'needs-repair'
+        )
           throw new CliLiveError(
             status.state === 'handled' ? 'reply-not-produced' : 'send-needs-repair',
             'The Host has no committed Bot reply for this request.',

@@ -397,8 +397,9 @@ export function channelSendStatus(
   methods: ChannelsAdapterMethods,
   channelId: string,
   messageId: string,
+  waitForReply?: boolean,
 ): ChannelSendStatus {
-  return unwrap(methods.channelSendStatus({ channelId, messageId }));
+  return unwrap(methods.channelSendStatus({ channelId, messageId, waitForReply }));
 }
 
 export async function channelSend(
@@ -793,8 +794,12 @@ export const channelHistoryRpc = {
 } satisfies ThisType<ChannelRpcReceiver>;
 
 export const channelSendRpc = {
-  channelSendStatus(channelId: string, messageId: string): ChannelSendStatus {
-    return channelSendStatus(this.methods, channelId, messageId);
+  channelSendStatus(
+    channelId: string,
+    messageId: string,
+    waitForReply?: boolean,
+  ): ChannelSendStatus {
+    return channelSendStatus(this.methods, channelId, messageId, waitForReply);
   },
 
   async channelSend(

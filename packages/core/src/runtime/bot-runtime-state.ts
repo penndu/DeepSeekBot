@@ -48,7 +48,7 @@ export function createBotRuntimeState(options: BotRuntimeOptions) {
   const interruptedTools = new Map<string, InterruptedToolCall[]>();
   const pendingDeliveries = new Map<string, string>();
   const triageQueued = new Set<string>();
-  const triageRunning = new Map<string, number>();
+  const triageRunning = new Map<string, Set<string>>();
   const triageBaseline = new Map<string, number>();
   const triageStalled = new Map<string, Set<string>>();
   const groupAdmissionRetries = new Map<string, NodeJS.Timeout>();

@@ -1,4 +1,15 @@
-import { Host, Label, Menu, Picker, RNHostView, Spacer, Text } from '@expo/ui/swift-ui';
+import {
+  Host,
+  HStack,
+  Image,
+  Label,
+  Menu,
+  Picker,
+  RNHostView,
+  Spacer,
+  Text,
+  VStack,
+} from '@expo/ui/swift-ui';
 import {
   accessibilityAddTraits,
   accessibilityElement,
@@ -6,6 +17,7 @@ import {
   accessibilityValue,
   buttonStyle,
   contentShape,
+  font,
   foregroundStyle,
   frame,
   pickerStyle,
@@ -14,6 +26,7 @@ import {
   tint,
 } from '@expo/ui/swift-ui/modifiers';
 import { StyleSheet, View } from 'react-native';
+import { accessibilityTextSize } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { rowSymbol } from './row-icon';
@@ -35,6 +48,59 @@ export function PreferenceRow<T extends string>({
   const theme = useDesignTheme();
   const place = useSettingsFormPlace();
   const selected = options.find((option) => option.value === value)?.label ?? value;
+  const choices = (
+    <Picker<T> selection={value} onSelectionChange={onChange} modifiers={[pickerStyle('inline')]}>
+      {options.map((option) => (
+        <Text key={option.value} modifiers={[tag(option.value)]}>
+          {option.label}
+        </Text>
+      ))}
+    </Picker>
+  );
+  if (place !== false && accessibilityTextSize(theme.fontScale))
+    return (
+      <Menu
+        testID={testID}
+        label={
+          <HStack spacing={space.x5}>
+            {icon === undefined ? null : (
+              <Image
+                systemName={rowSymbol(icon).ios}
+                modifiers={[font({ textStyle: 'body' }), frame({ minWidth: 50 })]}
+              />
+            )}
+            <VStack alignment="leading" spacing={space.x1}>
+              <Text modifiers={[font({ textStyle: 'body' })]}>{title}</Text>
+              <Text
+                modifiers={[
+                  font({ textStyle: 'body' }),
+                  foregroundStyle({ type: 'hierarchical', style: 'secondary' }),
+                ]}
+              >
+                {selected}
+              </Text>
+            </VStack>
+            <Spacer />
+            <Image
+              systemName="chevron.up.chevron.down"
+              modifiers={[
+                font({ textStyle: 'footnote' }),
+                foregroundStyle({ type: 'hierarchical', style: 'secondary' }),
+              ]}
+            />
+          </HStack>
+        }
+        modifiers={[
+          buttonStyle('plain'),
+          accessibilityElement('ignore'),
+          accessibilityLabel(title),
+          accessibilityValue(selected),
+          accessibilityAddTraits(['isButton']),
+        ]}
+      >
+        {choices}
+      </Menu>
+    );
   if (place !== false)
     return (
       <Picker<T>
@@ -64,15 +130,6 @@ export function PreferenceRow<T extends string>({
         ))}
       </Picker>
     );
-  const choices = (
-    <Picker<T> selection={value} onSelectionChange={onChange} modifiers={[pickerStyle('inline')]}>
-      {options.map((option) => (
-        <Text key={option.value} modifiers={[tag(option.value)]}>
-          {option.label}
-        </Text>
-      ))}
-    </Picker>
-  );
   const chevrons = (
     <SystemSymbol
       name="chevron.up.chevron.down"

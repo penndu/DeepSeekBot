@@ -67,6 +67,9 @@ export const en = {
     failed: 'Could not send the local test.',
     seen: 'You confirmed seeing the test.',
   },
+  allowBackground: 'Allow background activity',
+  allowBackgroundHint:
+    'Android may pause the app when the screen is off, so approval alerts stop. Set its battery use to Unrestricted.',
   notificationBatteryHelp: 'Background and battery help',
   notificationBatteryHint:
     'Optional: review this app’s battery and background settings in Android Settings. Allowing background activity may use more battery. Returning here does not prove background delivery works; test with the phone locked.',
@@ -219,6 +222,8 @@ export const zh: typeof en = {
     failed: '未能发送本机测试通知。',
     seen: '你已确认看到测试通知。',
   },
+  allowBackground: '允许后台运行',
+  allowBackgroundHint: '息屏后系统可能会暂停应用，收不到审批提醒。在电池或省电策略中选“无限制”。',
   notificationBatteryHelp: '后台与电池帮助',
   notificationBatteryHint:
     '可选：在 Android 设置中检查本应用的电池和后台权限。允许后台运行可能增加耗电。返回此页不代表后台通知已恢复，请锁屏测试。',

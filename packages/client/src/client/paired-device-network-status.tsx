@@ -66,6 +66,10 @@ export function renderPairedDeviceNetworkStatus({
               variant="outline"
               size="sm"
               disabled={!freshSnapshot || busy !== undefined}
+              title={snapshot.lan.state === 'listening' ? t('connections.lanStopHint') : undefined}
+              aria-description={
+                snapshot.lan.state === 'listening' ? t('connections.lanStopHint') : undefined
+              }
               onClick={() =>
                 void setLan(snapshot.lan?.state === 'listening' ? 'disable' : 'enable')
               }
@@ -137,6 +141,8 @@ export function renderPairedDeviceNetworkStatus({
               variant="outline"
               size="sm"
               disabled={busy !== undefined}
+              title={t('connections.tailscaleStopWarning')}
+              aria-description={t('connections.tailscaleStopWarning')}
               onClick={() => {
                 void publish('disable').then((failure) => setError(failure !== undefined));
               }}

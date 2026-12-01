@@ -381,6 +381,15 @@ Live Host:
   Private input stdin: {"field_id":"confidential value",...}; only declared fields.
   Private input commands return status/acceptance only and never retry a submission.
 
+Stopping device routes:
+  private-route stop, private-tunnel-disable, private-ingress-disable, private-direct-disable
+  and connection-host stop-route private-tunnel can leave existing peer connections open.
+  phone-route-disable stops new connections through the managed Tailscale route.
+  Existing peer connections may stay open.
+  device-lan disable and connection-host stop-route lan close LAN sockets.
+  Use device-revoke (connection-host revoke-device for a paired Host) to disconnect
+  the device immediately on every route.
+
 Models:
   model-presets lists the profile presets; model-preset-create mints one from
   explicit provider/model routes; model-preset-apply and model-plan read and

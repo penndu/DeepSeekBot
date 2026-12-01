@@ -164,7 +164,7 @@ interface OrchestratorTurnsPorts {
   stopNotices: Map<string, string>;
   stoppedTurns: Set<string>;
   triageBaseline: Map<string, number>;
-  triageRunning: Map<string, number>;
+  triageRunning: ReadonlyMap<string, ReadonlySet<string>>;
   turnQuoteBlocks: (
     body: string,
   ) => ReadonlyArray<readonly [string, { channelId: string; message: ChannelMessage }]>;
