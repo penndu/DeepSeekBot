@@ -6,6 +6,10 @@ export type SelectionToolbarProps = {
   feedback?: { onPress: (() => void) | undefined };
 };
 
+export function SelectionToolbarSpace(): null {
+  return null;
+}
+
 export function SelectionToolbar(_: SelectionToolbarProps): null {
   return null;
 }
