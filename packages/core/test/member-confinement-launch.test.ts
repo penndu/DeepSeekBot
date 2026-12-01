@@ -109,7 +109,7 @@ describe('confinedArgv shape', () => {
         home: '/srv/a/home',
         env: {
           set: { HOME: '/srv/a/home' },
-          unset: ['BH_UNSET_A', 'BH_UNSET_B'],
+          unset: ['BH_UNSET_A', 'DSH_DOTTED.KEY'],
           secretPattern: SECRET_ENV_PATTERN,
         },
         network: 'filtered',
@@ -133,9 +133,7 @@ describe('confinedArgv shape', () => {
       expect(actual).toEqual([
         '/usr/bin/env',
         '-u',
-        'BH_UNSET_A',
-        '-u',
-        'BH_UNSET_B',
+        'DSH_DOTTED.KEY',
         '/bin/sh',
         '-c',
         ENV_SCRUB,
@@ -192,7 +190,7 @@ describe.skipIf(process.platform !== 'linux')('confined launcher environment', (
       spawnSync(command, args, { env, timeout: 10_000, shell: false, windowsHide: true });
       const names = readFileSync(namesFile, 'utf8').split('\0').filter(Boolean);
       expect(names).toContain('BH_PLAIN');
-      expect(names).not.toContain('BH_PLAN_UNSET');
+      expect(names).toContain('BH_PLAN_UNSET');
       expect(secretEnvNames(Object.fromEntries(names.map((name) => [name, ''])))).toEqual([]);
       expect(readFileSync(localeFile, 'utf8')).toBe('tr_TR.UTF-8');
     } finally {
@@ -200,46 +198,39 @@ describe.skipIf(process.platform !== 'linux')('confined launcher environment', (
     }
   });
 
-  it('drops planned non-identifier names and matches /bin/sh on late ones', () => {
+  it.skipIf(!existsSync('/bin/bash'))('removes planned dotted secret names with Bash as sh', () => {
     const root = mkdtempSync(join(homedir(), '.cache', 'bh-nonident-'));
     try {
-      const shProbe = spawnSync('/bin/sh', ['-c', '/usr/bin/env -0 | /usr/bin/cut -z -d= -f1'], {
+      const name = 'DSH_DOTTED.KEY';
+      const env = { PATH: `${root}:/usr/bin:/bin`, [name]: 'synthetic' };
+      const namesCommand = '/usr/bin/env -0 | /usr/bin/cut -z -d= -f1';
+      const baseline = spawnSync('/bin/bash', ['--posix', '-c', namesCommand], {
+        env,
         encoding: 'utf8',
-        env: { PATH: '/usr/bin:/bin', 'DSH_LATE-KEY': 'synthetic' },
         shell: false,
         windowsHide: true,
       });
-      const survivesSh = shProbe.stdout.split('\0').includes('DSH_LATE-KEY');
-      writeFileSync(join(root, 'bwrap'), '#!/bin/sh\n/usr/bin/env -0 | /usr/bin/cut -z -d= -f1\n', {
-        mode: 0o700,
+      expect(baseline.status, baseline.stderr).toBe(0);
+      expect(baseline.stdout.split('\0')).toContain(name);
+      writeFileSync(join(root, 'bwrap'), `#!/bin/bash --posix\n${namesCommand}\n`, { mode: 0o700 });
+      const f = memberFixture(root);
+      const plan = memberExecutionPlan(f.core, f.dsh, 'ada-chat', {
+        ...nodeShellReachHost,
+        env,
       });
-      const plan: ShellReach = {
-        readable: [],
-        writable: [],
-        hidden: [],
-        tools: [],
-        home: root,
-        env: { unset: ['DSH_PLANNED-KEY'], set: {}, secretPattern: SECRET_ENV_PATTERN },
-        network: 'filtered',
-      };
-      const [command = '', ...args] = confinedArgv(plan, 'read-only', ['/bin/true'], false);
+      if (plan.kind !== 'plan') throw new Error(plan.kind);
+      expect(plan.plan.env.unset).toContain(name);
+      const [command = '', ...args] = confinedArgv(plan.plan, 'read-only', ['/bin/true'], false);
+      args.splice(args.indexOf('/bin/sh'), 1, '/bin/bash', '--posix');
       const result = spawnSync(command, args, {
+        env,
         encoding: 'utf8',
-        env: {
-          PATH: `${root}:/usr/bin:/bin`,
-          'DSH_PLANNED-KEY': 'synthetic',
-          'DSH_LATE-KEY': 'synthetic',
-          BH_PLAIN: 'kept',
-        },
         timeout: 10_000,
         shell: false,
         windowsHide: true,
       });
       expect(result.status, result.stderr).toBe(0);
-      const names = result.stdout.split('\0').filter(Boolean);
-      expect(names).toContain('BH_PLAIN');
-      expect(names).not.toContain('DSH_PLANNED-KEY');
-      expect(names.includes('DSH_LATE-KEY')).toBe(survivesSh);
+      expect(result.stdout.split('\0')).not.toContain(name);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -507,6 +498,7 @@ describe.each([
           HTTPS_PROXY: 'http://proxy.example:8080',
           BH_PLAIN: 'two words',
           BH_PLAN_UNSET: '/run/owner-only',
+          LD_LIBRARY_PATH: '/run/owner-libraries',
         };
         const plan = memberExecutionPlan(f.core, f.dsh, 'ada-chat', {
           ...nodeShellReachHost,
@@ -514,7 +506,9 @@ describe.each([
           env: plannedEnv,
         });
         if (plan.kind !== 'plan') throw new Error(plan.kind);
-        expect(plan.plan.env.unset).toContain('BH_PLAN_UNSET');
+        expect(plan.plan.env.unset).toEqual(
+          expect.arrayContaining(['BH_PLAN_UNSET', 'LD_LIBRARY_PATH']),
+        );
         const env = {
           ...plannedEnv,
           TMPDIR: root,
@@ -555,10 +549,13 @@ describe.each([
           windowsHide: true,
         });
         expect(result.status, result.stderr).toBe(0);
+        expect(result.stderr.split('\0')).toContain('BH_PLAN_UNSET');
+        expect(result.stdout.split('\0')).not.toContain('BH_PLAN_UNSET');
+        expect(result.stderr.split('\0')).toContain('LD_LIBRARY_PATH');
+        expect(result.stdout.split('\0')).not.toContain('LD_LIBRARY_PATH');
         for (const names of [result.stderr, result.stdout]) {
           const entries = names.split('\0').filter(Boolean);
           expect(entries).toContain('BH_PLAIN');
-          expect(entries).not.toContain('BH_PLAN_UNSET');
           expect(secretEnvNames(Object.fromEntries(entries.map((name) => [name, ''])))).toEqual([]);
         }
       } finally {

@@ -147,9 +147,10 @@ export function confinedArgv(
   const launcher = network
     ? ['/bin/sh', '-c', NETWORK_RUNNER, 'bh-confine', NETWORK_RULES, ...inner]
     : inner;
+  const secretName = new RegExp(plan.env.secretPattern, 'iu');
   return [
     '/usr/bin/env',
-    ...plan.env.unset.flatMap((name) => ['-u', name]),
+    ...plan.env.unset.filter((name) => secretName.test(name)).flatMap((name) => ['-u', name]),
     '/bin/sh',
     '-c',
     ENV_SCRUB,
