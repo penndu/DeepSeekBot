@@ -1,3 +1,4 @@
+import { connectorRequestAccess } from '../src/shared/connector-request';
 import { expect, it } from 'vitest';
 import {
   connectorCaveatText,
@@ -120,4 +121,18 @@ it('adds no sender line when the Host recorded none', () => {
 it('keeps one caveat for every conversation', () => {
   expect(connectorCaveatText('en')).toBe('The Bot may be acting on earlier messages from others.');
   expect(connectorCaveatText('zh')).toBe('Bot 也可能是在处理其他人更早的消息。');
+});
+
+it('never reads a remote MCP app as read only', () => {
+  const request = { service: 'ledgerly', name: 'Ledgerly', access: 'read' as const, reason: '' };
+  const account = { accountId: 'm', label: 'Books', holder: 'shared' as const };
+  for (const found of [{ provider: 'mcp' }, { provider: 'mcp', access: 'read' as const }])
+    expect(connectorRequestAccess(request, found)).toBeUndefined();
+  expect(connectorRequestAccess(request, { provider: 'mcp', access: 'write' })).toBe('write');
+  expect(connectorRequestAccess(request, { provider: 'composio' })).toBe('read');
+  expect(connectorRequestAccess({ ...request, account })).toBe('read');
+  const remote = { ...request, service: 'mcp_ledgerly' };
+  expect(connectorRequestAccess(remote)).toBeUndefined();
+  expect(connectorRequestAccess({ ...remote, account })).toBeUndefined();
+  expect(connectorRequestAccess({ ...remote, access: 'write', account })).toBe('write');
 });

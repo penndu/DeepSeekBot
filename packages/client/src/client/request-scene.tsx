@@ -132,18 +132,21 @@ function SkillTarget({
   return (
     <span {...stylex.props(local.bot)}>
       {bot === undefined ? null : (
-        <PersonaBotAvatar
-          t={t}
-          personaBotId={bot.slug}
-          name={name}
-          src={bot.avatar}
-          appearance={bot.appearance}
-          avatarSeed={bot.avatarSeed}
-          size={20}
-          indicator={false}
-          nativeTitle={false}
-          still
-        />
+        <span aria-hidden="true">
+          <PersonaBotAvatar
+            t={t}
+            personaBotId={bot.slug}
+            name={bot.displayName}
+            label={name}
+            src={bot.avatar}
+            appearance={bot.appearance}
+            avatarSeed={bot.avatarSeed}
+            size={20}
+            indicator={false}
+            nativeTitle={false}
+            still
+          />
+        </span>
       )}
       <bdi>{name}</bdi>
     </span>

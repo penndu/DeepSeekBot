@@ -126,7 +126,7 @@ describe('event time', () => {
       raw: [
         { value: '2026-12-03T10:00:00', label: 'start_datetime' },
         { value: '2026-12-04T10:00:00', label: 'startDateTime' },
-        { value: '2026-12-03T11:00:00', label: 'end' },
+        { value: '– 2026-12-03T11:00:00' },
       ],
       issue: 'date',
     });
@@ -162,7 +162,21 @@ describe('event time', () => {
       at(undefined, undefined, undefined, {
         scene: { kind: 'event', other: 0, facts: ended, bodies: [] },
       }).when,
-    ).toMatchObject({ early: true, exclusive: true });
+    ).toMatchObject({ none: true, exclusive: true });
+    const back = [fact, { key: 'endDate' as const, values: ['2026-12-02'] }];
+    expect(
+      at(undefined, undefined, undefined, {
+        scene: { kind: 'event', other: 0, facts: back, bodies: [] },
+      }).when,
+    ).toMatchObject({ early: true });
+    expect(
+      at('2026-12-03T10:00:00', undefined, undefined, {
+        scene: { kind: 'event', other: 0, facts: [fact], bodies: [] },
+      }),
+    ).toEqual({
+      raw: [{ value: '2026-12-03T10:00:00' }, { value: '2026-12-03', label: 'start_date' }],
+      issue: 'date',
+    });
   });
 
   it('reads all-day dates and says the end is not included', () => {

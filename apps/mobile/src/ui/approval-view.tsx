@@ -204,9 +204,9 @@ export function ApprovalView({
             : connectorActionLines(request.connectorAction, true).map(
                 ({ key, label, value, mail, scene }) =>
                   mail !== undefined ? (
-                    <ConnectorMail key={key} view={mail} />
+                    <ConnectorMail key={key} view={mail} surface={theme.background} />
                   ) : scene !== undefined ? (
-                    <ConnectorScene key={key} {...scene} />
+                    <ConnectorScene key={key} {...scene} surface={theme.background} />
                   ) : (
                     <View key={key} style={{ gap: 4 }}>
                       {label === undefined ? null : (

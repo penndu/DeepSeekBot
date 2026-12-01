@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement, type ReactElement } from 'react';
+import { act, createElement, Fragment, type ReactElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -7,7 +7,18 @@ vi.mock('react-native-keyboard-controller', async () => import('./keyboard-contr
 vi.mock('react-native', () => import('./react-native-shim'));
 vi.mock('react-native-svg', () => {
   const none = () => null;
-  return { default: none, Path: none, Defs: none, LinearGradient: none, Rect: none, Stop: none };
+  const stop = ({ stopColor }: { stopColor: string }) =>
+    createElement('i', { 'data-stop': stopColor });
+  const through = ({ children }: { children?: ReactNode }) =>
+    createElement(Fragment, null, children);
+  return {
+    default: through,
+    Path: none,
+    Defs: through,
+    LinearGradient: through,
+    Rect: none,
+    Stop: stop,
+  };
 });
 vi.mock('expo-haptics', () => import('./expo-haptics-shim'));
 vi.mock('expo-router', () => ({ router: { push: () => undefined } }));
@@ -19,6 +30,7 @@ import { approvalContent } from '@botharness/host-client/requests';
 import { ApprovalView } from '../src/ui/approval-view';
 import { ApprovalCard } from '../src/ui/chat/approval-card';
 import { RevealScope } from '../src/ui/chat/reveal-scope';
+import { useDesignTheme } from '../src/ui/design/theme';
 import { t } from '../src/ui/strings';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -475,4 +487,33 @@ it.each([
     vi.unstubAllGlobals();
     Reflect.deleteProperty(HTMLElement.prototype, 'measureInWindow');
   }
+});
+
+it('fades a folded email into the surface it sits on', async () => {
+  const request = mailRequest({
+    ...mail,
+    bodies: [{ parts: [{ text: 'line\n'.repeat(60) }] }],
+  })!;
+  const load = vi.fn(async () => ({ ...(await port.load()), ...request }));
+  const stops = async (element: ReactElement) => {
+    const view = await render(element);
+    const colors = [...view.querySelectorAll('[data-stop]')].map((stop) =>
+      stop.getAttribute('data-stop'),
+    );
+    act(() => root?.unmount());
+    root = undefined;
+    view.remove();
+    return new Set(colors);
+  };
+  const page = await stops(
+    createElement(ApprovalView, { port: { load, decide: vi.fn() }, botName: 'Ada' }),
+  );
+  const card = await stops(
+    createElement(ApprovalCard, { port: { load, decide: vi.fn() }, content: request }),
+  );
+  const Base = () => createElement('b', null, useDesignTheme().color.base);
+  const base = (await render(createElement(Base))).textContent;
+  expect(page).toEqual(new Set([base]));
+  expect(card.size).toBe(1);
+  expect(card).not.toEqual(page);
 });

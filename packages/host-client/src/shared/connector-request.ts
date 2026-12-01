@@ -98,10 +98,9 @@ export function connectorRequestAccess(
   request: ConnectorRequestView,
   found?: { provider: string; access?: 'read' | 'write' | undefined } | undefined,
 ): 'read' | 'write' | undefined {
-  if (request.account !== undefined) return request.access;
-  if (found !== undefined)
-    return found.provider === 'mcp' ? (found.access ?? request.access) : request.access;
-  return request.service.startsWith('mcp_') ? undefined : request.access;
+  if (!request.service.startsWith('mcp_') && found?.provider !== 'mcp') return request.access;
+  const signedIn = request.account === undefined ? found?.access : request.access;
+  return signedIn === 'write' ? 'write' : undefined;
 }
 
 export function connectorRequestText(text: string): string {
