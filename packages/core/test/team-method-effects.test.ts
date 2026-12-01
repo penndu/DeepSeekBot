@@ -24,6 +24,7 @@ const READS = [
   'botImportPreview',
   'botInternalMembers',
   'botModes',
+  'botOverrides',
   'botPrompt',
   'botSessionIds',
   'botSkills',

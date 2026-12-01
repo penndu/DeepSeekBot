@@ -1,3 +1,4 @@
+import type { BridgeActions } from './actions.js';
 import { Tag } from './ds/tag.js';
 import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 
@@ -7,6 +8,7 @@ import { ChannelSidebarIcon } from './channel-sidebar-icon.js';
 import { Note } from './ds/note.js';
 import { Select } from './ds/select.js';
 import { useMountedResource } from './mounted-resource.js';
+import { BotDefaultRow } from './bot-default-row.js';
 import type { ChannelSidebarEntryProps } from './channel-sidebar.js';
 import { SettingsRow, SettingsSection } from './ds/settings-row.js';
 import type { ApprovalTemplateView } from './bridge.js';
@@ -248,12 +250,14 @@ export function ApprovalTemplateEntry({
   botSlug,
   actions,
   disabled,
+  hostDefault = false,
   reviewer,
   t,
 }: {
   botSlug: string;
-  actions: TemplateActions;
+  actions: TemplateActions & Pick<BridgeActions, 'teamCall'>;
   disabled: boolean;
+  hostDefault?: boolean;
   reviewer?: ReactNode;
   t: BotHarnessTranslate;
 }): ReactElement | null {
@@ -316,6 +320,14 @@ export function ApprovalTemplateEntry({
             />
           }
         />
+        {hostDefault ? (
+          <BotDefaultRow
+            section="auto-approval"
+            value={state.loaded ? (choices.inherit.detail ?? t('autoApproval.off')) : undefined}
+            actions={actions}
+            t={t}
+          />
+        ) : null}
         {reviewer}
       </SettingsSection>
       {state.error === undefined ? null : (
@@ -339,6 +351,7 @@ export function AutoApprovalSettingsEntry({
       botSlug={botSlug}
       actions={actions}
       disabled={false}
+      hostDefault
       reviewer={
         <BotApprovalReviewerSetting
           botSlug={botSlug}

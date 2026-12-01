@@ -598,6 +598,23 @@ describe('typed native Shell CLI effects under Full Access', () => {
       ['skills', 'replace', 'listing', 'tidy-notes', '--bot', 'helper', '--confirm'],
       ['skills-delete', 'listing', '--confirm'],
       ['skills', 'delete', 'listing', '--confirm'],
+      ['client-layout-reset', '--client-id', 'demo', '--expected-revision', 'r1', '--confirm'],
+      [
+        'client-companions-set',
+        '--client-id',
+        'demo',
+        '--expected-revision',
+        'r1',
+        '--patch-stdin',
+      ],
+      [
+        'client-dm-actions-set',
+        '--client-id',
+        'demo',
+        '--expected-revision',
+        'r1',
+        '--patch-stdin',
+      ],
     ].map((argv) => ({ argv })),
   )('blocks the Bot CLI write $argv after Human rejection under Full Access', async ({ argv }) => {
     const f = fixture();
