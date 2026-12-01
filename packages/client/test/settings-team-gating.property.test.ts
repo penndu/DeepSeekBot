@@ -2,6 +2,7 @@ import fc from 'fast-check';
 import { expect, it } from 'vitest';
 import { OWNER_HUMAN_CONTEXT as owner } from '../../core/src/humans/context.js';
 import { teamModelFixture } from '../../core/test/team-model-fixture.js';
+import { runSettingsCatalogCommand } from '../../core/src/cli/cli-settings-catalog.js';
 import { ALL_PERMISSIONS } from '../../core/src/team-policy/permissions.js';
 import {
   SETTINGS_CATALOG,
@@ -93,6 +94,36 @@ it('offers a Team member only the Settings writes the Host accepts for their per
           });
         }
       }
+    }),
+  );
+});
+
+it('lists in settings-catalog exactly the sections the UI shows and lets that member change', async () => {
+  const { team, member: human, methods } = teamModelFixture();
+  const { role } = team.roles.create(owner, 'Settings catalog', []);
+  team.roles.set(owner, human.humanId, [role.roleId]);
+  const connect = async () => ({
+    rpc: async () => {
+      const result = await methods.teamMode({});
+      if (!result.ok) throw new Error(result.error.code);
+      return result.value;
+    },
+    http: async () => {
+      throw new Error('no Client');
+    },
+  });
+  await fc.assert(
+    fc.asyncProperty(fc.subarray([...ALL_PERMISSIONS]), async (permissions) => {
+      team.roles.update(owner, role.roleId, { permissions });
+      const shown = viewer(permissions);
+      const listed = (await runSettingsCatalogCommand([], { as: 'member' }, connect)) as {
+        sections: { id: string; canWrite: boolean }[];
+      };
+      expect(listed.sections.map(({ id, canWrite }) => ({ id, canWrite }))).toEqual(
+        [...SETTINGS_CATALOG.keys()]
+          .filter((id) => settingsSectionVisible(id, shown))
+          .map((id) => ({ id, canWrite: settingsSectionWritable(id, shown) })),
+      );
     }),
   );
 });

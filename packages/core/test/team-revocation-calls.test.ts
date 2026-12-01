@@ -367,6 +367,76 @@ describe('member calls pending across a revocation', { timeout: 60_000 }, () => 
       expect(group.body).toContain('remote-access/denied');
     });
 
+    it('answers model, subscription account, shared folder and Channel Bot changes', async () => {
+      const removed: string[] = [];
+      const f = await revocationFixture({
+        bridge: {
+          modelPresets: {
+            delete(id: string) {
+              removed.push(id);
+              return true;
+            },
+          } as never,
+          routingGroups: {
+            delete(id: string) {
+              removed.push(id);
+              return { id };
+            },
+          } as never,
+          engineAccounts: {
+            async removeAccount(id: string) {
+              removed.push(id);
+              return null;
+            },
+          } as never,
+        },
+      });
+      const { role } = f.team.roles.create(owner, 'Source manager', [
+        'models.configure',
+        'modelSources.manage',
+        'workspaces.manageShared',
+      ]);
+      f.team.roles.set(owner, f.human.humanId, [role.roleId, f.role.roleId, 'member']);
+      const spaces = new WorkspaceSpaces(f.database, f.root, f.team.roles);
+      vi.spyOn(f.team, 'spaces', 'get').mockReturnValue(spaces);
+      const space = spaces.create(f.human, 'Shared files', { kind: 'everyone' });
+      const room = f.channels.createGroup(f.human, { name: 'Bob room', members: ['bobbot'] });
+      f.team.channelAccess.addMember(f.human, room.id, f.keeper.humanId);
+      const bob = await f.open('bob', carrier);
+
+      accepted(
+        await bob.call('modelPresetDelete', { id: 'preset', expectedRevision: 1, confirmed: true }),
+      );
+      accepted(await bob.call('modelGroupDelete', { id: 'group', expectedRevision: 1 }));
+      accepted(
+        await bob.call('engineAccountRemove', {
+          id: 'account',
+          expectedRevision: 1,
+          confirm: true,
+        }),
+      );
+      expect(removed).toEqual(['preset', 'group', 'account']);
+      accepted(
+        await bob.call('spaceUpdate', {
+          spaceId: space.spaceId,
+          audience: { kind: 'members', humanIds: [f.keeper.humanId] },
+        }),
+      );
+      expect(spaces.list(owner).find(({ spaceId }) => spaceId === space.spaceId)).toMatchObject({
+        audience: { kind: 'members', humanIds: [f.keeper.humanId] },
+      });
+      accepted(
+        await bob.call('channelBotSettings', {
+          channelId: room.id,
+          botSlug: 'bobbot',
+          change: { kind: 'block', humanId: f.keeper.humanId, blocked: true },
+        }),
+      );
+      expect(f.team.channelBots.view(f.human, room.id).bots[0]?.blockedHumanIds).toEqual([
+        f.keeper.humanId,
+      ]);
+    });
+
     it('answers role, visibility, archive, Grant and shared folder changes', async () => {
       const archived: boolean[] = [];
       const revoked: string[] = [];
@@ -439,6 +509,50 @@ describe('member calls pending across a revocation', { timeout: 60_000 }, () => 
       expect(spaces.list(owner).some(({ spaceId }) => spaceId === space.spaceId)).toBe(false);
     });
   });
+
+  it.each(['browser', 'device'] as const)(
+    'keeps one message when a send over %s is repeated with its message id',
+    async (carrier) => {
+      const admitted: string[] = [];
+      const f = await revocationFixture({
+        bridge: {
+          runtime: {
+            admitGroupMessage: (_channelId: string, messageId: string) => admitted.push(messageId),
+          } as never,
+        },
+      });
+      const bob = await f.open('bob', carrier);
+      const invoke = f.gateway.invoke.bind(f.gateway);
+      const entered = deferred<void>();
+      const release = deferred<void>();
+      const held = vi.spyOn(f.gateway, 'invoke').mockImplementation(async (request) => {
+        const value = await invoke(request);
+        entered.resolve();
+        await release.promise;
+        return value;
+      });
+      const messageId = 'human-00000000-0000-4000-8000-000000000001';
+      const args = { channelId: f.group.id, body: 'saved once', messageId };
+      const pending = bob.call('channelSend', args);
+      await entered.promise;
+      f.team.roles.set(owner, f.human.humanId, ['member']);
+      await f.team.accessSettled();
+      release.resolve();
+      expect((await pending).body).toContain('remote-access/denied');
+      held.mockRestore();
+      expect((await bob.call('channelSend', args)).body).toContain('remote-access/denied');
+      f.team.roles.set(owner, f.human.humanId, [f.role.roleId, 'member']);
+      const repeated = await bob.call('channelSend', args);
+      accepted(repeated);
+      expect(repeated.body).toContain(messageId);
+      expect((await bob.call('channelSend', { ...args, body: 'something else' })).body).toContain(
+        'invalid-input',
+      );
+      const saved = f.channels.readMessages(f.group.id);
+      expect(saved.map(({ id, body }) => [id, body])).toEqual([[messageId, 'saved once']]);
+      expect(admitted).toEqual([messageId]);
+    },
+  );
 
   it('answers a member who revokes their own device', async () => {
     const f = await revocationFixture();
