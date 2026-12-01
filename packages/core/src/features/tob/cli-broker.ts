@@ -13,6 +13,7 @@ import { TOB_MEMORY_EDIT_ERROR_CODES } from './cli-memory-edit-operations.js';
 import type {
   PrepareTobOperation,
   TobCliCapability,
+  TobCliExecutionGuard,
   TobManagementProposal,
 } from '../../kernel/tob-cli-operations.js';
 import { requestListener } from '../../kernel/request-listener.js';
@@ -130,7 +131,7 @@ export interface TobCliBrokerOptions {
     input: TobCliWriteProposal,
     signal: AbortSignal,
     scope: Pick<TobCliWriteScope, 'approvalChannelId' | 'authorize'>,
-  ): Promise<void | (() => void)>;
+  ): Promise<void | TobCliExecutionGuard>;
   prepareOperation?: PrepareTobOperation;
   capabilities?: readonly TobCliCapability[];
 }
@@ -279,10 +280,11 @@ export async function startTobCliBroker(owner: BrokerLifetime): Promise<TobCliBr
             }),
             signal,
           );
-          const guard = () => {
+          const review: { reviewed?: true } = reviewGuard?.reviewed ? { reviewed: true } : {};
+          const guard = Object.assign(() => {
             requireWrite();
             reviewGuard?.();
-          };
+          }, review);
           const markSideEffect = scope?.markSideEffect;
           return {
             guard,
