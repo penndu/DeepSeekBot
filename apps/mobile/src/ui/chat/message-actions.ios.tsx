@@ -17,7 +17,6 @@ import {
   accessibilityElement,
   accessibilityLabel,
   buttonBorderShape,
-  buttonStyle,
   font,
   foregroundStyle,
   frame,
@@ -53,6 +52,8 @@ import {
   type MessageMenuTarget,
 } from './message-sheet';
 import { MessageSheetText } from './message-sheet-text';
+import { systemGlass } from '../surface/system-surface';
+import { glassButton } from '../surface/glass-modifiers.ios';
 
 export {
   dismissQueue,
@@ -62,7 +63,6 @@ export {
   type MessageMenuAction,
   type MessageMenuTarget,
 } from './message-sheet';
-import { iosMajor } from '../platform-version';
 
 export function MessageActions({
   target,
@@ -149,7 +149,7 @@ function SheetContent({
   const { message } = target;
   const time = menuTime(message.at, new Date());
   const theme = useDesignTheme();
-  const glass = iosMajor() >= 26;
+  const glass = systemGlass();
   const mine = new Set((message.reactions ?? []).filter(reactedByMe).map((r) => r.emoji));
   return (
     <List
@@ -199,15 +199,7 @@ function SheetContent({
                     key={emoji}
                     onPress={() => onReact(emoji, !picked)}
                     modifiers={[
-                      buttonStyle(
-                        glass
-                          ? picked
-                            ? 'glassProminent'
-                            : 'glass'
-                          : picked
-                            ? 'borderedProminent'
-                            : 'bordered',
-                      ),
+                      glassButton(glass, picked ? 'prominent' : 'regular'),
                       buttonBorderShape('circle'),
                       accessibilityLabel(picked ? t.unreact(emoji) : t.react(emoji)),
                       accessibilityAddTraits(picked ? ['isSelected'] : []),

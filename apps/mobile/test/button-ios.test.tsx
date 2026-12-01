@@ -11,7 +11,7 @@ const glass = vi.hoisted(() => ({ on: false }));
 
 vi.mock('react-native', () => import('./react-native-shim'));
 vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null }));
-vi.mock('../src/ui/primitives/drawer-material', () => ({ useLiquidGlass: () => glass.on }));
+vi.mock('../src/ui/surface/liquid-glass', () => ({ useLiquidGlass: () => glass.on }));
 vi.mock('@expo/ui', () => ({
   Host: ({
     children,

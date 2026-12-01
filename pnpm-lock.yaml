@@ -949,6 +949,9 @@ importers:
       opus-decoder:
         specifier: 0.7.12
         version: 0.7.12
+      parse5:
+        specifier: 7.3.0
+        version: 7.3.0
       pele:
         specifier: 1.13.0
         version: 1.13.0

@@ -59,6 +59,14 @@ function signInKey(accountId: string) {
   return credentialKey('botharness-connectors', `google-${accountId}`);
 }
 
+function signInEnded(error: unknown): boolean {
+  return (
+    error instanceof ConnectorError &&
+    (error.code === 'not-configured' ||
+      (error.code === 'upstream' && [400, 401, 403].includes(error.status ?? 0)))
+  );
+}
+
 export class GoogleConnectors {
   readonly #store: ConnectorStore;
   readonly #options: Options;
@@ -402,7 +410,8 @@ export class GoogleConnectors {
           });
         this.#cache(accountId, token);
         return token.access_token;
-      } catch {
+      } catch (error) {
+        if (!signInEnded(error)) throw error;
         this.#tokens.delete(accountId);
         this.#store.updateAccount(accountId, { status: 'expired' });
         this.#options.changed();

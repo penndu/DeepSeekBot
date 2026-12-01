@@ -557,6 +557,15 @@ describe('bridge methods', () => {
       orc: orchestrator,
       work: { provider: 'opencode-go', model: 'deepseek-v4.1-flash' },
     });
+    const byId = Object.fromEntries(
+      result.value.sessions.map((session) => [session.sessionId, session]),
+    );
+    expect(byId['orc']?.linkModel).toBeUndefined();
+    expect(byId['work']?.linkModel).toEqual({
+      kind: 'dsh',
+      provider: 'opencode-go',
+      model: 'deepseek-v4.1-flash',
+    });
   });
 
   it('names the engine instead of a model for a Session that runs on a subscription engine', async () => {
@@ -592,6 +601,7 @@ describe('bridge methods', () => {
     );
     expect(byId['engine']?.engine).toEqual({ engine: 'codex', account: 'ChatGPT pro' });
     expect(byId['engine']?.modelRoute).toBeUndefined();
+    expect(byId['engine']?.linkModel).toEqual({ kind: 'engine', engine: 'codex' });
     expect(byId['native']?.engine).toBeUndefined();
     expect(byId['native']?.modelRoute).toEqual({
       provider: 'deepseek',

@@ -107,13 +107,16 @@ export function prepareMemoryCopy(
     proof = { ...proof, copy };
     journal.save(proof);
     const digest = digestTree(source);
-    cpSync(source, stage, {
-      recursive: true,
-      verbatimSymlinks: true,
-      preserveTimestamps: true,
-      errorOnExist: true,
-      force: false,
-    });
+    if (readdirSync(stage).length) throw new Error('space-memory-target-exists');
+    for (const name of readdirSync(source)) {
+      cpSync(join(source, name), join(stage, name), {
+        recursive: true,
+        verbatimSymlinks: true,
+        preserveTimestamps: true,
+        errorOnExist: true,
+        force: false,
+      });
+    }
     chmodSync(stage, lstatSync(source).mode);
     sameIdentity(source, proof);
     if (digestTree(stage) !== digest || digestTree(source) !== digest)

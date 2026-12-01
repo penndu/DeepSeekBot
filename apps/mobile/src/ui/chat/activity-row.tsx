@@ -62,6 +62,7 @@ export function ActivityRow({
       : [line.verb, line.detail].filter((part) => part !== undefined).join(' ');
   const summary =
     dmSlug !== undefined && line.botSlug === dmSlug ? detail : `${line.name} ${detail}`;
+  const names = activity.kind === 'approval-review' && activity.record.connector !== undefined;
   const Icon =
     activity.kind === 'approval-review'
       ? ShieldCheckIcon
@@ -136,7 +137,7 @@ export function ActivityRow({
           <Text
             variant="meta"
             tone="muted"
-            numberOfLines={theme.largeText ? 2 : 1}
+            numberOfLines={theme.largeText || names ? 2 : 1}
             ellipsizeMode="tail"
             style={{ flex: 1 }}
           >

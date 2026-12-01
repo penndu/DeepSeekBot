@@ -9,6 +9,7 @@ import {
 import type { Context } from '@deepseek-ai/cordis';
 
 import { googleActionSummary } from '../../connectors/action-summary.js';
+import { googleRuleActions } from '../../connectors/rule-actions.js';
 import type { ChannelToolApproval } from '../../workspaces/tool-approval.js';
 import {
   createEvent,
@@ -25,7 +26,7 @@ import type {
   ConnectorSessionScope,
 } from '../../connectors/service.js';
 
-type Account = Pick<BotConnector, 'accountId' | 'label' | 'access'>;
+type Account = Pick<BotConnector, 'accountId' | 'label' | 'identity' | 'access'>;
 type RequestBatch = readonly [GoogleRequest, ...GoogleRequest[]];
 type Execute = (input: {
   call: ToolRunContext;
@@ -125,7 +126,7 @@ function tools(accounts: readonly Account[] | undefined, execute: Execute) {
       defineTool({
         name: 'google_calendar_create_event',
         description:
-          'Create an event on the selected Google account’s primary calendar. Requires approval.',
+          'Create an event on the selected Google account’s primary calendar. Requires approval, a saved Always allow or your Approval Template.',
         ...send.options(
           {
             account: send.account,
@@ -170,7 +171,8 @@ function tools(accounts: readonly Account[] | undefined, execute: Execute) {
     write.bind(
       defineTool({
         name: 'google_gmail_draft',
-        description: 'Save a Gmail draft. Requires approval.',
+        description:
+          'Save a Gmail draft. Requires approval, a saved Always allow or your Approval Template.',
         ...write.options({ account: write.account, ...message }, (args) => [
           writeMail('draft', args.to, args.subject, args.body),
         ]),
@@ -179,7 +181,8 @@ function tools(accounts: readonly Account[] | undefined, execute: Execute) {
     send.bind(
       defineTool({
         name: 'google_gmail_send',
-        description: 'Send a plain-text Gmail message. Requires approval.',
+        description:
+          'Send a plain-text Gmail message. Requires approval, a saved Always allow or your Approval Template.',
         ...send.options({ account: send.account, ...message }, (args) => [
           writeMail('send', args.to, args.subject, args.body),
         ]),
@@ -281,14 +284,17 @@ export function mountGoogleTools(options: {
     });
     const untrack = approval.track(
       { ...call, arguments: approvalArgs },
-      'each-use',
+      'web-only',
       false,
       undefined,
       undefined,
       {
-        requireExplicitApproval: true,
+        connectorActions: () =>
+          googleRuleActions(name, account, (accountId) =>
+            service.ruleAuthority(botSlug, accountId),
+          ),
         authorizationScope: () => (allowed() ? account.accountId : ''),
-        connectorAction: (args) => googleActionSummary(name, args, account.label),
+        connectorAction: (args) => googleActionSummary(name, args, account),
       },
     );
     if (untrack === undefined) throw new Error('Human Tool Approval is unavailable.');

@@ -70,8 +70,8 @@ vi.mock('../src/host/native-host-look', () => ({
 }));
 vi.mock('../src/ui/primitives/drawer-material', () => ({
   DrawerMaterial: () => null,
-  useLiquidGlass: () => false,
 }));
+vi.mock('../src/ui/surface/liquid-glass', () => ({ useLiquidGlass: () => false }));
 
 import { Dimensions, Platform } from 'react-native';
 import { SessionDrawerPanel } from '../src/features/sessions/session-drawer-panel';

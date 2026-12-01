@@ -47,6 +47,8 @@ Human 确认以 [#4337](https://github.com/BotHarness/BotHarness/pull/4337) 恢�
 
 卡片 Always allow 保存的 Tool Approval Rule 是确定性授权，继续绑定具体 Bot、角色、授权范围及执行检查。Bot 权限表标注“来自卡片”、角色、作用范围及撤销入口；独立展示不会将它们变成模板编辑器中的自然语言 Always allow 行。它不写入共享模板，不授权使用同模板的其他 Bot，也不随模板复制。已经命中确定性规则时，模板中的自然语言不会覆盖它；需要重新审核时，由 Human 撤销该规则。
 
+连接器调用使用自己的规则：一个操作加一个账号。Full Access 不能答复这类调用，Reviewer 可以（[决策](../decisions/approvals.md#connector-always-allow)）。
+
 当前所有权、Workspace Grant、设备目标及授权撤销检查独立于模型判断。生效中的策略管理跳过 Reviewer 与 Full Access，须由 Human 决定，或使用 ADR-0249 独立管理范围中确实覆盖该操作的显式已保存授权。旧普通规则不因此获得管理权限。管理审批展示受影响的 Bot。
 
 ## 显式创建、编辑和删除

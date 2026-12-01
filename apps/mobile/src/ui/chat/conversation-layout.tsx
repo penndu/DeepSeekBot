@@ -27,7 +27,7 @@ import { GroupUnavailable } from './group-unavailable';
 import { DraftSaveNotice } from './draft-save-notice';
 import { ClipboardImageOffer } from './clipboard-image';
 import { humanInitial } from '../shell/human-avatar-initial';
-import { floatingHeader, glassHeader, headerIslands } from './native-header';
+import { floatingHeader, headerIslands } from './native-header';
 import type { usePullToCompose } from './pull-to-compose';
 import { ProfileSwipePreview } from './profile-swipe-preview';
 import { ReplyBar } from './reply-bar';
@@ -68,6 +68,7 @@ import type {
   conversationNotice,
 } from './conversation-header';
 import { RequestCard } from './conversation-request-card';
+import { systemGlass } from '../surface/system-surface';
 
 export function renderConversation({
   focused,
@@ -327,14 +328,14 @@ export function renderConversation({
                     ? {
                         headerShown: !history.hiddenNow,
                         title: '',
-                        headerTitle: glassHeader ? () => nativeHeaderRow : '',
-                        headerBackVisible: canGoBack && !headerIslands && !glassHeader,
+                        headerTitle: systemGlass() ? () => nativeHeaderRow : '',
+                        headerBackVisible: canGoBack && !headerIslands && !systemGlass(),
                         unstable_headerRightItems: () =>
-                          headerActions === null || glassHeader
+                          headerActions === null || systemGlass()
                             ? []
                             : [{ type: 'custom' as const, element: headerActions }],
                         unstable_headerLeftItems: () =>
-                          glassHeader
+                          systemGlass()
                             ? []
                             : [
                                 ...(headerIslands
@@ -669,7 +670,7 @@ export function renderConversation({
             )}
             {paging === undefined ? null : (
               <NativePageHeader
-                title={ios && glassHeader ? title : titleItem}
+                title={ios && systemGlass() ? title : titleItem}
                 onBack={tabRoot ? undefined : leave}
                 backID="chat-page-back"
                 action={

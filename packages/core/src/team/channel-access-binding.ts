@@ -18,8 +18,11 @@ export function bindTeamChannelAccess(
       team.approvals.searchText(human, channelId, messageId, text),
     canRead: (human, id) => team.channelAccess.canRead(human, id),
     requirePolicy: (human, id, key) => team.channelAccess.requirePolicy(human, id, key),
-    requireBotPost: (slug, channel) =>
-      team.bots.available && team.bots.requireChannel(slug, channel, true),
+    requireBotPost: (slug, channel, message) => {
+      if (!team.bots.available) return;
+      if (team.approvals.isHostOwnerRequestDm(channel, message)) team.bots.requireActive(slug);
+      else team.bots.requireChannel(slug, channel, true);
+    },
     requireBotJoin: (slug, id) => {
       if (team.bots.available) team.bots.requireJoin(slug, id);
     },

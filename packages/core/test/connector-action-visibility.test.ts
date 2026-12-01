@@ -17,8 +17,16 @@ const args = {
   subject: 'PRIVATE_SUBJECT',
   body: 'PRIVATE_BODY',
 };
-const hidden = [...Object.values(args), 'Send email', 'connectorAction'];
-const summary = googleActionSummary('google_gmail_send', args, args.account)!;
+const hidden = [
+  ...Object.values(args),
+  'private-identity@example.com',
+  'Send email',
+  'connectorAction',
+];
+const summary = googleActionSummary('google_gmail_send', args, {
+  label: args.account,
+  identity: 'private-identity@example.com',
+})!;
 
 async function request(
   f: ReturnType<typeof fixture>,

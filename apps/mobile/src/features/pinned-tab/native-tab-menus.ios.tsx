@@ -1,6 +1,7 @@
 import { requireNativeView, requireOptionalNativeModule } from 'expo';
 import type { NativeSyntheticEvent, ViewProps } from 'react-native';
 import { tabChrome } from '../../ui/design/tokens';
+import { tabIconDrop } from '../../ui/shell/system-tab-bar';
 import type { NativeTabMenusProps } from './native-tab-menus-model';
 
 type NativeProps = ViewProps & {
@@ -8,6 +9,7 @@ type NativeProps = ViewProps & {
   pill: boolean;
   pillFade: number;
   pillHold: number;
+  iconDrop: number;
   onSelect(event: NativeSyntheticEvent<{ tab: string; id: string }>): void;
 };
 
@@ -26,6 +28,7 @@ export function NativeTabMenus({ tabs, pill, onSelect }: NativeTabMenusProps) {
       pill={pill}
       pillFade={tabChrome.pillFade}
       pillHold={tabChrome.pillHold}
+      iconDrop={tabIconDrop()}
       onSelect={({ nativeEvent }) => onSelect(nativeEvent.tab, nativeEvent.id)}
     />
   );

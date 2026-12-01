@@ -4,7 +4,6 @@ import { OperationalDatabaseError } from '../database/owner.js';
 import type { PersonaBotRegistry } from '../bots/registry.js';
 import type { ChannelStore } from '../channels/store.js';
 import type { ChannelMessage } from '../channels/channel.js';
-import type { BotRuntime } from '../runtime/bot-runtime.js';
 import { WorkspaceGrantError, type WorkspaceGrantStore, type WorkspaceGrant } from './grants.js';
 
 export interface GrantRequestApproval {
@@ -24,7 +23,13 @@ export async function approveGrantRequest(
     registry: PersonaBotRegistry;
     channels: ChannelStore;
     grants: WorkspaceGrantStore;
-    runtime?: Pick<BotRuntime, 'admitDmMessage' | 'admitGroupMessage'>;
+    runtime?: {
+      admitDmMessage(
+        human: HumanContext,
+        input: { channelId: string; messageId: string; body: string },
+      ): unknown;
+      admitGroupMessage(channelId: string, messageId: string): void;
+    };
     toolApproval?: { cancelInvalid(): void };
   },
   input: GrantRequestApproval,

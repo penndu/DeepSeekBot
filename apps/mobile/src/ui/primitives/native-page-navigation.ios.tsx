@@ -15,9 +15,10 @@ import { useDesignTheme } from '../design/theme';
 import { glassPress } from '../design/tokens';
 import { ChatHeaderRow } from '../chat/chat-header-row';
 import { HeaderActionGroup, HeaderBackButton } from '../chat/header-chrome';
-import { glassHeader, headerIslands } from '../chat/header-kind';
+import { headerIslands } from '../chat/header-kind';
 import { useStrings } from '../strings';
 import type { NativePageHeaderProps } from './native-page-navigation';
+import { systemGlass } from '../surface/system-surface';
 
 export function NativePageNavigation({ children }: { children: ReactNode }) {
   const id = useId();
@@ -40,7 +41,7 @@ export function NativePageNavigation({ children }: { children: ReactNode }) {
           }}
           statusBarStyle={theme.scheme === 'dark' ? 'light' : 'dark'}
           scrollEdgeEffects={
-            glassHeader
+            systemGlass()
               ? { top: 'automatic', bottom: 'hidden', left: 'automatic', right: 'automatic' }
               : undefined
           }
@@ -59,7 +60,7 @@ export function NativePageHeader({ title, onBack, backID, action, call }: Native
     ...(call === undefined ? [] : [{ icon: 'call' as const, ...call }]),
     ...(action === undefined ? [] : [{ icon: 'more' as const, ...action }]),
   ];
-  if (glassHeader)
+  if (systemGlass())
     return (
       <ScreenStackHeaderConfig
         title=""

@@ -7,9 +7,30 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 
 import type { Session } from '@deepseek-ai/dsh-session';
 
-import type { BotHarnessCore } from '../plugin.js';
+import type { PersonaBotRegistry } from '../bots/registry.js';
+import type { SessionOwnership } from '../sessions/ownership.js';
+import type { AssignmentPermissionSnapshot, WorkspaceGrantStore } from './grants.js';
 
-type GrantCore = Pick<BotHarnessCore, 'ownership' | 'runtime' | 'grants' | 'registry'>;
+export interface GrantRuntime {
+  getAssignment(
+    botSlug: string,
+    sessionId: string,
+  ): { permission?: AssignmentPermissionSnapshot } | undefined;
+  originalAttachmentRoot?(
+    sessionId: string,
+    path: string,
+    kind: 'read' | 'write',
+    shell?: boolean,
+  ): string | undefined;
+}
+
+export interface GrantCore {
+  ownership: SessionOwnership;
+  runtime: GrantRuntime;
+  grants: WorkspaceGrantStore;
+  registry: PersonaBotRegistry;
+}
+
 type AccessKind = 'read' | 'write';
 
 export const NATIVE_FILE_TOOL_NAMES = new Set([
