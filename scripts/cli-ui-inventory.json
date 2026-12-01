@@ -633,7 +633,7 @@
       "description": "Host Owner private folders and member Shell isolation status. The Team workbench Internal member settings page lists, adds and removes them.",
       "scope": "Host Owner",
       "surfaces": [
-        "setting:packages/client/src/client/team-workbench/private-folders-section.tsx:{folder.path}"
+        "setting:packages/client/src/client/team-workbench/private-folders-section.tsx:{folderPath}"
       ],
       "commands": ["private-folders", "private-folder-add", "private-folder-remove"]
     },
