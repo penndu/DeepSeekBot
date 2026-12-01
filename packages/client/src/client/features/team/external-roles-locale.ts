@@ -18,7 +18,7 @@ export const zh = {
   'team.externalRoles.tab.contacts': '联系人',
   'team.externalRoles.bots': '有这个角色的人可以联系这些 Bot',
   'team.externalRoles.botsHint':
-    '批准为这个角色的联系人可以联系到这些 Bot。在另一个 Bot 上，还要用同一个已验证的 IM 身份，例如同一个 Slack 工作区。',
+    '获批联系人可以联系这些 Bot。其他 Bot 还要求同一个已验证的 IM 身份。',
   'team.externalRoles.botGone': '这个 Bot 已不在这台 Host 上。',
   'team.externalRoles.scope.title': '范围',
   'team.externalRoles.scope.all': '全部 Bot',
@@ -74,7 +74,7 @@ export const en = {
   'team.externalRoles.tab.contacts': 'Contacts',
   'team.externalRoles.bots': 'People with this role can reach these Bots',
   'team.externalRoles.botsHint':
-    'Contacts approved with this role can reach these Bots. On another Bot they also need the same verified IM identity, such as one Slack workspace.',
+    'Approved contacts can reach these Bots. Any other Bot also needs the same verified IM identity.',
   'team.externalRoles.botGone': 'This Bot is no longer on this Host.',
   'team.externalRoles.scope.title': 'Scope',
   'team.externalRoles.scope.all': 'All Bots',

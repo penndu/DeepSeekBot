@@ -32,7 +32,20 @@ const HOST_WRITES: Readonly<Record<string, readonly string[]>> = {
   'im-apps': ['messagingApps', 'messagingIdentity'],
   'im-defaults': ['messagingDefaultsSet'],
   team: ['memberPasswordChange', 'memberDeviceRevoke'],
-  'environment-models': ['onboardingModel', 'modelPresetCreate', 'modelPresetUpdate'],
+  'environment-models': [
+    'modelPresetCreate',
+    'modelPresetUpdate',
+    'modelPresetDelete',
+    'modelGroupCreate',
+    'modelGroupUpdate',
+    'modelGroupDelete',
+  ],
+  'environment-model-providers': ['modelProviderRemove', 'engineAccounts'],
+  'environment-bot-run': ['botModeDefaultSet', 'idleCompactionSet', 'compactionThresholdSet'],
+  'environment-im-apps': ['messagingApps', 'messagingIdentity'],
+  'environment-im-defaults': ['messagingDefaultsSet'],
+  'environment-team': ['teamMode'],
+  'environment-account': ['humanNameSet', 'humanAvatarSet'],
   'environment-connections': [],
 };
 

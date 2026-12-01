@@ -37,3 +37,31 @@ export function openSettingsSection(sectionId: string): boolean {
   sectionOpener(sectionId);
   return true;
 }
+
+export interface ConnectionHostRequest {
+  readonly hostId: string;
+}
+
+let connectionHostRequest: ConnectionHostRequest | undefined;
+const connectionHostListeners = new Set<() => void>();
+
+export function subscribeConnectionHost(listener: () => void): () => void {
+  connectionHostListeners.add(listener);
+  return () => connectionHostListeners.delete(listener);
+}
+
+export function requestedConnectionHost(): ConnectionHostRequest | undefined {
+  return connectionHostRequest;
+}
+
+export function clearConnectionHost(): void {
+  connectionHostRequest = undefined;
+}
+
+export function openConnectionHost(hostId: string): boolean {
+  if (sectionOpener === undefined) return false;
+  connectionHostRequest = { hostId };
+  for (const listener of connectionHostListeners) listener();
+  sectionOpener('devices');
+  return true;
+}

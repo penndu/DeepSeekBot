@@ -209,7 +209,8 @@ export const zh = {
   'sidebar.views.keepOne': '至少保留一个视图',
   'access.section': '权限',
   'access.title': '完全访问',
-  'access.description':
+  'access.description': '可访问所有文件，无需逐次确认；权限变更仍需确认。关闭只影响聊天和新事项。',
+  'access.info':
     '普通操作可访问所有文件，无需逐次确认；权限变更仍需确认。关闭后，聊天和新事项恢复工作区权限；已有事项保留原权限。',
   'access.confirmTitle': '开启危险文件权限？',
   'access.confirmRisk':
@@ -396,6 +397,8 @@ export const en = {
   'access.section': 'Access',
   'access.title': 'Full access',
   'access.description':
+    'All files, no repeated prompts. Permission changes still ask. Off affects chat and new Assignments.',
+  'access.info':
     'Ordinary work can access all files without repeated prompts. Permission changes still need confirmation. Turning this off restores workspace permissions for chat and new Assignments; existing Assignments keep their permissions.',
   'access.confirmTitle': 'Enable dangerous file access?',
   'access.confirmRisk':

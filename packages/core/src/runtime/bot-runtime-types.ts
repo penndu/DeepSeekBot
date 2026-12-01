@@ -42,7 +42,7 @@ import { type BotContactQuery, type BotContactPage } from './bot-contact-discove
 import type { AttachmentStore } from '../attachments/store.js';
 import { type OperationalDatabaseOwner } from '../database/owner.js';
 import { type SessionOwnership } from '../sessions/ownership.js';
-import { type BotSourcePolicyStore } from './source-policy.js';
+import type { BotSourcePolicyStore } from '../channels/bot-source-policy-store.js';
 import type { AssignmentReportPage } from './assignment-tail.js';
 import type { BotScheduleStore } from '../schedules/bot-schedules.js';
 import type { WorkspaceGrantStore } from '../workspaces/grants.js';
