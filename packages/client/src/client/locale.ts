@@ -46,6 +46,7 @@ import * as usageCopy from './features/usage/locale.js';
 import * as voiceCopy from './features/voice/locale.js';
 import * as voiceTemplateCopy from './features/voice/template-locale.js';
 import * as workspacesCopy from './features/workspaces/locale.js';
+import * as privateFoldersCopy from './features/workspaces/private-folders-locale.js';
 
 import * as modelProviderCopy from './model-provider-copy.js';
 import { AVATAR_LABELS } from '../../../core/src/bots/avatar-labels.js';
@@ -104,6 +105,7 @@ export const zh = {
   ...voiceCopy.zh,
   ...voiceTemplateCopy.zh,
   ...workspacesCopy.zh,
+  ...privateFoldersCopy.zh,
   'home.starters': '快捷提问',
   'home.greeting': '你好，我是托布',
   'home.description': '你在这里的第一个 Bot。了解 Bot 的状态，或告诉我你想调整什么。',
@@ -287,6 +289,7 @@ export const en = {
   ...voiceCopy.en,
   ...voiceTemplateCopy.en,
   ...workspacesCopy.en,
+  ...privateFoldersCopy.en,
   'home.starters': 'Suggested questions',
   'home.greeting': 'Hello, I’m Tob',
   'home.description':
