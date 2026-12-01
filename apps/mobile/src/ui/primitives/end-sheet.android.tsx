@@ -3,7 +3,6 @@ import { useLayoutEffect } from 'react';
 import { View, processColor, useWindowDimensions, type ViewProps } from 'react-native';
 import { holdBack } from '../shell/back-owner';
 
-import { useMaterialRoles } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { materialDrawer } from '../design/tokens';
 import type { EndSheetProps } from './end-sheet';
@@ -35,7 +34,7 @@ export function EndSheet({
 }: EndSheetProps) {
   const theme = useDesignTheme();
   const { width } = useWindowDimensions();
-  const container = useMaterialRoles().surfaceContainerLow;
+  const container = theme.color.sheet;
   const sheetColor = processColor(container);
   const scrimColor = processColor(theme.scrim);
   if (typeof sheetColor !== 'number' || typeof scrimColor !== 'number')

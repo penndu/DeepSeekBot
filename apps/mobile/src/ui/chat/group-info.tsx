@@ -37,12 +37,12 @@ import { GroupMark } from './group-mark';
 import { AvatarSettings, EditableAvatar, useAvatarEditor } from './avatar-editor';
 import {
   assignmentRows,
-  profileTabOptions,
   useRememberedProfileTab,
   workingGap,
   workingRows,
   WorkListRow,
 } from './bot-profile';
+import { profileTabOptions } from './profile-tab-options';
 import type { SessionStopper } from '../../host/session-stop';
 import { useSessionStops } from './session-stops';
 import { InviteSheet } from './invite-sheet';
@@ -126,7 +126,7 @@ function MemberAvatar({ entry }: { entry: { slug: string; bot?: RosterBot } }) {
         justifyContent: 'center',
       }}
     >
-      <Text strong tone="muted" allowFontScaling={false}>
+      <Text variant="support" strong tone="muted" allowFontScaling={false}>
         {Array.from(memberName(entry))[0] ?? ''}
       </Text>
     </View>
@@ -568,7 +568,11 @@ export function GroupProfilePage({
           )),
         ),
       ],
-      empty: <Text tone="muted">{t.profileEmpty.work}</Text>,
+      empty: (
+        <Text variant="support" tone="muted">
+          {t.profileEmpty.work}
+        </Text>
+      ),
     },
     settings: { rows: [...callout, ...settings] },
   };
@@ -606,7 +610,7 @@ export function GroupProfilePage({
           ? shell({
               rows: [
                 node('files:none', () => (
-                  <Text testID="profile-files-none" tone="muted">
+                  <Text variant="support" testID="profile-files-none" tone="muted">
                     {t.channelFiles.empty}
                   </Text>
                 )),
@@ -737,7 +741,9 @@ function GroupRow({
   if (row.kind === 'empty')
     return (
       <View style={{ paddingHorizontal: space.x5, paddingVertical: space.x4 }}>
-        <Text tone="muted">{t.groupNoMembers}</Text>
+        <Text variant="support" tone="muted">
+          {t.groupNoMembers}
+        </Text>
       </View>
     );
   if (row.kind === 'add')

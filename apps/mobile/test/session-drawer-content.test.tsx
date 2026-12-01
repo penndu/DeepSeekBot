@@ -17,9 +17,13 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 vi.mock('../src/host/host-session', () => ({
-  useHostSession: () => ({ saved: fixture.hosts[0]?.saved }),
+  useHostSession: () => ({
+    saved: fixture.hosts[0]?.saved,
+    hosts: fixture.hosts.map((host) => host.saved),
+  }),
   useHostSessions: () => fixture.hosts,
 }));
+vi.mock('../src/cloud/native', () => ({ useCloudSnapshot: () => ({ rows: [] }) }));
 vi.mock('../src/host/native-conversation-filter', () => ({
   useConversationFilter: () => [fixture.scope, () => {}],
 }));

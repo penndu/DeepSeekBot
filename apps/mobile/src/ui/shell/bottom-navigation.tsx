@@ -1,5 +1,3 @@
-import { ChatsSheetRoot } from './chats-sheet-root';
-import { WorkspacePager } from './workspace-pager';
 import { ActivitySheetRoot } from './activity-sheet-root';
 import { BottomTabBar, Tabs } from 'expo-router/js-tabs';
 import { useMemo, useState, type ComponentProps } from 'react';
@@ -20,7 +18,6 @@ import { landInSessionsTab } from '../../features/sessions/session-drawer-naviga
 import { usePinnedTab, type PinnedTab } from '../../features/pinned-tab/use-pinned-tab';
 import { FloatingTabInset } from './floating-tab-inset';
 import { TabChromeContext, useChromeHidden, useTabChrome } from './tab-chrome';
-import { TabNamePill, tabSlotCenter, type TabSlots } from './tab-name-pill';
 import { navigationAccessibilityLabel, navigationLabel } from './navigation-label';
 import { openTabMenu } from './tab-menu-sheet';
 import { useChatHidesTabBar } from './use-chat-tab-bar';
@@ -28,7 +25,12 @@ import { useTabMenus, type TabMenuRoute } from './use-tab-menus';
 import { useSessionsTab, useTabOrder } from '../interface-preferences';
 import { useStrings } from '../strings';
 import { useSelectionFeedback } from '../selection-feedback';
-import { toolbarGap, type NavigationDestination } from './navigation-destination';
+import {
+  tabSlotCenter,
+  toolbarGap,
+  type NavigationDestination,
+  type TabSlots,
+} from './navigation-destination';
 import { sessionsStack } from './sessions-stack';
 import { tabRoute, tabSlotOf, visibleTabs, type TabSlot } from './tab-slots';
 
@@ -37,9 +39,7 @@ type TabBarProps = ComponentProps<typeof BottomTabBar>;
 export function BottomNavigation() {
   return (
     <ActivitySheetRoot>
-      <ChatsSheetRoot>
-        <NavigationLayout />
-      </ChatsSheetRoot>
+      <NavigationLayout />
     </ActivitySheetRoot>
   );
 }
@@ -55,10 +55,10 @@ function NavigationLayout() {
   const [nativeHeight, setNativeHeight] = useState<number>();
   const android = Platform.OS === 'android';
   const size = android
-    ? (nativeHeight ?? floatingToolbar.height + floatingToolbar.inset * 2)
+    ? (nativeHeight ?? floatingToolbar.height + floatingToolbar.padding * 2)
     : navigationBar.height;
   const bottom = android
-    ? insets.bottom + floatingToolbar.offset - floatingToolbar.inset
+    ? insets.bottom + floatingToolbar.margin
     : Math.max(insets.bottom, space.x4);
   const reserved = size + bottom + space.x5;
   const hidden = useSharedValue(0);
@@ -77,37 +77,35 @@ function NavigationLayout() {
       <TabChromeContext value={chrome}>
         <View ref={profileSetup.load} collapsable={false} />
         <View ref={profileSetup.prompt} collapsable={false} />
-        <WorkspacePager>
-          <View ref={quickActions} collapsable={false} style={{ flex: 1 }}>
-            <Tabs
-              safeAreaInsets={{ bottom: 0 }}
-              tabBar={(props) => (
-                <NavigationBar
-                  {...props}
-                  size={size}
-                  bottom={bottom}
-                  onNativeHeight={setNativeHeight}
-                  pinned={pinned}
-                  shown={shown}
-                  sessionsTab={sessionsTab}
-                />
-              )}
-              screenOptions={{
-                headerShown: false,
-                sceneStyle: { backgroundColor: theme.color.base },
-                animation: 'none',
-              }}
-            >
-              {order.map((slot) => (
-                <Tabs.Screen
-                  key={slot}
-                  name={tabRoute(slot)}
-                  options={shown.includes(slot) ? { title: titles[slot] } : { href: null }}
-                />
-              ))}
-            </Tabs>
-          </View>
-        </WorkspacePager>
+        <View ref={quickActions} collapsable={false} style={{ flex: 1 }}>
+          <Tabs
+            safeAreaInsets={{ bottom: 0 }}
+            tabBar={(props) => (
+              <NavigationBar
+                {...props}
+                size={size}
+                bottom={bottom}
+                onNativeHeight={setNativeHeight}
+                pinned={pinned}
+                shown={shown}
+                sessionsTab={sessionsTab}
+              />
+            )}
+            screenOptions={{
+              headerShown: false,
+              sceneStyle: { backgroundColor: theme.color.base },
+              animation: 'none',
+            }}
+          >
+            {order.map((slot) => (
+              <Tabs.Screen
+                key={slot}
+                name={tabRoute(slot)}
+                options={shown.includes(slot) ? { title: titles[slot] } : { href: null }}
+              />
+            ))}
+          </Tabs>
+        </View>
       </TabChromeContext>
     </FloatingTabInset.Provider>
   );
@@ -146,7 +144,6 @@ function NavigationBar({
   const hiddenNow = useChromeHidden(chrome?.hidden);
   const chatHidden = useChatHidesTabBar();
   const drawerOpen = useSessionDrawer().open;
-  const [pill, setPill] = useState<{ index: number; label: string; seq: number }>();
   const routes = state.routes.filter((route) => {
     const slot = tabSlotOf(route.name);
     return slot !== undefined && shown.includes(slot);
@@ -180,8 +177,6 @@ function NavigationBar({
     const focused = route.key === currentKey;
     const count = slot === 'activity' ? pending : slot === 'pinned' ? (pinned?.count ?? 0) : 0;
     const name = navigationLabel(t, slot, pinned?.name);
-    const flash = () =>
-      setPill((previous) => ({ index, label: name, seq: (previous?.seq ?? 0) + 1 }));
     const menu = menus[route.name as TabMenuRoute];
     return {
       key: route.key,
@@ -193,7 +188,6 @@ function NavigationBar({
       conversation: slot === 'pinned' ? pinned?.conversation : undefined,
       menu,
       onPress: () => {
-        flash();
         const event = emitter.emit({
           type: 'tabPress',
           target: route.key,
@@ -204,19 +198,15 @@ function NavigationBar({
         if (slot === 'sessions') landInSessionsTab(focused, sessionsStack(route));
       },
       onLongPress: () => {
-        if (menu === undefined) flash();
-        else
-          openTabMenu(name, menu, {
-            pageX: tabSlotCenter(slots, index),
-            pageY: height - bottom - size,
-          });
+        if (menu === undefined) return;
+        openTabMenu(name, menu, {
+          pageX: tabSlotCenter(slots, index),
+          pageY: height - bottom - size,
+        });
       },
     };
   });
   const band = size + bottom;
-  const pillBottom = android
-    ? bottom + size - floatingToolbar.inset + space.x2
-    : bottom + size / 2 + navigationBar.symbolBox / 2 + space.x1;
   const slide = useAnimatedStyle(() => ({
     opacity: 1 - sessionDrawerProgress.value,
     transform: [{ translateY: (chatHidden ? 1 : (chrome?.hidden.value ?? 0)) * band }],
@@ -233,7 +223,6 @@ function NavigationBar({
               bottom: 0,
               paddingBottom: bottom,
               alignItems: 'center',
-              backgroundColor: theme.color.base,
             }
           : {
               position: 'absolute',
@@ -260,15 +249,6 @@ function NavigationBar({
       >
         <NavigationDestinations items={items} />
       </View>
-      {pill ? (
-        <TabNamePill
-          key={pill.seq}
-          label={pill.label}
-          center={tabSlotCenter(slots, pill.index)}
-          screenWidth={width}
-          bottom={pillBottom}
-        />
-      ) : null}
     </Animated.View>
   );
 }

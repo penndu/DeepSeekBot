@@ -26,7 +26,7 @@ function readable(paint: string, against: string): string {
 }
 
 export function messageColors(theme: DesignTheme) {
-  const background = theme.color.surface;
+  const background = theme.tone.bubbleBot.fill;
   return {
     link: readableColor(theme.color.accent, background, LABEL_CONTRAST),
     muted: readableColor(theme.color.muted, background, LABEL_CONTRAST),

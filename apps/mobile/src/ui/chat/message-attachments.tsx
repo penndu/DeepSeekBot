@@ -1,6 +1,7 @@
 import { use, useState, type ReactNode } from 'react';
+import { Pressable } from '../primitives/press';
 import { ResourceImage as Image } from '../primitives/resource-image';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import {
   albumLayout,
@@ -57,8 +58,10 @@ function AttachmentImage({
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const source = attachment.preview ?? attachment.source;
-  const tone = human ? 'onAccent' : 'muted';
-  const fill = human ? over(theme.color.selected, theme.color.accent) : theme.layer.raised.inset;
+  const tone = human ? 'mine' : 'muted';
+  const fill = human
+    ? over(theme.color.selected, theme.tone.bubbleMine.fill)
+    : theme.layer.raised.inset;
   const box = { width, height, backgroundColor: fill };
   if (source === undefined || failed) {
     const fallback =
@@ -87,7 +90,7 @@ function AttachmentImage({
         }}
       >
         <PhotoIcon
-          color={theme.color[tone]}
+          color={human ? theme.tone.bubbleMine.ink : theme.color.muted}
           size={clampScaledIconSize(
             theme.type.title.line,
             theme.fontScale,
@@ -221,7 +224,7 @@ function AttachmentFile({
   const theme = useDesignTheme();
   const [busy, setBusy] = useState(false);
   const longPress = useMediaLongPress();
-  const ink = human ? 'onAccent' : 'fg';
+  const ink = human ? 'mine' : 'fg';
   const unavailable = attachment.source === undefined;
   const type = fileType(attachment.name);
   const kind = type.label === '' ? t.fileKind : type.label;

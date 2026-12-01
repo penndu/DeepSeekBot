@@ -2,6 +2,7 @@ import { Host, RNHostView } from '@expo/ui/jetpack-compose';
 import { requireNativeView, requireOptionalNativeModule } from 'expo';
 import type { ReactNode } from 'react';
 import { I18nManager, View, type ViewProps } from 'react-native';
+import { hostTheme } from '../../ui/design/material-tokens';
 import { useDesignTheme } from '../../ui/design/theme';
 import { useSessionDrawerChrome } from './session-drawer-chrome';
 import { SessionDrawerContent } from './session-drawer-content';
@@ -56,7 +57,7 @@ function ComposeSessionDrawer({
     ? { drawerSwipeEnabled: place.edge > 0 && !state.open && !state.shown, rtl: I18nManager.isRTL }
     : {};
   return (
-    <Host colorScheme={theme.scheme} seedColor={theme.color.accent} style={{ flex: 1 }}>
+    <Host {...hostTheme(theme)} style={{ flex: 1 }}>
       <Native
         open={state.open}
         gesturesEnabled={place.edge > 0 || state.open}

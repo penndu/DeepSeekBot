@@ -1,6 +1,7 @@
 import type { useProfilePaging } from './profile-paging';
 import { NativePageHeader } from '../primitives/native-page-navigation';
-import { SelectionBar, SelectionIslands, SelectionScreenshot } from './message-selection-ui';
+import { SelectionBar, SelectionScreenshot } from './message-selection-ui';
+import { SelectionToolbar, SelectionToolbarSpace } from './selection-toolbar';
 import { selectionText } from './message-selection';
 import { Stack } from 'expo-router';
 import { Platform, View } from 'react-native';
@@ -66,13 +67,11 @@ import type {
   conversationHeader,
   conversationNotice,
 } from './conversation-header';
-import type { ConversationPresentation } from './conversation-screen';
 import { RequestCard } from './conversation-request-card';
 
 export function renderConversation({
   focused,
   islandFloor,
-  presentation,
   t,
   theme,
   paging,
@@ -118,7 +117,6 @@ export function renderConversation({
   islandFloor: number;
   history: HistoryChrome;
   focused: boolean;
-  presentation: ConversationPresentation | undefined;
   t: ReturnType<typeof useStrings>;
   theme: ReturnType<typeof useDesignTheme>;
   paging: ReturnType<typeof useProfilePaging>;
@@ -321,7 +319,7 @@ export function renderConversation({
       <ChatOffline value={!online}>
         <GenuiViewHost value={client}>
           <GenuiInteraction value={genuiInteraction}>
-            {paging === undefined && presentation === undefined ? (
+            {paging === undefined ? (
               <Stack.Screen
                 options={{
                   ...chatStackOptions(theme.color.base),
@@ -444,12 +442,7 @@ export function renderConversation({
                       {android ? noticeView : null}
                       {missingGroup ? null : pickedTools !== undefined ? (
                         android ? (
-                          <SelectionIslands
-                            {...(composable ? { reply: { onPress: pickedTools.onReply } } : {})}
-                            {...(activeChannel && saved
-                              ? { feedback: { onPress: pickedTools.onFeedback } }
-                              : {})}
-                          />
+                          <SelectionToolbarSpace />
                         ) : (
                           <SelectionBar {...pickedTools} />
                         )
@@ -563,6 +556,17 @@ export function renderConversation({
                     })
                   )}
                 </ChatTimelineFrame>
+                {android && !missingGroup && pickedTools !== undefined ? (
+                  <SelectionToolbar
+                    count={pickedTools.count}
+                    onCopy={pickedTools.onCopy}
+                    onScreenshot={pickedTools.onScreenshot}
+                    {...(composable ? { reply: { onPress: pickedTools.onReply } } : {})}
+                    {...(activeChannel && saved
+                      ? { feedback: { onPress: pickedTools.onFeedback } }
+                      : {})}
+                  />
+                ) : null}
               </ChatBackdrop>
               {android ? (
                 <ConversationTopBar

@@ -1,9 +1,10 @@
 import { Text } from './primitives/system-text';
 import { useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, Pressable, useWindowDimensions, View } from 'react-native';
+import { Animated, PanResponder, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { Pressable } from './primitives/press';
 import {
   FLOATING_SIZE,
   initialFloating,
@@ -12,6 +13,7 @@ import {
   type FloatingPoint,
 } from './floating-position';
 import { useStrings } from './strings';
+import { surfaceEdge } from './design/surface-edge';
 import { useTheme } from './theme';
 
 let remembered: FloatingPoint | undefined;
@@ -92,8 +94,7 @@ export function FloatingExit({ onExit }: { onExit(): void }) {
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: theme.surface,
-          borderWidth: 1,
-          borderColor: theme.border,
+          ...surfaceEdge(theme.border),
           opacity: pressed ? 1 : 0.88,
           shadowColor: '#000000',
           shadowOpacity: 0.18,

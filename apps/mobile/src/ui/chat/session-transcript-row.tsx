@@ -1,10 +1,11 @@
 import { memo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import {
   sessionInputPresentation,
   type SessionTranscriptItem,
 } from '@botharness/host-client/session-detail';
 import type { TurnTargetCatalog } from '@botharness/host-client/turn-target';
+import { Pressable } from '../primitives/press';
 import { space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
 import { ChevronDownIcon, ChevronUpIcon } from '../shell/icons';

@@ -1,4 +1,4 @@
-import { Pressable } from 'react-native';
+import { Pressable } from './press';
 import { Text } from './text';
 export interface ParticipantChoiceProps {
   id: string;

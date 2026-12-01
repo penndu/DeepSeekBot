@@ -53,7 +53,7 @@ export function HiddenChats({
         roster === undefined ? (
           <LoadingIndicator />
         ) : (
-          <Text tone="muted" style={{ padding: space.x6 }}>
+          <Text variant="support" tone="muted" style={{ padding: space.x6 }}>
             {t.hiddenChats.empty}
           </Text>
         )

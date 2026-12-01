@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { Modal, Pressable, View } from 'react-native';
+import { Modal, View } from 'react-native';
+import { Pressable } from './press';
 import { Text } from './text';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Pressable } from '../primitives/press';
 import type { MarketplaceEntry } from '../../../../../packages/core/src/marketplace/client';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
@@ -55,7 +56,9 @@ export function MarketplaceCardCopy({
       <Text variant="title" strong>
         {title}
       </Text>
-      <Text tone="muted">{attribution}</Text>
+      <Text variant="support" tone="muted">
+        {attribution}
+      </Text>
       {children}
       <View>
         <Text variant="meta" tone="muted">

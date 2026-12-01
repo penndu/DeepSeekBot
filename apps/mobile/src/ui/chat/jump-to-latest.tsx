@@ -1,7 +1,7 @@
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import { useDesignTheme } from '../design/theme';
-import { islandStyle } from '../design/island';
 import { radius, space } from '../design/tokens';
 import { badgeCount } from '../primitives/badge-count';
 import { Text } from '../primitives/text';
@@ -71,7 +71,7 @@ export function JumpToLatest({ unseen, onPress }: { unseen: number; onPress(): v
         borderRadius: radius.round,
         alignItems: 'center',
         justifyContent: 'center',
-        ...islandStyle(theme, pressed),
+        backgroundColor: pressed ? theme.layer.raised.pressed : theme.tone.field.fill,
       })}
     >
       <ChevronDownIcon color={theme.color.fg} size={theme.type.body.line} />

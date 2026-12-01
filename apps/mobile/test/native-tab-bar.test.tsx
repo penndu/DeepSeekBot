@@ -105,12 +105,6 @@ vi.mock('../src/ui/shell/use-chat-tab-bar', () => ({
   useChatHidesTabBar: () => fixture.chatHidden,
 }));
 vi.mock('../src/ui/shell/quick-action-routing', () => ({ useQuickActionRouting: () => () => {} }));
-vi.mock('../src/ui/shell/workspace-pager', () => ({
-  WorkspacePager: ({ children }: { children: ReactNode }) => children,
-}));
-vi.mock('../src/ui/shell/chats-sheet-root', () => ({
-  ChatsSheetRoot: ({ children }: { children: ReactNode }) => children,
-}));
 vi.mock('../src/ui/shell/activity-sheet-root', () => ({
   ActivitySheetRoot: ({ children }: { children: ReactNode }) => children,
 }));

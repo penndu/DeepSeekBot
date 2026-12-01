@@ -54,15 +54,6 @@ vi.mock('expo-quick-actions', () => ({ setItems: async () => undefined }));
 
 vi.mock('react-native-gesture-handler', () => import('./gesture-handler-shim'));
 
-vi.mock('../src/ui/shell/last-chat-swipe', () => ({
-  LastChatPreview: () => null,
-  LastChatSwipe: ({ enabled, children }: { enabled: boolean; children: ReactNode }) => (
-    <div data-testid="last-chat-swipe" data-enabled={String(enabled)}>
-      {children}
-    </div>
-  ),
-}));
-
 vi.mock('expo-image', () => ({ Image: () => null }));
 vi.mock('react-native-keyboard-controller', async () => import('./keyboard-controller-shim'));
 
@@ -234,13 +225,14 @@ describe('Chats row actions share the Host path', () => {
       }
     },
   );
-  it('Android scrolling has no row swipe recognizer; long press retains organization actions and adds deletion', async () => {
+  it('Android long press retains organization actions and adds deletion', async () => {
     Platform.OS = 'android';
     hostState.actions = true;
     hostState.unread = true;
     roster.bots[0]!.latestMessageId = 'message-1';
     const view = await home();
-    expect(view.querySelector('[data-testid^="conversation-swipe"]')).toBeNull();
+    expect(view.querySelector('[data-testid^="conversation-swipe"]')).not.toBeNull();
+    expect(view.querySelector('[data-testid^="swipe-action"]')).toBeNull();
     await rowMenuAction(view, 'pin');
     expect(menus.at(-1)!.map((action) => action.text)).toEqual([
       t.rowActions.pin,
@@ -293,13 +285,14 @@ describe('Chats row actions share the Host path', () => {
       call.mockImplementation(async () => ({}));
     },
   );
-  it('iOS rows have no swipe actions; the context menu keeps pin, section, mute and read', async () => {
+  it('iOS context menu keeps pin, section, mute and read', async () => {
     Platform.OS = 'ios';
     hostState.actions = true;
     hostState.unread = true;
     roster.bots[0]!.latestMessageId = 'message-1';
     const view = await home();
-    expect(view.querySelector('[data-testid^="conversation-swipe"]')).toBeNull();
+    expect(view.querySelector('[data-testid^="conversation-swipe"]')).not.toBeNull();
+    expect(view.querySelector('[data-testid^="swipe-action"]')).toBeNull();
     expect(view.querySelector('[data-testid="native-preview"]')).not.toBeNull();
     await rowMenuAction(view, 'read');
     expect(call).toHaveBeenLastCalledWith('channelMarkRead', {

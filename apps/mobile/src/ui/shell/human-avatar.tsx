@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Pressable, View, type ViewInstance } from 'react-native';
+import { View, type ViewInstance } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import { accountProfile, useAccountProfile } from '../../account/native-account-profile';
 import type { HostClient } from '@botharness/host-client/client';
 import { followHumanIdentity, useHumanIdentity } from '../../host/human-profile';

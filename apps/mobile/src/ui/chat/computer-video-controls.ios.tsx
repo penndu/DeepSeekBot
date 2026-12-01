@@ -11,6 +11,7 @@ import {
   tint,
 } from '@expo/ui/swift-ui/modifiers';
 import type { ComponentProps } from 'react';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { haptic } from '../haptics';
@@ -170,11 +171,7 @@ export function ComputerVideoControls({
     </>
   );
   return (
-    <Host
-      matchContents={{ vertical: true }}
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
-    >
+    <Host matchContents={{ vertical: true }} {...hostTheme(theme)}>
       <HStack spacing={space.x3} modifiers={[frame({ maxWidth: Infinity })]}>
         {primary}
         {utilities}
