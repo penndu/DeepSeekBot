@@ -65,6 +65,7 @@ function AttachmentTile({ file, onRemove }: { file: PickedFile; onRemove(): void
   const theme = useDesignTheme();
   const tile = theme.touch + space.x5;
   const badge = theme.type.meta.line + space.x1;
+  const tileFill = Platform.OS === 'android' ? theme.tone.canvas.fill : theme.layer.raised.inset;
   return (
     <View style={{ paddingTop: space.x2, paddingRight: space.x2 }}>
       {file.kind === 'image' ? (
@@ -75,7 +76,7 @@ function AttachmentTile({ file, onRemove }: { file: PickedFile; onRemove(): void
             width: tile,
             height: tile,
             borderRadius: radius.md,
-            backgroundColor: theme.layer.raised.inset,
+            backgroundColor: tileFill,
           }}
         />
       ) : (
@@ -89,7 +90,7 @@ function AttachmentTile({ file, onRemove }: { file: PickedFile; onRemove(): void
             gap: space.x2,
             paddingHorizontal: space.x3,
             borderRadius: radius.md,
-            backgroundColor: theme.layer.raised.inset,
+            backgroundColor: tileFill,
           }}
         >
           <FileIcon
@@ -360,6 +361,9 @@ export function Composer({
       onBlur={() => onFocusChange?.(false)}
       placeholder={placeholder}
       placeholderTextColor={theme.color.subtle}
+      {...(Platform.OS === 'android'
+        ? { cursorColor: theme.color.accent, selectionHandleColor: theme.color.accent }
+        : {})}
       accessibilityLabel={t.messagePlaceholder}
       accessibilityHint={
         integratedLeading && canDictate && !disabled ? t.composerInputHint : undefined

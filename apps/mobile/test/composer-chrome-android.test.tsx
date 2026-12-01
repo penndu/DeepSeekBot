@@ -7,7 +7,6 @@ vi.mock('react-native', async () => {
   const shim = await import('./react-native-shim');
   return { ...shim, Platform: { ...shim.Platform, OS: 'android' } };
 });
-vi.mock('../src/ui/chat/composer-outline', () => import('../src/ui/chat/composer-outline.android'));
 
 const { ComposerFieldMaterial, composerPillShadow } =
   await import('../src/ui/chat/composer-chrome');
@@ -15,7 +14,7 @@ const { resolveTheme } = await import('../src/ui/design/resolve-theme');
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-it('edges the Android Composer with a 1dp divider hairline and no shadow', async () => {
+it('fills the Android Composer with the field tone, with no outline or shadow', async () => {
   const host = document.createElement('div');
   const root = createRoot(host);
   await act(async () => root.render(<ComposerFieldMaterial cornerRadius={28} />));
@@ -24,10 +23,9 @@ it('edges the Android Composer with a 1dp divider hairline and no shadow', async
   const theme = resolveTheme('light', {}, 'android');
   expect(flat).toMatchObject({
     borderRadius: 28,
-    borderWidth: 1,
-    borderColor: theme.layer.raised.divider,
-    backgroundColor: theme.layer.raised.fill,
+    backgroundColor: theme.tone.field.fill,
   });
+  expect(flat.borderWidth).toBeUndefined();
   expect(flat.boxShadow).toBeUndefined();
   expect(composerPillShadow(theme)).toBeUndefined();
   await act(async () => root.unmount());

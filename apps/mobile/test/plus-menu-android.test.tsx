@@ -6,6 +6,14 @@ vi.mock('react-native', async () => ({
   ...(await import('./react-native-shim')),
   Keyboard: { dismiss: vi.fn() },
 }));
+await vi.hoisted(async () => {
+  const { createRequire, Module } = await import('node:module');
+  const local = createRequire(import.meta.url);
+  const path = local.resolve('../assets/header/add.xml');
+  const asset = new Module(path);
+  asset.exports = 'add.xml';
+  local.cache[path] = asset;
+});
 vi.mock('../src/cloud/available', () => ({ cloudAvailable: true }));
 vi.mock('../src/ui/shell/icons', async () => ({
   ...(await import('./shell-icons-shim')),
@@ -14,12 +22,15 @@ vi.mock('../src/ui/shell/icons', async () => ({
 vi.mock('../src/ui/haptics', () => ({ haptic: vi.fn() }));
 vi.mock('@expo/ui/jetpack-compose/modifiers', async () => ({
   ...(await import('./compose-menu-shim')).modifiers,
-  fillMaxSize: () => ({}),
+  semantics: ({ contentDescription }: { contentDescription: string }) => ({ contentDescription }),
+  size: () => ({}),
   testID: () => ({}),
 }));
 vi.mock('@expo/ui/jetpack-compose', async () => {
   const nativeMenu = (await import('./compose-menu-shim')).components;
   const pass = ({ children }: { children?: ReactNode }) => children ?? null;
+  const { createContext, useContext } = await import('react');
+  const Expanded = createContext(false);
   const DropdownMenu = ({
     expanded,
     onDismissRequest,
@@ -29,16 +40,31 @@ vi.mock('@expo/ui/jetpack-compose', async () => {
     onDismissRequest(): void;
     children: ReactNode;
   }) =>
-    expanded
-      ? createElement(
-          'section',
-          null,
-          createElement('button', { 'aria-label': 'dismiss', onClick: onDismissRequest }),
-          children,
-        )
-      : null;
-  DropdownMenu.Trigger = () => null;
-  DropdownMenu.Items = pass;
+    createElement(
+      Expanded.Provider,
+      { value: expanded },
+      expanded
+        ? createElement('button', { 'aria-label': 'dismiss', onClick: onDismissRequest })
+        : null,
+      children,
+    );
+  DropdownMenu.Trigger = pass;
+  DropdownMenu.Items = ({ children }: { children?: ReactNode }) =>
+    useContext(Expanded) ? createElement('section', null, children) : null;
+  const FilledTonalIconButton = ({
+    onClick,
+    enabled,
+    modifiers,
+  }: {
+    onClick(): void;
+    enabled?: boolean;
+    modifiers?: { contentDescription?: string }[];
+  }) =>
+    createElement('button', {
+      onClick,
+      disabled: enabled === false,
+      'aria-label': modifiers?.find((entry) => entry.contentDescription)?.contentDescription,
+    });
   const DropdownMenuItem = ({
     children,
     onClick,
@@ -54,7 +80,18 @@ vi.mock('@expo/ui/jetpack-compose', async () => {
       children,
     );
   DropdownMenuItem.Text = pass;
-  return { ...nativeMenu, Box: pass, Host: pass, Text: pass, DropdownMenu, DropdownMenuItem };
+  return {
+    ...nativeMenu,
+    Box: pass,
+    Host: pass,
+    Icon: () => null,
+    Text: pass,
+    DropdownMenu,
+    DropdownMenuItem,
+    FilledIconButton: pass,
+    FilledTonalIconButton,
+    IconButton: pass,
+  };
 });
 import { PlusMenuButton } from '../src/ui/primitives/plus-menu-button.android';
 import { haptic } from '../src/ui/haptics';

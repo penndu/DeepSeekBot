@@ -1489,7 +1489,6 @@
     "apps/mobile/src/ui/primitives/copyable-fingerprint.tsx": ["Pressable"],
     "apps/mobile/src/ui/primitives/device-alert-banner.tsx": ["Pressable"],
     "apps/mobile/src/ui/primitives/participant-choice.tsx": ["Pressable"],
-    "apps/mobile/src/ui/primitives/plus-menu-button.android.tsx": ["Pressable"],
     "apps/mobile/src/ui/primitives/plus-menu-button.tsx": ["Pressable", "Pressable", "Pressable"],
     "apps/mobile/src/ui/primitives/swipe-row.tsx": ["Pressable", "Pressable"],
     "apps/mobile/src/ui/question-view.tsx": ["Pressable"],
@@ -1503,8 +1502,9 @@
   "sheetSurface": {},
   "sheetChoice": {},
   "sheetHeader": {},
-  "loadingIndicator": {},
+  "bubbleTone": {},
   "hostTheme": {},
   "materialRole": {},
+  "loadingIndicator": {},
   "wrappingCapsule": {}
 }
