@@ -1,10 +1,11 @@
+import { ToolCallId } from '@deepseek-ai/dsh-llm';
 import { larkCardJson } from './lark-card-json.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { AskUserQuestionItem } from '@deepseek-ai/dsh-user-questions/types';
 import { createCore, type BotHarnessCore } from '../src/plugin.js';
-import { ChannelUserQuestions } from '../src/channels/user-questions.js';
+import { ChannelUserQuestions, type TimedQuestionPort } from '../src/channels/user-questions.js';
 import { createDshImProvider, type DshImOutboundService } from '../src/messaging/dsh-im.js';
 import {
   MessagingProviderError,
@@ -30,7 +31,19 @@ afterEach(async () => {
     core.operationalDatabase.close();
   }
 });
-async function fixture(textOnly = false) {
+function questionOwner(core: BotHarnessCore, timed?: TimedQuestionPort) {
+  const owner = new ChannelUserQuestions(
+    core.channels,
+    core.ownership,
+    undefined,
+    undefined,
+    undefined,
+    timed,
+  );
+  owners.push(owner);
+  return owner;
+}
+async function fixture(textOnly = false, timed?: TimedQuestionPort) {
   const core = createCore({ dshHome: createTempRoot('bh-lark-question-') });
   cores.push(core);
   core.registry.create({ slug: 'ada', displayName: 'Ada' });
@@ -145,8 +158,7 @@ async function fixture(textOnly = false) {
     at: new Date().toISOString(),
   });
   const agent = { session: { id: sessionId, header: { cwd: process.cwd() } } } as Agent;
-  const owner = new ChannelUserQuestions(core.channels, core.ownership);
-  owners.push(owner);
+  const owner = questionOwner(core, timed);
   core.externalMessaging.questions.attach(owner, core.channels);
   const management = createBridgeMethods(OWNER_HUMAN_CONTEXT, {
     registry: core.registry,
@@ -171,7 +183,16 @@ async function fixture(textOnly = false) {
     const previous = new Set(
       core.externalMessaging.questions.snapshot('ada').map((value) => value.id),
     );
-    const answer = owner.ask({ agent, questions });
+    const answer = owner.ask({
+      agent,
+      questions,
+      ...(timed
+        ? {
+            signal: new AbortController().signal,
+            wait: { callId: ToolCallId('call-1'), timed: true },
+          }
+        : {}),
+    });
     void answer.catch(() => undefined);
     await vi.waitFor(() =>
       expect(
@@ -703,44 +724,152 @@ it('in text mode, a second refused answer during an update is still told', async
   await vi.waitFor(() => expect(notices()).toBe(2));
 });
 
-it('a card updated before the answer is stored shows the answer once it is', async () => {
-  const f = await fixture();
-  let notify!: Parameters<ChannelUserQuestions['observe']>[0];
-  const observe = f.owner.observe.bind(f.owner);
-  vi.spyOn(f.owner, 'observe').mockImplementation((listener) => {
-    notify = listener;
-    return observe(listener);
-  });
-  f.core.externalMessaging.questions.attach(f.owner, f.core.channels);
-  const { delivery } = await f.start();
-  vi.spyOn(f.owner, 'answer').mockResolvedValue(true);
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => (release = resolve));
-  const card = f.cards.getMockImplementation()!;
-  f.cards.mockImplementationOnce(async (...args) => {
-    await held;
-    return card(...args);
-  });
-  const updates = () => f.cards.mock.calls.filter((call) => call[3].update).map((call) => call[2]);
-  await f.text('B', delivery.receipt!.messageId);
-  await vi.waitFor(() => expect(updates()).toHaveLength(1));
-  expect(updates()[0]).toMatchObject({ status: 'answered' });
-  expect(updates()[0]!.detail).not.toBe('qa');
-  await f.core.channels.appendMessage(OWNER_HUMAN_CONTEXT, 'dm-ada', {
-    id: crypto.randomUUID(),
-    at: new Date().toISOString(),
-    author: { kind: 'human' },
-    body: 'qa',
-    replyTo: delivery.id,
-    userQuestionResolution: {
-      requestMessageId: delivery.id,
-      state: 'answered',
-      answers: [{ id: 'choice', selected: ['qa'] }],
+function nativeQuestion() {
+  const state: { current: ReturnType<TimedQuestionPort['read']> } = { current: { state: 'open' } };
+  return {
+    port: {
+      bind: () => undefined,
+      read: () => state.current,
+      recordAnswer: () => undefined,
+      answer: () => 'accepted' as const,
+    } satisfies TimedQuestionPort,
+    settle(selected: string) {
+      state.current = {
+        state: 'answered',
+        answer: { answers: [{ id: 'choice', selected: [selected] }] },
+      };
     },
+  };
+}
+type NativeFixture = Awaited<ReturnType<typeof fixture>>;
+const cardUpdates = (f: NativeFixture) =>
+  f.cards.mock.calls.filter((call) => call[3].update).map((call) => call[2]);
+const accepted = (f: NativeFixture, id: string) =>
+  vi.waitFor(() =>
+    expect(
+      f.core.externalMessaging.questions.snapshot('ada').find((value) => value.id === id)
+        ?.submission,
+    ).toBe('accepted'),
+  );
+const quiet = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+it.each(['card', 'text'] as const)(
+  'a native question answered by %s shows the stored answer on its card, once',
+  async (by) => {
+    const native = nativeQuestion();
+    const f = await fixture(false, native.port);
+    const notices: string[] = [];
+    f.owner.observe((_notice, status) => notices.push(status));
+    const { answer, delivery } = await f.start();
+    if (by === 'card') await f.action(delivery.id, { values: [{ selected: [1] }] });
+    else await f.text('B', delivery.receipt!.messageId);
+    expect(await answer).toEqual({ answers: [{ id: 'choice', selected: ['qa'] }] });
+    await accepted(f, delivery.id);
+    await quiet();
+    native.settle('qa');
+    await f.owner.reconcileSession('bh-question-qa');
+    await f.owner.reconcileSession('bh-question-qa');
+    await quiet();
+    expect(cardUpdates(f).map(({ status, detail }) => ({ status, detail }))).toEqual([
+      { status: 'answered', detail: 'qa' },
+    ]);
+    expect(notices).toEqual(['pending', 'answered']);
+  },
+);
+
+it('a native group question shows the stored answer on its card, once', async () => {
+  const native = nativeQuestion();
+  const f = await fixture(false, native.port);
+  placeGroupSource(f.core, {
+    channelId: 'dm-ada',
+    fingerprint,
+    conversationId: 'oc_team',
+    messageId: 'om_team_ask',
   });
-  const request = f.core.channels.message('dm-ada', delivery.id)!.userQuestionRequest!;
-  notify({ ...request, botSlug: 'ada', channelId: 'dm-ada', messageId: delivery.id }, 'answered');
-  release();
-  await vi.waitFor(() => expect(updates().at(-1)!.detail).toBe('qa'));
-  expect(updates()).toHaveLength(2);
+  const { delivery } = await f.start();
+  expect(delivery.receipt?.conversationId).toBe('oc_team');
+  await f.action(delivery.id, { conversationId: 'oc_team', values: [{ selected: [1] }] });
+  await accepted(f, delivery.id);
+  await quiet();
+  native.settle('qa');
+  await f.owner.reconcileSession('bh-question-qa');
+  await quiet();
+  expect(cardUpdates(f).map(({ status, detail }) => ({ status, detail }))).toEqual([
+    { status: 'answered', detail: 'qa' },
+  ]);
+});
+
+it('a native question answered in Web shows the stored answer on its card, once', async () => {
+  const native = nativeQuestion();
+  const f = await fixture(false, native.port);
+  const { delivery } = await f.start();
+  await f.owner.answer(
+    'ada',
+    delivery.id,
+    { answers: [{ id: 'choice', selected: ['qa'] }] },
+    OWNER_HUMAN_CONTEXT,
+  );
+  native.settle('qa');
+  await f.owner.reconcileSession('bh-question-qa');
+  await quiet();
+  expect(cardUpdates(f).map(({ status, detail }) => ({ status, detail }))).toEqual([
+    { status: 'answered', detail: 'qa' },
+  ]);
+});
+
+it('a native question on a text-only platform gets one answered message, with the answer', async () => {
+  const native = nativeQuestion();
+  const f = await fixture(true, native.port);
+  const { delivery } = await f.start();
+  await f.text('B', f.core.externalMessaging.questions.snapshot('ada')[0]!.receipt!.messageId);
+  await accepted(f, delivery.id);
+  await quiet();
+  native.settle('qa');
+  await f.owner.reconcileSession('bh-question-qa');
+  await quiet();
+  expect(
+    f.replies.mock.calls.map((call) => String(call[2])).filter((body) => body.includes('已回答')),
+  ).toEqual([`Answered / 已回答\nqa\n#${delivery.reference}`]);
+});
+
+it.each([
+  { name: 'an accepted answer', early: true },
+  { name: 'an open question', early: false },
+])('after a restart, $name shows on its card once it is stored', async ({ early }) => {
+  const native = nativeQuestion();
+  const f = await fixture(false, native.port);
+  const { delivery } = await f.start();
+  if (early) {
+    await f.action(delivery.id, { values: [{ selected: [1] }] });
+    await accepted(f, delivery.id);
+    await quiet();
+  }
+  f.core.externalMessaging.questions.close();
+  f.owner.close();
+  if (early) native.settle('qa');
+  const before = cardUpdates(f).length;
+  const nextOwner = questionOwner(f.core, native.port);
+  const restarted = createQuestionMessaging({
+    database: attachOperationalModule(f.core.operationalDatabase, 'question-recovery-test'),
+    pairing: f.core.externalMessaging.pairing,
+    approvals: f.core.externalMessaging.approvals,
+    provider: () => createDshImProvider(f.host)!,
+    isBotActive: () => true,
+  });
+  try {
+    const recovering = nextOwner.recover([{ channelId: 'dm-ada', messageId: delivery.id }]);
+    restarted.attach(nextOwner, f.core.channels);
+    await recovering;
+    if (!early) {
+      await quiet();
+      native.settle('qa');
+      await nextOwner.reconcileSession('bh-question-qa');
+    }
+    await quiet();
+    const shown = cardUpdates(f).slice(before);
+    expect(shown.at(-1)).toMatchObject({ status: 'answered', detail: 'qa' });
+    expect(shown.filter((card) => card.status === 'answered')).toHaveLength(1);
+  } finally {
+    restarted.close();
+  }
 });

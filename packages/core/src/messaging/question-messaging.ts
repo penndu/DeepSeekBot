@@ -216,6 +216,7 @@ export function createQuestionMessaging(options: {
   const update = async (id: string): Promise<void> => {
     const value = read(id);
     if (!value?.receipt || !safe(value)) return;
+    if (state(value) === 'answered' && !resolution(value)) return;
     if (busy.has(id)) {
       again.add(id);
       return;
@@ -260,11 +261,7 @@ export function createQuestionMessaging(options: {
       if (latest) {
         trace('update', latest, startedAt);
         const queued = again.delete(id);
-        const next = render(latest);
-        if (
-          next.status !== card.status ||
-          (queued && (latest.submission === 'refused' || next.detail !== card.detail))
-        )
+        if (render(latest).status !== card.status || (queued && latest.submission === 'refused'))
           void update(id);
       }
     }
