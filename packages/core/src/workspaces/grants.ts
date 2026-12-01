@@ -58,7 +58,7 @@ export class WorkspaceGrantError extends Error {
       | 'private-folder-granted'
       | 'private-folder-session-root',
     message: string,
-    readonly details?: { path: string; spaceId?: string },
+    readonly details?: { path: string; spaceId?: string; botSlug?: string; sessionId?: string },
   ) {
     super(message);
     this.name = 'WorkspaceGrantError';
