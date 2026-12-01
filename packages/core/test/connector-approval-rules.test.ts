@@ -358,12 +358,28 @@ describe('saved rules that never reach a connector call', () => {
       ).toBeUndefined();
   });
 
+  it('matches a connector rule only under its own action name', async () => {
+    const f = granted();
+    await f.always(one());
+    const [rule] = f.live();
+    const target = {
+      botSlug: 'ada',
+      role: 'orchestrator' as const,
+      scopeKey: rule!.scopeKey,
+      toolName: rule!.toolName,
+    };
+    expect(f.core.toolRules.matchConnector(target)?.id).toBe(rule!.id);
+    for (const toolName of ['connector:GMAIL_CREATE_EMAIL_DRAFT', BATCH, 'GMAIL_SEND_EMAIL'])
+      expect(f.core.toolRules.matchConnector({ ...target, toolName })).toBeUndefined();
+  });
+
   it('ignores and revokes a connector rule whose stored text was not written by the Host', async () => {
     const f = granted();
     await f.always(one());
     const [rule] = f.live();
     const module = attachOperationalModule(f.core.operationalDatabase, 'tool-approval-rules');
-    for (const input of ['', 'null', '{}', '{"app":"Gmail"}', 'not json']) {
+    const named = JSON.stringify({ tool: BATCH, savedBy: OWNER_HUMAN_CONTEXT.humanId });
+    for (const input of [named, '', 'null', '{}', '{"app":"Gmail"}', 'not json']) {
       module.transaction((db) =>
         db
           .prepare('UPDATE tool_approval_rules SET input = ?, revoked_at = NULL WHERE id = ?')
@@ -554,6 +570,33 @@ describe('rules stop applying', () => {
     expect(later.live()).toEqual([]);
     later.service.grant('ada', work, 'write');
     await asks(later, one());
+  });
+
+  it('when storage changed without a notice, at the next list and at startup', async () => {
+    const lower = (f: ReturnType<typeof connectorFixture>, access: string) =>
+      attachOperationalModule(f.core.operationalDatabase, 'connectors').transaction((db) =>
+        db.prepare('UPDATE connector_grants SET access = ?').run(access),
+      );
+    const revoked = (f: ReturnType<typeof connectorFixture>) =>
+      attachOperationalModule(f.core.operationalDatabase, 'tool-approval-rules').read(
+        (db) => db.prepare('SELECT revoked_at FROM tool_approval_rules').get()?.revoked_at,
+      );
+    const f = granted();
+    await f.always(one());
+    lower(f, 'read');
+    expect(revoked(f)).toBeNull();
+    expect(f.live()).toEqual([]);
+
+    const stopped = connectorFixture();
+    stopped.service.grant('ada', stopped.add('Work'), 'write');
+    await stopped.always(one());
+    lower(stopped, 'read');
+    expect(revoked(stopped)).toBeNull();
+    await stopped.close();
+    const started = fixture({ dshHome: stopped.dshHome });
+    expect(revoked(started)).not.toBeNull();
+    lower(started, 'write');
+    await asks(started, one());
   });
 
   it('keeps a rule when an unrelated account changes', async () => {
@@ -757,52 +800,61 @@ describe('Team authority', () => {
     expect(f.live('team-bot')).toEqual([]);
   });
 
-  it.each(['suspended', 'deactivated and reactivated', 'stripped of the role'])(
-    'drops a rule when the member who saved it is %s',
-    async (kind) => {
-      const f = await team();
-      const bob = await f.member('bob');
-      const { role } = f.core.team.roles.create(OWNER_HUMAN_CONTEXT, 'Approver', [
-        'approvals.opaqueTools',
-      ]);
-      f.core.team.roles.set(OWNER_HUMAN_CONTEXT, bob.humanId, [role.roleId]);
-      expect(f.core.team.approvals.maySaveConnectorRule(bob, 'ada', BATCH)).toBe(true);
-      attachOperationalModule(f.core.operationalDatabase, 'tool-approval-rules').transaction((db) =>
-        f.core.toolRules.insertConnectors(db, [
-          {
-            botSlug: 'ada',
-            role: 'orchestrator',
-            scopeKey: JSON.stringify([
-              JSON.stringify(['orchestrator', '/project', '/project']),
-              'connector-action',
-              'composio',
-              'GMAIL_SEND_EMAIL',
-              f.work,
-              f.service.ruleAuthority('ada', f.work),
-              f.core.team.approvals.connectorRuleScope('ada'),
-            ]),
-            toolName: 'connector:GMAIL_SEND_EMAIL',
-            input: JSON.stringify({
-              app: 'Gmail',
-              action: 'Send email',
-              account: 'Work',
-              tool: BATCH,
-              savedBy: bob.humanId,
-            }),
-          },
-        ]),
-      );
-      await runs(f, one());
-      if (kind === 'suspended') await f.core.team.suspend(OWNER_HUMAN_CONTEXT, bob.humanId);
-      else if (kind.startsWith('deactivated')) {
-        await f.core.team.deactivate(OWNER_HUMAN_CONTEXT, bob.humanId);
-        await f.core.team.reactivate(OWNER_HUMAN_CONTEXT, bob.humanId);
-        f.core.team.roles.set(OWNER_HUMAN_CONTEXT, bob.humanId, [role.roleId]);
-      } else f.core.team.roles.set(OWNER_HUMAN_CONTEXT, bob.humanId, ['member']);
-      expect(f.live()).toEqual([]);
+  it.each([
+    'suspended',
+    'deactivated and reactivated',
+    'stripped of the role',
+    'stripped of the role, before any revocation',
+  ])('drops a rule when the member who saved it is %s', async (kind) => {
+    const f = await team();
+    const bob = await f.member('bob');
+    const { role } = f.core.team.roles.create(OWNER_HUMAN_CONTEXT, 'Approver', [
+      'approvals.opaqueTools',
+    ]);
+    f.core.team.roles.set(OWNER_HUMAN_CONTEXT, bob.humanId, [role.roleId]);
+    expect(f.core.team.approvals.maySaveConnectorRule(bob, 'ada', BATCH)).toBe(true);
+    attachOperationalModule(f.core.operationalDatabase, 'tool-approval-rules').transaction((db) =>
+      f.core.toolRules.insertConnectors(db, [
+        {
+          botSlug: 'ada',
+          role: 'orchestrator',
+          scopeKey: JSON.stringify([
+            JSON.stringify(['orchestrator', '/project', '/project']),
+            'connector-action',
+            'composio',
+            'GMAIL_SEND_EMAIL',
+            f.work,
+            f.service.ruleAuthority('ada', f.work),
+            f.core.team.approvals.connectorRuleScope('ada'),
+          ]),
+          toolName: 'connector:GMAIL_SEND_EMAIL',
+          input: JSON.stringify({
+            app: 'Gmail',
+            action: 'Send email',
+            account: 'Work',
+            tool: BATCH,
+            savedBy: bob.humanId,
+          }),
+        },
+      ]),
+    );
+    await runs(f, one());
+    if (kind === 'stripped of the role, before any revocation') {
+      const reconcile = vi
+        .spyOn(f.core.toolRules, 'reconcileConnectors')
+        .mockImplementation(() => undefined);
+      f.core.team.roles.set(OWNER_HUMAN_CONTEXT, bob.humanId, ['member']);
       await asks(f, one());
-    },
-  );
+      reconcile.mockRestore();
+    } else if (kind === 'suspended') await f.core.team.suspend(OWNER_HUMAN_CONTEXT, bob.humanId);
+    else if (kind.startsWith('deactivated')) {
+      await f.core.team.deactivate(OWNER_HUMAN_CONTEXT, bob.humanId);
+      await f.core.team.reactivate(OWNER_HUMAN_CONTEXT, bob.humanId);
+      f.core.team.roles.set(OWNER_HUMAN_CONTEXT, bob.humanId, [role.roleId]);
+    } else f.core.team.roles.set(OWNER_HUMAN_CONTEXT, bob.humanId, ['member']);
+    expect(f.live()).toEqual([]);
+    await asks(f, one());
+  });
 
   it('hides Always allow from a member who may not save it and refuses the answer', async () => {
     const f = await team();
@@ -819,6 +871,11 @@ describe('Team authority', () => {
         BATCH,
       ),
     ).toBe(false);
+    const may = vi.spyOn(f.core.team.approvals, 'maySaveConnectorRule').mockReturnValue(false);
+    const hidden = f.core.team.approvals.project(OWNER_HUMAN_CONTEXT, message, request.channelId);
+    expect(hidden.toolApprovalRequest).toHaveProperty('connectorAction');
+    expect(hidden.toolApprovalRequest).not.toHaveProperty('connectorRule');
+    may.mockRestore();
     vi.spyOn(f.core.team.approvals, 'requireRequest').mockImplementation(() => undefined);
     expect(await f.broker.decide(f.alice, 'ada', request.messageId, 'allowed-always-tool')).toBe(
       false,
