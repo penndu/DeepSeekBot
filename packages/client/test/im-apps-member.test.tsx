@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const viewer = vi.hoisted(() => ({ member: true }));
 vi.mock('../src/client/team-state.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useTeamMember: () => viewer.member,
+  useTeamMode: () => ({ viewer: { kind: viewer.member ? 'member' : 'owner' } }),
 }));
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
   ...(await import('./primitive-mocks.js')).shellPrimitives(),

@@ -180,18 +180,23 @@ export class SessionLiveStreams {
     return { revision: session.revision, seq: session.seq, items };
   }
 
-  async wait(sessionId: string, after: number, timeoutMs = LIVE_WAIT_MS): Promise<void> {
+  async wait(
+    sessionId: string,
+    after: number,
+    timeoutMs = LIVE_WAIT_MS,
+    signal?: AbortSignal,
+  ): Promise<void> {
     const session = this.#session(sessionId);
-    if (session.revision !== after) return;
+    if (session.revision !== after || signal?.aborted) return;
     await new Promise<void>((resolve) => {
-      const timer = setTimeout(() => {
-        session.waiters.delete(wake);
-        resolve();
-      }, timeoutMs);
       const wake = (): void => {
         clearTimeout(timer);
+        session.waiters.delete(wake);
+        signal?.removeEventListener('abort', wake);
         resolve();
       };
+      const timer = setTimeout(wake, timeoutMs);
+      signal?.addEventListener('abort', wake, { once: true });
       session.waiters.add(wake);
     });
   }
