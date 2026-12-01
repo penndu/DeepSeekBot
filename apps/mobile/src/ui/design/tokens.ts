@@ -437,6 +437,8 @@ export const swipeRow = {
 
 export const undoBar = { duration: 5000 } as const;
 
+export const snackbar = { minHeight: 64, attempts: 20, retry: 50 } as const;
+
 export const PRESS_TINT = 0.12;
 
 export const glassPress = { dim: 0.6, gap: space.x2 } as const;

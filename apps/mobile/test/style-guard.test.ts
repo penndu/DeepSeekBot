@@ -63,6 +63,16 @@ describe('mobile style guard', () => {
         ),
     ).toEqual([]);
   });
+  it('keeps short notices on the native snackbar, never an Android toast', () => {
+    expect(
+      files.filter((file) => /\bToastAndroid\b/.test(readFileSync(join(root, file), 'utf8'))),
+    ).toEqual([]);
+    expect(
+      files
+        .filter((file) => !/^src\/ui\/primitives\/native-snackbar\.android\.tsx$/.test(file))
+        .filter((file) => /<Snackbar(?:Host)?\b/.test(readFileSync(join(root, file), 'utf8'))),
+    ).toEqual([]);
+  });
   it('keeps colour, type, spacing, radius and edge values on the design tokens', () => {
     expect(files.filter((file) => !LEGACY.has(file)).flatMap(violations)).toEqual([]);
   });

@@ -17,7 +17,7 @@ export const native = {
   appStateListeners: new Set<(state: string) => void>(),
   copied: [] as string[],
   sheets: [] as Array<{ options: string[]; cancelButtonIndex?: number }>,
-  toasts: [] as string[],
+  androidVersion: 32,
   shared: [] as string[],
   pick: 0,
   presses: new Map<string, () => void>(),
@@ -139,6 +139,9 @@ export async function mockReactNative() {
     ActivityIndicator: host('ActivityIndicator'),
     Linking: { openURL: async () => undefined },
     Platform: {
+      get Version() {
+        return native.androidVersion;
+      },
       get OS() {
         return native.os;
       },
@@ -153,7 +156,6 @@ export async function mockReactNative() {
         callback(native.pick);
       },
     },
-    ToastAndroid: { SHORT: 0, show: (text: string) => native.toasts.push(text) },
     useColorScheme: () => 'light',
   };
 }
@@ -185,7 +187,7 @@ export function resetNative() {
   native.os = 'ios';
   native.copied.length = 0;
   native.sheets.length = 0;
-  native.toasts.length = 0;
+  native.androidVersion = 32;
   native.shared.length = 0;
   native.pick = 0;
   native.presses.clear();
