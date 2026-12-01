@@ -4,7 +4,8 @@ import { Image } from 'expo-image';
 
 import { capsuleRadius } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';
-import { edge, profileShell, radius, space } from '../design/tokens';
+import { surfaceEdge } from '../design/surface-edge';
+import { profileShell, radius, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 
 export type HeroBanner = { source: string; headers?: Record<string, string> | undefined };
@@ -32,8 +33,7 @@ export function ProfileHero({
     paddingHorizontal: space.x3,
     paddingVertical: space.x1,
     borderRadius: capsuleRadius(theme.fontScale),
-    borderWidth: edge.hairline,
-    borderColor: theme.color.border,
+    ...surfaceEdge(theme.color.border),
     backgroundColor: theme.overlay.fill,
   };
   const bannerImage = banner && (

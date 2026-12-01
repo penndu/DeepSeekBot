@@ -2,9 +2,10 @@ import { View } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 
 import { useDesignTheme } from '../design/theme';
-import { edge, radius, space } from '../design/tokens';
+import { radius, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { KeyboardIcon } from '../shell/icons';
+import { surfaceEdge } from '../design/surface-edge';
 import { useStrings } from '../strings';
 
 export function PullToComposeHint({
@@ -40,8 +41,7 @@ export function PullToComposeHint({
             paddingVertical: space.x2,
             borderRadius: radius.round,
             backgroundColor: layer.fill,
-            borderWidth: edge.hairline,
-            borderColor: layer.edge,
+            ...surfaceEdge(layer.edge),
           },
           style,
         ]}

@@ -8,6 +8,8 @@ const ROW_ICONS = {
   select: { ios: 'checkmark.circle', android: 'check_circle' },
   language: { ios: 'globe', android: 'translate' },
   appearance: { ios: 'circle.lefthalf.filled', android: 'contrast' },
+  colorStyle: { ios: 'paintpalette', android: 'palette' },
+  themeColor: { ios: 'drop', android: 'water_drop' },
   system: { ios: 'iphone', android: 'smartphone' },
   light: { ios: 'sun.max', android: 'light_mode' },
   dark: { ios: 'moon', android: 'dark_mode' },

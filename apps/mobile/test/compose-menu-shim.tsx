@@ -9,7 +9,62 @@ type Modifier = {
 };
 const pass = ({ children }: { children?: ReactNode }) => children ?? null;
 
+type MenuItemProps = {
+  children?: ReactNode;
+  onClick?: () => void;
+  enabled?: boolean;
+  selected?: boolean;
+  elementColors?: { textColor?: string };
+  colors?: { selectedContainerColor?: string };
+  modifiers?: Modifier[];
+};
+const menuItem = ({
+  children,
+  onClick,
+  enabled,
+  selected,
+  elementColors,
+  colors,
+  modifiers,
+}: MenuItemProps) =>
+  createElement(
+    'li',
+    {
+      onClick: enabled === false ? undefined : onClick,
+      role: selected === undefined ? 'button' : 'radio',
+      'aria-checked': selected,
+      'aria-disabled': enabled === false ? true : undefined,
+      'data-menu-item': enabled === false ? undefined : '',
+      'data-color': elementColors?.textColor,
+      'data-fill': selected ? colors?.selectedContainerColor : undefined,
+      'data-testid': modifiers?.find((modifier) => modifier.id)?.id,
+      'aria-label': modifiers?.find((modifier) => modifier.description)?.description,
+    },
+    children,
+  );
+const DropdownMenuItem = Object.assign((props: MenuItemProps) => menuItem(props), {
+  Text: pass,
+  LeadingIcon: pass,
+  TrailingIcon: pass,
+  SupportingText: pass,
+});
+const SelectableDropdownMenuItem = Object.assign((props: MenuItemProps) => menuItem(props), {
+  Text: pass,
+  LeadingIcon: pass,
+  SelectedLeadingIcon: pass,
+  TrailingContent: pass,
+  SupportingText: pass,
+});
+
 export const components = {
+  DropdownMenuGroup: ({ children, modifiers }: { children?: ReactNode; modifiers?: Modifier[] }) =>
+    createElement(
+      'section',
+      { 'data-testid': modifiers?.find((modifier) => modifier.id)?.id },
+      children,
+    ),
+  DropdownMenuItem,
+  SelectableDropdownMenuItem,
   Host: pass,
   Column: pass,
   RNHostView: pass,

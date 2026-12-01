@@ -20,6 +20,7 @@ import {
 } from '@botharness/host-client/ui/design/host-look';
 import { contrast } from '../design/resolve-theme';
 import { useDesignTheme } from '../design/theme';
+import { surfaceEdge } from '../design/surface-edge';
 import { edge, radius, space } from '../design/tokens';
 import type { LayerName } from '../design/layers';
 import { confirmDestructive } from '../primitives/app-dialog';
@@ -90,8 +91,7 @@ function Preview({ hostName, look }: { hostName: string; look: HostLook }) {
         overflow: 'hidden',
         borderRadius: radius.md,
         backgroundColor: theme.color.base,
-        borderWidth: edge.hairline,
-        borderColor: theme.layer[SHEET_GROUP].divider,
+        ...surfaceEdge(theme.layer[SHEET_GROUP].divider),
       }}
     >
       {tab(t.allEnvironments, false)}

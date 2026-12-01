@@ -1,6 +1,5 @@
 import {
   Column,
-  DropdownMenu,
   Host,
   Icon,
   IconButton,
@@ -26,13 +25,14 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BotAvatar } from '../bot-avatar';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { clampScaledIconSize } from '../design/scaled-icon-size';
 import { cappedTextSize, headerLabelScaleCeiling } from '../design/capped-text';
-import { composeIsland } from '../design/island-compose.android';
+import { tonalPill } from '../design/tonal-pill.android';
 import { materialIconButton, materialMenu, radius, space } from '../design/tokens';
 import { InlineLoadingIndicator } from '../primitives/inline-loading-indicator.android';
-import { MaterialMenuGroup } from '../primitives/material-menu.android';
+import { MaterialMenu, MaterialMenuGroup } from '../primitives/material-menu.android';
 import { MenuIcon } from '../primitives/menu-icon';
 import { MorphTitle } from './morph-title.android';
 import { sessionMenuHeader, sessionPlaceLabel } from './session-place';
@@ -91,6 +91,7 @@ export function ConversationTopBar({
     theme.fontScale,
     theme.type.meta.size * headerLabelScaleCeiling,
   );
+  const ink = theme.tone.selected.ink;
   const placeRow =
     place === undefined ? null : (
       <Row
@@ -100,18 +101,18 @@ export function ConversationTopBar({
       >
         <RNHostView modifiers={[size(glyph, glyph)]}>
           <View accessible={false} importantForAccessibility="no-hide-descendants">
-            <HostGlyph icon={place.hostIcon} size={glyph} color={theme.color.muted} />
+            <HostGlyph icon={place.hostIcon} size={glyph} color={ink} />
           </View>
         </RNHostView>
         {place.folder === undefined ? null : (
           <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: space.x2 }}>
             <RNHostView modifiers={[size(glyph, glyph)]}>
               <View accessible={false} importantForAccessibility="no-hide-descendants">
-                <FolderIcon color={theme.color.muted} size={glyph} />
+                <FolderIcon color={ink} size={glyph} />
               </View>
             </RNHostView>
             <Text
-              color={theme.color.muted}
+              color={ink}
               style={{
                 typography: 'bodySmall',
                 fontSize: cappedTextSize(
@@ -152,7 +153,7 @@ export function ConversationTopBar({
     <IconButton
       onClick={onClick}
       enabled={enabled}
-      colors={{ contentColor: theme.color.fg }}
+      colors={{ contentColor: theme.tone.field.ink }}
       modifiers={[
         size(actionSize, actionSize),
         testID(id),
@@ -162,8 +163,8 @@ export function ConversationTopBar({
       <Icon source={source} size={materialIconButton.iconSize} />
     </IconButton>
   );
-  const { surface: island, modifiers: islandLook } = composeIsland(theme, islandHeight);
-  const { surface: actionIsland, modifiers: actionLook } = composeIsland(theme, actionSize);
+  const { surface: island, modifiers: islandLook } = tonalPill(theme, islandHeight, 'selected');
+  const { surface: actionIsland, modifiers: actionLook } = tonalPill(theme, actionSize);
   const identity = (widthModifier: ReturnType<typeof weight>, onClick?: () => void) => (
     <Surface
       {...island}
@@ -227,7 +228,7 @@ export function ConversationTopBar({
               )}
               <Text
                 modifiers={[weight(1)]}
-                color={theme.color.muted}
+                color={ink}
                 style={{ typography: 'bodySmall' }}
                 maxLines={1}
                 overflow="ellipsis"
@@ -271,12 +272,7 @@ export function ConversationTopBar({
         pointerEvents={history?.hiddenNow ? 'none' : 'box-none'}
         importantForAccessibility={history?.hiddenNow ? 'no-hide-descendants' : 'auto'}
       >
-        <Host
-          matchContents={{ vertical: true }}
-          colorScheme={theme.scheme}
-          seedColor={theme.color.accent}
-          ignoreSafeAreaKeyboardInsets
-        >
+        <Host matchContents={{ vertical: true }} {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
           {selection !== undefined ? (
             <Row
               verticalAlignment="center"
@@ -296,7 +292,7 @@ export function ConversationTopBar({
                   verticalAlignment="center"
                   modifiers={[nativeHeight(islandHeight), padding(space.x5, 0, space.x5, 0)]}
                 >
-                  <Text style={titleStyle} maxLines={1} overflow="ellipsis">
+                  <Text color={ink} style={titleStyle} maxLines={1} overflow="ellipsis">
                     {t.messageSelection.count(selection.count)}
                   </Text>
                 </Row>
@@ -350,42 +346,36 @@ export function ConversationTopBar({
               {titleMenu === undefined ? (
                 identity(weight(1), onProfile)
               ) : (
-                <DropdownMenu
+                <MaterialMenu
                   expanded={titleMenuOpen}
                   onDismissRequest={() => setTitleMenuOpen(false)}
-                  color="transparent"
-                  shadowElevation={0}
                   modifiers={[weight(1)]}
+                  trigger={<>{identity(fillMaxWidth(), () => setTitleMenuOpen(true))}</>}
                 >
-                  <DropdownMenu.Trigger>
-                    {identity(fillMaxWidth(), () => setTitleMenuOpen(true))}
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Items>
-                    <Column modifiers={[width(materialMenu.width)]}>
-                      <MaterialMenuGroup
-                        header={sessionMenuHeader(title, place)}
-                        items={titleMenu.items.map((item) => ({
-                          key: item.testID,
-                          testID: item.testID,
-                          label: item.label,
-                          disabled: item.disabled === true,
-                          destructive: item.destructive === true,
-                          icon: (
-                            <MenuIcon
-                              icon={item.icon}
-                              color={item.destructive ? theme.color.danger : theme.color.fg}
-                              size={materialMenu.iconSize}
-                            />
-                          ),
-                          onPress: () => {
-                            setTitleMenuOpen(false);
-                            item.run();
-                          },
-                        }))}
-                      />
-                    </Column>
-                  </DropdownMenu.Items>
-                </DropdownMenu>
+                  <Column modifiers={[width(materialMenu.width)]}>
+                    <MaterialMenuGroup
+                      header={sessionMenuHeader(title, place)}
+                      items={titleMenu.items.map((item) => ({
+                        key: item.testID,
+                        testID: item.testID,
+                        label: item.label,
+                        disabled: item.disabled === true,
+                        destructive: item.destructive === true,
+                        icon: (
+                          <MenuIcon
+                            icon={item.icon}
+                            color={item.destructive ? theme.color.danger : theme.color.fg}
+                            size={materialMenu.iconSize}
+                          />
+                        ),
+                        onPress: () => {
+                          setTitleMenuOpen(false);
+                          item.run();
+                        },
+                      }))}
+                    />
+                  </Column>
+                </MaterialMenu>
               )}
               {onCompose === undefined ? null : (
                 <Surface {...actionIsland} modifiers={actionLook}>
@@ -398,47 +388,45 @@ export function ConversationTopBar({
                 </Surface>
               )}
               {menu !== undefined ? (
-                <DropdownMenu
+                <MaterialMenu
                   expanded={menuOpen}
                   onDismissRequest={() => setMenuOpen(false)}
-                  color="transparent"
-                  shadowElevation={0}
+                  trigger={
+                    <>
+                      <Surface {...actionIsland} modifiers={actionLook}>
+                        {action(
+                          menu.testID,
+                          menu.label,
+                          require('../../../assets/header/more-vert.xml'),
+                          () => setMenuOpen(true),
+                        )}
+                      </Surface>
+                    </>
+                  }
                 >
-                  <DropdownMenu.Trigger>
-                    <Surface {...actionIsland} modifiers={actionLook}>
-                      {action(
-                        menu.testID,
-                        menu.label,
-                        require('../../../assets/header/more-vert.xml'),
-                        () => setMenuOpen(true),
-                      )}
-                    </Surface>
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Items>
-                    <Column modifiers={[width(materialMenu.width)]}>
-                      <MaterialMenuGroup
-                        items={menu.items.map((item) => ({
-                          key: item.testID,
-                          testID: item.testID,
-                          label: item.label,
-                          disabled: item.disabled === true,
-                          destructive: item.destructive === true,
-                          icon: (
-                            <MenuIcon
-                              icon={item.icon}
-                              color={item.destructive ? theme.color.danger : theme.color.fg}
-                              size={materialMenu.iconSize}
-                            />
-                          ),
-                          onPress: () => {
-                            setMenuOpen(false);
-                            item.run();
-                          },
-                        }))}
-                      />
-                    </Column>
-                  </DropdownMenu.Items>
-                </DropdownMenu>
+                  <Column modifiers={[width(materialMenu.width)]}>
+                    <MaterialMenuGroup
+                      items={menu.items.map((item) => ({
+                        key: item.testID,
+                        testID: item.testID,
+                        label: item.label,
+                        disabled: item.disabled === true,
+                        destructive: item.destructive === true,
+                        icon: (
+                          <MenuIcon
+                            icon={item.icon}
+                            color={item.destructive ? theme.color.danger : theme.color.fg}
+                            size={materialMenu.iconSize}
+                          />
+                        ),
+                        onPress: () => {
+                          setMenuOpen(false);
+                          item.run();
+                        },
+                      }))}
+                    />
+                  </Column>
+                </MaterialMenu>
               ) : onCall === undefined && onProfile === undefined ? null : (
                 <Surface
                   {...actionIsland}

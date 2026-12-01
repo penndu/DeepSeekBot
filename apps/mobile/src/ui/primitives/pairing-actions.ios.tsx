@@ -8,6 +8,7 @@ import {
   frame,
 } from '@expo/ui/swift-ui/modifiers';
 
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import type { PairingAction, PairingActionsProps } from './pairing-actions';
@@ -31,11 +32,7 @@ export function PairingActions({ primary, secondary, details }: PairingActionsPr
     </Button>
   );
   return (
-    <Host
-      matchContents={{ vertical: true }}
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
-    >
+    <Host matchContents={{ vertical: true }} {...hostTheme(theme)}>
       <VStack spacing={space.x3} modifiers={[frame({ maxWidth: Infinity })]}>
         {primary ? action(primary, 'borderedProminent') : null}
         {secondary ? action(secondary, 'bordered') : null}

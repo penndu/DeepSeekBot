@@ -3,6 +3,7 @@ import { testID } from '@expo/ui/jetpack-compose/modifiers';
 import { requireNativeView } from 'expo';
 
 import { searchAppBarHeight } from '../design/material-search';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { useStrings } from '../strings';
 import type { ChatsSearchBarProps, ChatsSearchResult } from './chats-search-bar';
@@ -29,11 +30,7 @@ export function ChatsSearchBar(props: ChatsSearchBarProps) {
   const t = useStrings();
   const theme = useDesignTheme();
   return (
-    <Host
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
-      style={{ flex: 1, height: searchAppBarHeight(theme.fontScale) }}
-    >
+    <Host {...hostTheme(theme)} style={{ flex: 1, height: searchAppBarHeight(theme.fontScale) }}>
       <NativeSearchBar
         modifiers={[testID('chats-search-bar')]}
         autoExpand={props.autoExpand ?? false}

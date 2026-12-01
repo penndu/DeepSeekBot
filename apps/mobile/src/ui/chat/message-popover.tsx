@@ -14,7 +14,6 @@ import {
 import { spring } from '../design/motion';
 import { clampScaledIconSize } from '../design/scaled-icon-size';
 import { edge, radius, space } from '../design/tokens';
-import { islandStyle } from '../design/island';
 import { glassShadow, useDesignTheme, type DesignTheme } from '../design/theme';
 import { Text } from '../primitives/text';
 import { ChevronRightIcon, CopyIcon, ShareIcon } from '../shell/icons';
@@ -288,15 +287,15 @@ function MessageMenu({
       : Math.max(sizes.menuWidth, sizes.islandWidth),
     screen - space.x4 * 2,
   );
-  const islands = Platform.OS === 'android';
+  const android = Platform.OS === 'android';
   const card = {
     position: 'absolute' as const,
-    ...(islands
-      ? islandStyle(theme)
+    ...(android
+      ? { backgroundColor: theme.color.elevated }
       : { backgroundColor: theme.layer.sheet.fill, boxShadow: glassShadow(theme.scheme) }),
     overflow: 'hidden' as const,
   };
-  const rowFill = islands ? theme.layer.raised : theme.layer.sheet;
+  const rowFill = android ? theme.layer.raised : theme.layer.sheet;
   return (
     <View style={{ flex: 1, backgroundColor: theme.scrim }}>
       <Pressable
@@ -437,7 +436,7 @@ function MessageMenu({
                     style={({ pressed }) => ({
                       minHeight: theme.touch,
                       paddingVertical: space.x3,
-                      flexDirection: islands ? 'row-reverse' : 'row',
+                      flexDirection: android ? 'row-reverse' : 'row',
                       alignItems: 'center',
                       gap: space.x4,
                       paddingHorizontal: space.x5,

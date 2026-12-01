@@ -31,7 +31,7 @@ export function CardLine({
           flexDirection: 'row',
           alignItems: 'center',
           gap: space.x3,
-          backgroundColor: theme.color.surface,
+          backgroundColor: theme.tone.bubbleBot.fill,
           borderWidth: focused ? edge.focus : 0,
           borderColor: theme.color.accent,
         }}
