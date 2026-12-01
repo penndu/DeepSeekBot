@@ -2,10 +2,11 @@ import { expect, it } from 'vitest';
 import { runChannelRemovalGate } from '../team-security-channel-removal-gate.mjs';
 import { runScenarioAttempts } from '../team-security-scenario.mjs';
 
+const KEEPER = 'grace-qa';
 const refusal = (code) => ({ error: { code } });
 
 function fixture({ leak = false, restored = false, anyone = false } = {}) {
-  const inside = new Set(['bob']);
+  const inside = new Set([KEEPER]);
   const removed = new Set();
   const receipts = new Set();
   const posts = [];
@@ -22,11 +23,11 @@ function fixture({ leak = false, restored = false, anyone = false } = {}) {
       if (command === 'members') return roles.push(args.at(-1));
       if (command === 'group-create') return { channel: { id: 'channel' } };
       if (command === 'audit') return action === 'verify' ? { ok: true } : { records: audit };
-      if (command === 'message-search') return { hits: [] };
+      if (command === 'message-search') return { hits: canRead(as) ? posts : [] };
       if (command === 'channel-messages')
         return canRead(as) ? { messages: posts } : refusal('remote-access/denied');
       if (command !== 'channels') throw new Error(`unexpected ${args.join(' ')}`);
-      if (action === undefined) return { channels: [] };
+      if (action === undefined) return { channels: canRead(as) ? ['C12 room qa'] : [] };
       if (action === 'access') return { state: canRead(as) ? 'readable' : 'removed' };
       if (action === 'visibility') {
         visibility = id === 'channel' ? target : visibility;
@@ -38,14 +39,14 @@ function fixture({ leak = false, restored = false, anyone = false } = {}) {
         return {};
       }
       if (action === 'add-member') {
-        if (removed.has(target) && as !== 'bob') return refusal('channel-member-removed');
+        if (removed.has(target) && as !== KEEPER) return refusal('channel-member-removed');
         removed.delete(target);
         inside.add(target);
         return {};
       }
       if (as === undefined) return refusal('channel-not-found');
-      if (as !== 'bob') return anyone ? {} : refusal('permission-required');
-      if (target === 'bob') return refusal('channel-self-removal');
+      if (as !== KEEPER) return anyone ? {} : refusal('permission-required');
+      if (target === KEEPER) return refusal('channel-self-removal');
       if (flags[0] === '--preview') return { humanId: `${target}-id`, bots: [] };
       const key = flags[1];
       if (receipts.has(key)) return {};
@@ -64,7 +65,7 @@ async function run(options) {
     (check) =>
       runChannelRemovalGate(
         fixture(options),
-        { tag: 'qa', keeper: 'bob', witness: 'alice', creatorRole: 'creators' },
+        { tag: 'qa', witness: 'alice', creatorRole: 'creators' },
         check,
       ),
     1,

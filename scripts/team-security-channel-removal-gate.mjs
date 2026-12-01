@@ -5,7 +5,8 @@ const code = (value) => value?.error?.code;
 const refused = (value, expected) => code(value) === expected;
 const bare = (value, texts) => leakedValues(JSON.stringify(value ?? null), texts).length === 0;
 
-export async function runChannelRemovalGate(s, { tag, keeper, witness, creatorRole }, check) {
+export async function runChannelRemovalGate(s, { tag, witness, creatorRole }, check) {
+  const keeper = `grace-${tag}`;
   const username = `frank-${tag}`;
   const before = `SENTINEL-C12-BEFORE-${tag}`;
   const after = `SENTINEL-C12-AFTER-${tag}`;
@@ -14,14 +15,11 @@ export async function runChannelRemovalGate(s, { tag, keeper, witness, creatorRo
   const frank = (args, options) => as(username, args, options);
   const human = s.member(username, [creatorRole]);
   const humanId = human.humanId;
-  const manager = s.cli([
-    'roles',
-    'create',
-    '--name',
-    `C12 channels ${tag}`,
-    '--permissions',
-    'channels.manageAll',
-  ]).role.roleId;
+  const role = (label, permissions) =>
+    s.cli(['roles', 'create', '--name', `C12 ${label} ${tag}`, '--permissions', permissions]).role
+      .roleId;
+  const manager = role('channels', 'channels.manageAll');
+  s.member(keeper, [creatorRole, role('creators', 'channels.create')]);
   const setRoles = (...extra) =>
     s.cli(['members', 'roles', username, '--set', ['member', creatorRole, ...extra].join(',')]);
 
@@ -57,6 +55,11 @@ export async function runChannelRemovalGate(s, { tag, keeper, witness, creatorRo
       'the member reads the private Channel before removal',
       code(open.messages) === undefined && !bare(open.messages, [before]),
       code(open.messages),
+    );
+    check(
+      'the member finds it in search and in their Channel list before removal',
+      !bare(open.search, [before]) && !bare(open.list, [name]),
+      { search: code(open.search), list: code(open.list) },
     );
 
     const plain = remove(username, witness);

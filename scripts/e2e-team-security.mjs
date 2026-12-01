@@ -939,7 +939,6 @@ export async function main(argv = process.argv.slice(2)) {
         s,
         {
           tag,
-          keeper: fx.users.bob,
           witness: fx.users.alice,
           creatorRole: fx.roles.creators.roleId,
         },
