@@ -57,6 +57,7 @@ export function mountConfinement(ctx: Context, core: BotHarnessCore, dshHome: st
       () => memberConfinement.status(),
       () => memberConfinement.waitForStatus(),
     );
+    if (core.operationalDatabase.mode !== 'ready') return;
     ctx.effect(
       () =>
         memberConfinement.start((update) =>
