@@ -1,7 +1,11 @@
 import type { Appearance } from './appearance.js';
 import { clientSettings } from './client-settings-control.js';
 import type { DesktopNotificationPrefs } from './desktop-notifications.js';
-import { preferenceSettingsDomain, type PreferenceLocale } from './preference-settings-control.js';
+import {
+  preferenceSettingsDomain,
+  type PreferenceDisplay,
+  type PreferenceLocale,
+} from './preference-settings-control.js';
 import type { ShortcutBindings } from './shortcut-bindings.js';
 import { shortcutSettingsDomain } from './shortcut-settings-control.js';
 
@@ -10,10 +14,11 @@ export function mountSelectedClientSettings(
   locale: PreferenceLocale,
   notifications: DesktopNotificationPrefs,
   shortcuts: ShortcutBindings,
+  display: PreferenceDisplay,
 ): () => void {
   const offPreferences = clientSettings.register(
     'preferences',
-    preferenceSettingsDomain(appearance, locale, notifications),
+    preferenceSettingsDomain(appearance, locale, notifications, display),
   );
   const offShortcuts = clientSettings.register('shortcuts', shortcutSettingsDomain(shortcuts));
   return () => {

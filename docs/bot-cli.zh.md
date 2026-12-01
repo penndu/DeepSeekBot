@@ -156,7 +156,7 @@ deepseekbot search <words>
 
 远端 Bot 会话复用现有 Profile、输入区「模型」「工作区授权」与审批控件，始终绑定该频道所属 Bot 与 Host，浏览环境筛选不能改变目标。对所属 Host 使用 `--host` 和 `--token-file`，先执行 `show <bot>`，再通过 `update <bot> --name <name> --expected-profile <profileFingerprint>` 改名。模型使用 `model-plan-customize` 或 `model-preset-apply`，传入已观察的 Bot 与预设修订。文件夹使用 `workspace-options`／`workspace-create`、`grants`、`grant-create` 和带 `--confirm` 的 `grant-revoke`；审批模板使用 `approval-template list --bot <bot>` 与 `approval-template-set`。修改后从同一 Host 读回 `show`、`model-plan`、`grants` 和所选模板，回执不确定时同样如此。这些操作不启用 Bot 协作或更改网络成员关系。Client 被移除或替换后，旧设置草稿不会借新授权重放，须关闭并重新打开 Bot 设置。远端文件夹使用目标 Host 的目录列表、正式 Workspace 创建和明确的授权确认。本机系统选择器保持不可用，不会回退到提供网页的 Host。
 
-本应用偏好只列出由既有设备本地所有者保存的 Client 外观、窗口缩放、环境外观、通知、快捷键和伙伴选项，导航与搜索均不包含 Host 选项。「更多设置」里的每个分区都在 Client 设置目录中声明自己的环境。界面设置（含窗口缩放）和「环境外观」都在「此设备」下，「环境外观」列出每台已配对的 Host。动效、Bot 模式图标和原生语言设置在「通用」下，作用于本机 Host，这些 Host 选项始终绑定提供当前网页的 Host。用 `host-look` 读回 Host 外观，用 `window-zoom-get` 读回窗口缩放。
+本应用偏好只列出由既有设备本地所有者保存的 Client 外观、窗口缩放、环境外观、通知、快捷键和伙伴选项，导航与搜索均不包含 Host 选项。「更多设置」里的每个分区都在 Client 设置目录中声明自己的环境。界面设置（含窗口缩放）和「环境外观」都在「此设备」下，「环境外观」列出每台已配对的 Host。动效在「聊天显示」下，Bot 模式图标在「外观」下，都只保存在这台设备。原生语言在「通用」下，作用于本机 Host。用 `host-look` 读回 Host 外观，用 `window-zoom-get` 读回窗口缩放。
 
 创建预设的结果尚未确认时，设置草稿不会再次发送创建请求。收到成功回执后会保留预设 ID，「检查已创建的预设」只重读同一 Host。没有回执时，先检查预设列表并放弃草稿，再选择下一步；名称相同不能证明请求成功。放弃不会撤销可能已完成的 Host 写入。
 
@@ -307,13 +307,7 @@ deepseekbot access-set <bot-id> --mode danger-full-access --scope chat --acknowl
 deepseekbot access-set <bot-id> --mode workspace-write
 deepseekbot settings botharness-client
 printf '{"assignmentConcurrencyLimit":3}' | deepseekbot settings-set botharness-client --patch-stdin
-printf '{"autoCollapseMessages":true}' | deepseekbot settings-set botharness-client --patch-stdin
-printf '{"showDeliveryReceipts":true}' | deepseekbot settings-set botharness-client --patch-stdin
-printf '{"showDmAvatar":true,"showOwnAvatar":true}' | deepseekbot settings-set botharness-client --patch-stdin
-printf '{"streamReplies":true}' | deepseekbot settings-set botharness-client --patch-stdin
-printf '{"sessionDetailLevel":"detailed","sessionCollapse":"nextInput","sessionFoldedReplies":"final"}' | deepseekbot settings-set botharness-client --patch-stdin
 printf '{"botHopLimit":128}' | deepseekbot settings-set botharness-client --patch-stdin
-printf '{"settingsPins":["models","auto-approval","devices"]}' | deepseekbot settings-set botharness-client --patch-stdin
 printf '{"nativeSessionAttention":false}' | deepseekbot settings-set botharness-client --patch-stdin
 deepseekbot workspace-create /srv/bots/workspace
 deepseekbot group-create "Skill Lab" --member <bot-id> --member <bot-id>
@@ -2319,7 +2313,7 @@ echo '{"channel":{"id":"<channel-id>","direction":"below","ratio":0.4}}' | deeps
 echo '{"channel":{"id":"<channel-id>","move":{"panel":"schedules","target":"messages","direction":"below"}}}' | deepseekbot client-layout-set --client-id <id> --expected-revision <rev> --patch-stdin
 ```
 
-- **偏好。** 读取结果包含该 Client 的 `theme`，但主题只有一个写入入口：`appearance-set`，补丁为 `{"preference":"system|light|dark"}`（读取结果标为 `writeWith: "appearance-set"`）。补丁可包含 `locale`（`locale.available` 中的 id）和 `notifications: {"enabled": true|false}`；带 `theme` 时返回 `client-settings-invalid-input`，并在消息中指向 `appearance-set`。通知只保存在这个 Client。语言是 DSH 的语言选择，DSH 对整个 Host 保存它，所以读取结果标为 `scope: "host"`，这个 Host 的所有 Client 都会跟着变。命令不会弹出浏览器或系统的权限请求：开启通知时，若 Human 尚未在该 Client 允许，返回 `notification-permission-pending`；若 Client 已屏蔽，返回 `notification-permission-denied`；没有通知 API 时返回 `notification-unsupported`。这些情况下不会保存任何内容。
+- **偏好。** 读取结果包含该 Client 的 `theme`，但主题只有一个写入入口：`appearance-set`，补丁为 `{"preference":"system|light|dark"}`（读取结果标为 `writeWith: "appearance-set"`）。补丁可包含 `locale`（`locale.available` 中的 id）、`notifications: {"enabled": true|false}` 和 `display`；带 `theme` 时返回 `client-settings-invalid-input`，并在消息中指向 `appearance-set`。`display` 可包含 `sendKey`、`autoCollapseMessages`、`showDeliveryReceipts`、`showDmAvatar`、`showOwnAvatar`、`streamReplies`、`sessionDetailLevel`、`sessionCollapse`、`sessionFoldedReplies`、`motionPreference`、`botIcon` 和 `settingsPins`；有未知字段或无效值时，整个补丁以 `client-settings-invalid-input` 拒绝。显示偏好只保存在这个 Client。`settings botharness-client` 里的同名字段只供没有记录的浏览器读取一次，以及供旧 Client 使用；在那里修改，不会影响已有自己记录的 Client。通知只保存在这个 Client。语言是 DSH 的语言选择，DSH 对整个 Host 保存它，所以读取结果标为 `scope: "host"`，这个 Host 的所有 Client 都会跟着变。命令不会弹出浏览器或系统的权限请求：开启通知时，若 Human 尚未在该 Client 允许，返回 `notification-permission-pending`；若 Client 已屏蔽，返回 `notification-permission-denied`；没有通知 API 时返回 `notification-unsupported`。这些情况下不会保存任何内容。
 - **快捷键。** 读取结果列出每个稳定的操作 id，以及它当前的 `binding`（已停用时为 `null`）、`default`、是否 `custom`、显示用的 `text`、Client 的 `platform` 和 `reserved` 按键。补丁只改一个操作：`{"action","binding":{code,mod,alt,shift}}` 设置，`{"action","binding":null}` 停用，`{"action","reset":true}` 恢复默认。按键已被其他操作占用时返回 `shortcut-conflict`，并在消息中写出占用者，绝不会从对方那里抢走。其他情况分别返回 `shortcut-reserved`、`shortcut-needs-modifier` 和 `shortcut-action-unknown`。停用快速切换后不会退回旧的 Cmd/Ctrl+K。
 - **布局。** Client 处于 Bot 模式时可用。读取结果包含 `activeChannelId`、`gap`、`members`（`open`、`ratio`）、`global`（`mode`、`sideColumn`、`channelsWidth`，以及含 `heights` 的 `column`）、`rail`（`order`、`hidden`）和各 Channel 的布局 `channels`。每个 Channel 显示 `open`、`direction`、`ratio`、分屏树 `split` 和 `splitSaved`。补丁可包含 `global`（`column.heights` 把面板 id 设为 120–4000 像素，其他面板保持不变；`null` 删除该项）、`rail`、`gap`（0–16 的整数像素）、`members`（`open`、`ratio` 0.2–0.6；在群聊 Channel 中打开时会像界面一样关闭文件和收件箱）和一个 `channel`（`id`，以及 `open`、`direction`（`left`/`right`/`above`/`below`）、`ratio`（0.2–0.8）中的任意项）。`direction` 和 `ratio` 只用于没有已保存分屏的 Channel。`move`、`resize` 和 `split` 作用于读取结果中的 `split` 并保存它；Channel 有已保存的分屏后（`splitSaved: true`），只能用这三者之一修改：`move: {"panel","target","direction"}`（与拖动面板相同；`messages` 不动）、`resize: {"path","ratio"}`（`path` 是从根到某个分屏的 `0`/`1` 步骤，根为 `""`）或 `split`（面板相同的完整分屏树）。`split: null` 会删除已保存的分屏树，之后 `direction` 和 `ratio` 重新生效。修改非当前 Channel 不会切换过去，也不会改动其他 Channel 和已收起的面板。未知 Channel 返回 `layout-channel-unknown`。
 

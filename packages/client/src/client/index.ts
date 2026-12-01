@@ -304,6 +304,10 @@ export function apply(ctx: ClientContext): void {
   }, 'botharness: independent Window Companion owner');
   const prefs = new BotModePrefs(storage);
   ctx.effect(
+    () => (typeof window === 'undefined' ? () => {} : prefs.watchDevice(window)),
+    'botharness: device preferences from other tabs',
+  );
+  ctx.effect(
     () =>
       bindTobPresentation({
         bot: (slug) => store.getSnapshot().bots.find((bot) => bot.slug === slug),
@@ -369,6 +373,7 @@ export function apply(ctx: ClientContext): void {
             ctx.locale,
             desktopNotifications,
             shortcutBindings,
+            prefs.device,
           ),
     'botharness: selected-Client settings control',
   );

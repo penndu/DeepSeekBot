@@ -42,6 +42,9 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
   entry(HOST_LOOKS_SECTION, 'paintbrush', 'environment.settings.hostLooks', 'device', OWNER, [
     'host-look',
   ]),
+  entry('messaging', 'message-square', 'botSettings.section.messaging', 'device', ANYONE, [
+    'client-preferences-set',
+  ]),
   entry('notifications', 'bell', 'botSettings.section.notifications', 'device', ANYONE, [
     'client-preferences-set',
   ]),
@@ -58,7 +61,7 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'botSettings.section.general',
     'host',
     ['any', 'owner'],
-    ['client-preferences-set', 'settings-set', 'window-zoom-setup-enable', 'onboarding'],
+    ['client-preferences-set', 'window-zoom-setup-enable', 'onboarding'],
   ),
   entry(
     'model-providers',
@@ -99,9 +102,6 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
   entry('connectors', 'cable', 'botSettings.section.connectors', 'host', OWNER, [
     'connectors',
     'connector-key-set',
-  ]),
-  entry('messaging', 'message-square', 'botSettings.section.messaging', 'host', OWNER, [
-    'settings-set',
   ]),
   entry(
     'im-apps',

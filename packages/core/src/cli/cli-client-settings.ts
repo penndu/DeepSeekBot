@@ -1,7 +1,7 @@
 import { CliLiveError } from './cli-live-error.js';
 
 const DOMAINS = {
-  preferences: 'theme, locale and the Device Notification Preference',
+  preferences: 'theme, locale, the Device Notification Preference and display preferences',
   layout: 'global layout, gap, members panel and one Channel workspace layout',
   shortcuts: 'navigation shortcut bindings',
 } as const;
@@ -9,7 +9,7 @@ type Domain = keyof typeof DOMAINS;
 
 const PATCHES: Record<Domain, string> = {
   preferences:
-    'any of {"locale":"<locale.available id>","notifications":{"enabled":true|false}}; theme is written by appearance-set {"preference":"system|light|dark"}',
+    'any of {"locale":"<locale.available id>","notifications":{"enabled":true|false},"display":{...any field client-preferences-get lists under display}}; theme is written by appearance-set {"preference":"system|light|dark"}',
   layout:
     'any of {"global":{...},"rail":{...}} with keys from client-layout-get (global.column.heights sets panel ids to 120-4000 px or null), {"gap":0-16}, {"members":{"open":true|false,"ratio":0.2-0.6}}, plus {"channel":{"id":"<channel id>","open":true|false,"direction":"left|right|above|below","ratio":0.2-0.8}}; a Channel with splitSaved takes one of "move":{"panel","target","direction"}, "resize":{"path":"<0/1 steps>","ratio":0.2-0.8}, "split":<tree> or "split":null instead of direction/ratio',
   shortcuts:
@@ -23,7 +23,7 @@ export const CLIENT_SETTINGS_COMMANDS = (Object.keys(DOMAINS) as Domain[]).flatM
   },
   {
     command: `client-${domain}-set` as const,
-    description: `write ${domain === 'preferences' ? 'locale and the Device Notification Preference' : DOMAINS[domain]} to an explicit --client-id with --expected-revision; --patch-stdin takes ${PATCHES[domain]}`,
+    description: `write ${domain === 'preferences' ? 'locale, the Device Notification Preference and display preferences' : DOMAINS[domain]} to an explicit --client-id with --expected-revision; --patch-stdin takes ${PATCHES[domain]}`,
   },
 ]);
 

@@ -109,10 +109,6 @@ function general(): ReactElement {
   const noop = vi.fn();
   return createElement(GeneralSection as (props: Record<string, unknown>) => ReactElement, {
     t,
-    useBotModePrefs: (select: (value: object) => unknown) =>
-      select({ botIcon: 'mascot', motionPreference: 'system', effectiveMotion: 'full' }),
-    setBotIcon: noop,
-    setMotionPreference: noop,
     closeBotSettings: noop,
     actions: { resetOnboarding: noop },
     zoomSurface: { subscribe: () => noop, getSnapshot: () => null },
@@ -130,9 +126,6 @@ it('locks only the General controls that write the Host', async () => {
   vi.stubGlobal('fetch', async () => Response.json({ supported: true, enabled: false }));
   await render(true, general());
   expect(disabledOf(t('settings.language'))).toBe(true);
-  const choices = [...document.querySelectorAll<HTMLButtonElement>('[role="radio"], [role="tab"]')];
-  expect(choices).toHaveLength(7);
-  expect(choices.every((choice) => choice.disabled)).toBe(true);
   const free = [...document.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
   expect(free.map((item) => item.textContent)).toEqual([
     t('zoom.setup.enableAction'),
