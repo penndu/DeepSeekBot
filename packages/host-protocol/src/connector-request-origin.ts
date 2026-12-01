@@ -28,19 +28,11 @@ export function connectorMember(name: unknown, username: unknown): ConnectorSend
   };
 }
 
-export function connectorOriginShared(origin: ConnectorRequestOrigin): boolean {
-  return origin.kind === 'group' || (origin.kind === 'external' && origin.shared === true);
-}
-
-export function connectorSenderMixed(sender: ConnectorSender): boolean {
-  return sender.kind === 'several' || sender.kind === 'mixed';
-}
-
 function parseSender(value: unknown, place: ConnectorRequestOrigin['kind']): ConnectorSender {
   if (value === null || typeof value !== 'object' || !('kind' in value)) return { kind: 'unknown' };
   const { kind } = value;
-  if (kind === 'several' || kind === 'mixed' || kind === 'bot') return { kind };
-  if (place === 'external') return { kind: kind === 'outside' ? kind : 'unknown' };
+  if (kind === 'several' || kind === 'bot' || kind === 'outside') return { kind };
+  if (place === 'external') return { kind: 'unknown' };
   if (kind === 'owner') return { kind };
   if (kind !== 'member') return { kind: 'unknown' };
   return connectorMember(
@@ -55,13 +47,11 @@ export function parseConnectorRequestOrigin(value: unknown): ConnectorRequestOri
   const known = kind === 'group' || kind === 'dm' || kind === 'external';
   if (!known && kind !== 'ambiguous' && kind !== 'unknown') return undefined;
   const parsed = 'sender' in value ? parseSender(value.sender, kind) : undefined;
-  if (!known)
-    return { kind, ...(parsed && connectorSenderMixed(parsed) ? { sender: parsed } : {}) };
+  if (!known) return { kind, ...(parsed?.kind === 'several' ? { sender: parsed } : {}) };
   const name = connectorOriginLabel('name' in value ? value.name : undefined);
   return {
     kind,
     ...(name === undefined ? {} : { name }),
-    ...(kind === 'external' && 'shared' in value && value.shared === true ? { shared: true } : {}),
     ...(parsed === undefined ? {} : { sender: parsed }),
   };
 }
@@ -81,13 +71,12 @@ const copy = {
       outside: 'Outside sender',
       bot: 'Bot',
       several: 'Several people',
-      mixed: 'One person and a Bot',
       unknown: 'Unknown sender',
     },
     from: (detail: string) => `From ${detail}`,
     latest: (detail: string) => `Latest message from: ${detail}`,
     messages: (detail: string) => `Messages from: ${detail}`,
-    others: 'Others in this conversation may have asked.',
+    caveat: 'The Bot may be acting on earlier messages from others.',
   },
   zh: {
     conversation: {
@@ -95,7 +84,7 @@ const copy = {
       dm: '私聊',
       external: '外部会话',
       ambiguous: '多个会话',
-      unknown: '来源会话未知',
+      unknown: '未知会话',
     },
     sender: {
       owner: '你（Owner）',
@@ -103,13 +92,12 @@ const copy = {
       outside: '外部发件人',
       bot: 'Bot',
       several: '多人',
-      mixed: '一人和 Bot',
       unknown: '发件人未知',
     },
     from: (detail: string) => `来自${detail}`,
     latest: (detail: string) => `最新消息来自：${detail}`,
     messages: (detail: string) => `消息来自：${detail}`,
-    others: '这个会话中的其他人也可能提出了请求。',
+    caveat: 'Bot 也可能是在处理其他人更早的消息。',
   },
 };
 
@@ -131,7 +119,7 @@ export function connectorSenderText(
   if (sender === undefined) return undefined;
   const labels = copy[locale];
   const label = labels.sender[sender.kind];
-  if (connectorSenderMixed(sender)) return labels.messages(label);
+  if (sender.kind === 'several') return labels.messages(label);
   if (sender.kind !== 'member') return labels.latest(label);
   return labels.latest(
     [
@@ -141,9 +129,6 @@ export function connectorSenderText(
   );
 }
 
-export function connectorOthersText(
-  origin: ConnectorRequestOrigin,
-  locale: 'en' | 'zh',
-): string | undefined {
-  return connectorOriginShared(origin) ? copy[locale].others : undefined;
+export function connectorCaveatText(locale: 'en' | 'zh'): string {
+  return copy[locale].caveat;
 }

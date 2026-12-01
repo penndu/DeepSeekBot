@@ -9,7 +9,6 @@ import { hasChannelCallWindow } from '../channels/call-window.js';
 import { isBotDmChannel, type ChannelMessage, type ChannelRecord } from '../channels/channel.js';
 import { MAX_MESSAGE_PAGE, type ChannelStore } from '../channels/store.js';
 import { encodeChannelMessageCursor, prepareChannelMessageQuery } from '../channels/store-query.js';
-import { noteShown, type TurnSource } from './turn-sources.js';
 import type { GroupSendReview } from '../channels/send-review.js';
 import type {
   ChannelListEntry,
@@ -31,7 +30,6 @@ interface ChannelReadPorts {
     views: ChannelMessageView[],
     readAdmissions: Set<string>,
   ) => void;
-  turnSources: ReadonlyMap<string, TurnSource>;
 }
 
 type QueryPage = ChannelQueryPage & { cursorAfter(count: number): string | undefined };
@@ -355,7 +353,6 @@ export function createChannelReads(
           ...(input.limit === undefined ? {} : { limit: input.limit }),
         })
         .map((message) => viewOf(channel, message, humans));
-      noteShown(ports.turnSources.get(botSlug), readAdmissions, { messages });
       if (observeReads && input.observe !== false)
         ports.observeReadMessages(botSlug, messages, readAdmissions);
       return messages;
@@ -374,7 +371,6 @@ export function createChannelReads(
         const message = ports.channels.message(channel.id, messageId);
         if (message === undefined) throw new Error('channel_read: message not found');
         const view = viewOf(channel, message);
-        noteShown(ports.turnSources.get(botSlug), readAdmissions, { messages: [view] });
         const chunk = readModelContent(
           view,
           contentCursor,

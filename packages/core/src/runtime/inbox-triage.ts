@@ -80,7 +80,7 @@ export interface OrchestratorInboxTriage {
 }
 
 export interface InboxTriage {
-  openSummary(botSlug: string, options?: { limit?: number; shown?(id: string): void }): string;
+  openSummary(botSlug: string, limit?: number): string;
   openIds(botSlug: string): string[];
   access(input: {
     botSlug: string;
@@ -88,7 +88,6 @@ export interface InboxTriage {
     current: () => string[];
     changed: (channelId: string, messageId: string) => void;
     snoozed: () => void;
-    shown?: (ids: string[]) => void;
   }): OrchestratorInboxTriage;
 }
 
@@ -293,7 +292,7 @@ export function createInboxTriage(
     openIds(botSlug) {
       return openRows(botSlug, {}, 'inbox').map((row) => row.source_event_id);
     },
-    openSummary(botSlug, { limit = 5, shown } = {}) {
+    openSummary(botSlug, limit = 5) {
       const status = (ids: readonly string[]): string => {
         const rows = database.read(
           (db) =>
@@ -327,7 +326,6 @@ export function createInboxTriage(
       if (rows.length === 0) return '';
       const groups = group(rows);
       const lines = groups.slice(0, limit).map((entry) => {
-        shown?.(entry.ids[0]!);
         const where =
           entry.assignmentSessionId !== undefined
             ? `Assignment ${entry.assignmentSessionId}`
@@ -347,7 +345,7 @@ export function createInboxTriage(
         ...rest,
       ].join('\n');
     },
-    access({ botSlug, sessionId, current, changed, snoozed, shown }) {
+    access({ botSlug, sessionId, current, changed, snoozed }) {
       const notify = (ids: string[]) => {
         if (ids.length === 0) return;
         const rows = database.read(
@@ -530,16 +528,12 @@ export function createInboxTriage(
           );
         return { ids, byId };
       };
-      const confirmation = (rows: OpenRow[], token: string) => {
-        const sample = rows.slice(0, 5);
-        shown?.(sample.map((row) => row.source_event_id));
-        return {
-          outcome: 'confirm' as const,
-          count: rows.length,
-          token,
-          sample: sample.map((row) => `${row.source_event_id}: ${oneLine(row.body, 100)}`),
-        };
-      };
+      const confirmation = (rows: OpenRow[], token: string) => ({
+        outcome: 'confirm' as const,
+        count: rows.length,
+        token,
+        sample: rows.slice(0, 5).map((row) => `${row.source_event_id}: ${oneLine(row.body, 100)}`),
+      });
       return {
         current,
         list(input = {}) {
@@ -570,7 +564,6 @@ export function createInboxTriage(
           const remaining = start < 0 ? [] : groups.slice(start);
           const page = remaining.slice(0, limit);
           const last = page[page.length - 1];
-          shown?.(page.map((entry) => entry.ids[0]!));
           return {
             total: rows.length,
             snoozed: snoozedCount,

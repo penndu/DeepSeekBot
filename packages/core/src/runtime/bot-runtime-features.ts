@@ -850,7 +850,6 @@ export function createBotRuntimeFeatures(
     schedules: options.schedules,
     sourcePolicy,
     team,
-    turnSources,
   });
   const turnFailures = services.createTurnFailures({
     channels,

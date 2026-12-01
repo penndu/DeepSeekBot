@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import {
+  connectorCaveatText,
   connectorOriginLabel,
-  connectorOthersText,
   connectorRequestOriginText,
   connectorSenderText,
 } from '@botharness/host-protocol/connector-request-origin';
@@ -82,12 +82,11 @@ it('puts a Host label before every name', () => {
 it.each([
   [{ kind: 'external', sender: { kind: 'owner' } }, 'unknown'],
   [{ kind: 'external', sender: { kind: 'outside' } }, 'outside'],
-  [{ kind: 'group', sender: { kind: 'outside' } }, 'unknown'],
+  [{ kind: 'group', sender: { kind: 'outside' } }, 'outside'],
   [{ kind: 'group', sender: { kind: 'several', name: 'Lin' } }, 'several'],
   [{ kind: 'group', sender: 'Lin' }, 'unknown'],
   [{ kind: 'group', sender: { kind: 'newer-class' } }, 'unknown'],
   [{ kind: 'external', sender: { kind: 'bot' } }, 'bot'],
-  [{ kind: 'dm', sender: { kind: 'mixed' } }, 'mixed'],
 ])('reads the sender class of %o as %s', (value, kind) => {
   expect(origin(value)).toMatchObject({ sender: { kind } });
 });
@@ -109,9 +108,6 @@ it.each(['group', 'dm', 'external', 'ambiguous', 'unknown'] as const)(
     expect(several).toEqual({ kind, sender: { kind: 'several' } });
     expect(connectorSenderText(several, 'en')).toBe('Messages from: Several people');
     expect(connectorSenderText(several, 'zh')).toBe('消息来自：多人');
-    const mixed = origin({ kind, sender: { kind: 'mixed' } });
-    expect(connectorSenderText(mixed, 'en')).toBe('Messages from: One person and a Bot');
-    expect(connectorSenderText(mixed, 'zh')).toBe('消息来自：一人和 Bot');
   },
 );
 
@@ -121,17 +117,7 @@ it('adds no sender line when the Host recorded none', () => {
   expect(connectorSenderText(older, 'en')).toBeUndefined();
 });
 
-it.each([
-  [{ kind: 'group', sender: { kind: 'owner' } }, true],
-  [{ kind: 'external', shared: true, sender: { kind: 'outside' } }, true],
-  [{ kind: 'external', shared: 'yes', sender: { kind: 'outside' } }, false],
-  [{ kind: 'external', sender: { kind: 'outside' } }, false],
-  [{ kind: 'dm', shared: true, sender: { kind: 'owner' } }, false],
-])('says that others may have asked for %o: %s', (value, shared) => {
-  expect(connectorOthersText(origin(value), 'en')).toBe(
-    shared ? 'Others in this conversation may have asked.' : undefined,
-  );
-  expect(connectorOthersText(origin(value), 'zh')).toBe(
-    shared ? '这个会话中的其他人也可能提出了请求。' : undefined,
-  );
+it('keeps one caveat for every conversation', () => {
+  expect(connectorCaveatText('en')).toBe('The Bot may be acting on earlier messages from others.');
+  expect(connectorCaveatText('zh')).toBe('Bot 也可能是在处理其他人更早的消息。');
 });

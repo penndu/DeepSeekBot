@@ -1,16 +1,18 @@
+import { DatabaseSync } from 'node:sqlite';
 import { ToolCallId, type GenerateOptions } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import { expect, it, vi } from 'vitest';
 import { attachOperationalModule } from '../src/database/owner.js';
-import { createConnectorSources } from '../src/features/approvals/connector-request-source.js';
+import {
+  CONNECTOR_TURN_SOURCES_SQL,
+  createConnectorSources,
+} from '../src/features/approvals/connector-request-source.js';
 import { humanContext, OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
 import type { ExternalSource } from '../src/messaging/inbound.js';
-import { createCore, type BotHarnessCore } from '../src/plugin.js';
-import { turnShown } from '../src/runtime/turn-sources.js';
+import type { BotHarnessCore } from '../src/plugin.js';
 import { commitOwnerTransfer } from '../src/team/member-lifecycle.js';
 import { fixture, ownerCard, requestedOrigin, type Fixture } from './connector-request-fixture.js';
 import { deferred } from './deferred.js';
-import { createTempRoot } from './helpers.js';
 import { connectLarkApprovalFixture, fingerprint } from './lark-approval-fixtures.js';
 
 const ownerName = 'Host Owner';
@@ -107,14 +109,6 @@ function requestWhen(model: Fixture['model'], marker: string) {
   model.calls.unshift(wait);
 }
 
-function admissions(core: BotHarnessCore, change: string) {
-  attachOperationalModule(core.operationalDatabase, 'bot-inbox').transaction((db) =>
-    db.prepare(`UPDATE inbox_admissions SET ${change}`).run(),
-  );
-}
-
-const settled = "attempt_state = 'handled', opened_at = 'now', resolved_at = 'now'";
-
 const query = (sessionId: string) => ({
   sessionId: SessionId(sessionId),
   callId: ToolCallId('request'),
@@ -130,8 +124,8 @@ it.each([
   { posts: ['member', '@owner'], sender: { kind: 'several' } },
   { posts: ['@member', '@namesake'], sender: { kind: 'several' } },
   { posts: ['member', 'bea', '@owner'], sender: { kind: 'several' } },
-  { posts: ['bea', '@member'], sender: { kind: 'mixed' } },
-  { posts: ['@owner', '@bea'], sender: { kind: 'mixed' } },
+  { posts: ['bea', '@member'], sender: { kind: 'several' } },
+  { posts: ['@owner', '@bea'], sender: { kind: 'several' } },
   { posts: ['@bea'], sender: { kind: 'bot' } },
 ] as const)('classes the messages of a Group turn with $posts', async ({ posts, sender }) => {
   const { core } = await fixture();
@@ -187,108 +181,9 @@ it.each([
   }
 });
 
-it('counts a handled mention that the Open Inbox summary carries into the Owner DM', async () => {
-  const { core, model } = await fixture();
-  const { group, say } = team(core);
-  requestWhen(model, 'Check the inbox');
-  try {
-    await say('member', 'handled');
-    await core.runtime.whenIdle();
-    ownerDm(core, 'asked');
-    const card = await ownerCard(core);
-    expect(core.runtime.turnSourceEventIds?.('ada', card.sessionId)).toHaveLength(1);
-    expect(requestedOrigin(core, card)).toEqual({ kind: 'ambiguous', sender: { kind: 'several' } });
-    expect(core.channels.readMessages(group.id).map((message) => message.id)).toEqual(['handled']);
-  } finally {
-    await core.runtime.stopBot?.('ada');
-  }
-});
-
-it.each(['list', 'message', 'quote', 'inbox_history', 'inbox_list'] as const)(
-  'counts a message the Bot sees again through %s',
-  async (route) => {
-    const { core, model } = await fixture();
-    const { group, post, say } = team(core);
-    requestWhen(model, 'second-turn');
-    await post('member', 'earlier', { mention: false });
-    admissions(core, settled);
-    if (route === 'inbox_list')
-      model.beforeCall = async () =>
-        admissions(core, "resolved_at = NULL WHERE resolved_at = 'now'");
-    if (route === 'list' || route === 'message')
-      model.calls.unshift(() => ({
-        id: 'look',
-        name: 'channel_read',
-        args: { channel_id: group.id, ...(route === 'message' && { message_id: 'earlier' }) },
-      }));
-    const until = new Date().toISOString();
-    if (route === 'inbox_history' || route === 'inbox_list')
-      model.calls.unshift(() => ({ id: 'look', name: route, args: { until } }));
-    await new Promise((done) => setTimeout(done, 5));
-    try {
-      await say('owner', 'second-turn', route === 'quote' ? { quote: 'earlier' } : {});
-      const card = await ownerCard(core);
-      expect(core.runtime.turnSourceEventIds?.('ada', card.sessionId)).toHaveLength(1);
-      expect(requestedOrigin(core, card)).toEqual({
-        kind: 'group',
-        name: 'Group',
-        sender: { kind: 'several' },
-      });
-    } finally {
-      await core.runtime.stopBot?.('ada');
-    }
-  },
-);
-
-it.each(['recent messages', 'part of a long message'] as const)(
-  'counts a message an engine or a partial read shows as %s',
-  async (route) => {
-    const seen: unknown[] = [];
-    const core: BotHarnessCore = createCore({
-      dshHome: createTempRoot('connector-request-sender-'),
-      triageContinuation: false,
-      agents: {
-        async runOrchestrator(run) {
-          const sender = () =>
-            core.runtime.toolApprovalOrigin?.(query(run.sessionId))?.connectorRequestOrigin?.sender;
-          seen.push(sender());
-          if (route === 'recent messages') run.channels.read({ limit: 8, observe: false });
-          else run.channels.readModel({ messageId: 'earlier' });
-          seen.push(sender());
-        },
-        async runAssignment() {},
-        requestAssignment() {
-          throw new Error('Unexpected Assignment');
-        },
-        async close() {},
-      },
-    });
-    try {
-      core.registry.create({ slug: 'ada', displayName: 'Ada' });
-      const { group, say } = team(core);
-      await core.channels.appendMessage(humans.member, group.id, {
-        id: 'earlier',
-        at: new Date().toISOString(),
-        author: { kind: 'human' },
-        body: 'Ask for the inbox. '.repeat(2_000),
-      });
-      admissions(core, settled);
-      await say('owner', 'asked');
-      await core.runtime.whenIdle();
-      expect(seen).toEqual([{ kind: 'owner' }, { kind: 'several' }]);
-    } finally {
-      await core.runtime.close();
-      core.operationalDatabase.close();
-    }
-  },
-);
-
-it.each([
-  { posts: ['owner', 'member'], sender: { kind: 'several' } },
-  { posts: ['owner'], sender: undefined },
-] as const)(
-  'claims no latest message and sends no status when a snooze of $posts returns',
-  async ({ posts, sender }) => {
+it.each([[['owner', 'member']], [['owner']]] as const)(
+  'claims no latest message and sends no status when a snooze of %j returns',
+  async (posts) => {
     const { core, model } = await fixture();
     const { group, post } = team(core);
     requestWhen(model, '[Snooze returned]');
@@ -308,11 +203,7 @@ it.each([
     try {
       for (const author of posts) core.runtime.admitGroupMessage(group.id, `from-${author}`);
       const card = await ownerCard(core);
-      expect(requestedOrigin(core, card)).toEqual({
-        kind: 'group',
-        name: 'Group',
-        ...(sender && { sender }),
-      });
+      expect(requestedOrigin(core, card)).toEqual({ kind: 'group', name: 'Group' });
       expect(core.runtime.toolApprovalOrigin?.(query(card.sessionId))?.replyToOrigin).toBe(
         undefined,
       );
@@ -324,72 +215,119 @@ it.each([
   15_000,
 );
 
-it.each([false, true])(
-  'claims no latest message and sends no status in a triage turn (two Groups: %s)',
-  async (two) => {
-    const { core, model } = await fixture();
-    const { group, post } = team(core);
-    requestWhen(model, 'still open after your last turn. ');
-    await post('owner', 'asked');
-    const other = core.channels.createGroup(owner, { name: 'Other', members: ['ada'] });
-    core.team.channelAccess.addMember(owner, other.id, 'member');
-    if (two)
-      await core.channels.appendMessage(humans.member, other.id, {
-        id: 'elsewhere',
-        at: new Date().toISOString(),
-        author: { kind: 'human' },
-        body: '@Ada hello',
-        mentions: [{ botSlug: 'ada', label: 'Ada', start: 0, end: 4 }],
-      });
-    try {
-      core.runtime.admitGroupMessage(group.id, 'asked');
-      if (two) core.runtime.admitGroupMessage(other.id, 'elsewhere');
-      const card = await ownerCard(core);
-      expect(requestedOrigin(core, card)).toEqual(
-        two ? { kind: 'ambiguous', sender: { kind: 'several' } } : { kind: 'group', name: 'Group' },
-      );
-      expect(core.runtime.toolApprovalOrigin?.(query(card.sessionId))?.replyToOrigin).toBe(
-        undefined,
-      );
-      expect(core.channels.readMessages(group.id)).toHaveLength(1);
-    } finally {
-      await core.runtime.stopBot?.('ada');
-    }
-  },
-);
-
-it('counts a person who answered a question during the turn', async () => {
-  const { core } = await fixture();
+it('claims no latest message and sends no status in a triage turn', async () => {
+  const { core, model } = await fixture();
+  const { group, say } = team(core);
+  requestWhen(model, 'still open after your last turn. ');
   try {
-    ownerDm(core, 'asked');
+    await say('owner', 'asked');
     const card = await ownerCard(core);
-    const sender = () =>
-      core.runtime.toolApprovalOrigin?.(query(card.sessionId))?.connectorRequestOrigin?.sender;
-    core.runtime.noteAnswer?.(card.sessionId, { human: owner });
-    core.runtime.noteAnswer?.('another-session', { human: humanContext('member') });
-    expect(sender()).toEqual({ kind: 'owner' });
-    core.runtime.noteAnswer?.(card.sessionId, {
-      human: owner,
-      actor: {
-        platform: 'feishu',
-        bindingId: 'binding',
-        fingerprint,
-        actorId: 'ou_bob',
-        pairingId: 'pairing',
-        pairingRevision: 1,
-        conversationId: 'oc_private',
-        messageId: 'om_card',
-      },
-    });
-    expect(sender()).toEqual({ kind: 'several' });
+    expect(requestedOrigin(core, card)).toEqual({ kind: 'group', name: 'Group' });
+    expect(core.runtime.toolApprovalOrigin?.(query(card.sessionId))?.replyToOrigin).toBe(undefined);
+    expect(core.channels.readMessages(group.id)).toHaveLength(1);
   } finally {
     await core.runtime.stopBot?.('ada');
   }
 });
 
-it('does not count the Bot own message as another writer', async () => {
+it('counts a pending message the Bot reads in the same Group', async () => {
   const { core, model } = await fixture();
   const { group, say } = team(core);
+  const entered = deferred<void>();
+  const proceed = deferred<void>();
+  model.beforeCall = () => {
+    entered.resolve();
+    return proceed.promise;
+  };
+  model.calls.unshift(() => ({ id: 'look', name: 'channel_read', args: { channel_id: group.id } }));
+  try {
+    await say('owner', 'asked');
+    await entered.promise;
+    await say('member', 'only-read', { mention: false });
+    proceed.resolve();
+    const card = await ownerCard(core);
+    expect(core.runtime.turnSourceEventIds?.('ada', card.sessionId)).toHaveLength(1);
+    expect(requestedOrigin(core, card)).toEqual({
+      kind: 'group',
+      name: 'Group',
+      sender: { kind: 'several' },
+    });
+  } finally {
+    proceed.resolve();
+    await core.runtime.stopBot?.('ada');
+  }
+});
+
+function turnReader(core: BotHarnessCore) {
+  const database = attachOperationalModule(core.operationalDatabase, 'channels');
+  const source = createConnectorSources({
+    channels: core.channels,
+    database,
+    externalMessaging: undefined,
+    team: core.team,
+  });
+  return (ids: string[], steered: string[] = []) =>
+    source(
+      'ada',
+      {
+        sessionId: 'session',
+        eventIds: new Set(ids),
+        acceptedEventIds: new Set(ids),
+        readAdmissions: new Set(),
+        revisited: false,
+        inboundChannelId: undefined,
+        steeredChannelIds: new Set(steered),
+        memoryObservation: 'source-event',
+      },
+      owner,
+    );
+}
+
+function eventOf(core: BotHarnessCore, messageId: string) {
+  const row = attachOperationalModule(core.operationalDatabase, 'channels').read((db) =>
+    db
+      .prepare('SELECT source_event_id AS id FROM source_events WHERE message_id = ?')
+      .get(messageId),
+  );
+  return String(row?.['id']);
+}
+
+it.each([false, true])('reads a turn steered to another Channel: %s', async (steered) => {
+  const { core } = await fixture();
+  const { post } = team(core);
+  await post('owner', 'asked');
+  const asked = eventOf(core, 'asked');
+  const read = turnReader(core)([asked], steered ? ['elsewhere'] : []);
+  expect(read.display).toEqual(
+    steered ? { kind: 'ambiguous' } : { kind: 'group', name: 'Group', sender: { kind: 'owner' } },
+  );
+  expect(read.reply?.sourceEventId).toBe(steered ? undefined : asked);
+});
+
+it.each(['assignment-report', 'schedule', 'missing'])(
+  'claims neither conversation nor sender for a turn with a %s row',
+  async (kind) => {
+    const { core } = await fixture();
+    const { post } = team(core);
+    await post('owner', 'asked');
+    if (kind !== 'missing')
+      attachOperationalModule(core.operationalDatabase, 'channels').transaction((db) =>
+        db
+          .prepare(
+            `INSERT INTO source_events (source_event_id, source_kind, bot_slug, body, created_at, human_id)
+             VALUES ('row', ?, 'ada', 'Report', 'now', 'local-human')`,
+          )
+          .run(kind),
+      );
+    const read = turnReader(core)([eventOf(core, 'asked'), 'row']);
+    expect(read).toEqual({ display: { kind: 'unknown' } });
+  },
+);
+
+it('does not count the Bot own message as another writer', async () => {
+  const { core } = await fixture();
+  const { group, post } = team(core);
+  await post('owner', 'asked');
   await core.channels.appendMessage(owner, group.id, {
     id: 'own',
     at: new Date().toISOString(),
@@ -401,56 +339,128 @@ it('does not count the Bot own message as another writer', async () => {
       hop: 1,
     },
   });
-  model.calls.unshift(() => ({
-    id: 'look',
-    name: 'channel_read',
-    args: { channel_id: group.id, message_id: 'own' },
-  }));
-  try {
-    await say('owner', 'asked');
-    expect(requestedOrigin(core, await ownerCard(core))).toEqual({
-      kind: 'group',
-      name: 'Group',
-      sender: { kind: 'owner' },
+  const ids = ['asked', 'own'].map((id) => eventOf(core, id));
+  expect(turnReader(core)(ids).display).toMatchObject({ sender: { kind: 'owner' } });
+});
+
+it('offers no status target for a direct chat', async () => {
+  const { core } = await fixture();
+  team(core);
+  const dm = core.channels.getOrCreateDm(humans.member, 'ada', 'Ada');
+  if (!dm) throw new Error('Missing member DM');
+  await core.channels.appendMessage(humans.member, dm.id, {
+    id: 'private',
+    at: new Date().toISOString(),
+    author: { kind: 'human' },
+    body: 'Check the inbox',
+  });
+  expect(turnReader(core)([eventOf(core, 'private')])).toEqual({
+    display: {
+      kind: 'dm',
+      name: 'Ada',
+      sender: { kind: 'member', name: 'Member', username: 'lin' },
+    },
+  });
+});
+
+const actor = {
+  platform: 'feishu' as const,
+  bindingId: 'binding',
+  fingerprint,
+  actorId: 'ou_bob',
+  pairingId: 'pairing',
+  pairingRevision: 1,
+  conversationId: 'oc_private',
+  messageId: 'om_card',
+};
+it.each([
+  { name: 'an outside answer', asked: false, kind: 'outside', external: true },
+  { name: 'an Owner answer', asked: false, kind: 'owner', external: false },
+  { name: 'an outside answer after the Owner', asked: true, kind: 'several', external: true },
+])('classes $name in a Group as $kind', async ({ asked, kind, external }) => {
+  const { core } = await fixture();
+  const { group, post } = team(core);
+  if (asked) await post('owner', 'asked');
+  await core.channels.appendMessage(owner, group.id, {
+    id: 'answer',
+    at: new Date().toISOString(),
+    author: { kind: 'human' },
+    body: 'Use the inbox',
+    userQuestionResolution: {
+      requestMessageId: 'question',
+      state: 'answered',
+      answers: [],
+      decidedBy: { humanId: owner.humanId },
+      ...(external && { actor }),
+    },
+  });
+  const ids = [...(asked ? ['asked'] : []), 'answer'].map((id) => eventOf(core, id));
+  expect(turnReader(core)(ids).display).toMatchObject({ kind: 'group', sender: { kind } });
+});
+
+it.each([
+  { by: 'owner', asked: false, kind: 'unknown' },
+  { by: 'owner', asked: true, kind: 'unknown' },
+  { by: 'member', asked: false, kind: 'member' },
+] as const)(
+  'classes a later answer stored for the $by as $kind (after a member: $asked)',
+  async ({ by, asked, kind }) => {
+    const { core } = await fixture();
+    const { group, post } = team(core);
+    if (asked) await post('member', 'asked');
+    await core.channels.appendMessage(humans[by], group.id, {
+      id: 'question:accepted-answer',
+      at: new Date().toISOString(),
+      author: { kind: 'human' },
+      body: 'Use the inbox',
     });
+    const ids = [...(asked ? ['asked'] : []), 'question:accepted-answer'].map((id) =>
+      eventOf(core, id),
+    );
+    expect(turnReader(core)(ids).display).toMatchObject({ sender: { kind } });
+  },
+);
+
+it('reads live rows by primary key', async () => {
+  const { core } = await fixture();
+  const plan = attachOperationalModule(core.operationalDatabase, 'channels').read((db) =>
+    db.prepare(`EXPLAIN QUERY PLAN ${CONNECTOR_TURN_SOURCES_SQL}`).all('[]'),
+  );
+  const steps = plan.map((step) => String(step['detail']));
+  expect(steps.filter((step) => step.startsWith('SCAN'))).toEqual([
+    expect.stringMatching(/^SCAN live VIRTUAL TABLE/u),
+  ]);
+  expect(steps).toContainEqual(
+    expect.stringMatching(/^SEARCH e USING INDEX sqlite_autoindex_source_events_1 /u),
+  );
+});
+
+it('reads the live rows once per request and again only when the turn grows', async () => {
+  const prepare = vi.spyOn(DatabaseSync.prototype, 'prepare');
+  const reads = () =>
+    prepare.mock.calls.filter(([sql]) => sql === CONNECTOR_TURN_SOURCES_SQL).length;
+  const { bridge, core } = await fixture();
+  const { group, say } = team(core);
+  try {
+    await say('member', 'asked');
+    const { channelId, messageId, sessionId } = await ownerCard(core);
+    await vi.waitFor(() => expect(core.channels.readMessages(group.id)).toHaveLength(2), {
+      timeout: 5_000,
+    });
+    expect(reads()).toBe(1);
+    await say('namesake', 'steered');
+    await vi.waitFor(
+      () => expect(core.runtime.turnSourceEventIds?.('ada', sessionId)).toHaveLength(2),
+      { timeout: 5_000 },
+    );
+    expect(
+      await bridge(owner).connectorRequestDecide({ channelId, messageId, choice: 'deny' }),
+    ).toMatchObject({ ok: true });
+    await core.runtime.whenIdle();
+    expect(reads()).toBe(2);
   } finally {
     await core.runtime.stopBot?.('ada');
   }
-});
-
-it.each([false, true])('reads a turn steered to another Channel: %s', async (steered) => {
-  const { core } = await fixture();
-  const { group, post } = team(core);
-  await post('owner', 'asked');
-  const database = attachOperationalModule(core.operationalDatabase, 'channels');
-  const source = database.read((db) =>
-    db.prepare("SELECT source_event_id AS id FROM source_events WHERE message_id = 'asked'").get(),
-  );
-  const asked = String(source?.['id']);
-  const read = createConnectorSources({
-    channels: core.channels,
-    database,
-    externalMessaging: undefined,
-    team: core.team,
-  })(
-    'ada',
-    {
-      sessionId: 'session',
-      eventIds: new Set([asked]),
-      acceptedEventIds: new Set([asked]),
-      readAdmissions: new Set(),
-      shown: turnShown(),
-      revisited: false,
-      inboundChannelId: group.id,
-      steeredChannelIds: new Set(steered ? ['elsewhere'] : []),
-      memoryObservation: 'source-event',
-    },
-    owner,
-  );
-  expect(read.display).toEqual(
-    steered ? { kind: 'ambiguous' } : { kind: 'group', name: 'Group', sender: { kind: 'owner' } },
-  );
-  expect(read.reply?.sourceEventId).toBe(steered ? undefined : asked);
 });
 
 type SourceEvent = ExternalSource['event'];
@@ -462,15 +472,11 @@ it.each([
   },
   {
     second: { actor: { kind: 'bot', id: 'cli_bot' } },
-    origin: { kind: 'external', sender: { kind: 'mixed' } },
+    origin: { kind: 'external', sender: { kind: 'several' } },
   },
   {
     second: { fingerprint: 'b'.repeat(64) },
     origin: { kind: 'ambiguous', sender: { kind: 'several' } },
-  },
-  {
-    second: { conversation: { kind: 'group', id: 'oc_private' } },
-    origin: { kind: 'external', sender: { kind: 'outside' } },
   },
 ] satisfies Array<{ second: Partial<SourceEvent>; origin: unknown }>)(
   'classes a second Lark message with $second',
@@ -554,92 +560,22 @@ it('claims neither conversation nor sender when one Lark message is unreadable',
   }
 });
 
-it('marks a Lark group as a conversation that others share', async () => {
+it('classes a lone external Bot as a Bot', async () => {
   const { core } = await fixture();
   const lark = await connectLarkApprovalFixture(core, { ordinaryRole: true });
   const { inbound } = core.externalMessaging;
   const read = inbound.readShared.bind(inbound);
   vi.spyOn(inbound, 'readShared').mockImplementation((botSlug, id) => {
     const source = read(botSlug, id);
-    return {
-      ...source,
-      event: {
-        ...source.event,
-        conversation: { kind: 'group', id: 'oc_private', name: 'Project' },
-      },
-    };
+    return { ...source, event: { ...source.event, actor: { kind: 'bot', id: 'cli_bot' } } };
   });
   try {
     await lark.text('Check the inbox');
-    expect(requestedOrigin(core, await ownerCard(core))).toEqual({
+    expect(requestedOrigin(core, await ownerCard(core))).toMatchObject({
       kind: 'external',
-      name: 'Project',
-      shared: true,
-      sender: { kind: 'outside' },
+      sender: { kind: 'bot' },
     });
   } finally {
     await core.runtime.stopBot?.('ada');
   }
 });
-
-it.each(['bridge_read', 'bridge_context'] as const)(
-  'counts an earlier Lark sender the Bot reads again with %s',
-  async (tool) => {
-    const { core, model } = await fixture();
-    const lark = await connectLarkApprovalFixture(core, { ordinaryRole: true });
-    requestWhen(model, 'Second message');
-    await lark.text('First message');
-    await core.runtime.whenIdle();
-    const first = core.attention
-      .list({ botSlug: 'ada' })
-      .items.find((item) => item.sourceKind === 'bridge-message');
-    if (!first) throw new Error('Missing Lark Source Event');
-    admissions(core, settled);
-    const { inbound } = core.externalMessaging;
-    const read = inbound.readShared.bind(inbound);
-    vi.spyOn(inbound, 'readShared').mockImplementation((botSlug, id) => {
-      const source = read(botSlug, id);
-      return id === first.id
-        ? { ...source, event: { ...source.event, actor: { kind: 'user', id: 'ou_bob' } } }
-        : source;
-    });
-    const context = vi.spyOn(inbound, 'context').mockResolvedValue({
-      scope: 'retained',
-      messages: [
-        {
-          sourceEventId: first.id,
-          messageId: 'om_first',
-          senderId: 'ou_bob',
-          at: new Date().toISOString(),
-          text: 'First message',
-        },
-      ],
-      omitted: 0,
-      incomplete: false,
-      coverage: 'retained-local-sources',
-    });
-    const request = model.calls.shift()!;
-    model.calls.push(
-      () => ({
-        id: 'look',
-        name: tool,
-        args: {
-          source_event_id: first.id,
-          ...(tool === 'bridge_context' && { scope: 'retained' }),
-        },
-      }),
-      request,
-    );
-    try {
-      await lark.text('Second message');
-      const card = await ownerCard(core);
-      if (tool === 'bridge_context') expect(context).toHaveBeenCalled();
-      expect(requestedOrigin(core, card)).toMatchObject({
-        kind: 'external',
-        sender: { kind: 'several' },
-      });
-    } finally {
-      await core.runtime.stopBot?.('ada');
-    }
-  },
-);

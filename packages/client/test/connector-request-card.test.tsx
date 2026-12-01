@@ -63,6 +63,8 @@ const account = {
   account: { accountId: 'acc-1', label: 'Work mail', holder: 'shared' as const },
 };
 
+const caveat = 'The Bot may be acting on earlier messages from others.';
+
 function withOrigin(
   connectorRequestOrigin: NonNullable<
     ChannelMessage['toolApprovalRequest']
@@ -70,10 +72,11 @@ function withOrigin(
 ): ChannelMessage {
   const message = request(account);
   if (message.toolApprovalRequest === undefined) throw new Error('Missing fixture request');
+  const { connectorRequestOrigin: _origin, ...toolApprovalRequest } = message.toolApprovalRequest;
   return {
     ...message,
     toolApprovalRequest: {
-      ...message.toolApprovalRequest,
+      ...toolApprovalRequest,
       ...(connectorRequestOrigin && { connectorRequestOrigin }),
     },
   };
@@ -137,9 +140,7 @@ describe('connector request card', () => {
         expect(sender?.querySelector('bdi')?.textContent).toBe('You (Owner)');
         expect(sender?.textContent).toContain('@lin');
         expect(sender?.textContent).toContain('Latest message from');
-        expect(view.container.querySelector('.bh-connector-others')?.textContent).toBe(
-          'Others in this conversation may have asked.',
-        );
+        expect(view.container.querySelector('.bh-connector-caveat')?.textContent).toBe(caveat);
         expect(view.container.querySelector('team')).toBeNull();
         expect(view.button('Allow once')).toBeUndefined();
         await act(async () => view.button(label)!.click());
@@ -158,38 +159,45 @@ describe('connector request card', () => {
   });
 
   it.each([
-    ['owner', 'dm', 'Latest message from', 'You (Owner)', false],
-    ['outside', 'external', 'Latest message from', 'Outside sender', false],
-    ['bot', 'group', 'Latest message from', 'Bot', true],
-    ['several', 'group', 'Messages from', 'Several people', true],
-    ['mixed', 'group', 'Messages from', 'One person and a Bot', true],
-    ['unknown', 'group', 'Latest message from', 'Unknown sender', true],
-  ] as const)(
-    'labels messages from %s with the Host class',
-    async (kind, place, lead, label, others) => {
-      const view = await render(
-        withOrigin({ kind: place, name: 'Member', sender: { kind } }),
-        pendingActions(),
-      );
-      try {
-        const sender = view.container.querySelector('.bh-connector-sender');
-        expect(sender?.textContent).toBe(lead + label);
-        expect(sender?.querySelector('[data-tone]')?.textContent).toBe(label);
-        expect(sender?.querySelector('bdi')).toBeNull();
-        expect(view.container.querySelector('.bh-connector-others') !== null).toBe(others);
-      } finally {
-        await view.dispose();
-      }
-    },
-  );
-
-  it('warns about others in a shared external conversation', async () => {
+    ['outside', 'external', 'Latest message from', 'Outside sender'],
+    ['bot', 'group', 'Latest message from', 'Bot'],
+    ['several', 'group', 'Messages from', 'Several people'],
+    ['unknown', 'group', 'Latest message from', 'Unknown sender'],
+  ] as const)('labels messages from %s with the Host class', async (kind, place, lead, label) => {
     const view = await render(
-      withOrigin({ kind: 'external', shared: true, sender: { kind: 'outside' } }),
+      withOrigin({ kind: place, name: 'Member', sender: { kind } }),
       pendingActions(),
     );
     try {
-      expect(view.container.querySelector('.bh-connector-others')).not.toBeNull();
+      const sender = view.container.querySelector('.bh-connector-sender');
+      expect(sender?.textContent).toBe(lead + label);
+      expect(sender?.querySelector('[data-tone]')?.textContent).toBe(label);
+      expect(sender?.querySelector('bdi')).toBeNull();
+      expect(view.container.querySelector('.bh-connector-caveat')?.textContent).toBe(caveat);
+    } finally {
+      await view.dispose();
+    }
+  });
+
+  it('shows the Owner in a direct chat as plain text beside the caveat', async () => {
+    const view = await render(
+      withOrigin({ kind: 'dm', name: 'Ada', sender: { kind: 'owner' } }),
+      pendingActions(),
+    );
+    try {
+      const sender = view.container.querySelector('.bh-connector-sender');
+      expect(sender?.textContent).toBe('Latest message fromYou (Owner)');
+      expect(sender?.querySelector('[data-tone]')).toBeNull();
+      expect(view.container.querySelector('.bh-connector-caveat')?.textContent).toBe(caveat);
+    } finally {
+      await view.dispose();
+    }
+  });
+
+  it('shows the caveat on a card from an older Host', async () => {
+    const view = await render(withOrigin(undefined), pendingActions());
+    try {
+      expect(view.container.querySelector('.bh-connector-caveat')?.textContent).toBe(caveat);
     } finally {
       await view.dispose();
     }

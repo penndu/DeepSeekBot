@@ -8,8 +8,7 @@ import {
 } from '@botharness/host-client/approval-readers';
 import type { QuestionAnswer } from '@botharness/host-protocol/wire';
 import {
-  connectorOriginShared,
-  connectorOthersText,
+  connectorCaveatText,
   connectorRequestOriginText,
   connectorSenderText,
   parseConnectorRequestOrigin,
@@ -809,9 +808,8 @@ export async function runLiveCli(
       messages: result.messages.map((message) => {
         const request = message.toolApprovalRequest;
         const effects = request?.effects;
-        const origin =
-          request?.toolName === 'connector_request' &&
-          parseConnectorRequestOrigin(request.connectorRequestOrigin);
+        const connector = request?.toolName === 'connector_request';
+        const origin = connector && parseConnectorRequestOrigin(request.connectorRequestOrigin);
         return {
           ...message,
           ...(effects === undefined
@@ -822,6 +820,9 @@ export async function runLiveCli(
                   zh: toolEffectLabels(effects, 'zh'),
                 },
               }),
+          ...(connector && {
+            connectorCaveatLabels: { en: connectorCaveatText('en'), zh: connectorCaveatText('zh') },
+          }),
           ...(origin
             ? {
                 connectorRequestOriginLabels: {
@@ -832,12 +833,6 @@ export async function runLiveCli(
                   connectorSenderLabels: {
                     en: connectorSenderText(origin, 'en'),
                     zh: connectorSenderText(origin, 'zh'),
-                  },
-                }),
-                ...(connectorOriginShared(origin) && {
-                  connectorOthersLabels: {
-                    en: connectorOthersText(origin, 'en'),
-                    zh: connectorOthersText(origin, 'zh'),
                   },
                 }),
               }

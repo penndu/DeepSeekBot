@@ -208,7 +208,7 @@ it('shows the Owner card without status for a Human mention and a Bot mention in
     expect(core.runtime.turnSourceEventIds?.('ada', sessionId)).toHaveLength(2);
     expect(
       core.channels.message(channelId, messageId)?.toolApprovalRequest?.connectorRequestOrigin,
-    ).toEqual({ kind: 'ambiguous', sender: { kind: 'mixed' } });
+    ).toEqual({ kind: 'ambiguous', sender: { kind: 'several' } });
     expect(
       await bridge(owner).connectorRequestDecide({ channelId, messageId, choice: 'deny' }),
     ).toMatchObject({ ok: true });

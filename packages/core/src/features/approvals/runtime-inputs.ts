@@ -112,17 +112,27 @@ export function createRuntimeInputs(ports: RuntimeInputPorts) {
       return undefined;
     const origin: ToolApprovalOrigin = { kind: 'turn', channelId: channel.id };
     if (connectorOwner === undefined) return origin;
-    const currentSource = () => connectorSource(owner.botSlug, turn, connectorOwner);
-    const source = currentSource();
+    const live = () =>
+      [...turn.acceptedEventIds, 0, ...turn.readAdmissions, 0, ...turn.steeredChannelIds].join();
+    let readAt = live();
+    let source = connectorSource(owner.botSlug, turn, connectorOwner);
     origin.connectorRequestOrigin = source.display;
     const target = source.reply;
     if (target === undefined) return origin;
     const reply = connectorStatusReply(owner.botSlug, channel, target);
     if (reply === undefined) return origin;
+    const currentReply = () => {
+      const at = live();
+      if (at !== readAt) {
+        readAt = at;
+        source = connectorSource(owner.botSlug, turn, connectorOwner);
+      }
+      return source.reply;
+    };
     const current = () =>
       !ports.closed() &&
       ports.turnSources.get(owner.botSlug) === turn &&
-      currentSource().reply?.sourceEventId === target.sourceEventId;
+      currentReply()?.sourceEventId === target.sourceEventId;
     let queued = Promise.resolve();
     return {
       ...origin,

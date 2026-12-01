@@ -61,7 +61,7 @@ export function createActivityEvents({
     nativeSourceIds?: undefined,
     memoryObservation?: undefined,
     tobCliTurn?: undefined,
-    revisitedEventIds?: readonly string[],
+    revisited?: boolean,
   ) => Promise<void>;
   failureStreaks: Map<string, number>;
   noteAutomaticFailure: (
@@ -156,7 +156,7 @@ export function createActivityEvents({
         undefined,
         undefined,
         undefined,
-        [],
+        true,
       );
       failureStreaks.delete(botSlug);
     } catch (error) {
@@ -260,7 +260,7 @@ export function createActivityEvents({
         undefined,
         undefined,
         undefined,
-        due.map((row) => row.source_event_id),
+        true,
       );
       failureStreaks.delete(botSlug);
     } catch (error) {

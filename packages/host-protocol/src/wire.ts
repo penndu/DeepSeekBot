@@ -702,11 +702,11 @@ export interface HumanAttentionPage {
 }
 
 export type ConnectorSender =
-  | { kind: 'owner' | 'outside' | 'bot' | 'several' | 'mixed' | 'unknown' }
+  | { kind: 'owner' | 'outside' | 'bot' | 'several' | 'unknown' }
   | { kind: 'member'; name?: string; username?: string };
 
 export type ConnectorRequestOrigin =
-  | { kind: 'group' | 'dm' | 'external'; name?: string; shared?: true; sender?: ConnectorSender }
+  | { kind: 'group' | 'dm' | 'external'; name?: string; sender?: ConnectorSender }
   | { kind: 'ambiguous' | 'unknown'; sender?: ConnectorSender };
 
 export interface ToolApprovalRequestCard {

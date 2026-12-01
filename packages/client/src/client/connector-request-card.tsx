@@ -1,9 +1,5 @@
 import * as stylex from '@stylexjs/stylex';
 import { useState, type ReactElement } from 'react';
-import {
-  connectorOriginShared,
-  connectorSenderMixed,
-} from '@botharness/host-protocol/connector-request-origin';
 import type { ConnectorRequestOrigin, ConnectorSender } from '@botharness/host-protocol/wire';
 
 import {
@@ -43,13 +39,11 @@ const local = stylex.create({
   tags: { display: 'flex', flexWrap: 'wrap', gap: space.x1 },
 });
 
-const senderTone: Record<ConnectorSender['kind'], TagTone> = {
-  owner: 'info',
+const senderTone: Record<Exclude<ConnectorSender['kind'], 'owner'>, TagTone> = {
   member: 'neutral',
   outside: 'warning',
   bot: 'neutral',
   several: 'warning',
-  mixed: 'warning',
   unknown: 'warning',
 };
 
@@ -84,8 +78,14 @@ function ConnectorRequestSource({
       </span>
       {sender === undefined ? null : (
         <span {...hooked('bh-connector-sender', styles.caption, local.sender)}>
-          {t(`approval.connector.sender.${connectorSenderMixed(sender) ? 'from' : 'latest'}`)}
-          <Tag tone={senderTone[sender.kind]}>{t(`approval.connector.sender.${sender.kind}`)}</Tag>
+          {t(`approval.connector.sender.${sender.kind === 'several' ? 'from' : 'latest'}`)}
+          {sender.kind === 'owner' ? (
+            <span>{t('approval.connector.sender.owner')}</span>
+          ) : (
+            <Tag tone={senderTone[sender.kind]}>
+              {t(`approval.connector.sender.${sender.kind}`)}
+            </Tag>
+          )}
           {sender.kind !== 'member' ? null : (
             <>
               {sender.username === undefined ? null : <span>@{sender.username}</span>}
@@ -96,11 +96,9 @@ function ConnectorRequestSource({
           )}
         </span>
       )}
-      {!connectorOriginShared(origin) ? null : (
-        <span {...hooked('bh-connector-others', styles.caption)}>
-          {t('approval.connector.others')}
-        </span>
-      )}
+      <span {...hooked('bh-connector-caveat', styles.caption)}>
+        {t('approval.connector.caveat')}
+      </span>
     </>
   );
 }

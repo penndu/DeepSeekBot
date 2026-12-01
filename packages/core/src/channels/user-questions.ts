@@ -1,6 +1,6 @@
 import { TeamError } from '../team-policy/error.js';
 import type { ApprovalAuthority, ApprovalDecider } from '../team/approval-contract.js';
-import { humanContext, OWNER_HUMAN_CONTEXT, type HumanContext } from '../humans/context.js';
+import { OWNER_HUMAN_CONTEXT, type HumanContext } from '../humans/context.js';
 import type { Context } from '@deepseek-ai/cordis';
 import { randomUUID } from 'node:crypto';
 
@@ -161,11 +161,6 @@ export class ChannelUserQuestions {
     timed?: TimedQuestionPort,
     askChannel?: (sessionId: string) => string | undefined,
     private readonly approvals?: ApprovalAuthority,
-    private readonly answered: (
-      sessionId: string,
-      human: HumanContext,
-      actor: ToolApprovalActor | undefined,
-    ) => void = () => undefined,
   ) {
     this.#askChannel = askChannel;
     this.#channels = channels;
@@ -471,10 +466,7 @@ export class ChannelUserQuestions {
               phase = 'native-submit';
               const result = timed.answer(pending.sessionId, callId, answer);
               if (result !== 'accepted') timed.discardAnswer?.(pending.sessionId, callId);
-              else {
-                pending.answeringHuman = human;
-                this.answered(pending.sessionId, human, external?.actor);
-              }
+              else pending.answeringHuman = human;
               return result;
             } catch (error) {
               timed.discardAnswer?.(pending.sessionId, callId);
@@ -513,7 +505,6 @@ export class ChannelUserQuestions {
         phase = 'native-receipt';
         this.#timed?.recordAnswer?.(pending.sessionId, pending.callId, answer, human);
         pending.answeringHuman = human;
-        this.answered(pending.sessionId, human, external?.actor);
         pending.deferred = true;
         pending.submitted = true;
         this.#statusChanged(messageId, pending);
@@ -547,7 +538,6 @@ export class ChannelUserQuestions {
       this.#pending.delete(messageId);
       this.#publishAttention(pending.botSlug);
       pending.signal?.removeEventListener('abort', pending.abort);
-      this.answered(pending.sessionId, human, external?.actor);
       pending.resolve(answer);
       this.#statusChanged(messageId, pending);
       this.#observe(messageId, pending, 'answered');
@@ -588,12 +578,6 @@ export class ChannelUserQuestions {
     this.#pending.delete(messageId);
     this.#publishAttention(botSlug);
     pending.signal?.removeEventListener('abort', pending.abort);
-    if (resolution.decidedBy !== undefined)
-      this.answered(
-        pending.sessionId,
-        humanContext(resolution.decidedBy.humanId),
-        resolution.actor,
-      );
     pending.resolve({ answers: resolution.answers });
     this.#statusChanged(messageId, pending);
     this.#observe(messageId, pending, 'answered');

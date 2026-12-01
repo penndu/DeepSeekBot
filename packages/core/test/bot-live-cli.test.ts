@@ -976,22 +976,18 @@ describe('live CLI over the authenticated DSH carrier', () => {
         en: 'Latest message from: Member @lin · \u2068You (Owner)\u2069',
         zh: '最新消息来自：成员 @lin · \u2068You (Owner)\u2069',
       },
-      connectorOthersLabels: {
-        en: 'Others in this conversation may have asked.',
-        zh: '这个会话中的其他人也可能提出了请求。',
-      },
     });
     expect(mixed).toMatchObject({
       connectorRequestOriginLabels: { en: 'From Several conversations', zh: '来自多个会话' },
       connectorSenderLabels: { en: 'Messages from: Several people', zh: '消息来自：多人' },
     });
-    expect(mixed).not.toHaveProperty('connectorOthersLabels');
-    for (const message of [older, other])
-      for (const label of [
-        'connectorRequestOriginLabels',
-        'connectorSenderLabels',
-        'connectorOthersLabels',
-      ])
-        expect(message).not.toHaveProperty(label);
+    for (const message of [group, mixed, older])
+      expect(message.connectorCaveatLabels).toEqual({
+        en: 'The Bot may be acting on earlier messages from others.',
+        zh: 'Bot 也可能是在处理其他人更早的消息。',
+      });
+    for (const label of ['connectorRequestOriginLabels', 'connectorSenderLabels'])
+      for (const message of [older, other]) expect(message).not.toHaveProperty(label);
+    expect(other).not.toHaveProperty('connectorCaveatLabels');
   });
 });

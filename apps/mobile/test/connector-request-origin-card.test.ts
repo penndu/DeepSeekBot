@@ -91,8 +91,8 @@ it.each([
   const view = await render(origin);
   expect(part(view, 'connector-sender')).toBe(expected);
   expect(part(view, 'connector-request-origin')).toMatch(/^From /u);
-  expect(part(view, 'connector-others')).toBe(
-    origin.kind === 'group' ? 'Others in this conversation may have asked.' : undefined,
+  expect(part(view, 'connector-caveat')).toBe(
+    'The Bot may be acting on earlier messages from others.',
   );
   expect(part(view, 'connector-request-reason')).toBe('Find the March invoice');
 });
@@ -104,14 +104,10 @@ it('shows the sender class in Chinese', async () => {
   expect(part(view, 'connector-request-origin')).toBe('来自私聊 · \u2068Ada\u2069');
 });
 
-it('tells the Owner in Chinese that others in a Lark group may have asked', async () => {
+it('shows the caveat in Chinese on a card without an origin', async () => {
   act(() => interfacePreferences.setLanguage('zh'));
-  const view = await render({
-    kind: 'external',
-    name: 'Project',
-    shared: true,
-    sender: { kind: 'several' },
-  });
-  expect(part(view, 'connector-sender')).toBe('消息来自：多人');
-  expect(part(view, 'connector-others')).toBe('这个会话中的其他人也可能提出了请求。');
+  const view = await render(undefined);
+  expect(part(view, 'connector-sender')).toBeUndefined();
+  expect(part(view, 'connector-request-origin')).toBe('来自未知会话');
+  expect(part(view, 'connector-caveat')).toBe('Bot 也可能是在处理其他人更早的消息。');
 });
