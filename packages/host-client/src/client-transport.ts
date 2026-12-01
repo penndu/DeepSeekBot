@@ -6,6 +6,7 @@ export function createHostTransport(options: HostClientOptions) {
   const open = () => ({
     carrier: encryptedCarrier({
       raw: options.carrier,
+      direct: options.direct === true,
       ...(options.member ? { trustedHttpsOrigins: options.routes } : {}),
       hostId: options.hostId ?? '',
       credential: options.credential,
@@ -23,6 +24,13 @@ export function createHostTransport(options: HostClientOptions) {
     carrier,
     get current() {
       return current;
+    },
+    reopen() {
+      if (current.reads.signal.aborted) current = open();
+    },
+    close() {
+      current.reads.abort();
+      current.carrier.close();
     },
     replace() {
       current.reads.abort();

@@ -40,7 +40,7 @@ export function nativeCarrier(): HostCarrier {
     transportFailure,
     ...(directSupported && directNative
       ? {
-          openDirect: (signal, iceServers) =>
+          openDirect: (signal, iceServers, lifetime) =>
             openDirectChannel({
               native: directNative,
               id: Array.from(getRandomBytes(8), (byte) => byte.toString(16).padStart(2, '0')).join(
@@ -48,6 +48,7 @@ export function nativeCarrier(): HostCarrier {
               ),
               signal,
               iceServers,
+              lifetime,
             }),
         }
       : {}),

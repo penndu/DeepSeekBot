@@ -7,6 +7,7 @@ import type { LiveActivity } from 'expo-widgets';
 import { useSyncExternalStore } from 'react';
 import { hostSession, onHostRemoval } from './host-session';
 import { nativeCarrier } from './native-carrier';
+import { mobileTransportLog } from './mobile-transport-log';
 import { ActivityRequestFailed, createHostActivity } from '@botharness/host-client/live-activity';
 import { subscribeActivityHost } from './live-activity-routing';
 import {
@@ -67,7 +68,7 @@ export const requestActivitySession = createActivitySession({
       return supported() ? (await factory()).getInstances().map(adapt) : [];
     },
   },
-  remote: createHostActivity(nativeCarrier()),
+  remote: createHostActivity(nativeCarrier(), (work) => mobileTransportLog('live-activity', work)),
   storage: {
     async read() {
       const saved = file();

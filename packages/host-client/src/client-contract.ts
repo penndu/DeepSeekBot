@@ -207,6 +207,7 @@ export interface HostApiAnswer {
 }
 
 export interface HostClientOptions {
+  direct?: boolean;
   member?: HostMemberIdentity;
   routePreference?: string;
   routeOrder?: string[];

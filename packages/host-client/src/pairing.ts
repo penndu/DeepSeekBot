@@ -153,6 +153,7 @@ export async function revokePairing(options: {
 }): Promise<Unpairing> {
   let outcome: Unpairing = 'unreachable';
   const carrier = encryptedCarrier({
+    direct: false,
     raw: options.carrier,
     ...options.host,
     ...(options.host.member ? { trustedHttpsOrigins: options.host.routes } : {}),
@@ -212,6 +213,7 @@ export async function removeDevice(options: {
   if (options.deviceId === options.host.deviceId)
     return (await revokePairing(options)) === 'revoked' ? 'removed' : 'unreachable';
   const carrier = encryptedCarrier({
+    direct: false,
     raw: options.carrier,
     ...options.host,
     ...(options.host.member ? { trustedHttpsOrigins: options.host.routes } : {}),
@@ -373,6 +375,7 @@ export async function updatePairedRoutes(
     ...(privateRelay ? { privateRelay } : {}),
   };
   const carrier = encryptedCarrier({
+    direct: false,
     raw,
     hostId: host.hostId,
     credential: host.credential,

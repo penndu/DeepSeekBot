@@ -4,6 +4,7 @@ import type { HostCarrier, HostSocketEvents } from '@botharness/host-protocol/ca
 import {
   DIRECT_RETRY_MAX_MS,
   DIRECT_RETRY_MIN_MS,
+  DIRECT_STABLE_MS,
   encryptedCarrier,
 } from '@botharness/host-client/encrypted-carrier';
 import { ConnectChannel } from '@botharness/host-protocol/noise/channel';
@@ -14,9 +15,11 @@ const ORIGIN = 'https://host.deepseekbot.dev';
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.spyOn(Math, 'random').mockReturnValue(0);
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 function fakeHost(
@@ -179,14 +182,20 @@ it('negotiates a new direct link after the old one drops while the relay stays u
 
     host.drop('direct');
     await vi.advanceTimersByTimeAsync(DIRECT_RETRY_MIN_MS + 100);
+    expect(host.offers).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(DIRECT_RETRY_MIN_MS);
     expect(host.offers).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(DIRECT_STABLE_MS);
+    host.drop('direct');
+    await vi.advanceTimersByTimeAsync(DIRECT_RETRY_MIN_MS + 100);
+    expect(host.offers).toHaveLength(4);
     expect(await host.call()).toBe('direct');
   } finally {
     host.carrier.close?.();
   }
 });
 
-it('re-offers as soon as a relay reconnects after both links dropped', async () => {
+it('retries immediately once when the relay admits after both links drop', async () => {
   const host = fakeHost(() => 'answer');
   try {
     await host.call();
@@ -198,6 +207,10 @@ it('re-offers as soon as a relay reconnects after both links dropped', async () 
     await vi.advanceTimersByTimeAsync(10);
     expect(host.offers).toHaveLength(1);
     expect(await host.call()).toBe('relay');
+    await vi.advanceTimersByTimeAsync(10);
+    expect(host.offers).toHaveLength(2);
+    host.carrier.retryDirectNow(ORIGIN);
+    host.carrier.retryDirectNow(ORIGIN);
     await vi.advanceTimersByTimeAsync(10);
     expect(host.offers).toHaveLength(2);
     expect(await host.call()).toBe('direct');
@@ -270,4 +283,23 @@ it('cancels a pending retry when the carrier closes', async () => {
   host.carrier.close?.();
   await vi.advanceTimersByTimeAsync(DIRECT_RETRY_MAX_MS);
   expect(host.offers).toHaveLength(1);
+});
+
+it('uses a verified network event once when the old peer closes after verification', async () => {
+  const host = fakeHost(() => 'answer');
+  try {
+    await host.call();
+    await vi.advanceTimersByTimeAsync(10);
+    host.carrier.retryDirectNow(ORIGIN);
+    host.drop('direct');
+    await vi.advanceTimersByTimeAsync(10);
+    expect(host.offers).toHaveLength(2);
+    host.drop('direct');
+    await vi.advanceTimersByTimeAsync(DIRECT_RETRY_MIN_MS);
+    expect(host.offers).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(DIRECT_RETRY_MIN_MS);
+    expect(host.offers).toHaveLength(3);
+  } finally {
+    host.carrier.close();
+  }
 });

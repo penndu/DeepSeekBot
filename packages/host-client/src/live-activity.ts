@@ -23,42 +23,46 @@ export interface HostActivity {
     body?: Record<string, unknown>,
   ): Promise<Record<string, unknown>>;
 }
-export function createHostActivity(carrier: HostCarrier): HostActivity {
+export function createHostActivity(
+  carrier: HostCarrier,
+  run: <T>(work: () => Promise<T>) => Promise<T> = (work) => work(),
+): HostActivity {
   return {
-    async request(host, operation, body) {
-      const transport = encryptedCarrier({ raw: carrier, ...host });
-      try {
-        for (const route of host.routes) {
-          try {
-            const response = await transport.request(
-              `${route}/botharness-device/activity${operation === 'capability' ? '' : `/${operation}`}`,
-              {
-                method: operation === 'capability' ? 'GET' : 'POST',
-                headers: {
-                  authorization: `Device ${host.credential}`,
-                  'content-type': 'application/json',
+    request: (host, operation, body) =>
+      run(async () => {
+        const transport = encryptedCarrier({ raw: carrier, ...host, direct: false });
+        try {
+          for (const route of host.routes) {
+            try {
+              const response = await transport.request(
+                `${route}/botharness-device/activity${operation === 'capability' ? '' : `/${operation}`}`,
+                {
+                  method: operation === 'capability' ? 'GET' : 'POST',
+                  headers: {
+                    authorization: `Device ${host.credential}`,
+                    'content-type': 'application/json',
+                  },
+                  signal: AbortSignal.timeout(15_000),
+                  ...(operation === 'capability' ? {} : { body: JSON.stringify(body ?? {}) }),
                 },
-                signal: AbortSignal.timeout(15_000),
-                ...(operation === 'capability' ? {} : { body: JSON.stringify(body ?? {}) }),
-              },
-            );
-            const result: unknown = JSON.parse(await response.text());
-            if (!result || typeof result !== 'object' || Array.isArray(result))
-              throw new ActivityRequestFailed('activity-protocol-error');
-            const value = result as Record<string, unknown>;
-            if (response.status === 200) return value;
-            throw new ActivityRequestFailed(
-              typeof value['code'] === 'string' ? value['code'] : 'activity-unavailable',
-            );
-          } catch (error) {
-            if (error instanceof ConnectRefused) throw new ActivityRequestFailed(error.code);
-            if (error instanceof ActivityRequestFailed || isConnectRoute(route)) throw error;
+              );
+              const result: unknown = JSON.parse(await response.text());
+              if (!result || typeof result !== 'object' || Array.isArray(result))
+                throw new ActivityRequestFailed('activity-protocol-error');
+              const value = result as Record<string, unknown>;
+              if (response.status === 200) return value;
+              throw new ActivityRequestFailed(
+                typeof value['code'] === 'string' ? value['code'] : 'activity-unavailable',
+              );
+            } catch (error) {
+              if (error instanceof ConnectRefused) throw new ActivityRequestFailed(error.code);
+              if (error instanceof ActivityRequestFailed || isConnectRoute(route)) throw error;
+            }
           }
+          throw new ActivityRequestFailed('unreachable');
+        } finally {
+          transport.close();
         }
-        throw new ActivityRequestFailed('unreachable');
-      } finally {
-        transport.close?.();
-      }
-    },
+      }),
   };
 }
