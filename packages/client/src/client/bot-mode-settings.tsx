@@ -166,7 +166,7 @@ export function BotModeDefaultSetting({
         rootRef={mount}
         data={{ 'data-bot-mode-default': '' }}
         title={t('botMode.default.title')}
-        description={t('botMode.default.description')}
+        info={{ label: t('botMode.default.title'), text: t('botMode.default.description') }}
         control={
           <Select
             label={t('botMode.default.title')}
@@ -387,7 +387,7 @@ export function BotModeTemplateSettings({
       rootRef={mount}
       data={{ 'data-bot-mode-templates': '' }}
       title={t('botMode.templates.title')}
-      description={t('botMode.templates.description')}
+      info={{ label: t('botMode.templates.title'), text: t('botMode.templates.description') }}
       action={
         <Button
           size="sm"
