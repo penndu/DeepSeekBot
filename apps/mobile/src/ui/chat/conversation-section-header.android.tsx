@@ -1,6 +1,7 @@
 import { Host, Icon, IconButton, RNHostView, TopAppBar } from '@expo/ui/jetpack-compose';
 import { defaultMinSize, semantics, testID } from '@expo/ui/jetpack-compose/modifiers';
 
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { Text } from '../primitives/text';
 import type {
@@ -35,12 +36,7 @@ export function ConversationSectionHeader({
     </IconButton>
   );
   return (
-    <Host
-      matchContents={{ vertical: true }}
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
-      ignoreSafeAreaKeyboardInsets
-    >
+    <Host matchContents={{ vertical: true }} {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
       <TopAppBar
         windowInsets={{}}
         colors={{

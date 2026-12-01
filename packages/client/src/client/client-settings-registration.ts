@@ -9,7 +9,7 @@ import { AppearanceSection } from './appearance-settings.js';
 import { readBotColorScheme, subscribeBotColorScheme } from './bot-color-scheme.js';
 import { botIconMarkup } from './bot-icon.js';
 import { installBotNavIcon } from './bot-icon-nav.js';
-import { botModePrefsFace, type BotModePrefs } from './bot-mode-prefs.js';
+import { botModePrefsFace, devicePreferencesFace, type BotModePrefs } from './bot-mode-prefs.js';
 import { BOT_SETTINGS_SECTIONS, type BotSettings } from './bot-settings.js';
 import {
   AboutSection,
@@ -81,6 +81,10 @@ export function registerClientSettings(
     openTeamMembers?: (() => void) | undefined;
   },
 ): void {
+  ctx.effect(
+    () => (typeof window === 'undefined' ? () => {} : prefs.watchDevice(window)),
+    'botharness: device preferences from other tabs',
+  );
   ctx.inject(['configForms'], (settingsCtx) => {
     const scope = settingsCtx.configForms.get<BotModeSettings>(BOT_MODE_NAMESPACE);
     prefs.attach({
@@ -129,7 +133,6 @@ export function registerClientSettings(
           label: () => t('botSettings.section.general'),
           locale: LOCALE_NS,
           inject: () => ({
-            ...botModePrefsFace(prefs),
             actions,
             closeBotSettings: botSettings.close,
             zoomSurface,
@@ -154,7 +157,7 @@ export function registerClientSettings(
           children: {
             'botharness.settings.layout': { kind: 'list', scope: 'root' },
           },
-          inject: () => ({ appearance, wallpaper, zoomSurface }),
+          inject: () => ({ ...devicePreferencesFace(prefs), appearance, wallpaper, zoomSurface }),
         },
         AppearanceSection,
       ),
@@ -181,7 +184,7 @@ export function registerClientSettings(
           label: () => t('shortcuts.title'),
           locale: LOCALE_NS,
           inject: () => ({
-            ...botModePrefsFace(prefs),
+            ...devicePreferencesFace(prefs),
             shortcutBindings,
             shortcuts: ctx.shortcuts,
           }),
@@ -234,15 +237,10 @@ export function registerClientSettings(
         {
           name: 'botharness.settings.section',
           id: BOT_SETTINGS_SECTIONS.messaging,
-          order: 57,
+          order: 20,
           label: () => t('botSettings.section.messaging'),
           locale: LOCALE_NS,
-          inject: () => ({
-            ...botModePrefsFace(prefs),
-            call,
-            store,
-            onSaved: () => actions.refreshRoster(),
-          }),
+          inject: () => devicePreferencesFace(prefs),
         },
         MessagingSection,
       ),

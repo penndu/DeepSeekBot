@@ -1,20 +1,15 @@
-import { Column, RNHostView, Row, Text, useMaterialColors } from '@expo/ui/jetpack-compose';
 import {
-  Shapes,
-  background,
-  clickable,
-  clip,
-  defaultMinSize,
-  fillMaxWidth,
-  graphicsLayer,
-  padding,
-  paddingAll,
-  semantics,
-  selectable,
-  testID,
-  weight,
-} from '@expo/ui/jetpack-compose/modifiers';
-import type { ReactElement } from 'react';
+  Box,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuPopup,
+  type DropdownMenuPopupProps,
+  RNHostView,
+  SelectableDropdownMenuItem,
+  Text,
+} from '@expo/ui/jetpack-compose';
+import { fillMaxWidth, padding, semantics, testID } from '@expo/ui/jetpack-compose/modifiers';
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
 
 import { useDesignTheme } from '../design/theme';
 import { materialMenu } from '../design/tokens';
@@ -31,6 +26,33 @@ export type MaterialMenuItem = {
   testID?: string;
 };
 
+export function MaterialMenu({
+  expanded,
+  onDismissRequest,
+  properties,
+  modifiers,
+  trigger,
+  children,
+}: Pick<DropdownMenuPopupProps, 'onDismissRequest' | 'properties'> & {
+  expanded: boolean;
+  modifiers?: ComponentProps<typeof Box>['modifiers'];
+  trigger: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Box {...(modifiers === undefined ? {} : { modifiers })}>
+      {trigger}
+      <DropdownMenuPopup
+        expanded={expanded}
+        {...(onDismissRequest === undefined ? {} : { onDismissRequest })}
+        {...(properties === undefined ? {} : { properties })}
+      >
+        {children}
+      </DropdownMenuPopup>
+    </Box>
+  );
+}
+
 export function MaterialMenuGroup({
   items,
   header,
@@ -39,24 +61,14 @@ export function MaterialMenuGroup({
   header?: string | undefined;
 }) {
   const theme = useDesignTheme();
-  const colors = useMaterialColors();
   return (
-    <Column
-      modifiers={[
-        fillMaxWidth(),
-        graphicsLayer({
-          shadowElevation: materialMenu.elevation,
-          shape: Shapes.RoundedCorner(materialMenu.containerRadius),
-        }),
-        clip(Shapes.RoundedCorner(materialMenu.containerRadius)),
-        background(theme.scheme === 'dark' ? colors.surfaceContainerHigh : colors.surfaceContainer),
-        paddingAll(materialMenu.groupPadding),
-        testID('action-menu-group'),
-      ]}
+    <DropdownMenuGroup
+      containerColor={theme.color.elevated}
+      modifiers={[fillMaxWidth(), testID('action-menu-group')]}
     >
       {header === undefined ? null : (
         <Text
-          color={colors.onSurfaceVariant}
+          color={theme.color.muted}
           style={{ typography: 'titleSmall' }}
           modifiers={[
             fillMaxWidth(),
@@ -73,75 +85,74 @@ export function MaterialMenuGroup({
         </Text>
       )}
       {items.map((item, index) => {
-        const shape = item.selected
-          ? Shapes.RoundedCorner(materialMenu.outerItemRadius)
-          : Shapes.RoundedCorner({
-              topStart: index === 0 ? materialMenu.outerItemRadius : materialMenu.innerItemRadius,
-              topEnd: index === 0 ? materialMenu.outerItemRadius : materialMenu.innerItemRadius,
-              bottomStart:
-                index === items.length - 1
-                  ? materialMenu.outerItemRadius
-                  : materialMenu.innerItemRadius,
-              bottomEnd:
-                index === items.length - 1
-                  ? materialMenu.outerItemRadius
-                  : materialMenu.innerItemRadius,
-            });
-        return (
-          <Row
-            key={item.key}
-            verticalAlignment="center"
-            horizontalArrangement={{ spacedBy: materialMenu.iconLabelGap }}
-            modifiers={[
-              fillMaxWidth(),
-              clip(shape),
-              ...(item.selected ? [background(theme.layer.sheet.chosen)] : []),
-              ...(item.testID ? [testID(item.testID)] : []),
-              ...(item.disabled
-                ? []
-                : [
-                    item.selected === undefined
-                      ? clickable(item.onPress)
-                      : selectable(item.selected, item.onPress, 'radioButton'),
-                  ]),
-              semantics({ contentDescription: item.label }),
-              defaultMinSize({ minHeight: Math.max(theme.touch, materialMenu.itemHeight) }),
-              padding(
-                materialMenu.horizontalPadding,
-                materialMenu.verticalPadding,
-                materialMenu.horizontalPadding,
-                materialMenu.verticalPadding,
-              ),
-            ]}
-          >
-            {item.icon === undefined ? null : <RNHostView matchContents>{item.icon}</RNHostView>}
-            <Text
-              color={
-                item.disabled
-                  ? theme.color.subtle
-                  : item.selected
-                    ? theme.color.fg
-                    : item.destructive
-                      ? theme.color.danger
-                      : colors.onSurface
-              }
-              style={{ typography: 'labelLarge' }}
-              modifiers={[weight(1)]}
+        const position = { index, count: items.length };
+        const modifiers = [
+          fillMaxWidth(),
+          ...(item.testID ? [testID(item.testID)] : []),
+          semantics({ contentDescription: item.label }),
+        ];
+        const label = <Text style={{ typography: 'labelLarge' }}>{item.label}</Text>;
+        const icon =
+          item.icon === undefined ? null : <RNHostView matchContents>{item.icon}</RNHostView>;
+        if (item.selected === undefined)
+          return (
+            <DropdownMenuItem
+              key={item.key}
+              shape={position}
+              enabled={item.disabled !== true}
+              onClick={item.onPress}
+              modifiers={modifiers}
+              {...(item.destructive
+                ? {
+                    elementColors: {
+                      textColor: theme.color.danger,
+                      leadingIconColor: theme.color.danger,
+                    },
+                  }
+                : {})}
             >
-              {item.label}
-            </Text>
+              <DropdownMenuItem.Text>{label}</DropdownMenuItem.Text>
+              {icon === null ? null : (
+                <DropdownMenuItem.LeadingIcon>{icon}</DropdownMenuItem.LeadingIcon>
+              )}
+            </DropdownMenuItem>
+          );
+        return (
+          <SelectableDropdownMenuItem
+            key={item.key}
+            selected={item.selected}
+            shapes={position}
+            enabled={item.disabled !== true}
+            onClick={item.onPress}
+            modifiers={modifiers}
+            colors={{
+              containerColor: theme.color.elevated,
+              selectedContainerColor: theme.tone.special.fill,
+              selectedTextColor: theme.tone.special.ink,
+              selectedLeadingIconColor: theme.tone.special.ink,
+              selectedTrailingContentColor: theme.tone.special.ink,
+            }}
+          >
+            <SelectableDropdownMenuItem.Text>{label}</SelectableDropdownMenuItem.Text>
+            {icon === null ? null : (
+              <SelectableDropdownMenuItem.LeadingIcon>
+                {icon}
+              </SelectableDropdownMenuItem.LeadingIcon>
+            )}
             {item.selected ? (
-              <RNHostView matchContents>
-                <SystemSymbol
-                  name={{ ios: 'checkmark', android: 'check' }}
-                  color={theme.color.accent}
-                  size={materialMenu.iconSize}
-                />
-              </RNHostView>
+              <SelectableDropdownMenuItem.TrailingContent>
+                <RNHostView matchContents>
+                  <SystemSymbol
+                    name={{ ios: 'checkmark', android: 'check' }}
+                    color={theme.tone.special.ink}
+                    size={materialMenu.iconSize}
+                  />
+                </RNHostView>
+              </SelectableDropdownMenuItem.TrailingContent>
             ) : null}
-          </Row>
+          </SelectableDropdownMenuItem>
         );
       })}
-    </Column>
+    </DropdownMenuGroup>
   );
 }

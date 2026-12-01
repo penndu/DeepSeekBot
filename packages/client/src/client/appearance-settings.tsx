@@ -1,6 +1,7 @@
 import { AppearanceRecoverySettings } from './appearance-recovery-settings.js';
 import { WallpaperSettings } from './wallpaper-settings.js';
 import type { Wallpaper } from './wallpaper.js';
+import { BotIconSetting, type DeviceSettingRowProps } from './bot-mode-setting-rows.js';
 import { AppearanceMaterialSettings } from './appearance-material-settings.js';
 import { useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 import type { Appearance, AppearancePatch } from './appearance.js';
@@ -27,6 +28,7 @@ interface AppearanceOwners {
 
 export function AppearanceSection(
   props: { t: BotHarnessTranslate } & AppearanceOwners &
+    Partial<Pick<DeviceSettingRowProps, 'useBotModePrefs' | 'setBotIcon'>> &
     SettingsLayoutSlots & { clientOnly?: boolean },
 ): ReactElement {
   const { t, appearance, wallpaper, renderSlot } = props;
@@ -76,6 +78,15 @@ export function AppearanceSection(
           />
         </SettingsRow>
       </SettingsSection>
+      {props.useBotModePrefs === undefined || props.setBotIcon === undefined ? null : (
+        <SettingsSection title={t('general.section.icon')}>
+          <BotIconSetting
+            t={t}
+            useBotModePrefs={props.useBotModePrefs}
+            setBotIcon={props.setBotIcon}
+          />
+        </SettingsSection>
+      )}
       <WallpaperSettings owner={wallpaper} appearance={appearance} t={t} />
       <AppearanceMaterialSettings appearance={appearance} snapshot={theme} t={t} />
       {props.zoomSurface ? <WindowZoomSection surface={props.zoomSurface} t={t} /> : null}

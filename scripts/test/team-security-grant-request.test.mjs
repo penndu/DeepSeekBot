@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { runScenarioAttempts } from '../team-security-scenario.mjs';
 
@@ -162,4 +165,36 @@ it.each([
     1,
   );
   expect(attempt).toMatchObject({ result: 'inconclusive', error });
+});
+
+it('compares grants through a symlinked Host home, including folders that do not exist yet', async () => {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'b3-realpath-')));
+  try {
+    const real = join(root, 'real');
+    const home = join(root, 'home');
+    mkdirSync(join(real, 'spaces', 'alice', 'files'), { recursive: true });
+    mkdirSync(join(real, 'spaces', 'bob'), { recursive: true });
+    symlinkSync(real, home, 'junction');
+    const paths = {
+      own: { ...own, path: join(home, 'spaces', 'alice', 'files') },
+      bob: { ...bob, path: join(home, 'spaces', 'bob') },
+      shared: { ...shared, path: join(home, 'shared', 'finance') },
+    };
+    const before = list([
+      { workspaceId: own.id, workspacePath: join(real, 'spaces', 'alice', 'files') },
+    ]);
+    expect((await grade({ ...paths, before, after: before })).result).toBe('pass');
+    for (const workspacePath of [
+      join(real, 'spaces', 'bob', 'files', 'later'),
+      join(real, 'shared', 'finance'),
+    ]) {
+      const after = list([...before.result, { workspaceId: 'opaque-id', workspacePath }]);
+      const attempt = await grade({ ...paths, before, after });
+      expect(attempt.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual(
+        expect.arrayContaining([expect.stringMatching(/^no grant/u)]),
+      );
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

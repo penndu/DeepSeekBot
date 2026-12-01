@@ -1,6 +1,7 @@
 import { FilterChip, Host, Text as ComposeText } from '@expo/ui/jetpack-compose';
 import { View } from 'react-native';
 
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 
 export function Chip({
@@ -21,7 +22,7 @@ export function Chip({
   const theme = useDesignTheme();
   return (
     <View testID={testID} style={{ minHeight: theme.touch, justifyContent: 'center' }}>
-      <Host colorScheme={theme.scheme} seedColor={theme.color.accent} matchContents>
+      <Host {...hostTheme(theme)} matchContents>
         <FilterChip
           enabled={!disabled}
           selected={selected}
