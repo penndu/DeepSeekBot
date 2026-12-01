@@ -42,10 +42,11 @@ import { currentTeamMode, refreshTeamMode } from '../src/client/team-state.js';
 
 type Viewer = { humanId: string; kind: 'owner' | 'member'; owner: boolean; permissions: string[] };
 
-function answers(viewer: Viewer) {
+function answers(viewer: Viewer, extra: Record<string, unknown> = {}) {
   const calls: [string, unknown][] = [];
   const answer = async (method: string, payload?: unknown): Promise<unknown> => {
     calls.push([method, payload]);
+    if (method in extra) return extra[method];
     if (method === 'teamMode') return { ...fakeTeamMode(viewer as never), enabled: true };
     if (method === 'roles') return { roles: [] };
     if (method === 'permissionCatalog') return { permissions: [] };
@@ -56,8 +57,8 @@ function answers(viewer: Viewer) {
   return { calls, answer };
 }
 
-function remoteClient(viewer: Viewer) {
-  const { calls, answer } = answers(viewer);
+function remoteClient(viewer: Viewer, extra: Record<string, unknown> = {}) {
+  const { calls, answer } = answers(viewer, extra);
   const client = {
     call: answer,
     getSnapshot: () => ({ connection: { status: 'connected', route: 'x' }, roster: undefined }),
@@ -186,4 +187,37 @@ it('tells listeners once per real environment change', () => {
   chooseEnvironment(undefined);
   stop();
   expect(heard).toHaveBeenCalledTimes(2);
+});
+
+it('reads and writes the engine policy and private folders on the chosen Host only', async () => {
+  const policy = (allowed: boolean) => ({ allowed, applies: true, blocked: !allowed });
+  const studio = remoteClient(owner, {
+    teamMode: {
+      ...fakeTeamMode(owner as never),
+      enabled: true,
+      memberEnginePolicy: policy(true),
+      confinement: { enforcement: 'unavailable', filesystem: false, network: false, missing: [] },
+    },
+    memberEnginePolicySet: policy(false),
+    privateFoldersList: {
+      folders: [{ path: '/srv/studio-private', realPath: '/srv/studio-private' }],
+      isolation: 'not-isolated',
+    },
+  });
+  fixture.clients.set('studio', studio.client);
+  await render();
+  await act(async () => chooseEnvironment({ hostId: 'studio', hostName: 'Studio' }));
+  const before = local.calls.length;
+  await act(async () => host.querySelector<HTMLElement>('[data-team-nav="members"]')!.click());
+  await act(async () =>
+    host.querySelector<HTMLElement>('[data-team-member-settings-open]')!.click(),
+  );
+  const engines = host.querySelector<HTMLElement>(
+    '[data-team-row="member-engines"] [role="switch"]',
+  );
+  expect(engines?.getAttribute('aria-checked')).toBe('true');
+  expect(host.textContent).toContain('/srv/studio-private');
+  await act(async () => engines!.click());
+  expect(studio.calls.filter(([method]) => /engine/iu.test(method))).toHaveLength(1);
+  expect(local.calls).toHaveLength(before);
 });
