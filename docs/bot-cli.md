@@ -2769,6 +2769,8 @@ deepseekbot team-mode insecure-http off --confirm
 deepseekbot team-mode off
 ```
 
+`deepseekbot team-mode status` returns `memberEnginePolicy` on supported Hosts. `allowed` is the saved switch, `applies` is true when the Host enforces isolation or a Linux probe could not verify availability, and `blocked` is the effective refusal for member Bots. Any signed-in Human can read it. The Host Owner uses `deepseekbot member-engine-policy-set on|off` to change the switch and receive the same JSON object. The default is off. The audit log records each change with the Owner, time, and previous and new values. A write through the managed Bot CLI requires an explicit Human decision every time. A refused engine choice returns `engine-member-unisolated`.
+
 Owner password input is a password with an optional final newline, or JSON `{ "password": "…", "current": "…" }` when changing an existing password. Member password input is JSON `{ "current": "…", "next": "…" }`. Passwords need at least 10 characters. Keep input files private; passwords never belong in command arguments. `members create` exclusively creates a new file with mode `0600`; stdout reports `initialPasswordFile` and the member record, never the password. An existing path is refused before member creation.
 
 `--as <username>` creates a short-lived member grant on the authenticated Host, dispatches the command through that member's Peer and Gateway policy, then revokes the grant. It requires an online adapter; unsupported HTTP, streaming and maintenance commands refuse instead of using Owner authority. Team mode off, suspended members and the initial-password gate are enforced. Change the initial password before browsing Channels. The Owner's existing Host token remains required for this local verification feature.
@@ -2865,7 +2867,11 @@ grants every route from the named provider IDs, including future models. `--mode
 exact routes or `all` for all API models. `--engine-accounts` grants the exact subscription
 account IDs from `engine accounts`. Omitted lists are empty when specifying a model grant.
 `roles list` returns the saved grants, and `models allowed` returns the caller's union across roles.
-A role manager can grant only accounts they can use. On a local Host, use
+A role manager can grant only accounts they can use. Members' Bots using these accounts aren't
+isolated: they can read and change files on the Host, including other members' data and engine
+sign-ins. Grant them only to people you trust. The command prints this line to stderr before saving.
+While `team-mode status` reports `memberEnginePolicy.blocked`, the grant has no effect for members'
+Bots. Otherwise, with Team mode on, `team-mode status` prints the limit to stderr. On a local Host, use
 `engine status`, `engine models <id>` and `engine use <bot> <engine> --account <id> --role <role>`
 with `--as <username>` to check the member's account access and select a model for their Bot.
 

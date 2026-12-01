@@ -2637,6 +2637,8 @@ deepseekbot team-mode insecure-http off --confirm
 deepseekbot team-mode off
 ```
 
+支持此策略的 Host 在 `deepseekbot team-mode status` 中返回 `memberEnginePolicy`。`allowed` 是保存的开关，`applies` 表示 Host 已强制隔离或 Linux 探测未能确认可用性，`blocked` 表示成员 Bot 当前会被拒绝。已登录的人类用户都可以读取该状态。只有 Host Owner 可以运行 `deepseekbot member-engine-policy-set on|off` 修改开关，命令返回相同的 JSON 对象。开关默认关闭。审计日志记录每次更改的 Owner、时间、旧值和新值。Bot 通过受管 CLI 修改时，每次都需要人类明确批准。引擎选择被拒绝时返回 `engine-member-unisolated`。
+
 Owner 密码从标准输入读取，可带一个结尾换行；修改已有密码时可输入 JSON `{ "password": "…", "current": "…" }`。成员修改密码输入 JSON `{ "current": "…", "next": "…" }`。密码至少 10 个字符。输入文件应保持私密，密码不能放入命令参数。`members create` 只创建新文件，权限为 `0600`；标准输出仅包含 `initialPasswordFile` 和成员记录，不含密码。目标文件已存在时，在创建成员之前拒绝操作。
 
 `--as <username>` 由已认证的 Owner 创建临时成员授权，通过该成员自己的 Peer 和 Gateway 策略执行命令，随后撤销授权。它要求在线适配器；不支持的 HTTP、流式和维护命令会拒绝，不会改用 Owner 权限。团队模式关闭、账号停用和首次改密限制同样生效；浏览频道前先修改初始密码。此本地验证功能仍要求 Owner 的 Host 令牌。
@@ -2730,7 +2732,10 @@ deepseekbot models allowed [--as <username>]
 的所有模型，包括以后新增的模型。`--models` 指定具体模型，或用 `all` 授权全部 API 模型。
 `--engine-accounts` 授权 `engine accounts` 中的指定订阅账号 ID。指定模型授权时，省略的列表视为空。
 `roles list` 显示已保存的授权，`models allowed` 返回调用者各角色授权的并集。
-角色管理员只能授予自己可用的账号。在本地 Host 上，可用 `--as <username>` 运行 `engine status`、
+角色管理员只能授予自己可用的账号。使用这些账号的成员 Bot 不受隔离：能读写 Host 上的文件，包括其他成员的数据
+和订阅账号的登录信息。只授权给你信任的人。命令会在保存前把这句话输出到 stderr。`team-mode status` 返回
+`memberEnginePolicy.blocked` 为 `true` 时，这项授权对成员的 Bot 不生效；否则，团队模式开启时
+`team-mode status` 会在 stderr 说明这一限制。在本地 Host 上，可用 `--as <username>` 运行 `engine status`、
 `engine models <id>` 和 `engine use <bot> <engine> --account <id> --role <role>`，
 查看成员可用的账号并为其 Bot 选择订阅模型。
 

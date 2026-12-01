@@ -15,7 +15,9 @@ import { modelCatalogCache, sessionModelQueries, stateQuery } from '../../host/s
 import { space } from '../design/tokens';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { composerControl } from './composer-chrome';
+import { refreshMemberPermissions, useMemberEngines } from '../../host/member-permissions';
 import { useStrings } from '../strings';
+import { memberEngineRefusal, useMemberEngineNote } from './member-engine-text';
 import { ModelBrandIcon } from './model-brand-icon';
 import { ModelPickerSheet } from './model-picker-sheet';
 import { engineEffortName } from '@botharness/host-protocol/subscription-engine';
@@ -50,10 +52,13 @@ export function useSessionModelControl({
   running,
   target,
 }: ComposerSessionModel) {
+  const t = useStrings();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<SessionModelState>({ override: null, default: null });
   const [saving, setSaving] = useState<string>();
-  const [refused, setRefused] = useState(false);
+  const [refused, setRefused] = useState<string>();
+  const memberEngines = useMemberEngines(host);
+  const engineNote = useMemberEngineNote(host);
   const writing = useRef(false);
   const catalogOptions = modelCatalogCache.query(host, hostId);
   const stateOptions = stateQuery(host, slug, sessionId);
@@ -91,7 +96,7 @@ export function useSessionModelControl({
   }
 
   function retry() {
-    setRefused(false);
+    setRefused(undefined);
     void modelCatalogCache.refresh(host, hostId).catch(() => {});
     reloadState();
   }
@@ -99,8 +104,9 @@ export function useSessionModelControl({
   function show() {
     Keyboard.dismiss();
     setOpen(true);
-    setRefused(false);
+    setRefused(undefined);
     void modelCatalogCache.revalidate(host, hostId);
+    void refreshMemberPermissions(host).catch(() => undefined);
     reloadState();
   }
 
@@ -117,13 +123,13 @@ export function useSessionModelControl({
     }
     writing.current = true;
     setSaving(sessionModelKey(choice));
-    setRefused(false);
+    setRefused(undefined);
     try {
       const value = await sessionModel(host, slug, sessionId, choice);
       sessionModelQueries.setQueryData(stateOptions.queryKey, value);
       if (!stay) setOpen(false);
-    } catch {
-      setRefused(true);
+    } catch (error) {
+      setRefused(memberEngineRefusal(error, memberEngines) ?? t.sessionModel.saveFailed);
     } finally {
       writing.current = false;
       setSaving(undefined);
@@ -139,6 +145,7 @@ export function useSessionModelControl({
     failed,
     ready,
     refused,
+    engineNote,
     retry,
     refresh: retry,
     refreshing,
@@ -210,6 +217,7 @@ export function SessionModelPicker({ control }: { control: Control }) {
     ready,
     failed,
     refused,
+    engineNote,
     saving,
     refreshing,
     close,
@@ -263,10 +271,15 @@ export function SessionModelPicker({ control }: { control: Control }) {
   const summary = useSessionModelSummary(control);
   const accessible = (row: SessionModelRow) =>
     copy.accessible([row.name, row.tag, row.detail].filter((part) => part !== undefined));
-  const note =
+  const nextTurn =
     ready && summary.pending && summary.name !== undefined
       ? `${summary.name} · ${copy.nextTurnNote}`
       : undefined;
+  const hasEngines = all.some((section) =>
+    section.rows.some((row) => row.choice?.kind === 'engine'),
+  );
+  const note =
+    [nextTurn, hasEngines ? engineNote : undefined].filter(Boolean).join('\n') || undefined;
   const choices = new Map(all.flatMap((section) => section.rows).map((row) => [row.key, row]));
   return (
     <ModelPickerSheet
@@ -274,7 +287,7 @@ export function SessionModelPicker({ control }: { control: Control }) {
       title={copy.choice}
       closeLabel={t.close}
       note={note}
-      alert={refused ? copy.saveFailed : undefined}
+      alert={refused}
       failure={failed ? copy.loadFailed : undefined}
       retryLabel={t.retry}
       loading={!failed && !ready}
