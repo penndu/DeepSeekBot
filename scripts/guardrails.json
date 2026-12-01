@@ -146,7 +146,7 @@
       "id": "tobs-settings-composition",
       "layer": "L2 lint",
       "source": "https://github.com/BotHarness/DeepSeekBot/issues/4294",
-      "fix": "use one title, optional short description and control per SettingsRow, and one primary action per dialog.",
+      "fix": "use one title, optional description of at most two lines and control per SettingsRow, move explanations to info, and one primary action per dialog.",
       "check": "scripts/check-ui-rules.mjs",
       "baseline": "scripts/ui-rules-baseline.json"
     },

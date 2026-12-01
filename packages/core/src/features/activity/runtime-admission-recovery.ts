@@ -1,7 +1,7 @@
 import type { ChannelRecord } from '../../channels/channel.js';
 import type { ChannelStore } from '../../channels/store.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
-import type { BotSourcePolicyStore } from '../../runtime/source-policy.js';
+import type { BotSourcePolicyStore } from '../../channels/bot-source-policy-store.js';
 import type { AssignmentRow } from '../assignments/events-types.js';
 
 interface RuntimeAdmissionRecoveryPorts {
