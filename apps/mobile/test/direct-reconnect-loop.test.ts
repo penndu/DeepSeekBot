@@ -49,6 +49,13 @@ function fixture(application?: FakeHost) {
   const peers = new Map<string, { close: (cause: string) => void; socket?: HostSocket }>();
   const trace: { at: number; phase: string; id: string }[] = [];
   let active: string | undefined;
+  let muteMux = false;
+  const held = new Map<string, { reply: (body: unknown) => void; seen: number }>();
+  const hold = (path: string) => {
+    const request = { seen: 0, reply: (_body: unknown) => {} };
+    held.set(path, request);
+    return request;
+  };
   let next = 0;
   const timing = { gather: 0, answer: 18, open: 183, drop: 0, admit: 0, response: 0 };
   const log = (phase: string, id: string) => trace.push({ at: Date.now(), phase, id });
@@ -122,8 +129,9 @@ function fixture(application?: FakeHost) {
               { authorization: 'Device ' + application.credential },
             ),
           );
-        } else if (value.type === 'send') streams.get(String(value.id))?.send(value.text);
-        else if (value.type === 'close') {
+        } else if (value.type === 'send') {
+          if (!muteMux) streams.get(String(value.id))?.send(value.text);
+        } else if (value.type === 'close') {
           streams.get(String(value.id))?.close();
           streams.delete(String(value.id));
         } else if (value.type === 'request') {
@@ -135,6 +143,12 @@ function fixture(application?: FakeHost) {
               body: btoa(JSON.stringify(body)),
             });
           if (value.path !== '/botharness-device/direct') {
+            const request = held.get(String(value.path).split('?')[0] ?? '');
+            if (request) {
+              request.seen++;
+              request.reply = respond;
+              return;
+            }
             if (application) {
               void application.carrier
                 .request(origin + value.path, {
@@ -226,19 +240,24 @@ function fixture(application?: FakeHost) {
       return { remove: () => listeners.delete(listener) };
     },
   };
+  const openDirect: NonNullable<HostCarrier['openDirect']> = (signal, iceServers, lifetime) =>
+    openDirectChannel({ native, id: String(++next), signal, iceServers, lifetime });
   const raw: HostCarrier = {
     openSocket: (url, events) =>
       responder(events, new URL(url.replace(/^ws/u, 'http')).origin, alwaysAlive),
     request: async () => {
       throw new Error('fixture requires encryption');
     },
-    openDirect: (signal, iceServers, lifetime) =>
-      openDirectChannel({ native, id: String(++next), signal, iceServers, lifetime }),
+    openDirect,
   };
   return {
     timing,
     trace,
     raw,
+    hold,
+    muteLive(mute: boolean) {
+      muteMux = mute;
+    },
     resources: () => [peers.size, links.size, listeners.size],
     dropDirect() {
       if (active) peers.get(active)?.close('dropped');
@@ -250,7 +269,19 @@ function fixture(application?: FakeHost) {
     opens: (start = 0, end = Infinity) =>
       trace.filter((event) => event.phase === 'open' && event.at >= start && event.at < end).length,
     create() {
-      const carrier = encryptedCarrier({ raw, credential, hostId, encryption });
+      let attempts = 0;
+      const carrier = encryptedCarrier({
+        raw: {
+          ...raw,
+          openDirect(signal, ice, lifetime) {
+            attempts++;
+            return openDirect(signal, ice, lifetime);
+          },
+        },
+        credential,
+        hostId,
+        encryption,
+      });
       carriers.add(carrier);
       return {
         request: (origin = routes[0]) =>
@@ -258,6 +289,8 @@ function fixture(application?: FakeHost) {
             method: 'POST',
             signal: new AbortController().signal,
           }),
+        wake: () => carrier.retryDirectNow(routes[0]),
+        attempts: () => attempts,
         close: () => carrier.close?.(),
       };
     },
@@ -414,6 +447,7 @@ it('runs the real HostClient through a healthy network event and an explicit rou
     expect(target.getSnapshot().connection.status).toBe('connected');
 
     for (const notifyFirst of [true, false]) {
+      await vi.advanceTimersByTimeAsync(60_000);
       if (notifyFirst) {
         target.networkChanged?.();
         await vi.advanceTimersByTimeAsync(20);
@@ -431,6 +465,7 @@ it('runs the real HostClient through a healthy network event and an explicit rou
       );
     }
 
+    await vi.advanceTimersByTimeAsync(60_000);
     const restartAt = Date.now();
     host.restartHost();
     await vi.advanceTimersByTimeAsync(1_000);
@@ -551,4 +586,264 @@ it('disposes a queued native offer that allocates after cancellation', async () 
   expect(sendOffer).not.toHaveBeenCalled();
   expect(directAnswer).not.toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+function liveClient(host: ReturnType<typeof fixture>) {
+  return createHostClient({
+    hostId,
+    routes: [routes[0]],
+    carrier: host.raw,
+    credential,
+    encryption,
+    timeoutMs: 3_000,
+    direct: true,
+  });
+}
+
+it('serves calls before start and after the mobile lifetime stops live work using only scoped relay requests', async () => {
+  const host = fixture(new FakeHost(hostId));
+  const client = liveClient(host);
+  try {
+    await client.call('ping');
+    expect(host.opens()).toBe(0);
+    const lifetime = createConnectionLifetime(true);
+    lifetime.add(client);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(host.opens()).toBe(1);
+    lifetime.foreground(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.resources()).toEqual([0, 0, 0]);
+
+    client.retryNow('resume');
+    await client.call('ping');
+    const api = host.hold('/botharness-device/api/stopped-read');
+    const read = client.api('/api/stopped-read');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.seen).toBe(1);
+    api.reply({ state: 'available' });
+    await expect(read).resolves.toMatchObject({ status: 200, body: { state: 'available' } });
+    const attachment = host.hold('/botharness-device/api/botharness/attachment/upload');
+    const upload = client.upload('fixture.txt', new Blob(['fixture']));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(attachment.seen).toBe(1);
+    attachment.reply({ attachment: { name: 'fixture.txt', mime: 'text/plain' } });
+    await expect(upload).resolves.toMatchObject({ name: 'fixture.txt' });
+    expect(host.resources()).toEqual([0, 0, 0]);
+    expect(host.opens()).toBe(1);
+    expect(client.getSnapshot().connection.status).toBe('stopped');
+
+    lifetime.foreground(true);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(client.getSnapshot().connection.status).toBe('connected');
+    expect(host.opens()).toBe(2);
+  } finally {
+    client.stop();
+    host.dispose();
+  }
+});
+
+it.each([
+  {
+    kind: 'API read',
+    path: '/botharness-device/api/read-fixture',
+    reply: { available: true },
+    work: (client: ReturnType<typeof liveClient>) => client.api('/api/read-fixture'),
+  },
+  {
+    kind: 'message send',
+    path: '/botharness-device/api/botharness/send',
+    reply: { type: 'server-response', result: { ok: true, value: { accepted: true } } },
+    work: (client: ReturnType<typeof liveClient>) => client.call('send', { text: 'fixture' }),
+  },
+  {
+    kind: 'attachment upload',
+    path: '/botharness-device/api/botharness/attachment/upload',
+    reply: { attachment: { name: 'fixture.txt', mime: 'text/plain' } },
+    work: (client: ReturnType<typeof liveClient>) =>
+      client.upload('fixture.txt', new Blob(['fixture'])),
+  },
+])(
+  'keeps a $kind on its original session during live-route recovery, without resending an unanswered request',
+  async ({ path, reply, work }) => {
+    const host = fixture(new FakeHost(hostId));
+    const client = liveClient(host);
+    try {
+      client.start();
+      await vi.advanceTimersByTimeAsync(1_000);
+      const pending = host.hold(path);
+      let rotated = false;
+      const unsubscribe = client.subscribe(() => {
+        const snapshot = client.getSnapshot();
+        if (
+          snapshot.connection.status === 'reconnecting' &&
+          snapshot.connection.cause === 'live-route-lost'
+        )
+          rotated = true;
+      });
+      const original = work(client);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(pending.seen).toBe(1);
+
+      host.muteLive(true);
+      client.networkChanged?.();
+      await vi.advanceTimersByTimeAsync(1_499);
+      host.muteLive(false);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(rotated).toBe(true);
+      unsubscribe();
+      expect(host.opens()).toBe(1);
+      pending.reply(reply);
+      await original;
+      await vi.advanceTimersByTimeAsync(500);
+      expect(pending.seen).toBe(1);
+      expect(client.getSnapshot().connection.status).toBe('connected');
+
+      const lost = work(client);
+      const failure = expect(lost).rejects.toThrow();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(pending.seen).toBe(2);
+      host.restartHost();
+      await failure;
+      await vi.advanceTimersByTimeAsync(7_000);
+      expect(pending.seen).toBe(2);
+    } finally {
+      client.stop();
+      host.dispose();
+    }
+  },
+);
+
+it('interrupts a stream once and subscribes once on its replacement after a failed live probe', async () => {
+  const application = new FakeHost(hostId);
+  const channel = application.channel('fixture');
+  const host = fixture(application);
+  const client = liveClient(host);
+  const interrupted = vi.fn();
+  const item = vi.fn();
+  try {
+    client.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    const cancel = client.follow(
+      'botharness/followChannel',
+      { channelId: channel.id, limit: 1 },
+      {
+        item,
+        interrupted,
+        refused: (error) => {
+          throw new Error(error.message);
+        },
+      },
+    );
+    await vi.advanceTimersByTimeAsync(10);
+    expect(channel.follows).toHaveLength(1);
+    host.muteLive(true);
+    client.networkChanged?.();
+    await vi.advanceTimersByTimeAsync(1_499);
+    host.muteLive(false);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(interrupted).toHaveBeenCalledTimes(1);
+    expect(channel.follows).toHaveLength(2);
+    expect(channel.followerCount).toBe(1);
+    const before = item.mock.calls.length;
+    channel.append({ id: 'after-drop', body: 'fixture' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(item).toHaveBeenCalledTimes(before + 1);
+    cancel();
+  } finally {
+    client.stop();
+    host.dispose();
+  }
+});
+
+it('keeps the direct budget across 120 live-carrier rotations over an hour', async () => {
+  const host = fixture(new FakeHost(hostId));
+  const client = liveClient(host);
+  try {
+    client.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(host.opens()).toBe(1);
+    let rotated = false;
+    const unsubscribe = client.subscribe(() => {
+      const snapshot = client.getSnapshot();
+      if (
+        snapshot.connection.status === 'reconnecting' &&
+        snapshot.connection.cause === 'live-route-lost'
+      )
+        rotated = true;
+    });
+    for (let change = 0; change < 120; change++) {
+      rotated = false;
+      host.muteLive(true);
+      client.networkChanged?.();
+      await vi.advanceTimersByTimeAsync(1_499);
+      host.muteLive(false);
+      await vi.advanceTimersByTimeAsync(30_000 - 1_499);
+      expect(client.getSnapshot().connection.status).toBe('connected');
+      expect(rotated).toBe(true);
+    }
+    unsubscribe();
+    expect(host.opens()).toBeLessThanOrEqual(25);
+  } finally {
+    client.stop();
+    host.dispose();
+  }
+});
+
+it('allows at most one recovery bypass for each carrier even if both see repeated network events', async () => {
+  const host = fixture();
+  try {
+    const first = host.create();
+    await first.request();
+    await vi.advanceTimersByTimeAsync(500);
+    const second = host.create();
+    first.wake();
+    await second.request();
+    await vi.advanceTimersByTimeAsync(210);
+    const firstBefore = first.attempts();
+    const secondBefore = second.attempts();
+    for (let event = 0; event < 20; event++) {
+      first.wake();
+      second.wake();
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(first.attempts() - firstBefore).toBeLessThanOrEqual(1);
+    expect(second.attempts() - secondBefore).toBeLessThanOrEqual(1);
+  } finally {
+    host.dispose();
+  }
+});
+
+it('calls a custody carrier through its prototype with its original receiver', async () => {
+  class CustodyCarrier implements HostCarrier {
+    #count = 0;
+    async request() {
+      this.#count++;
+      return { status: 200, text: async () => String(this.#count) };
+    }
+    openSocket(_url: string, _events: HostSocketEvents) {
+      this.#count++;
+      return { send() {}, close() {} };
+    }
+    close() {
+      this.#count++;
+    }
+  }
+  const delegate = new CustodyCarrier();
+  const host = fixture();
+  try {
+    const carrier = encryptedCarrier({
+      credential: 'custody.' + 'a'.repeat(43),
+      hostId,
+      raw: { ...host.raw, custody: () => delegate },
+    });
+    const scope = { method: 'GET', signal: new AbortController().signal } as const;
+    const events = { open() {}, message() {}, closed() {} };
+    expect(await (await carrier.request(routes[0], scope)).text()).toBe('1');
+    carrier.openSocket(routes[0], events).close();
+    carrier.close();
+    expect(await (await delegate.request()).text()).toBe('4');
+    expect(host.resources()).toEqual([0, 0, 0]);
+  } finally {
+    host.dispose();
+  }
 });

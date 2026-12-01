@@ -398,10 +398,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
     const disconnect = (reason: string): void => {
       interruptFollowers(reason);
       socket?.close();
-      if (owner === transport.current) {
-        transport.close();
-        if (running) transport.reopen();
-      } else if (owner.requests === 0) owner.carrier.close();
+      if (owner === transport.current && running) transport.replace();
       resolveClosed(reason);
     };
     let opened = false;
@@ -755,7 +752,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
           void recoverPreferred();
         }
       } else if (owner.requests === 0) {
-        owner.carrier.close?.();
+        transport.drained(owner);
       }
     }
   };
@@ -876,7 +873,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
     subscribe: (listener) => subscribe(listeners, listener),
     start() {
       if (running) return;
-      transport.reopen();
+      transport.start();
       running = true;
       recovery.reset();
       preferredSwitchAt = -Infinity;
