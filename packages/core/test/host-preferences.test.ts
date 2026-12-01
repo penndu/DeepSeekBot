@@ -128,6 +128,9 @@ it('writes every field of a patch or none, whoever calls and whatever the patch 
         expect(f.stored()).toEqual(accepted ? { ...before, ...changes } : before);
       },
     ),
+    {
+      examples: [[true, [], false, JSON.parse('{"botHopLimit":1,"__proto__":false}')]],
+    },
   );
 });
 

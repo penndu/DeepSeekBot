@@ -11,7 +11,7 @@ import {
   isBotHopLimit,
 } from '@botharness/host-client/shared/bot-mode-settings';
 import type { HumanContext } from '../../humans/context.js';
-import { invalidInput, type BridgeResult } from '../../kernel/method-utils.js';
+import { asObject, invalidInput, type BridgeResult } from '../../kernel/method-utils.js';
 
 const flag = (value: unknown) => typeof value === 'boolean';
 
@@ -116,6 +116,9 @@ export function createHostPreferencesMethods({
     },
     async hostPreferencesSet(payload) {
       if (!authorized()) return forbidden();
+      const sent = asObject(asObject(payload)['patch']);
+      if (!Object.keys(sent).every(isField))
+        return invalidInput('Known Host preferences with valid values are required');
       const input = writeInput.safeParse(payload);
       if (!input.success) return invalidInput('A revision and Host preferences are required');
       const { expectedRevision, patch } = input.data;
