@@ -9,6 +9,7 @@ import { botRecordStarted } from '../../host/creation-drafts';
 import { botCreation } from '../../host/native-bot-creation';
 import { KeyboardFormFrame } from '../primitives/keyboard-form-frame';
 import { useSheetContent } from '../primitives/sheet-content';
+import { sheetFill } from '../primitives/sheet-backdrop';
 import { SheetScreen } from '../primitives/sheet-screen';
 import { StepBar } from '../primitives/step-bar';
 import { CreationContext, CreationLeaveContext, useCreationModel } from './create-bot-screen';
@@ -60,6 +61,7 @@ function CreationFlowOwner({
   );
   const reducedMotion = useReducedMotion();
   const { theme, bar, exit, mounted, pairedMount, slowMount } = model;
+  const page = sheetFill(theme);
   return (
     <CreationContext.Provider value={model}>
       <CreationLeaveContext.Provider value={leave}>
@@ -67,15 +69,12 @@ function CreationFlowOwner({
           <View ref={mounted} testID="create-bot-flow" style={{ flex: 1 }}>
             {header(model)}
             <View ref={slowMount} style={{ flex: 1 }}>
-              <KeyboardFormFrame
-                footer={bar ? <StepBar {...bar} /> : null}
-                backgroundColor={theme.overlay.fill}
-              >
+              <KeyboardFormFrame footer={bar ? <StepBar {...bar} /> : null} backgroundColor={page}>
                 <View ref={pairedMount} style={{ flex: 1 }}>
                   <Stack
                     screenOptions={{
                       headerShown: false,
-                      contentStyle: { backgroundColor: theme.overlay.fill },
+                      contentStyle: { backgroundColor: page },
                       animation: reducedMotion ? 'none' : 'slide_from_right',
                       freezeOnBlur: true,
                     }}

@@ -78,7 +78,9 @@ function PinnedTabEmpty() {
       <Text variant="title" strong accessibilityRole="header">
         {t.emptyTitle}
       </Text>
-      <Text tone="muted">{t.emptyBody}</Text>
+      <Text variant="support" tone="muted">
+        {t.emptyBody}
+      </Text>
       <Button
         testID="pinned-tab-add-computer"
         label={t.emptyAction}

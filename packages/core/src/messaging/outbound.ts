@@ -1,3 +1,4 @@
+import { listExternalContacts, changeExternalContactBlock } from './external-contacts.js';
 import { createApprovalText } from './interactions/approval-text.js';
 import { createFailureAlerts } from './failure-alerts.js';
 import { createApprovalMessaging } from './approval-messaging.js';
@@ -15,7 +16,10 @@ import { randomUUID } from 'node:crypto';
 import { createInboundMessaging } from './inbound.js';
 import { createMessagingTyping } from './typing.js';
 import { createMessagingFeedback } from './feedback.js';
-import { createBotSourcePolicyStore, type BotSourcePolicyStore } from '../runtime/source-policy.js';
+import {
+  createBotSourcePolicyStore,
+  type BotSourcePolicyStore,
+} from '../channels/bot-source-policy-store.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { CONNECTOR_TYPES as TELEMETRY_CONNECTOR_TYPES } from '../telemetry/events.js';
 import type { TelemetryCapture } from '../telemetry/service.js';
@@ -648,6 +652,25 @@ export function createOutboundMessaging(options: OutboundMessagingOptions): Outb
     beginProcessing: (botSlug, sourceEventIds) => typing.begin(botSlug, sourceEventIds),
     inbound,
     pairing,
+    externalRoles: outboundConversations.externalRoles,
+    externalRoleChange: outboundConversations.externalRoleChange,
+    listExternalContacts: (slugs, managedSlugs, status) =>
+      database.read((db) =>
+        listExternalContacts(
+          db,
+          slugs,
+          managedSlugs,
+          status,
+          (options.now?.() ?? new Date()).toISOString(),
+        ),
+      ),
+    changeExternalContactBlock: (input) =>
+      transaction(
+        (db) =>
+          changeExternalContactBlock(db, input, (options.now?.() ?? new Date()).toISOString()),
+        ['external-contacts'],
+      ),
+    externalContactAccess: outboundConversations.externalContactAccess,
     senderAccess: outboundConversations.senderAccess,
     toolRuleCreatorAuthorized: outboundConversations.toolRuleCreatorAuthorized,
     senderPermissions: outboundConversations.senderPermissions,
@@ -699,6 +722,7 @@ export function createOutboundMessaging(options: OutboundMessagingOptions): Outb
     deletionDependencies: outboundGrants.deletionDependencies,
     disableBot: outboundGrants.disableBot,
     apps: outboundSnapshot.apps,
+    connections: outboundSnapshot.connections,
     setups: outboundSnapshot.setups,
     snapshot: outboundSnapshot.snapshot,
     targets: outboundBinding.targets,

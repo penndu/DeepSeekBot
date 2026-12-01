@@ -6,7 +6,7 @@ import {
   DEFAULT_MODEL_PRESET_ID,
   defaultPresetPlan,
 } from '../../models/presets.js';
-import { modelFailure } from '../../models/provider-bridge.js';
+import { modelFailure } from '../../engines/model-failure.js';
 import type { ModelInvocationDeps } from './deps.js';
 import type { ModelsBridgeMethods } from './methods.js';
 import type { createModelRoutingHelpers } from './routing.js';

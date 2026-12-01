@@ -4,18 +4,22 @@ import type { BridgeResult } from '../kernel/method-utils.js';
 import type { PersonaBotRegistry } from '../bots/registry.js';
 import type { TeamService } from '../team/service.js';
 import { OWNER_HUMAN_CONTEXT, type HumanContext } from '../humans/context.js';
-import { invalidInput, modelFailure } from '../models/provider-bridge.js';
+import { invalidInput } from '../models/provider-bridge.js';
 import { ownsBot } from '../team-policy/bot-access.js';
 import { TeamError } from '../team-policy/error.js';
 import { engineAccountFilter, requireBotEngineAccount } from '../team/models.js';
 import { requireEngineAccountGrant } from '../team/roles.js';
 import type { EngineHost } from './engine-host.js';
+import { modelFailure } from './model-failure.js';
 import { EngineRefusal } from './engine-session.js';
 
 export type EngineSelectionOperations = Pick<
   EngineHost,
   'target' | 'status' | 'models' | 'use' | 'validateChoice'
-> & { store: Pick<EngineHost['store'], 'selections'> };
+> &
+  Partial<Pick<EngineHost, 'assertMemberEngineAllowed'>> & {
+    store: Pick<EngineHost['store'], 'selections'>;
+  };
 
 const nonempty = z.string().min(1);
 const selectionRequest = z.discriminatedUnion('action', [
@@ -144,6 +148,7 @@ export function createEngineSelectionBridge(
           const id = engineAccountKey(engine, accountId);
           const authorize = () => {
             team?.roles.require(human, 'models.use');
+            host.assertMemberEngineAllowed?.(bot);
             requireGrant(id);
             requireBotEngineAccount(team, matchingBot(bot), id);
           };

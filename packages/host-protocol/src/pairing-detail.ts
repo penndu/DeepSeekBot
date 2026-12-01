@@ -51,6 +51,28 @@ export function relayFailureDetail(code: string, cause?: unknown): string {
     : `relay:${head}`;
 }
 
+export type PrivateRelayFailure =
+  | 'private-relay-admission-refused'
+  | 'private-relay-computer-offline'
+  | 'private-relay-channel-limit';
+
+export function privateRelayFailure(
+  reason: string,
+):
+  | { code: PrivateRelayFailure; cause: 'http-401' | 'http-403' | 'http-429' | 'http-503' }
+  | undefined {
+  const cause = reasonCode(reason);
+  switch (cause) {
+    case 'http-401':
+    case 'http-403':
+      return { code: 'private-relay-admission-refused', cause };
+    case 'http-429':
+      return { code: 'private-relay-channel-limit', cause };
+    case 'http-503':
+      return { code: 'private-relay-computer-offline', cause };
+  }
+}
+
 export function joinFailureDetails(details: readonly string[]): string | undefined {
   const kept = details.filter((detail) => SEGMENT.test(detail)).slice(-MAX_SEGMENTS);
   return kept.length === 0 ? undefined : kept.join(',');

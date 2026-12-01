@@ -38,6 +38,9 @@ export async function host(
   options: {
     credentials?: RelationshipCredentialProvider;
     privateAdmission?: () => PrivateAdmission | undefined;
+    managedPrivateAdmissions?: Parameters<
+      typeof createRelationshipControl
+    >[0]['managedPrivateAdmissions'];
     retained?: { home: string; privateKey: Uint8Array; port: number };
     beforeReceive?: () => Promise<void>;
     account?: Parameters<typeof createRelationshipControl>[0]['account'];
@@ -87,6 +90,9 @@ export async function host(
     ...(options.account ? { account: options.account } : {}),
     ...(options.credentials ? { credentials: () => options.credentials } : {}),
     ...(options.privateAdmission ? { privateAdmission: options.privateAdmission } : {}),
+    ...(options.managedPrivateAdmissions
+      ? { managedPrivateAdmissions: options.managedPrivateAdmissions }
+      : {}),
   });
   const gateway = createEncryptedGateway({
     pairing,

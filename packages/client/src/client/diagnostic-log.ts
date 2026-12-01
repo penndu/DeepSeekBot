@@ -1,3 +1,4 @@
+import { createBrowserUuid } from '@botharness/host-protocol/browser-uuid';
 export const CLIENT_LOG_ENDPOINT = './api/botharness/client-log';
 export const DIAGNOSTIC_LOGS_ENDPOINT = './api/botharness/diagnostic-logs';
 
@@ -20,6 +21,16 @@ interface ClientLogEntry {
   code: string;
   fields?: ClientLogFields;
 }
+
+const CONNECTION_CODES = new Set([
+  'activity-reconnecting',
+  'activity-reconnected',
+  'client-status-error',
+  'live-remote-stream-unavailable',
+  'plugin-not-loaded',
+  'unsupported-dsh-version',
+]);
+const CONNECTION_HISTORY_LIMIT = 50;
 
 const MAX_PENDING = 400;
 const MAX_BATCH = 100;
@@ -181,6 +192,7 @@ function shortcutOf(event: KeyboardEvent): string | undefined {
 
 export interface ClientLogRecorder {
   readonly session: string;
+  recentConnectionEvents(): readonly Omit<ClientLogEntry, 'fields'>[];
   record(
     category: ClientLogCategory,
     eventCode: string,
@@ -207,7 +219,7 @@ export interface ClientLogRecorderOptions {
 
 function uuid(win: (Window & typeof globalThis) | undefined): string {
   try {
-    if (win?.crypto?.randomUUID) return win.crypto.randomUUID();
+    return createBrowserUuid(win?.crypto);
   } catch {}
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
@@ -218,6 +230,7 @@ export function createClientLogRecorder(options: ClientLogRecorderOptions = {}):
   const now = options.now ?? Date.now;
   const session = uuid(win);
   let pending: ClientLogEntry[] = [];
+  const connectionEvents: Omit<ClientLogEntry, 'fields'>[] = [];
   let dropped = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let sending: Promise<void> | undefined;
@@ -287,6 +300,10 @@ export function createClientLogRecorder(options: ClientLogRecorderOptions = {}):
     const name = code(eventCode);
     const resolved =
       level ?? (category === 'error' ? 'error' : category === 'invariant' ? 'warn' : 'info');
+    if (CONNECTION_CODES.has(name)) {
+      if (connectionEvents.length >= CONNECTION_HISTORY_LIMIT) connectionEvents.shift();
+      connectionEvents.push({ ts: at, category, level: resolved, code: name });
+    }
     if (resolved === 'error' || resolved === 'warn') {
       const key = `${category}:${name}:${String(fields?.['message'] ?? '')}`;
       const seen = repeats.get(key);
@@ -330,6 +347,7 @@ export function createClientLogRecorder(options: ClientLogRecorderOptions = {}):
 
   const recorder: ClientLogRecorder = {
     session,
+    recentConnectionEvents: () => [...connectionEvents].reverse(),
     record,
     invariant(eventCode, message, fields) {
       echo(message, [fields]);

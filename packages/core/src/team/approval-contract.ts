@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { ChannelMessage } from '../channels/channel.js';
 import type { ToolApprovalRequestCard } from '../workspaces/tool-approval.js';
 import type { ChannelQuestionRequest } from '../channels/user-questions.js';
-import type { PrivateInputCard } from '../credentials/contracts.js';
+import type { PrivateInputCard } from '@botharness/host-protocol/private-input';
 
 export type ApprovalKind = 'tool-approval' | 'user-question' | 'private-input';
 export interface ApprovalDecider {

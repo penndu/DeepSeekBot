@@ -13,6 +13,7 @@ import type { ConnectionDiagnostic } from './connection-diagnostic';
 import { noiseFingerprint, noisePublicKey } from '@botharness/host-protocol/noise/xk';
 import {
   ConnectRefused,
+  ReplyLost,
   encryptedCarrier,
   keyBytes,
   keyHex,
@@ -20,9 +21,15 @@ import {
   secureRandom,
 } from './encrypted-carrier';
 import { isConnectRoute, isEncryptedRoute, isLanRoute } from '@botharness/host-protocol/route';
-import { channelFailureDetail, joinFailureDetails } from '@botharness/host-protocol/pairing-detail';
+import {
+  channelFailureDetail,
+  joinFailureDetails,
+  privateRelayFailure,
+  relayFailureDetail,
+} from '@botharness/host-protocol/pairing-detail';
+import { PRIVATE_RELAY_V3 } from '@botharness/host-protocol/private-relay';
 import { SavedHostsWriteError, type HostEncryption } from './hosts';
-import { privateRouteOrigins } from '@botharness/host-protocol/route';
+import { hasPrivateOrigin, privateRouteOrigins } from '@botharness/host-protocol/route';
 import type { HostCarrier, LocalNetworkStatus } from '@botharness/host-protocol/carrier';
 import { checkRoute } from '@botharness/host-protocol/route';
 import type { SavedHost } from './hosts';
@@ -137,11 +144,14 @@ export async function redeemPairing(options: {
     : { ok: false, code: 'unreachable', detail };
 }
 
+export type Unpairing = 'revoked' | 'unconfirmed' | 'unreachable';
+
 export async function revokePairing(options: {
   host: SavedHost;
   carrier: HostCarrier;
   timeoutMs?: number;
-}): Promise<'revoked' | 'unreachable'> {
+}): Promise<Unpairing> {
+  let outcome: Unpairing = 'unreachable';
   const carrier = encryptedCarrier({
     raw: options.carrier,
     ...options.host,
@@ -165,10 +175,11 @@ export async function revokePairing(options: {
           (body['code'] === 'device-revoked' || body['code'] === 'device-unknown')
         )
           return 'revoked';
-        if (isConnectRoute(route)) return 'unreachable';
+        if (isConnectRoute(route)) return outcome;
       } catch (error) {
         if (isEncryptedRoute(route, options.host.encryption)) {
           if (error instanceof ConnectRefused && error.code === 'device-revoked') return 'revoked';
+          if (error instanceof ReplyLost) outcome = 'unconfirmed';
           try {
             await carrier.request(`${route}${DEVICE_PREFIX}/api/botharness/list`, {
               method: 'POST',
@@ -179,14 +190,14 @@ export async function revokePairing(options: {
             if (probe instanceof ConnectRefused && probe.code === 'device-revoked')
               return 'revoked';
           }
-          if (isConnectRoute(route)) return 'unreachable';
+          if (isConnectRoute(route)) return outcome;
         }
         continue;
       } finally {
         clearTimeout(timer);
       }
     }
-    return 'unreachable';
+    return outcome;
   } finally {
     carrier.close?.();
   }
@@ -297,7 +308,9 @@ export async function pairHost(options: {
     if (!redeemed.ok) {
       const detail = 'detail' in redeemed ? redeemed.detail : undefined;
       observation.finish(
-        redeemed.code === 'unreachable' ? 'failed' : 'refused',
+        redeemed.code === 'unreachable' || redeemed.code === 'private-relay-unreachable'
+          ? 'failed'
+          : 'refused',
         redeemed.code,
         detail,
       );
@@ -353,6 +366,8 @@ export async function updatePairedRoutes(
     (payload.routes.length !== 1 || payload.routes[0] !== payload.encryption.privateRelay.origin)
   )
     return { ok: false, code: 'no-route' };
+  if (payload.encryption.privateRelay?.protocol === PRIVATE_RELAY_V3)
+    return { ok: false, code: 'reapproval-required' };
   const encryption: HostEncryption = {
     ...host.encryption,
     ...(privateRelay ? { privateRelay } : {}),
@@ -462,6 +477,7 @@ async function redeemEncrypted(options: {
     ...remote.filter((route) => route !== preferred),
   ];
   let result: Redemption = { ok: false, code: 'no-route' };
+  let relayRefusal: typeof result | undefined;
   const details: string[] = [];
   let lanDenied = false;
   for (const route of routes) {
@@ -470,6 +486,14 @@ async function redeemEncrypted(options: {
     if (result.ok) return result;
     if (result.detail !== undefined) details.push(result.detail);
     if (result.code === 'lan-permission-denied') lanDenied = true;
+    if (
+      result.code === 'private-relay-admission-refused' ||
+      result.code === 'private-relay-computer-offline' ||
+      result.code === 'private-relay-channel-limit'
+    ) {
+      relayRefusal ??= result;
+      continue;
+    }
     if (
       result.code !== 'lan-unreachable' &&
       result.code !== 'lan-permission-denied' &&
@@ -491,10 +515,19 @@ async function redeemEncrypted(options: {
       if (terminal) break;
     }
   }
+  if (
+    relayRefusal &&
+    (result.code === 'unreachable' ||
+      result.code === 'lan-unreachable' ||
+      result.code === 'lan-permission-denied')
+  )
+    result = relayRefusal;
   const code =
     lanDenied && (result.code === 'unreachable' || result.code === 'lan-unreachable')
       ? 'lan-permission-denied'
-      : result.code;
+      : result.code === 'unreachable' && advertised.privateRelay
+        ? 'private-relay-unreachable'
+        : result.code;
   const detail = joinFailureDetails(details);
   return detail === undefined ? { ok: false, code } : { ok: false, code, detail };
 }
@@ -519,6 +552,7 @@ async function resumeEncryptedRoute(
       result.code === 'offer-expired' ||
       result.code === 'offer-invalid' ||
       result.code === 'channel-authentication-failed' ||
+      result.code === 'private-relay-admission-refused' ||
       attempt >= PENDING_RESUME_LIMIT ||
       Date.parse(options.payload.expiresAt) <= Date.now() ||
       !(await pause(PENDING_RESUME_MS, options.signal))
@@ -557,8 +591,20 @@ function redeemEncryptedRoute(
         detail: channelFailureDetail(route, 'offer-deadline'),
       });
     let probing = false;
-    const fail = (reason: string) => {
-      if (probing) return;
+    const fail = (reason: string, opened = true) => {
+      if (done || probing) return;
+      const privateRelay = encryption.privateRelay;
+      if (!opened && privateRelay && hasPrivateOrigin(privateRelay, route)) {
+        const failure = privateRelayFailure(reason);
+        if (failure) {
+          finish({
+            ok: false,
+            code: failure.code,
+            detail: relayFailureDetail(failure.code, failure.cause),
+          });
+          return;
+        }
+      }
       const transport = options.carrier.transportFailure;
       if (
         !authenticated &&
@@ -659,6 +705,7 @@ function redeemEncryptedRoute(
           name: options.deviceName,
           verifier: payload.verifier,
           enrollment: payload.enrollment,
+          relayProtocol: PRIVATE_RELAY_V3,
         });
       } catch {
         finish(channelFailure(route, 'channel-send-failed', authenticated));

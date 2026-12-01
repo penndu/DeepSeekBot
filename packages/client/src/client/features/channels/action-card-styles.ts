@@ -1,11 +1,9 @@
 import { color, radius, space, text } from '../../ds/tokens.stylex.js';
-import { approvalsCss } from '../approvals/styles.js';
 import { assignmentsCss } from '../assignments/styles.js';
 import { privateInputCss } from '../private-input/styles.js';
 import { sessionsCss } from '../sessions/styles.js';
 
 export const CHANNEL_ACTION_CARD_CSS = [
-  approvalsCss.grantRequestTitle,
   `.bh-session-failure-row {
   --bh-message-card-gap: ${space.x3};
   display: grid;
@@ -18,13 +16,7 @@ export const CHANNEL_ACTION_CARD_CSS = [
 }
 `,
   sessionsCss.sessionFailureHeading,
-  `.bh-private-input-card, .bh-takeover-card { --bh-message-card-gap: ${space.x3}; display: grid; gap: var(--bh-message-card-gap); width: 380px; max-width: 100%; }
-`,
-  sessionsCss.takeoverCard,
   privateInputCss.messageCardActions,
-  `.bh-private-input-card { --bh-message-card-gap: ${space.x2}; width: 520px; }
-`,
-  privateInputCss.privateInputHeading,
   `.bh-tool-approval-input {
   margin: 0;
   padding: ${space.x3};

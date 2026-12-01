@@ -1,4 +1,5 @@
 import type { HostClient } from '@botharness/host-client/client';
+import { sessionPlaceName } from '@botharness/host-client/ui/design/folder-look';
 import {
   NATIVE_SESSION_ATTENTION_KIND,
   type HumanAttentionItem,
@@ -40,7 +41,7 @@ export function NativeSessionMark({
   return (
     <SessionFolderAvatar
       testID="activity-native-session-mark"
-      folderName={native.folderName}
+      folderName={sessionPlaceName(native)}
       look={native.folderLook}
       client={client}
       size={size}

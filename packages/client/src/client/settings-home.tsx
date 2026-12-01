@@ -25,11 +25,19 @@ export interface SettingsHomeRow {
 }
 
 const PIN_ALIASES: Readonly<Record<string, string>> = {
-  'environment-models': 'models',
+  'environment-models': 'model-presets',
+  'environment-model-providers': 'model-providers',
+  'environment-bot-run': 'models',
+  'environment-team': 'team',
+  'environment-account': 'account',
   'environment-approvals': 'auto-approval',
   'environment-prompts': 'prompts',
   'environment-voice': 'voice',
-  'environment-messaging': 'messaging',
+  'environment-im-apps': 'im-apps',
+  'environment-im-defaults': 'im-defaults',
+  'environment-im-collaboration': 'im-collaboration',
+  'environment-advanced': 'advanced',
+  'environment-appearance': 'host-looks',
 };
 
 export function settingsPinId(sectionId: string): string {
@@ -41,7 +49,7 @@ export function pinnedRows<Row extends { readonly id: string }>(
   rows: readonly Row[],
 ): Row[] {
   return pins.flatMap((pin) => {
-    const row = rows.find((candidate) => settingsPinId(candidate.id) === pin);
+    const row = rows.find((candidate) => settingsPinId(candidate.id) === settingsPinId(pin));
     return row === undefined ? [] : [row];
   });
 }

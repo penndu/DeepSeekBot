@@ -1,4 +1,5 @@
-import { Pressable, View, type ViewInstance } from 'react-native';
+import { View, type ViewInstance } from 'react-native';
+import { Pressable } from '../primitives/press';
 import type { MarketplaceDigestSummary } from '../../../../../packages/core/src/marketplace/client';
 import { marketplace, useCatalogueResource } from '../../marketplace/native-catalogue';
 import { recordFeature } from '@botharness/host-client/telemetry/features';

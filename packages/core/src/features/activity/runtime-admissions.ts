@@ -8,11 +8,11 @@ import type { ChannelStore } from '../../channels/store.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import type { HumanContext } from '../../humans/context.js';
 import type { PromptLimits } from '../../prompts/prompt-limits.js';
-import { requireSourceContent, requireSourceEffects } from '../../purge/fence.js';
+import { requireSourceContent, requireSourceEffects } from '../../database/source-fence.js';
 import type { SourceEventAttemptState, SourceEventClaim } from '../../runtime/bot-runtime.js';
 import type { createGroupDigest, GroupContext } from '../../runtime/group-digest.js';
 import type { createOrchestratorContinuation } from '../../runtime/orchestrator-continuation.js';
-import type { BotSourcePolicyStore } from '../../runtime/source-policy.js';
+import type { BotSourcePolicyStore } from '../../channels/bot-source-policy-store.js';
 import { linkScheduleFiringsToSession } from '../schedules/events.js';
 import type { createInboxHarvest } from './inbox-harvest.js';
 

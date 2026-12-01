@@ -9,12 +9,14 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { createServer, type Server } from 'node:net';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { packageManager } from '../../../package.json';
 import {
   bwrapArgs,
+  NETWORK_RUNNER,
   probeConfinement,
   type ConfinementStatus,
 } from '../src/execution/linux-confinement.js';
@@ -22,7 +24,6 @@ import {
   confineMemberCommand,
   MemberConfinement,
   memberExecutionPlan,
-  type ConfinementCore,
 } from '../src/execution/member-confinement.js';
 import {
   nodeShellReachHost,
@@ -30,109 +31,8 @@ import {
   secretEnvNames,
 } from '../src/execution/shell-reach.js';
 import { within } from '../src/workspaces/space-paths.js';
-
-interface Owner {
-  sessionId: string;
-  botSlug: string;
-  rootRole: 'orchestrator' | 'assignment';
-  parentSessionId?: string;
-}
-
-function fixture(root: string, teamEnabled = true) {
-  const dsh = join(root, 'dsh');
-  const write = (path: string, text: string) => {
-    mkdirSync(join(path, '..'), { recursive: true });
-    writeFileSync(path, text);
-  };
-  const memory = {
-    ada: join(dsh, 'spaces', 'alice', 'bots', 'ada', 'memory'),
-    ben: join(dsh, 'spaces', 'bob', 'bots', 'ben', 'memory'),
-    owl: join(dsh, 'spaces', 'owner', 'bots', 'owl', 'memory'),
-  };
-  write(join(memory.ada, 'note.md'), 'ada memory');
-  write(join(memory.ben, 'secret.md'), 'ben memory');
-  write(join(memory.owl, 'note.md'), 'owner memory');
-  write(join(dsh, 'spaces', 'bob', 'private.md'), 'bob account');
-  write(join(dsh, 'shared', 'finance', 'ledger.md'), 'finance');
-  write(join(dsh, '.credentials.yaml'), 'token: secret');
-  write(join(dsh, 'botharness', 'botharness.db'), 'database');
-  const work = {
-    alpha: join(root, 'work', 'alpha'),
-    beta: join(root, 'work', 'beta'),
-    gamma: join(root, 'work', 'gamma'),
-  };
-  write(join(work.alpha, 'readme.md'), 'alpha');
-  write(join(work.beta, 'readme.md'), 'beta');
-  write(join(work.gamma, 'readme.md'), 'gamma');
-  const bots = [
-    { slug: 'ada', ownerHumanId: 'alice' },
-    { slug: 'ben', ownerHumanId: 'bob' },
-    { slug: 'owl', ownerHumanId: 'owner' },
-  ];
-  const grants: Record<
-    string,
-    { id: string; workspaceId: string; workspacePath: string; orchestratorWrite: boolean }[]
-  > = {
-    ada: [
-      { id: 'g-alpha', workspaceId: 'w-alpha', workspacePath: work.alpha, orchestratorWrite: true },
-      { id: 'g-beta', workspaceId: 'w-beta', workspacePath: work.beta, orchestratorWrite: false },
-    ],
-    ben: [
-      { id: 'g-gamma', workspaceId: 'w-gamma', workspacePath: work.gamma, orchestratorWrite: true },
-    ],
-    owl: [],
-  };
-  const owners = new Map<string, Owner>([
-    ['ada-chat', { sessionId: 'ada-chat', botSlug: 'ada', rootRole: 'orchestrator' }],
-    [
-      'ada-sub',
-      {
-        sessionId: 'ada-sub',
-        botSlug: 'ada',
-        rootRole: 'orchestrator',
-        parentSessionId: 'ada-chat',
-      },
-    ],
-    ['ada-task', { sessionId: 'ada-task', botSlug: 'ada', rootRole: 'assignment' }],
-    ['owl-chat', { sessionId: 'owl-chat', botSlug: 'owl', rootRole: 'orchestrator' }],
-    ['ghost-chat', { sessionId: 'ghost-chat', botSlug: 'ghost', rootRole: 'orchestrator' }],
-  ]);
-  const core = {
-    ownership: { resolve: (id: string) => owners.get(id) },
-    registry: {
-      get: (slug: string) => bots.find((bot) => bot.slug === slug),
-      list: () => bots,
-      memoryDirFor: (slug: string) => memory[slug as keyof typeof memory],
-    },
-    grants: {
-      list: (slug: string) => grants[slug] ?? [],
-      requireActive: (slug: string, id: string) => {
-        const grant = (grants[slug] ?? []).find((entry) => entry.id === id);
-        if (grant === undefined) throw new Error('grant missing');
-        return grant;
-      },
-      availableWorkspaces: () =>
-        Object.values(grants)
-          .flat()
-          .map((grant) => ({ id: grant.workspaceId, path: grant.workspacePath, title: grant.id })),
-    },
-    runtime: {
-      getAssignment: (slug: string, sessionId: string) =>
-        slug === 'ada' && sessionId === 'ada-task'
-          ? {
-              permission: {
-                grantId: 'g-alpha',
-                workspaceId: 'w-alpha',
-                primaryCwd: work.alpha,
-                mode: 'workspace-write',
-              },
-            }
-          : undefined,
-    },
-    team: { ownerContext: () => ({ humanId: 'owner' }), enabled: () => teamEnabled },
-  } as unknown as ConfinementCore;
-  return { core, dsh, memory, work };
-}
+import { deferred } from './deferred.js';
+import { memberConfinementFixture as fixture } from './fixtures/member-confinement.js';
 
 const original = (argv: readonly string[]) =>
   Promise.resolve({
@@ -142,36 +42,28 @@ const original = (argv: readonly string[]) =>
     runnerFailureRules: [{ fatalSignatures: ['bwrap: '] }],
   });
 
-describe('confinement probe', () => {
-  it.skipIf(process.platform !== 'linux')(
-    'finds network tools in sbin when the Host PATH leaves it out',
-    () => {
-      const spawn = ((command: string, args: string[]) => {
-        const script = args[1] ?? '';
-        if (command === '/bin/sh' && /^(?:PATH=\S+ )?command -v \w+$/u.test(script))
-          return spawnSync(
-            '/bin/sh',
-            ['-c', script.replace(/command -v \w+$/u, 'command -v addgroup')],
-            { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' }, shell: false, windowsHide: true },
-          );
-        return { status: 0, stdout: 'routed', error: undefined };
-      }) as unknown as typeof spawnSync;
-      expect(probeConfinement(spawn, 'linux')).toEqual({
-        enforcement: 'full',
-        filesystem: true,
-        network: true,
-        missing: [],
-      });
-    },
-  );
-});
-
 describe('member Bot execution plan', () => {
   let root: string;
   beforeAll(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'bh-plan-')));
   });
   afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  it('uses the legacy plan with an empty list and masks added private folders', () => {
+    const f = fixture(root);
+    const base = memberExecutionPlan(f.core, f.dsh, 'ada-sub');
+    const privatePath = join(root, 'owner-private');
+    mkdirSync(privatePath, { recursive: true });
+    let paths: string[] = [];
+    const core = { ...f.core, privateFolders: { planPaths: () => paths } };
+    expect(memberExecutionPlan(core, f.dsh, 'ada-sub')).toEqual(base);
+    paths = [privatePath, f.work.alpha];
+    const result = memberExecutionPlan(core, f.dsh, 'ada-sub');
+    if (result.kind !== 'plan') throw new Error(result.kind);
+    expect(result.plan.hidden.some((root) => within(root, privatePath))).toBe(true);
+    expect(result.plan.readable).toContain(f.work.alpha);
+    expect(result.plan.hidden).not.toContain(f.work.alpha);
+  });
 
   it('refuses a command without a calling Session while Team mode is on', () => {
     expect(memberExecutionPlan(fixture(root).core, join(root, 'dsh'), undefined)).toEqual({
@@ -187,6 +79,329 @@ describe('member Bot execution plan', () => {
     const f = fixture(root);
     expect(memberExecutionPlan(f.core, f.dsh, 'ghost-chat').kind).toBe('refused');
   });
+
+  it('refreshes only in Team mode, backs off, and stops at full enforcement', async () => {
+    let enabled = false;
+    let update = () => {};
+    const partial: ConfinementStatus = {
+      enforcement: 'partial',
+      filesystem: true,
+      network: false,
+      missing: ['nft'],
+    };
+    const full: ConfinementStatus = {
+      enforcement: 'full',
+      filesystem: true,
+      network: true,
+      missing: [],
+    };
+    const first = deferred<ConfinementStatus>();
+    const f = fixture(root, () => enabled);
+    const probe = vi.fn(() => Promise.resolve({ ...partial })).mockReturnValueOnce(first.promise);
+    const confinement = new MemberConfinement(f.core, f.dsh, probe);
+    vi.useFakeTimers();
+    const dispose = confinement.start((callback) => {
+      update = callback;
+      return () => {
+        update = () => {};
+      };
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(probe).not.toHaveBeenCalled();
+      enabled = true;
+      update();
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(probe).toHaveBeenCalledOnce();
+      expect(confinement.status()).toBeUndefined();
+      first.resolve(partial);
+      await vi.advanceTimersByTimeAsync(0);
+      for (const [index, delay] of [30_000, 60_000, 120_000, 240_000, 300_000, 300_000].entries()) {
+        await vi.advanceTimersByTimeAsync(delay - 1);
+        expect(probe).toHaveBeenCalledTimes(index + 1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(probe).toHaveBeenCalledTimes(index + 2);
+      }
+      enabled = false;
+      update();
+      await vi.advanceTimersByTimeAsync(600_000);
+      enabled = true;
+      update();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(probe).toHaveBeenCalledTimes(8);
+      probe.mockResolvedValueOnce(full);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(confinement.status()).toEqual(full);
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(probe).toHaveBeenCalledTimes(9);
+      expect(vi.getTimerCount()).toBe(0);
+      const runningProbe = vi.fn<(signal?: AbortSignal) => Promise<ConfinementStatus>>(
+        () => deferred<ConfinementStatus>().promise,
+      );
+      const stopRunning = new MemberConfinement(f.core, f.dsh, runningProbe).start(() => () => {});
+      await vi.advanceTimersByTimeAsync(0);
+      stopRunning();
+      expect(runningProbe.mock.calls[0]?.[0]?.aborted).toBe(true);
+    } finally {
+      dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('shares a single confinement refresh between status and Shell decisions', async () => {
+    const f = fixture(root);
+    const trial: ConfinementStatus = {
+      enforcement: 'unavailable',
+      filesystem: false,
+      network: false,
+      missing: ['bwrap'],
+    };
+    const enforced: ConfinementStatus = {
+      enforcement: 'full',
+      filesystem: true,
+      network: true,
+      missing: [],
+    };
+    let resolveFirst!: (status: ConfinementStatus) => void;
+    const first = new Promise<ConfinementStatus>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const probe = vi
+      .fn<() => Promise<ConfinementStatus>>()
+      .mockReturnValueOnce(first)
+      .mockRejectedValueOnce(new Error('probe failed after trial'))
+      .mockResolvedValueOnce(enforced)
+      .mockRejectedValueOnce(new Error('probe failed after enforced'))
+      .mockResolvedValueOnce(trial);
+    const confinement = new MemberConfinement(f.core, f.dsh, probe);
+    const confine = (signal?: AbortSignal) =>
+      confinement.confine(
+        original,
+        ['true'],
+        {
+          mode: 'workspace-write',
+          workspaceRoot: f.memory.ada,
+          sessionId: 'ada-sub',
+        },
+        signal,
+      );
+
+    expect(confinement.status()).toBeUndefined();
+    expect(probe).not.toHaveBeenCalled();
+    const shell = confine();
+    await vi.waitFor(() => expect(probe).toHaveBeenCalledOnce());
+    const pending = confinement.refresh();
+    expect(confinement.refresh()).toBe(pending);
+    expect(confinement.status()).toBeUndefined();
+
+    const controller = new AbortController();
+    const aborted = expect(confine(controller.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    controller.abort();
+    await aborted;
+    expect(probe).toHaveBeenCalledOnce();
+    resolveFirst(trial);
+    await pending;
+    await expect(shell).resolves.toMatchObject({ enforcement: 'partial' });
+    expect(confinement.status()).toBe(trial);
+
+    await confinement.refresh();
+    expect(confinement.status()).toBe(trial);
+    await expect(confine()).resolves.toMatchObject({ enforcement: 'partial' });
+    await confinement.refresh();
+    expect(confinement.status()).toBe(enforced);
+    await expect(confine()).resolves.toMatchObject({ enforcement: 'full' });
+    for (const failure of ['transient failure', 'conclusive loss']) {
+      await confinement.refresh();
+      expect(confinement.status(), failure).toBe(enforced);
+      await expect(confine()).resolves.toMatchObject({ enforcement: 'full' });
+    }
+    expect(probe).toHaveBeenCalledTimes(5);
+  });
+
+  it('keeps verified filesystem confinement across transient failures and conclusive loss', async () => {
+    const f = fixture(root);
+    const filesystemOnly: ConfinementStatus = {
+      enforcement: 'partial',
+      filesystem: true,
+      network: false,
+      missing: ['network-namespace'],
+    };
+    const inconclusiveFilesystem: ConfinementStatus = {
+      ...filesystemOnly,
+      probeFailed: true,
+    };
+    const unavailable: ConfinementStatus = {
+      enforcement: 'unavailable',
+      filesystem: false,
+      network: false,
+      missing: ['bwrap'],
+    };
+    const probe = vi
+      .fn<() => Promise<ConfinementStatus>>()
+      .mockResolvedValueOnce(filesystemOnly)
+      .mockRejectedValueOnce(new Error('transient probe failure'))
+      .mockResolvedValueOnce(inconclusiveFilesystem)
+      .mockResolvedValueOnce(unavailable);
+    const confinement = new MemberConfinement(f.core, f.dsh, probe);
+    const policy = {
+      mode: 'workspace-write',
+      workspaceRoot: f.memory.ada,
+      sessionId: 'ada-sub',
+    };
+    const plan = memberExecutionPlan(f.core, f.dsh, policy.sessionId);
+    if (plan.kind !== 'plan') throw new Error(plan.kind);
+    const expected = confineMemberCommand(plan.plan, ['true'], policy, filesystemOnly);
+
+    await confinement.refresh();
+    expect(confinement.status()).toBe(filesystemOnly);
+    await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(expected);
+
+    for (const step of ['transient failure', 'inconclusive partial', 'conclusive loss']) {
+      await confinement.refresh();
+      expect(confinement.status(), step).toBe(filesystemOnly);
+      await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(expected);
+    }
+    expect(probe).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps inconclusive filesystem confinement over conclusive loss and replaces on equal-rank conclusive', async () => {
+    const f = fixture(root);
+    const inconclusiveFilesystem: ConfinementStatus = {
+      enforcement: 'partial',
+      filesystem: true,
+      network: false,
+      missing: ['network-namespace'],
+      probeFailed: true,
+    };
+    const unavailable: ConfinementStatus = {
+      enforcement: 'unavailable',
+      filesystem: false,
+      network: false,
+      missing: ['bwrap'],
+    };
+    const conclusiveFilesystem: ConfinementStatus = {
+      enforcement: 'partial',
+      filesystem: true,
+      network: false,
+      missing: ['network-namespace'],
+    };
+    const probe = vi
+      .fn<() => Promise<ConfinementStatus>>()
+      .mockResolvedValueOnce(inconclusiveFilesystem)
+      .mockResolvedValueOnce(unavailable)
+      .mockResolvedValueOnce(conclusiveFilesystem);
+    const confinement = new MemberConfinement(f.core, f.dsh, probe);
+    const policy = {
+      mode: 'workspace-write',
+      workspaceRoot: f.memory.ada,
+      sessionId: 'ada-sub',
+    };
+    const plan = memberExecutionPlan(f.core, f.dsh, policy.sessionId);
+    if (plan.kind !== 'plan') throw new Error(plan.kind);
+    const expected = confineMemberCommand(plan.plan, ['true'], policy, conclusiveFilesystem);
+
+    await confinement.refresh();
+    expect(confinement.status()).toBe(inconclusiveFilesystem);
+    await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(expected);
+
+    await confinement.refresh();
+    expect(confinement.status()).toBe(inconclusiveFilesystem);
+    await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(expected);
+
+    await confinement.refresh();
+    expect(confinement.status()).toBe(conclusiveFilesystem);
+    await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(expected);
+    expect(probe).toHaveBeenCalledTimes(3);
+  });
+
+  it('upgrades confinement live from none to filesystem to full', async () => {
+    const f = fixture(root);
+    const unavailable: ConfinementStatus = {
+      enforcement: 'unavailable',
+      filesystem: false,
+      network: false,
+      missing: ['bwrap'],
+    };
+    const filesystemOnly: ConfinementStatus = {
+      enforcement: 'partial',
+      filesystem: true,
+      network: false,
+      missing: ['network-namespace'],
+    };
+    const enforced: ConfinementStatus = {
+      enforcement: 'full',
+      filesystem: true,
+      network: true,
+      missing: [],
+    };
+    const probe = vi
+      .fn<() => Promise<ConfinementStatus>>()
+      .mockRejectedValueOnce(new Error('initial probe timeout'))
+      .mockResolvedValueOnce(unavailable)
+      .mockResolvedValueOnce(filesystemOnly)
+      .mockResolvedValueOnce(enforced);
+    const confinement = new MemberConfinement(f.core, f.dsh, probe);
+    const policy = {
+      mode: 'workspace-write',
+      workspaceRoot: f.memory.ada,
+      sessionId: 'ada-sub',
+    };
+    const plan = memberExecutionPlan(f.core, f.dsh, policy.sessionId);
+    if (plan.kind !== 'plan') throw new Error(plan.kind);
+    const unconfined = { ...(await original(['true'])), enforcement: 'partial' as const };
+    const partial = confineMemberCommand(plan.plan, ['true'], policy, filesystemOnly);
+    const full = confineMemberCommand(plan.plan, ['true'], policy, enforced);
+
+    await confinement.refresh();
+    expect(confinement.status()?.probeFailed).toBe(true);
+    await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(unconfined);
+
+    await confinement.refresh();
+    expect(confinement.status()).toBe(unavailable);
+    await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(unconfined);
+
+    await confinement.refresh();
+    expect(confinement.status()).toBe(filesystemOnly);
+    await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(partial);
+
+    await confinement.refresh();
+    expect(confinement.status()).toBe(enforced);
+    await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(full);
+    expect(probe).toHaveBeenCalledTimes(4);
+  });
+
+  it.each([false, true])(
+    'keeps main’s partial Shell plan when filesystem probe succeeds: %s',
+    async (filesystem) => {
+      const f = fixture(root);
+      const status = await probeConfinement(async (argv) => {
+        if (argv[2]?.startsWith('PATH=')) return { status: 0, output: '' };
+        if (argv.includes(NETWORK_RUNNER)) return { status: 125, output: '' };
+        return { status: filesystem ? 0 : 1, output: '' };
+      }, 'linux');
+      expect(status).toEqual({
+        enforcement: filesystem ? 'partial' : 'unavailable',
+        filesystem,
+        network: false,
+        missing: filesystem ? ['network-namespace'] : ['bwrap'],
+      });
+      const confinement = new MemberConfinement(f.core, f.dsh, () => status);
+      const policy = {
+        mode: 'workspace-write',
+        workspaceRoot: f.memory.ada,
+        sessionId: 'ada-sub',
+      };
+      const plan = memberExecutionPlan(f.core, f.dsh, policy.sessionId);
+      if (plan.kind !== 'plan') throw new Error(plan.kind);
+      const expected = filesystem
+        ? confineMemberCommand(plan.plan, ['true'], policy, status)
+        : { ...(await original(['true'])), enforcement: 'partial' };
+      await expect(confinement.confine(original, ['true'], policy)).resolves.toEqual(expected);
+    },
+  );
 
   it('leaves the Owner Bot and non-Bot Sessions on the DSH profile', async () => {
     const f = fixture(root);
@@ -217,6 +432,88 @@ describe('member Bot execution plan', () => {
     }
     expect(result.plan.home).toBe(join(f.dsh, 'spaces', 'alice', 'bots', 'ada', 'home'));
   });
+
+  it.skipIf(process.platform !== 'linux')(
+    'masks relocated private storage and a recorded Workspace once it exists',
+    () => {
+      const temp = mkdtempSync('/var/tmp/bh-private-plan-');
+      try {
+        const f = fixture(temp);
+        const attachments = join(temp, 'relocated-attachments');
+        mkdirSync(attachments);
+        symlinkSync(attachments, f.core.attachments.rootDir);
+        const archivedMemory = join(temp, 'archived-memory');
+        mkdirSync(archivedMemory);
+        const registry = f.core.registry;
+        const core = {
+          ...f.core,
+          registry: {
+            ...registry,
+            list: () => registry.list().filter(({ slug }) => slug !== 'ben'),
+            memoryDirFor: (slug: string) =>
+              slug === 'ben' ? archivedMemory : registry.memoryDirFor(slug),
+          },
+        };
+        rmSync(f.work.gamma, { recursive: true });
+        const host = { ...nodeShellReachHost, tmpdir: '/tmp' };
+        const before = memberExecutionPlan(core, f.dsh, 'ada-chat', host);
+        if (before.kind !== 'plan') throw new Error(before.kind);
+        expect(before.plan.hidden).toEqual(expect.arrayContaining([attachments, archivedMemory]));
+        expect(before.plan.hidden.some((path) => within(path, f.work.gamma))).toBe(false);
+
+        const covered = memberExecutionPlan(core, f.dsh, 'ada-chat', {
+          ...host,
+          tmpdir: '/var/tmp',
+        });
+        if (covered.kind !== 'plan') throw new Error(covered.kind);
+        expect(covered.plan.hidden).toContain('/var/tmp');
+
+        mkdirSync(f.work.gamma);
+        const after = memberExecutionPlan(core, f.dsh, 'ada-chat', host);
+        if (after.kind !== 'plan') throw new Error(after.kind);
+        expect(after.plan.hidden).toContain(f.work.gamma);
+        expect(after.plan.readable).toContain(f.work.alpha);
+      } finally {
+        rmSync(temp, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.each(['/home', '/var/tmp'])(
+    'keeps the DSH home mask before an ancestor grant under %s',
+    (base) => {
+      const grant = join(base, 'workspace');
+      const dsh = join(grant, 'dsh');
+      const f = fixture(root);
+      const { core } = f;
+      const host = {
+        ...nodeShellReachHost,
+        tmpdir: '/tmp',
+        exists: () => true,
+      };
+      const result = memberExecutionPlan(
+        {
+          ...core,
+          grants: {
+            ...core.grants,
+            requireActive: (slug, id) => ({
+              ...core.grants.requireActive(slug, id),
+              workspacePath: grant,
+            }),
+          },
+        },
+        dsh,
+        'ada-chat',
+        host,
+      );
+      if (result.kind !== 'plan') throw new Error(result.kind);
+      const args = bwrapArgs(result.plan, 'workspace-write');
+      const mask = base === '/home' ? base : dsh;
+      expect(args[args.indexOf(mask) - 1]).toBe('--tmpfs');
+      expect(args[args.indexOf(grant) - 1]).toBe('--bind');
+      expect(args.indexOf(mask)).toBeLessThan(args.indexOf(grant));
+    },
+  );
 
   it('limits an Assignment to its primary Grant', () => {
     const f = fixture(root);
@@ -308,7 +605,7 @@ describe('member Bot execution plan', () => {
 
 const status: ConfinementStatus =
   process.platform === 'linux'
-    ? probeConfinement()
+    ? await probeConfinement()
     : { enforcement: 'unavailable', filesystem: false, network: false, missing: ['linux'] };
 
 it.runIf(process.env['BOTHARNESS_REQUIRE_CONFINEMENT'] === '1')(
@@ -338,10 +635,15 @@ describe.skipIf(!status.filesystem)('member Bot Shell under bwrap', () => {
     workspaceRoot: string,
     script: string,
     extra: Record<string, string> = {},
+    fixtureRoot = root,
   ) => {
-    const f = fixture(root);
+    const f = fixture(fixtureRoot);
     const env = { ...process.env, OPENCODE_GO_API_KEY: 'sk-test', DSH_HOME: f.dsh, ...extra };
-    const plan = memberExecutionPlan(f.core, f.dsh, sessionId, { ...nodeShellReachHost, env });
+    const plan = memberExecutionPlan(f.core, f.dsh, sessionId, {
+      ...nodeShellReachHost,
+      env,
+      tmpdir: extra['TMPDIR'] ?? tmpdir(),
+    });
     if (plan.kind !== 'plan') throw new Error(plan.kind);
     const confined = confineMemberCommand(
       plan.plan,
@@ -424,32 +726,139 @@ describe.skipIf(!status.filesystem)('member Bot Shell under bwrap', () => {
     expect(result.stdout).not.toContain('DSH_HOME');
   });
 
-  it('finds tools through a symlinked PATH entry and a single-file link under hidden roots', () => {
+  it.each([join(homedir(), '.cache'), '/var/tmp'])(
+    'finds tools through a symlinked PATH entry and a single-file link under hidden roots (%s)',
+    (base) => {
+      mkdirSync(base, { recursive: true });
+      const temp = realpathSync(mkdtempSync(join(base, 'bh-tools-')));
+      try {
+        const f = fixture(temp);
+        const tool = (path: string, text: string) => {
+          mkdirSync(join(path, '..'), { recursive: true });
+          writeFileSync(path, `#!/bin/sh\necho ${text}\n`);
+          chmodSync(path, 0o755);
+        };
+        const installs = join(temp, 'tools');
+        tool(join(installs, 'fnm', 'v1', 'bin', 'hello'), 'hello-ok');
+        tool(join(installs, 'claude', 'versions', '2', 'claude'), 'claude-ok');
+        writeFileSync(join(installs, 'claude', 'versions', '2', 'neighbour.txt'), 'neighbour');
+        const multishell = join(temp, 'run', 'fnm_multishells', '42');
+        mkdirSync(join(multishell, '..'), { recursive: true });
+        symlinkSync(join(installs, 'fnm', 'v1'), multishell);
+        const localBin = join(temp, 'local', 'bin');
+        mkdirSync(localBin, { recursive: true });
+        symlinkSync(join(installs, 'claude', 'versions', '2', 'claude'), join(localBin, 'claude'));
+        const result = run(
+          'ada-chat',
+          f.work.alpha,
+          `set -e; hello; claude; touch '${join(f.work.alpha, 'written')}' "$TMPDIR/bh-private" /tmp/bh-direct; mktemp >/dev/null; node -e 'require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "bh-node-"))'; cat '${join(installs, 'claude', 'versions', '2', 'neighbour.txt')}' 2>/dev/null && echo LEAK; true`,
+          {
+            TMPDIR: base === '/var/tmp' ? base : temp,
+            PATH: `${join(multishell, 'bin')}:${localBin}:${process.env['PATH'] ?? ''}`,
+          },
+          temp,
+        );
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stdout).toContain('hello-ok');
+        expect(result.stdout).toContain('claude-ok');
+        expect(result.stdout).not.toContain('LEAK');
+      } finally {
+        rmSync(temp, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it('runs offline workspace setup and build commands with a relocated Host temp directory', () => {
     const f = fixture(root);
-    const tool = (path: string, text: string) => {
-      mkdirSync(join(path, '..'), { recursive: true });
-      writeFileSync(path, `#!/bin/sh\necho ${text}\n`);
-      chmodSync(path, 0o755);
-    };
-    const installs = join(root, 'tools');
-    tool(join(installs, 'fnm', 'v1', 'bin', 'hello'), 'hello-ok');
-    tool(join(installs, 'claude', 'versions', '2', 'claude'), 'claude-ok');
-    writeFileSync(join(installs, 'claude', 'versions', '2', 'neighbour.txt'), 'neighbour');
-    const multishell = join(root, 'run', 'fnm_multishells', '42');
-    mkdirSync(join(multishell, '..'), { recursive: true });
-    symlinkSync(join(installs, 'fnm', 'v1'), multishell);
-    const localBin = join(root, 'local', 'bin');
-    mkdirSync(localBin, { recursive: true });
-    symlinkSync(join(installs, 'claude', 'versions', '2', 'claude'), join(localBin, 'claude'));
+    const staging = join(root, 'staging');
+    mkdirSync(staging, { recursive: true });
+    writeFileSync(
+      join(f.work.alpha, 'package.json'),
+      JSON.stringify({ name: 'workspace-fixture', scripts: { build: 'node --version' } }),
+    );
     const result = run(
       'ada-chat',
-      f.memory.ada,
-      `hello; claude; cat '${join(installs, 'claude', 'versions', '2', 'neighbour.txt')}' 2>/dev/null && echo LEAK`,
-      { PATH: `${join(multishell, 'bin')}:${localBin}:${process.env['PATH'] ?? ''}` },
+      f.work.alpha,
+      [
+        'set -e',
+        `cd '${f.work.alpha}'`,
+        'git init -q',
+        'npm install --offline --ignore-scripts --no-audit',
+        'npm run build',
+        'python3 -m venv --without-pip .venv',
+        '.venv/bin/python --version',
+      ].join('\n'),
+      { TMPDIR: staging },
     );
-    expect(result.stdout).toContain('hello-ok');
-    expect(result.stdout).toContain('claude-ok');
-    expect(result.stdout).not.toContain('LEAK');
+    expect(result.status, result.stderr).toBe(0);
+  });
+
+  it('runs pinned pnpm offline with a relocated Host temp directory', ({ skip }) => {
+    const f = fixture(root);
+    const staging = join(root, 'pnpm-staging');
+    const workspace = join(f.work.alpha, 'pnpm-fixture');
+    mkdirSync(staging, { recursive: true });
+    mkdirSync(workspace, { recursive: true });
+    writeFileSync(
+      join(workspace, 'package.json'),
+      JSON.stringify({
+        name: 'pnpm-fixture',
+        packageManager,
+        scripts: { build: 'node --version' },
+      }),
+    );
+
+    const [version = ''] = packageManager.slice('pnpm@'.length).split('+');
+    const corepackHome =
+      process.env['COREPACK_HOME'] ??
+      join(process.env['XDG_CACHE_HOME'] || join(homedir(), '.cache'), 'node', 'corepack');
+    const cachedInstall = join(corepackHome, 'v1', 'pnpm', version);
+    const cachedPnpm = join(cachedInstall, 'bin', 'pnpm.mjs');
+    const offlineEnv = {
+      COREPACK_ENABLE_NETWORK: '0',
+      COREPACK_HOME: join(workspace, 'empty-corepack-cache'),
+      npm_config_manage_package_manager_versions: 'false',
+    };
+    const isPinnedPnpm = (command: string, args: string[]) => {
+      const probe = spawnSync(command, [...args, '--version'], {
+        cwd: workspace,
+        encoding: 'utf8',
+        env: { ...process.env, ...offlineEnv },
+        timeout: 5_000,
+        shell: false,
+        windowsHide: true,
+      });
+      return probe.status === 0 && probe.stdout.trim() === version;
+    };
+    const cached = isPinnedPnpm(process.execPath, [cachedPnpm]);
+    if (!cached && !isPinnedPnpm('pnpm', [])) {
+      skip(`No offline ${packageManager} in the local Corepack cache or on PATH`);
+      return;
+    }
+
+    const pnpm = cached ? 'node "$BH_TEST_PNPM_ENTRY"' : 'pnpm';
+    const result = run(
+      'ada-chat',
+      workspace,
+      [
+        'set -e',
+        'cd "$BH_TEST_PNPM_WORKSPACE"',
+        `${pnpm} install --offline --ignore-scripts`,
+        `${pnpm} run build`,
+      ].join('\n'),
+      {
+        ...offlineEnv,
+        BH_TEST_PNPM_WORKSPACE: workspace,
+        TMPDIR: staging,
+        ...(cached
+          ? {
+              BH_TEST_PNPM_ENTRY: cachedPnpm,
+              PATH: `${cachedInstall}:${process.env['PATH'] ?? ''}`,
+            }
+          : {}),
+      },
+    );
+    expect(result.status, result.stderr).toBe(0);
   });
 
   it('drops inherited variables that point into hidden roots and keeps the rest', () => {

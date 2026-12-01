@@ -6,11 +6,15 @@ import { parse, parseDocument } from 'yaml';
 import semver from 'semver';
 import { productImProvider } from './product-artifacts.mjs';
 import { cloudflaredPackageNames } from './cloudflared-packages.mjs';
+import { directEdgePackages } from './direct-edge-packages.mjs';
 import { providerRuntimeDigest } from './dev-im-provider.mjs';
 
 export function verifyProductComposition(entries) {
+  const providerId = 'botharness-im-provider';
+  const standaloneReceiverGate =
+    "ctx[Symbol.for('cordis.entry')].parent.data.some(row => (row.id === 'xmanrui-dsh-im' || row.name === '@xmanrui/dsh-im') && row.disabled !== true)";
   const expected = new Map([
-    ['xmanrui-dsh-im', productImProvider.name],
+    [providerId, productImProvider.name],
     ['botharness-core', '@botharness/core'],
     ['botharness-client', '@botharness/ui'],
     ['botharness-browser', '@botharness/browser'],
@@ -22,10 +26,12 @@ export function verifyProductComposition(entries) {
     if (!Array.isArray(rows)) return;
     for (const row of rows) {
       if (expected.has(row?.id)) {
+        const providerGate =
+          row.id === providerId && row.disabled?.__jsExpr === standaloneReceiverGate;
         if (
           found.has(row.id) ||
           row.name !== expected.get(row.id) ||
-          (row.disabled !== undefined && row.disabled !== false)
+          (row.disabled !== undefined && row.disabled !== false && !providerGate)
         )
           throw new Error(
             `Product component ${row.id} conflicts with another Patch; remove the duplicate/disabled entry, retain stored data, then retry`,
@@ -36,7 +42,7 @@ export function verifyProductComposition(entries) {
         throw new Error(
           `Product component ${row.name} has a duplicate or unexpected Loader identity`,
         );
-      if (row?.name === '@xmanrui/dsh-im')
+      if (row?.name === '@xmanrui/dsh-im' || row?.id === 'xmanrui-dsh-im')
         throw new Error(
           'Standalone upstream Provider conflicts with the product; remove its entry and retain stored data',
         );
@@ -115,7 +121,11 @@ export function verifiedProductArtifacts(directory) {
     seen.add(artifact.name);
   }
   const platformArtifacts = manifest.platformArtifacts ?? [];
-  const platformNames = new Set(cloudflaredPackageNames);
+  const platformNames = new Set(
+    platformArtifacts.length === cloudflaredPackageNames.length
+      ? cloudflaredPackageNames
+      : [...cloudflaredPackageNames, ...directEdgePackages.map(({ name }) => name)],
+  );
   if (
     !Array.isArray(platformArtifacts) ||
     (platformArtifacts.length !== 0 && platformArtifacts.length !== platformNames.size)

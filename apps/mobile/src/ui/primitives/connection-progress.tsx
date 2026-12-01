@@ -1,9 +1,9 @@
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { LoadingIndicator } from './loading-indicator';
 import { Text } from './text';
 import { space } from '../design/tokens';
-import type { ConnectionState } from '@botharness/host-client/client';
+import { isHostReconnecting, type ConnectionState } from '@botharness/host-client/client-contract';
 import {
   connectionPresence,
   connectionDisrupted,
@@ -15,11 +15,14 @@ import { useDesignTheme } from '../design/theme';
 import { useStrings } from '../strings';
 
 export function useConnectionPresence(
-  status?: ConnectionState['status'],
+  connection?: ConnectionState,
   interrupted = false,
   disruptedSince?: number,
+  hasRoster = false,
 ): ConnectionPresence & { label?: string } {
   const t = useStrings();
+  const status = connection?.status;
+  const recovering = hasRoster && isHostReconnecting(connection, hasRoster);
   const active = connectionDisrupted(status, interrupted);
   const [seen, setSeen] = useState<number>();
   if (!active && seen !== undefined) setSeen(undefined);
@@ -45,6 +48,10 @@ export function useConnectionPresence(
           ? 'brief'
           : 'quiet';
   const phase = useSyncExternalStore(subscribe, elapsed, elapsed);
+  const liveRouteLost =
+    connection?.status === 'reconnecting' && connection.cause === 'live-route-lost';
+  if (recovering && (liveRouteLost || phase === 'brief' || phase === 'long'))
+    return { progress: 'reconnecting', offline: false, label: t.reconnecting };
   const presence = connectionPresence(
     status,
     interrupted,
@@ -52,7 +59,7 @@ export function useConnectionPresence(
       ? undefined
       : phase === 'long'
         ? CONNECTION_OFFLINE_MS
-        : phase === 'brief'
+        : phase === 'brief' || liveRouteLost
           ? CONNECTION_QUIET_MS
           : 0,
   );
@@ -66,13 +73,6 @@ export function useConnectionPresence(
   };
 }
 
-export function useConnectionProgress(
-  status?: ConnectionState['status'],
-  interrupted = false,
-  disruptedSince?: number,
-): string | undefined {
-  return useConnectionPresence(status, interrupted, disruptedSince).label;
-}
 export function ConnectionProgress({
   active,
   label,
@@ -104,7 +104,10 @@ export function ConnectionProgress({
             },
           ]}
         >
-          <LoadingIndicator size="control" color={theme.color.fg} />
+          <LoadingIndicator
+            size="control"
+            color={Platform.OS === 'android' ? theme.color.accentText : theme.color.fg}
+          />
           {label === undefined ? null : (
             <Text variant="meta" numberOfLines={1} style={{ flexShrink: 1 }}>
               {label}

@@ -1,3 +1,5 @@
+import { larkCardJson } from './lark-card-json.js';
+import { createBridgeMethods } from '../src/bridge/methods.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { expect, it, vi } from 'vitest';
 import type { Agent } from '@deepseek-ai/dsh-agent';
@@ -10,6 +12,7 @@ it('an IM-only Bot can request native approval before anyone opens its Web DM', 
   expect(f.core.channels.get('dm-ada')).toBeUndefined();
   const call = f.repeat('im-only-first-call');
   await vi.waitFor(() => expect(f.cards).toHaveBeenCalled());
+  expect(larkCardJson(f.cards.mock.calls[0]![2])).toMatchSnapshot();
   const delivery = f.core.externalMessaging.approvals.snapshot('ada').deliveries[0]!;
   expect(f.core.channels.get('dm-ada')).toMatchObject({ botSlug: 'ada', name: 'Ada', type: 'dm' });
   await f.action(delivery.id, { action: 'rejected' });
@@ -438,4 +441,67 @@ it('an approval raised from a Lark group is decided in that group by a paired pe
   expect(await first.answer).toBe('allowed-once');
   const second = await f.start();
   expect(second.delivery.destination).toMatchObject({ kind: 'group', conversationId: 'oc_team' });
+});
+
+it('refuses an already delivered approval card from a person-blocked group reviewer', async () => {
+  const f = await fixture(true);
+  const request = f.core.externalMessaging.pairing.request(
+    f.binding.id,
+    {
+      version: 1,
+      channel: 'feishu',
+      botId: 'lark-qa',
+      fingerprint,
+      eventId: 'event-reviewer',
+      messageId: 'om_reviewer',
+      actor: { kind: 'user', id: 'ou_reviewer' },
+      conversation: { kind: 'group', id: 'oc_team' },
+      mentions: [],
+      mentionedAccount: true,
+      at: new Date().toISOString(),
+      text: 'Hello',
+      reply: { messageId: 'om_reviewer', conversationId: 'oc_team', actorId: 'ou_reviewer' },
+      replay: { kind: 'provider-redelivery', resumeCursor: false, gapPossible: true },
+    },
+    'conversation',
+  );
+  const role = f.role!;
+  await f.core.externalMessaging.reviewPairing('ada', {
+    kind: 'approve',
+    id: request.id,
+    expectedRevision: request.revision,
+    roleId: role.id,
+    expectedRoleRevision: role.revision,
+  });
+  const source = placeGroupSource(f.core, {
+    channelId: 'dm-ada',
+    fingerprint,
+    conversationId: 'oc_team',
+    messageId: 'om_block_ask',
+  });
+  vi.spyOn(f.core.runtime, 'turnSourceEventIds').mockReturnValue([source]);
+  const pending = await f.start('blocked-reviewer');
+  await vi.waitFor(() => expect(f.cards).toHaveBeenCalled());
+  const bridge = createBridgeMethods(OWNER_HUMAN_CONTEXT, f.core);
+  const result = await bridge.externalContacts({});
+  if (!result.ok) throw new Error(result.error.code);
+  const reviewer = result.value.contacts.find(({ actorId }) => actorId === 'ou_reviewer');
+  if (!reviewer) throw new Error('Reviewer missing');
+  expect(
+    await bridge.externalContactBlock({
+      slug: 'ada',
+      contactId: reviewer.id,
+      blocked: true,
+    }),
+  ).toMatchObject({ ok: true });
+  expect(
+    await f.action(pending.delivery.id, {
+      actorId: 'ou_reviewer',
+      conversationId: 'oc_team',
+      action: 'rejected',
+    }),
+  ).toMatchObject({ status: 'refused' });
+  expect(f.owner.status('ada', pending.delivery.id)).toBe('pending');
+  f.owner.close();
+  expect(await pending.answer).toBe('cancelled');
 });

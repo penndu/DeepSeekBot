@@ -28,7 +28,7 @@ import {
   type PersonaBotModelPlan,
 } from '../../models/presets.js';
 import { EngineRefusal } from '../../engines/engine-session.js';
-import { modelFailure } from '../../models/provider-bridge.js';
+import { modelFailure } from '../../engines/model-failure.js';
 import { RoutingGroupError } from '../../models/routing-groups.js';
 import { TeamError } from '../../team-policy/error.js';
 import { presetEnginesInput } from './inputs.js';
@@ -82,6 +82,7 @@ export function createSubChecks(
   const {
     groupRoutes,
     groupEngineChoices,
+    requireGroupEngines,
     requireEngineChoices,
     requireEngineChoiceGrants,
     requireRoutes,
@@ -112,7 +113,8 @@ export function createSubChecks(
       else if (choice.kind === 'engine') requireEngines([choice], slug);
       else {
         routes.push(...groupRoutes(choice.group));
-        requireEngines(groupEngineChoices(choice.group), slug);
+        if (grantsOnly) requireEngineChoiceGrants(groupEngineChoices(choice.group), slug);
+        else requireGroupEngines(choice.group, slug);
       }
     }
     requireModelRoutes(routes, slug);

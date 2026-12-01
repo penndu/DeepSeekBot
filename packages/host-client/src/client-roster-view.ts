@@ -1,9 +1,10 @@
 import { isEncryptedRoute, isLanRoute } from '@botharness/host-protocol/route';
-import type {
-  ChannelListItem,
-  PersonaBotSummary,
-  WireAuthor,
-  WireBotActivity,
+import {
+  isPrivateAccessNoticeChannel,
+  type ChannelListItem,
+  type PersonaBotSummary,
+  type WireAuthor,
+  type WireBotActivity,
 } from '@botharness/host-protocol/wire';
 import {
   isChannelVoiceCallRecord,
@@ -112,8 +113,8 @@ export function arrangementOf(value: unknown): RosterArrangement | undefined {
 export function createRosterView(
   options: HostClientOptions,
   avatar: (path: string) => { avatarUrl?: string; avatarHeaders?: Record<string, string> },
+  connection: { readonly route: string },
   roster: {
-    readonly route: string;
     readonly channels: ReadonlyMap<string, ChannelListItem>;
     readonly states: ReadonlyMap<string, WireBotActivity>;
     readonly arrangement: RosterArrangement | undefined;
@@ -127,7 +128,11 @@ export function createRosterView(
     for (const channel of roster.channels.values()) {
       if (channel.deletedAt !== undefined) continue;
       if (channel.type === 'dm' && channel.botSlug !== undefined) dms.set(channel.botSlug, channel);
-      else if (channel.type === 'dm' && channel.humanParticipants?.length === 2)
+      else if (
+        channel.type === 'dm' &&
+        channel.humanParticipants &&
+        (channel.humanParticipants.length === 2 || isPrivateAccessNoticeChannel(channel))
+      )
         people.push({
           id: channel.id,
           name: channel.name,
@@ -182,9 +187,10 @@ export function createRosterView(
             ...(bot.description === undefined ? {} : { description: bot.description }),
             computerAccess:
               bot.computerAccess === true &&
-              (!isEncryptedRoute(roster.route, options.encryption) || isLanRoute(roster.route)),
+              (!isEncryptedRoute(connection.route, options.encryption) ||
+                isLanRoute(connection.route)),
             browserAccess:
-              bot.browserAccess === true && !isEncryptedRoute(roster.route, options.encryption),
+              bot.browserAccess === true && !isEncryptedRoute(connection.route, options.encryption),
             hostAccess: {
               computer: bot.computerAccess === true,
               browser: bot.browserAccess === true,

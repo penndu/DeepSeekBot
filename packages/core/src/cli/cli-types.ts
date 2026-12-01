@@ -2,6 +2,7 @@ import type { BotCreateStep } from '../kernel/cli-io.js';
 export type { BotCreateCliIo, BotCreateStep, CreateValues } from '../kernel/cli-io.js';
 
 export interface BotCreateResult {
+  overridesPrivateFolder?: true;
   bot: { id: string; name: string };
   dm: { channelId: string };
   dataDir: string;

@@ -1,3 +1,18 @@
+import type {
+  ExternalContactBlockChange,
+  ExternalContactList,
+  ExternalContactListQuery,
+} from '@botharness/host-protocol/external-contacts';
+import type {
+  ExternalContactAccess,
+  ExternalContactQuery,
+  HostExternalRole,
+  HostExternalRoleChange,
+} from '@botharness/host-protocol/external-roles';
+import type {
+  MessagingConnection,
+  MessagingReadMode,
+} from '@botharness/host-protocol/messaging-connections';
 import type { BotSourceBlockInput, botSourceBlocks } from './permissions/index.js';
 import type { ReceptionRecovery } from './receiver-recovery.js';
 import type { ToolApprovalActor } from '../workspaces/tool-approval-actor.js';
@@ -131,9 +146,10 @@ export type MessagingApp = MessagingAccount & {
   providerId: string;
   boundBotSlug?: string;
   bindingId?: string;
+  bindingRevision?: number;
 };
 
-export type MessagingReadMode = 'saved' | 'status';
+export type { MessagingReadMode } from '@botharness/host-protocol/messaging-connections';
 
 export type ProviderRegistration = { provider: MessagingProvider; token: object };
 
@@ -203,6 +219,15 @@ export interface OutboundMessaging {
   failureAlerts: FailureAlerts;
   beginProcessing(botSlug: string, sourceEventIds: readonly string[]): MessagingProcessing;
   pairing: BotPairing;
+  externalRoles(): HostExternalRole[];
+  externalRoleChange(input: HostExternalRoleChange): HostExternalRole;
+  listExternalContacts(
+    slugs: string[],
+    managedSlugs: string[],
+    status: ExternalContactListQuery['status'],
+  ): ExternalContactList;
+  changeExternalContactBlock(input: ExternalContactBlockChange): { blocked: boolean };
+  externalContactAccess(input: ExternalContactQuery): ExternalContactAccess;
   senderAccess(botSlug: string, input: SenderAccessInput): void;
   toolRuleCreatorAuthorized(botSlug: string, creator: ToolApprovalActor): boolean;
   senderPermissions(botSlug: string, sourceEventId: string): SenderPermissions;
@@ -261,6 +286,9 @@ export interface OutboundMessaging {
   ): Promise<OutboxIntent>;
   register(provider: MessagingProvider): () => void;
   snapshot(botSlug: string, mode?: MessagingReadMode): Promise<MessagingSnapshot>;
+  connections(
+    mode: MessagingReadMode,
+  ): Promise<Omit<MessagingConnection, 'botName' | 'canOpenSettings'>[]>;
   disableBot(botSlug: string): Promise<void>;
   deletionDependencies(botSlug: string): { identities: string[]; grants: string[] };
   apps(): Promise<MessagingApp[]>;

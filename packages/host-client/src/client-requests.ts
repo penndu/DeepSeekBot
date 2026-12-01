@@ -3,7 +3,7 @@ import { isConnectRoute, isEncryptedRoute, isLanRoute } from '@botharness/host-p
 import type { AttachmentRef, ClientRequest } from '@botharness/host-protocol/wire';
 import { COMPUTER_UNLOCK_PATH } from '../../computer/src/unlock-contract';
 import { LOCAL_VIDEO_PATH } from '../../computer/src/local-video-contract';
-import { secretRouteRefusal } from '../../core/src/bridge/secret-route';
+import { secretRouteRefusal } from '../../core/src/devices/secret-route';
 import { VOICE_CALL_CONNECT_REFUSAL, VOICE_CALL_PATH } from '../../core/src/voice/call-contract';
 import type { HostApiAnswer, HostApiInit, HostClientOptions } from './client-contract';
 import {
@@ -12,6 +12,7 @@ import {
   REFUSALS,
   Unreachable,
   refusalOf,
+  routeFailureOf,
   type DeviceRefusal,
 } from './client-errors';
 import { id, record } from './client-wire';
@@ -40,7 +41,11 @@ export function createHostRequests(
     const abort = () => controller.abort();
     if (signal?.aborted) abort();
     else signal?.addEventListener('abort', abort, { once: true });
-    const timer = setTimeout(abort, ms);
+    let late = false;
+    const timer = setTimeout(() => {
+      late = true;
+      abort();
+    }, ms);
     try {
       return await work(controller.signal);
     } catch (error) {
@@ -51,6 +56,8 @@ export function createHostRequests(
           'Encrypted connection refused. Check the Host fingerprint and pair again.',
         );
       }
+      if (error instanceof Unreachable && late && error.reason === undefined)
+        throw new Unreachable('The Host did not answer in time.', error.status, 'timeout');
       if (
         error instanceof CredentialRefused ||
         error instanceof Unreachable ||
@@ -61,6 +68,8 @@ export function createHostRequests(
         controller.signal.aborted
           ? 'The Host did not answer in time.'
           : 'The Host could not be reached.',
+        undefined,
+        late ? 'timeout' : routeFailureOf(error),
       );
     } finally {
       clearTimeout(timer);
@@ -126,8 +135,11 @@ export function createHostRequests(
       requestOptions?.signal,
     );
 
-  const hostVia = (via?: string): HostCall => ({
-    call: (method, args) => call(method, args, via),
+  const hostVia = (
+    via?: string,
+    requestOptions?: { signal?: AbortSignal; timeoutMs?: number },
+  ): HostCall => ({
+    call: (method, args) => call(method, args, via, requestOptions),
   });
   const host = hostVia();
 

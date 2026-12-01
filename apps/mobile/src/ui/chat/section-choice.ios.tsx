@@ -1,5 +1,6 @@
 import { Host, ListItem } from '@expo/ui';
 import { accessibilityAddTraits, disabled, frame, padding } from '@expo/ui/swift-ui/modifiers';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { Divider } from '@expo/ui/swift-ui';
@@ -9,12 +10,7 @@ import type { SectionChoiceProps } from './section-choice';
 export function SectionChoice({ title, testID, onPress, selected = false }: SectionChoiceProps) {
   const theme = useDesignTheme();
   return (
-    <Host
-      matchContents={{ vertical: true }}
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
-      ignoreSafeArea="all"
-    >
+    <Host matchContents={{ vertical: true }} {...hostTheme(theme)} ignoreSafeArea="all">
       <ListItem
         testID={testID}
         trailing={selected ? <CheckIcon size={space.x6} color={theme.color.accent} /> : null}

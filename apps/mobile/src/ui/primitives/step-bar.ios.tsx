@@ -16,6 +16,7 @@ import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { accessibilityTextSize, capsuleBorderShape } from '../design/large-text-fallback';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space, stepBar } from '../design/tokens';
 import { useStrings } from '../strings';
@@ -53,11 +54,7 @@ export function StepBar({ primary, back, step, note, error }: StepBarProps) {
           {note}
         </BodyText>
       ) : null}
-      <Host
-        matchContents={{ vertical: true }}
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
-      >
+      <Host matchContents={{ vertical: true }} {...hostTheme(theme)}>
         <HStack spacing={stepBar.gap}>
           {back ? (
             <Button

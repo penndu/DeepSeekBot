@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { parseSource, walk } from '../check-ui-rules.mjs';
-import { catalogueExports, desktopComposition, renderCatalogue } from '../ui-rule-composition.mjs';
+import {
+  catalogueExports,
+  desktopComposition,
+  localeTexts,
+  renderCatalogue,
+} from '../ui-rule-composition.mjs';
 
 const designSystem = 'packages/client/src/client/ds/dense.tsx';
 const feature = 'packages/client/src/client/feature.tsx';
@@ -103,5 +108,34 @@ const view = <Dialog>
 </Dialog>;
 `;
     expect(inspect(source)).toEqual([]);
+  });
+
+  it('flags a description longer than two lines in either language and accepts its info slot', () => {
+    const long = '说'.repeat(51);
+    const texts = localeTexts(
+      [
+        parseSource(
+          `export const zh = { 'a.long': '${long}', 'a.short': '短' };
+export const en = { 'a.long': 'Short', 'a.short': 'Short', 'a.wide': '${'w'.repeat(101)}' };`,
+          'locale.ts',
+        ),
+      ],
+      walk,
+    );
+    const source = `
+const view = <SettingsSection title={title} description={t('a.short')}>
+  <SettingsRow title={title} description={ready ? t('a.long') : t('a.short')} />
+  <SettingsRow title={title} description={t(ready ? 'a.wide' : 'a.short')} />
+  <SettingsRow title={title} info={{ label: title, text: t('a.long') }} />
+</SettingsSection>;
+`;
+    expect(
+      desktopComposition(feature, parseSource(source, feature), walk, names, texts).map(
+        ({ rule, text }) => [rule, text],
+      ),
+    ).toEqual([
+      ['settingsDescription', 'a.long'],
+      ['settingsDescription', 'a.wide'],
+    ]);
   });
 });

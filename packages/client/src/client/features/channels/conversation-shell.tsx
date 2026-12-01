@@ -228,6 +228,7 @@ export function renderConversationShell({
   actions,
   dockPanels,
   conversationPane,
+  connectionProgress,
   composerSessions,
   channel,
   conversationMount,
@@ -276,6 +277,7 @@ export function renderConversationShell({
   actions: BridgeActions;
   dockPanels: DockPanelHost | undefined;
   conversationPane: ReactElement;
+  connectionProgress: ReactNode;
   composerSessions: ReturnType<typeof useComposerResources>['composerSessions'];
   channel: ChannelSummary | undefined;
   conversationMount: RefCallback<HTMLDivElement>;
@@ -397,19 +399,22 @@ export function renderConversationShell({
                           ? {}
                           : { info: baseComposerContext.content }),
                         status: (
-                          <ConversationSessionStop
-                            channel={channel}
-                            groups={sessionStopGroups}
-                            controller={sessionStop}
-                            actions={actions}
-                            t={t}
-                            status={
-                              channel.type === 'group' && workingRows.items.length > 0 ? (
-                                <HeaderWorkingStatus rows={workingRows} t={t} />
-                              ) : undefined
-                            }
-                            onOpenProfile={profileBot === undefined ? undefined : openProfileView}
-                          />
+                          <>
+                            {channel.type === 'dm' ? connectionProgress : null}
+                            <ConversationSessionStop
+                              channel={channel}
+                              groups={sessionStopGroups}
+                              controller={sessionStop}
+                              actions={actions}
+                              t={t}
+                              status={
+                                channel.type === 'group' && workingRows.items.length > 0 ? (
+                                  <HeaderWorkingStatus rows={workingRows} t={t} />
+                                ) : undefined
+                              }
+                              onOpenProfile={profileBot === undefined ? undefined : openProfileView}
+                            />
+                          </>
                         ),
                         icon:
                           channel.type === 'group' || botDm ? (
@@ -584,6 +589,7 @@ export function renderConversationShell({
 
 export function renderConversationHeader({
   dock: { filesOpen, inboxOpen, setFilesOpen, setInboxOpen },
+  connectionProgress,
   profileMount,
   workspaceEnabled,
   profileViewOpen,
@@ -608,6 +614,7 @@ export function renderConversationHeader({
   actions,
   t,
 }: {
+  connectionProgress?: ReactNode;
   dock: Pick<
     ReturnType<typeof useConversationDock>,
     'filesOpen' | 'inboxOpen' | 'setFilesOpen' | 'setInboxOpen'
@@ -793,6 +800,7 @@ export function renderConversationHeader({
               )}
             </span>
           )}
+          {connectionProgress}
           {!workspaceEnabled && openCompactSidebar === undefined && channelId !== undefined && (
             <span className="bh-channel-island-wrap">
               <IconButton

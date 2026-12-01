@@ -1,5 +1,6 @@
 import { afterEach } from 'vitest';
-import { createPersonaBotRegistry, type PersonaBotRegistryOptions } from '../src/bots/registry.js';
+import { createPersonaBotRegistry } from '../src/features/personabots/registry-creation.js';
+import type { PersonaBotRegistryOptions } from '../src/bots/registry.js';
 import {
   mountOperationalDatabase,
   type OperationalDatabaseOwner,

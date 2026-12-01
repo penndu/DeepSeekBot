@@ -2,6 +2,7 @@ export {
   bumpSenderPolicy,
   changeSenderAccess,
   externalUserRoles,
+  externalContactAccess,
   readSenderPermissions,
   readSenderPolicy,
   readSourceSenderPermissions,
@@ -33,9 +34,11 @@ export {
   channelBlockedHumans,
   setChannelSenderBlock,
   type BotSourceBlockInput,
+  legacySourceBlocked,
   listConversationSourceBlocks,
   listSenderBlocks,
   ownerActor,
+  personBlockApplies,
   readConversationSourceBlock,
   senderBlockBindingIds,
   readSenderBlock,
@@ -76,3 +79,14 @@ export {
   chatSenderNamespace,
   platformPeople,
 } from './people.js';
+export { approvedConversationPairing, externalContactRoles } from './contact-roles.js';
+export {
+  canDelegateExternalRole,
+  changeHostExternalRole,
+  externalRoleChangeSchema,
+  hostExternalRoles,
+  readExternalRole,
+  readExternalRoleForBot,
+} from './roles.js';
+export { coversBot } from '../../team-policy/external-contact.js';
+export { registerTobAdmission, type TobAdmission } from './tob-admission.js';

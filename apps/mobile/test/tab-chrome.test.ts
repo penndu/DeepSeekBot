@@ -9,7 +9,7 @@ vi.mock('react-native-reanimated', async () => import('./reanimated-shim'));
 vi.mock('expo-router', () => ({ useFocusEffect: () => undefined }));
 
 const { chromeScroll, chromeShown } = await import('../src/ui/shell/tab-chrome');
-const { tabSlotCenter } = await import('../src/ui/shell/tab-name-pill');
+const { tabSlotCenter } = await import('../src/ui/shell/navigation-destination');
 const { scrollChrome } = await import('../src/ui/design/tokens');
 
 const scroll = (offsets: number[], end = 2000) =>
@@ -43,7 +43,7 @@ describe('the Chats chrome on scroll', () => {
   });
 });
 
-describe('the tab name pill', () => {
+describe('the long-press menu anchor', () => {
   it('centres over each equal tab slot', () => {
     const slots = { left: 20, width: 340, gap: 8, count: 3 };
     const slot = (340 - 16) / 3;

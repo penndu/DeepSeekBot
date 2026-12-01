@@ -53,6 +53,12 @@ function role(overrides: Partial<TeamRole> = {}): TeamRole {
   };
 }
 
+async function showRoles(): Promise<void> {
+  const nav = host.querySelector<HTMLButtonElement>('[data-team-nav="roles"]');
+  if (!nav) throw new Error('Missing roles nav');
+  await act(async () => nav.click());
+}
+
 function capability(id: string): HTMLElement {
   const node = host.querySelector<HTMLElement>(`[data-team-capability="${id}"]`);
   if (!node) throw new Error(`Missing capability ${id}`);
@@ -98,7 +104,7 @@ it('moves a permission between allow, unset and deny without keeping it on both 
 it('denies a capability for a role and shows where a member gets each permission', async () => {
   let current = role();
   const call = vi.fn<BridgeCall>(async (method, args) => {
-    if (method === 'teamMode') return { ok: true, value: fakeTeamMode() };
+    if (method === 'teamMode') return { ok: true, value: { ...fakeTeamMode(), enabled: true } };
     if (method === 'roles') return { ok: true, value: [current] };
     if (method === 'permissionCatalog') return { ok: true, value: catalog };
     if (method === 'members')
@@ -144,25 +150,26 @@ it('denies a capability for a role and shows where a member gets each permission
     throw new Error(method);
   });
   await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
+  await showRoles();
 
   expect(host.querySelector('[data-team-role-detail="leads"]')).not.toBeNull();
   expect(segment('channels.create', '允许').getAttribute('aria-selected')).toBe('true');
   expect(capability('approvals.opaqueTools').textContent).toContain('高风险');
 
-  await act(async () => segment('channels.create', '拒绝').click());
+  await act(async () => segment('channels.create', '不允许').click());
   expect(call).toHaveBeenCalledWith(
     'roleUpdate',
     { roleId: 'leads', expectedRevision: 1, permissions: [], denied: ['channels.create'] },
     undefined,
   );
-  expect(segment('channels.create', '拒绝').getAttribute('aria-selected')).toBe('true');
+  expect(segment('channels.create', '不允许').getAttribute('aria-selected')).toBe('true');
 
   await act(async () => host.querySelector<HTMLButtonElement>('[data-team-holder="bob"]')!.click());
   const effective = host.querySelector<HTMLElement>(
     '[data-team-effective-permission="channels.create"]',
   );
   expect(effective?.dataset['state']).toBe('denied');
-  expect(effective?.textContent).toContain('Leads拒绝');
+  expect(effective?.textContent).toContain('Leads不允许');
   expect(effective?.textContent).toContain('成员允许');
   expect(effective?.textContent).toContain('角色冲突');
 });
@@ -172,27 +179,31 @@ it('keeps Owner-only permissions locked for a delegated role manager', async () 
     if (method === 'teamMode')
       return {
         ok: true,
-        value: fakeTeamMode({
-          kind: 'member',
-          humanId: 'ann',
-          permissions: ['roles.manage', 'channels.create'],
-        }),
+        value: {
+          ...fakeTeamMode({
+            kind: 'member',
+            humanId: 'ann',
+            permissions: ['roles.manage', 'channels.create'],
+          }),
+          enabled: true,
+        },
       };
     if (method === 'roles') return { ok: true, value: [role()] };
     if (method === 'permissionCatalog') return { ok: true, value: catalog };
     return { ok: true, value: [] };
   });
   await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
+  await showRoles();
   expect(segment('privateContent.view', '允许').disabled).toBe(true);
-  expect(capability('privateContent.view').textContent).toContain('只有所有者能授予');
+  expect(capability('privateContent.view').textContent).toContain('只有 Owner 能授予');
   expect(segment('bots.createPrivate', '允许').disabled).toBe(true);
-  expect(segment('channels.create', '拒绝').disabled).toBe(false);
+  expect(segment('channels.create', '不允许').disabled).toBe(false);
 });
 
 it('retries loading the workbench after a failed load', async () => {
   let failing = true;
   const call = vi.fn<BridgeCall>(async (method) => {
-    if (method === 'teamMode') return { ok: true, value: fakeTeamMode() };
+    if (method === 'teamMode') return { ok: true, value: { ...fakeTeamMode(), enabled: true } };
     if (method === 'roles') {
       if (failing) throw new Error('offline');
       return { ok: true, value: [role()] };
@@ -206,6 +217,7 @@ it('retries loading the workbench after a failed load', async () => {
   failing = false;
   await act(async () => retry!.click());
   expect(host.querySelector('[data-team-retry]')).toBeNull();
+  await showRoles();
   expect(host.querySelector('[data-team-role-detail="leads"]')).not.toBeNull();
 });
 
@@ -213,7 +225,7 @@ it('keeps a member inspection closed when the role changes during a save', async
   let current = role();
   let release: () => void = () => undefined;
   const call = vi.fn<BridgeCall>(async (method, args) => {
-    if (method === 'teamMode') return { ok: true, value: fakeTeamMode() };
+    if (method === 'teamMode') return { ok: true, value: { ...fakeTeamMode(), enabled: true } };
     if (method === 'roles')
       return { ok: true, value: [current, role({ roleId: 'interns', name: 'Interns' })] };
     if (method === 'permissionCatalog') return { ok: true, value: catalog };
@@ -244,10 +256,11 @@ it('keeps a member inspection closed when the role changes during a save', async
     throw new Error(method);
   });
   await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
+  await showRoles();
   await act(async () => host.querySelector<HTMLButtonElement>('[data-team-holder="bob"]')!.click());
   expect(host.querySelector('[data-team-effective="bob"]')).not.toBeNull();
 
-  await act(async () => segment('channels.create', '拒绝').click());
+  await act(async () => segment('channels.create', '不允许').click());
   await act(async () => host.querySelector<HTMLElement>('[data-team-role="interns"]')!.click());
   await act(async () => release());
   expect(host.querySelector('[data-team-effective="bob"]')).toBeNull();
@@ -267,7 +280,7 @@ it('reloads the member being selected when a save lands during their load', asyn
     roleIds: ['member', 'leads'],
   });
   const call = vi.fn<BridgeCall>(async (method, args) => {
-    if (method === 'teamMode') return { ok: true, value: fakeTeamMode() };
+    if (method === 'teamMode') return { ok: true, value: { ...fakeTeamMode(), enabled: true } };
     if (method === 'roles') return { ok: true, value: [current] };
     if (method === 'permissionCatalog') return { ok: true, value: catalog };
     if (method === 'members') return { ok: true, value: [holder('bob'), holder('alice')] };
@@ -289,13 +302,14 @@ it('reloads the member being selected when a save lands during their load', asyn
     throw new Error(method);
   });
   await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
+  await showRoles();
   await act(async () => host.querySelector<HTMLButtonElement>('[data-team-holder="bob"]')!.click());
   expect(host.querySelector('[data-team-effective="bob"]')).not.toBeNull();
 
   await act(async () => {
     host.querySelector<HTMLButtonElement>('[data-team-holder="alice"]')!.click();
   });
-  await act(async () => segment('channels.create', '拒绝').click());
+  await act(async () => segment('channels.create', '不允许').click());
   await act(async () => releaseAlice());
   expect(host.querySelector('[data-team-effective="alice"]')).not.toBeNull();
   await act(async () => releaseSave());
@@ -308,7 +322,7 @@ it('reloads a member picked while a save is pending once the save lands', async 
   let releaseSave: () => void = () => undefined;
   let loads = 0;
   const call = vi.fn<BridgeCall>(async (method, args) => {
-    if (method === 'teamMode') return { ok: true, value: fakeTeamMode() };
+    if (method === 'teamMode') return { ok: true, value: { ...fakeTeamMode(), enabled: true } };
     if (method === 'roles') return { ok: true, value: [current] };
     if (method === 'permissionCatalog') return { ok: true, value: catalog };
     if (method === 'members')
@@ -354,8 +368,9 @@ it('reloads a member picked while a save is pending once the save lands', async 
     throw new Error(method);
   });
   await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
+  await showRoles();
   await act(async () => {
-    segment('channels.create', '拒绝').click();
+    segment('channels.create', '不允许').click();
   });
   await act(async () =>
     host.querySelector<HTMLButtonElement>('[data-team-holder="alice"]')!.click(),
@@ -368,15 +383,24 @@ it('reloads a member picked while a save is pending once the save lands', async 
   expect(effective()?.dataset['state']).toBe('denied');
 });
 
-it('derives visible sections from the viewer and defaults to the roles section', () => {
+it('derives visible sections from the viewer and defaults the Owner to the overview', () => {
   const owner = { ...fakeTeamMode(), enabled: true } as never;
   const context = { view: owner, roles: [role()], members: [] };
   expect(visibleSections(context).map((section) => section.id)).toEqual([
+    'overview',
     'members',
+    'externalContacts',
+    'requests',
+    'bots',
     'channels',
+    'spaces',
     'roles',
+    'externalRoles',
+    'usage',
+    'audit',
+    'privateContent',
   ]);
-  expect(resolveSection(context, undefined)?.id).toBe('roles');
+  expect(resolveSection(context, undefined)?.id).toBe('overview');
   expect(resolveSection(context, 'channels')?.id).toBe('channels');
   const member = {
     ...fakeTeamMode({ kind: 'member', humanId: 'ann', permissions: [] }),
@@ -384,13 +408,13 @@ it('derives visible sections from the viewer and defaults to the roles section',
   } as never;
   expect(
     visibleSections({ view: member, roles: [], members: [] }).map((section) => section.id),
-  ).toEqual(['channels']);
-  expect(resolveSection({ view: member, roles: [], members: [] }, 'roles')?.id).toBe('channels');
+  ).toEqual(['spaces']);
+  expect(resolveSection({ view: member, roles: [], members: [] }, 'roles')?.id).toBe('spaces');
 });
 
 it('opens a member from the members section and shows their effective permissions', async () => {
   const call = vi.fn<BridgeCall>(async (method, args) => {
-    if (method === 'teamMode') return { ok: true, value: fakeTeamMode() };
+    if (method === 'teamMode') return { ok: true, value: { ...fakeTeamMode(), enabled: true } };
     if (method === 'roles') return { ok: true, value: [role()] };
     if (method === 'permissionCatalog') return { ok: true, value: catalog };
     if (method === 'members')
@@ -460,6 +484,14 @@ it('filters channels by visibility and shows the channel tabs with counts', asyn
     if (method === 'permissionCatalog') return { ok: true, value: catalog };
     if (method === 'members') return { ok: true, value: [] };
     if (method === 'channels') return { ok: true, value: { channels } };
+    if (method === 'channelWorkbenchDirectory')
+      return {
+        ok: true,
+        value: [
+          { id: 'g1', name: 'Lobby', visibility: 'public' },
+          { id: 'g2', name: 'Secret', visibility: 'private' },
+        ],
+      };
     if (method === 'channelGet') {
       const channel = channels.find((item) => item.id === args['channelId']);
       return {
@@ -509,7 +541,7 @@ it('keeps a stale role save unsaved, says so and reloads the latest role', async
   let current = role();
   let rolesReads = 0;
   const call = vi.fn<BridgeCall>(async (method) => {
-    if (method === 'teamMode') return { ok: true, value: fakeTeamMode() };
+    if (method === 'teamMode') return { ok: true, value: { ...fakeTeamMode(), enabled: true } };
     if (method === 'roles') {
       rolesReads++;
       return { ok: true, value: [current] };
@@ -523,16 +555,17 @@ it('keeps a stale role save unsaved, says so and reloads the latest role', async
     throw new Error(method);
   });
   await act(async () => root.render(<TeamWorkbench call={call} t={zhTranslate} />));
-  await act(async () => segment('channels.create', '拒绝').click());
+  await showRoles();
+  await act(async () => segment('channels.create', '不允许').click());
   const note = () => host.querySelector<HTMLElement>('[data-team-role-conflict]');
   expect(note()?.dataset['teamRoleConflict']).toBe('stale');
   expect(note()?.textContent).toContain('你的修改没有保存');
-  expect(note()?.textContent).toContain('创建频道 → 拒绝');
+  expect(note()?.textContent).toContain('创建频道 → 不允许');
   expect(segment('channels.create', '允许').getAttribute('aria-selected')).toBe('true');
   const reads = rolesReads;
   await act(async () => host.querySelector<HTMLButtonElement>('[data-team-role-reload]')!.click());
   expect(rolesReads).toBe(reads + 1);
   expect(note()?.dataset['teamRoleConflict']).toBe('reloaded');
-  expect(note()?.textContent).toContain('创建频道 → 拒绝');
+  expect(note()?.textContent).toContain('创建频道 → 不允许');
   expect(segment('members.manage', '允许').getAttribute('aria-selected')).toBe('true');
 });

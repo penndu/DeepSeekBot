@@ -1,12 +1,11 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FlatList, Keyboard, View } from 'react-native';
+import { FlatList, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 
 import {
   applyModelPreset,
   currentModel,
-  errorText,
   sameModel,
   type ModelChoice,
   type ModelPreset,
@@ -60,11 +59,13 @@ import { subChoiceKey } from './sub-choice-text';
 import type { SubChoice } from '@botharness/host-client/preset-sub';
 import { Button } from '../primitives/button';
 import { renderKeyboardFormScroll } from '../primitives/keyboard-form';
-import { SearchField } from '../primitives/search-field';
+import { dismissSheetSearchKeyboard, SheetSearchField } from '../primitives/sheet-search-field';
 import { SettingsGroupItem, SettingsRow, SettingsSection } from '../primitives/settings-row';
 import { SheetPage } from '../primitives/sheet-page';
 import { TextField } from '../primitives/text-field';
+import { useMemberEngines, type MemberEngines } from '../../host/member-permissions';
 import { useStrings, t } from '../strings';
+import { modelErrorText } from './member-engine-text';
 import { SHEET_GROUP, SheetCallout, SheetFailed, SheetLoading, SheetNote } from './sheet';
 import { LoadingIndicator } from '../primitives/loading-indicator';
 import { RowIcon } from '../primitives/row-icon';
@@ -80,6 +81,8 @@ type PickerRow =
   | { kind: 'preset'; preset: ModelPreset };
 
 export function useModels(client: HostClient, scope: ModelScope) {
+  const memberEngines = useRef<MemberEngines>(undefined);
+  memberEngines.current = useMemberEngines(client);
   const key = modelScopeKey(scope);
   const resource = useMemo(() => modelSettingsResource(client, scope), [client, key]);
   const [value, setValue] = useState(resource.peek);
@@ -98,7 +101,7 @@ export function useModels(client: HostClient, scope: ModelScope) {
         }
       },
       (cause: unknown) => {
-        if (generation.current === request) setError(errorText(cause));
+        if (generation.current === request) setError(modelErrorText(cause, memberEngines.current));
       },
     );
   }, [resource]);
@@ -127,11 +130,13 @@ export function useModels(client: HostClient, scope: ModelScope) {
               done?.();
             }
           } catch (cause) {
-            if (generation.current === request) setError(errorText(cause));
+            if (generation.current === request)
+              setError(modelErrorText(cause, memberEngines.current));
           }
         },
         (cause: unknown) => {
-          if (generation.current === request) setError(errorText(cause));
+          if (generation.current === request)
+            setError(modelErrorText(cause, memberEngines.current));
         },
       )
       .finally(() => {
@@ -153,7 +158,7 @@ export function useModels(client: HostClient, scope: ModelScope) {
       },
       (cause: unknown) => {
         settle();
-        setError(errorText(cause));
+        setError(modelErrorText(cause, memberEngines.current));
       },
     );
   };
@@ -256,7 +261,7 @@ export function ModelsView({
         () => setModelRoute(client, scope, value, route),
         () => {
           if (stay) return;
-          Keyboard.dismiss();
+          dismissSheetSearchKeyboard();
           router.back();
         },
       );
@@ -277,7 +282,7 @@ export function ModelsView({
         () => setModelGroup(client, scope, value, group.id, effort),
         () => {
           if (stay) return;
-          Keyboard.dismiss();
+          dismissSheetSearchKeyboard();
           router.back();
         },
       );
@@ -428,7 +433,7 @@ export function ModelsView({
     };
     return frame(
       <>
-        <SearchField
+        <SheetSearchField
           value={query}
           inset={space.x5}
           placeholder={t.modelSettings.search}
@@ -548,7 +553,7 @@ export function ModelsView({
                                 await applyModelPreset(client, scope.slug, preset.id);
                               },
                               () => {
-                                Keyboard.dismiss();
+                                dismissSheetSearchKeyboard();
                                 router.back();
                               },
                             )

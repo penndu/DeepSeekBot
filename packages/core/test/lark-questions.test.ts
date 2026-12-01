@@ -1,3 +1,4 @@
+import { larkCardJson } from './lark-card-json.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Agent } from '@deepseek-ai/dsh-agent';
@@ -286,6 +287,7 @@ it('answer-only pairing settles the original native question, with actual actor 
   expect(await f.action(pending.delivery.id)).toMatchObject({ status: 'refused' });
   expect(f.core.channels.readMessages('dm-ada').some((m) => m.toolApprovalDecision)).toBe(false);
   await vi.waitFor(() => expect(f.cards.mock.calls.at(-1)?.[2].status).toBe('answered'));
+  expect(larkCardJson(f.cards.mock.calls[0]![2])).toMatchSnapshot();
 });
 
 it('forged actor, receipt, shape and revoked answer authority preserve the original ask', async () => {
@@ -699,4 +701,46 @@ it('in text mode, a second refused answer during an update is still told', async
   await f.text('B', receipt);
   release();
   await vi.waitFor(() => expect(notices()).toBe(2));
+});
+
+it('a card updated before the answer is stored shows the answer once it is', async () => {
+  const f = await fixture();
+  let notify!: Parameters<ChannelUserQuestions['observe']>[0];
+  const observe = f.owner.observe.bind(f.owner);
+  vi.spyOn(f.owner, 'observe').mockImplementation((listener) => {
+    notify = listener;
+    return observe(listener);
+  });
+  f.core.externalMessaging.questions.attach(f.owner, f.core.channels);
+  const { delivery } = await f.start();
+  vi.spyOn(f.owner, 'answer').mockResolvedValue(true);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const card = f.cards.getMockImplementation()!;
+  f.cards.mockImplementationOnce(async (...args) => {
+    await held;
+    return card(...args);
+  });
+  const updates = () => f.cards.mock.calls.filter((call) => call[3].update).map((call) => call[2]);
+  await f.text('B', delivery.receipt!.messageId);
+  await vi.waitFor(() => expect(updates()).toHaveLength(1));
+  expect(updates()[0]).toMatchObject({ status: 'answered' });
+  expect(updates()[0]!.detail).not.toBe('qa');
+  await f.core.channels.appendMessage(OWNER_HUMAN_CONTEXT, 'dm-ada', {
+    id: crypto.randomUUID(),
+    at: new Date().toISOString(),
+    author: { kind: 'human' },
+    body: 'qa',
+    replyTo: delivery.id,
+    userQuestionResolution: {
+      requestMessageId: delivery.id,
+      state: 'answered',
+      answers: [{ id: 'choice', selected: ['qa'] }],
+    },
+  });
+  const request = f.core.channels.message('dm-ada', delivery.id)!.userQuestionRequest!;
+  notify({ ...request, botSlug: 'ada', channelId: 'dm-ada', messageId: delivery.id }, 'answered');
+  release();
+  await vi.waitFor(() => expect(updates().at(-1)!.detail).toBe('qa'));
+  expect(updates()).toHaveLength(2);
 });

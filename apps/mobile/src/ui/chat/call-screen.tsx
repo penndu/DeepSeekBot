@@ -1,8 +1,9 @@
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Linking, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Pressable } from '../primitives/press';
 import {
   fallbackCallAudioRoute,
   type CallAudioOutputId,
@@ -20,6 +21,7 @@ import { SystemSymbol } from '../primitives/system-symbol';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import { CallAudioMenu } from './call-audio-menu';
+import { CallControl, type CallControlProps } from './call-control';
 import { CallCameraPreview } from './call-camera-preview';
 import { callAudioDeviceName } from './call-audio-symbol';
 import { callScreenModel, formatCallDuration, microphoneRecovery } from './call-model';
@@ -28,11 +30,6 @@ import { useCallSession } from './call-session-host';
 import { CallVoiceVolumeSheet } from './call-voice-volume-sheet';
 
 const symbols = {
-  mic: { ios: 'mic.fill', android: 'mic' },
-  micOff: { ios: 'mic.slash.fill', android: 'mic_off' },
-  hangUp: { ios: 'phone.down.fill', android: 'call_end' },
-  camera: { ios: 'video.fill', android: 'videocam' },
-  cameraOff: { ios: 'video.slash.fill', android: 'videocam_off' },
   flip: { ios: 'arrow.triangle.2.circlepath.camera', android: 'flip_camera_ios' },
   minimize: {
     ios: 'arrow.down.right.and.arrow.up.left',
@@ -169,39 +166,15 @@ export function CallScreen({
     alignItems: 'center' as const,
     gap: space.x3,
   };
-  const roundButton = (input: {
-    label: string;
-    testID: string;
-    symbol: (typeof symbols)[keyof typeof symbols];
-    fill: string;
-    ink: string;
-    onPress(): void;
-    selected?: boolean;
-    disabled?: boolean;
-  }) => (
-    <View style={controlColumn}>
-      <Pressable
-        testID={input.testID}
-        accessibilityRole="button"
-        accessibilityLabel={input.label}
-        accessibilityState={{
-          selected: input.selected === true,
-          disabled: input.disabled === true,
-        }}
-        disabled={input.disabled}
-        onPress={input.onPress}
-        style={({ pressed }) => ({
-          width: round,
-          height: round,
-          borderRadius: radius.round,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: input.fill,
-          opacity: input.disabled === true ? 0.4 : pressed ? 0.7 : 1,
-        })}
-      >
-        <SystemSymbol name={input.symbol} size={theme.type.title.line} color={input.ink} />
-      </Pressable>
+  const roundButton = (input: Omit<CallControlProps, 'size'>) => (
+    <View
+      style={
+        input.kind === 'hang-up' && Platform.OS === 'android'
+          ? { ...controlColumn, flexBasis: '100%', marginTop: space.x4 }
+          : controlColumn
+      }
+    >
+      <CallControl {...input} size={round} />
       <Text variant="meta" tone="muted" style={{ width: '100%', textAlign: 'center' }}>
         {input.label}
       </Text>
@@ -446,24 +419,18 @@ export function CallScreen({
             contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.x3 }}
           >
             {roundButton({
+              kind: 'mute',
               label: model.muted ? t.call.unmute : t.call.mute,
-              testID: 'call-mute',
-              symbol: model.muted ? symbols.micOff : symbols.mic,
-              fill: model.muted ? theme.color.fg : theme.color.surface,
-              ink: model.muted ? theme.color.base : theme.color.fg,
-              selected: model.muted,
+              active: model.muted,
               disabled: !model.live,
               onPress: () => control()?.mute(!model.muted),
             })}
             {session?.cameraSupported !== true
               ? null
               : roundButton({
+                  kind: 'camera',
                   label: t.call.camera,
-                  testID: 'call-camera',
-                  symbol: cameraOn ? symbols.camera : symbols.cameraOff,
-                  fill: cameraOn ? theme.color.fg : theme.color.surface,
-                  ink: cameraOn ? theme.color.base : theme.color.fg,
-                  selected: cameraOn,
+                  active: cameraOn,
                   disabled: !model.live || camera?.starting === true,
                   onPress: () => control()?.camera(!cameraOn),
                 })}
@@ -473,7 +440,7 @@ export function CallScreen({
                 <CallAudioMenu
                   route={shownRoute}
                   size={round}
-                  fill={theme.color.surface}
+                  fill={Platform.OS === 'android' ? theme.tone.field.fill : theme.color.surface}
                   ink={theme.color.fg}
                   disabled={!model.live}
                   onOutput={(output) => chooseAudio(output, shownRoute.microphone)}
@@ -502,14 +469,7 @@ export function CallScreen({
                 </Text>
               </View>
             )}
-            {roundButton({
-              label: t.call.hangUp,
-              testID: 'call-hang-up',
-              symbol: symbols.hangUp,
-              fill: theme.color.danger,
-              ink: theme.color.onDanger,
-              onPress: close,
-            })}
+            {roundButton({ kind: 'hang-up', label: t.call.hangUp, onPress: close })}
           </ScrollView>
         )}
       </View>

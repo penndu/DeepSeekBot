@@ -11,13 +11,13 @@ import {
 import {
   Image,
   Platform,
-  Pressable,
   ScrollView,
   View,
   useWindowDimensions,
   type ViewStyle,
 } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { Pressable } from '../primitives/press';
 import { useChatBottom } from '../primitives/chat-keyboard';
 
 import type { PickSource, PickedFile } from '../../host/pick-files';
@@ -52,6 +52,7 @@ import { DraftEditor } from './draft-editor';
 import { haptic } from '../haptics';
 import { PlusMenuButton } from '../primitives/plus-menu-button';
 import { useStrings } from '../strings';
+import { surfaceEdge } from '../design/surface-edge';
 import {
   composerActions,
   composerFieldHeight,
@@ -65,6 +66,7 @@ function AttachmentTile({ file, onRemove }: { file: PickedFile; onRemove(): void
   const theme = useDesignTheme();
   const tile = theme.touch + space.x5;
   const badge = theme.type.meta.line + space.x1;
+  const tileFill = Platform.OS === 'android' ? theme.tone.canvas.fill : theme.layer.raised.inset;
   return (
     <View style={{ paddingTop: space.x2, paddingRight: space.x2 }}>
       {file.kind === 'image' ? (
@@ -75,7 +77,7 @@ function AttachmentTile({ file, onRemove }: { file: PickedFile; onRemove(): void
             width: tile,
             height: tile,
             borderRadius: radius.md,
-            backgroundColor: theme.layer.raised.inset,
+            backgroundColor: tileFill,
           }}
         />
       ) : (
@@ -89,7 +91,7 @@ function AttachmentTile({ file, onRemove }: { file: PickedFile; onRemove(): void
             gap: space.x2,
             paddingHorizontal: space.x3,
             borderRadius: radius.md,
-            backgroundColor: theme.layer.raised.inset,
+            backgroundColor: tileFill,
           }}
         >
           <FileIcon
@@ -157,8 +159,7 @@ function LockHint({ style }: { style: ViewStyle }) {
           gap: space.x2,
           alignItems: 'center',
           borderRadius: radius.round,
-          borderWidth: edge.hairline,
-          borderColor: theme.color.borderStrong,
+          ...surfaceEdge(theme.color.borderStrong),
           backgroundColor: theme.color.surface,
         },
       ]}
@@ -360,6 +361,9 @@ export function Composer({
       onBlur={() => onFocusChange?.(false)}
       placeholder={placeholder}
       placeholderTextColor={theme.color.subtle}
+      {...(Platform.OS === 'android'
+        ? { cursorColor: theme.color.accent, selectionHandleColor: theme.color.accent }
+        : {})}
       accessibilityLabel={t.messagePlaceholder}
       accessibilityHint={
         integratedLeading && canDictate && !disabled ? t.composerInputHint : undefined

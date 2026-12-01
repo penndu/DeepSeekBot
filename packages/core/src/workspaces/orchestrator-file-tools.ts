@@ -9,7 +9,7 @@ import * as pwshTools from '@deepseek-ai/dsh-tool-pwsh';
 import type { DshAgentPresetHost } from '../runtime/dsh-bot-agent-adapter.js';
 import { NATIVE_FILE_TOOL_NAMES } from './grant-native-tools.js';
 
-import { ACTIVE_FIBER_STATE } from '../runtime/cordis-fiber-state.js';
+import { ACTIVE_FIBER_STATE } from '../kernel/cordis-fiber-state.js';
 
 type Policy = ReturnType<SandboxPolicyService['resolve']>;
 

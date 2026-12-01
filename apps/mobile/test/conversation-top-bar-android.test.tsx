@@ -42,12 +42,31 @@ vi.mock('../src/ui/chat/group-mark', () => ({ GroupMark: () => null }));
 vi.mock('../src/ui/chat/header-bot-stack', () => ({ HeaderBotStack: () => null }));
 vi.mock('../src/ui/chat/chat-header-surface.android', () => ({ ChatHeaderSurface: () => null }));
 vi.mock('../src/ui/primitives/material-menu.android', () => ({
+  MaterialMenu: ({ trigger, children }: { trigger: ReactNode; children?: ReactNode }) =>
+    createElement(
+      'div',
+      { 'data-node': 'Menu' },
+      createElement('div', { 'data-node': 'Trigger' }, trigger),
+      createElement('div', { 'data-node': 'Items' }, children),
+    ),
   MaterialMenuGroup: ({ header }: { header?: string }) =>
     createElement('div', { 'data-node': 'MaterialMenuGroup', 'data-header': header }),
 }));
 vi.mock('../src/ui/primitives/menu-icon', () => ({ MenuIcon: () => null }));
-vi.mock('../src/ui/design/island-compose.android', () => ({
-  composeIsland: () => ({ surface: {}, modifiers: [] }),
+vi.mock('../src/ui/primitives/material-icon-button.android', () => ({
+  MaterialIconButton: ({ style, id, size }: { style: string; id: string; size: number }) =>
+    createElement('div', {
+      'data-node': 'IconButton',
+      'data-tone': style,
+      'data-test-id': id,
+      'data-size': size + '×' + size,
+    }),
+}));
+vi.mock('../src/ui/design/tonal-pill.android', () => ({
+  tonalPill: (_theme: unknown, _height: number, tone = 'field') => ({
+    surface: { tone },
+    modifiers: [],
+  }),
 }));
 vi.mock('@expo/ui/jetpack-compose', () => {
   const node =
@@ -57,16 +76,19 @@ vi.mock('@expo/ui/jetpack-compose', () => {
       modifiers,
       style,
       maxLines,
+      tone,
     }: {
       children?: ReactNode;
       modifiers?: { name: string; args: unknown[] }[];
       style?: { fontSize?: number };
       maxLines?: number;
+      tone?: string;
     }) =>
       createElement(
         'div',
         {
           'data-node': name,
+          'data-tone': tone,
           'data-max-lines': maxLines,
           'data-font-size': style?.fontSize,
           'data-height': modifiers?.find((modifier) => modifier.name === 'height')?.args[0],
@@ -75,10 +97,6 @@ vi.mock('@expo/ui/jetpack-compose', () => {
         },
         children,
       );
-  const DropdownMenu = Object.assign(node('DropdownMenu'), {
-    Trigger: node('Trigger'),
-    Items: node('Items'),
-  });
   const transition = { fadeIn: () => ({}), fadeOut: () => ({}) };
   return {
     AnimatedVisibility: ({ visible, children }: { visible: boolean; children?: ReactNode }) =>
@@ -86,9 +104,8 @@ vi.mock('@expo/ui/jetpack-compose', () => {
     Box: node('Box'),
     EnterTransition: transition,
     ExitTransition: transition,
-    CircularProgressIndicator: () => null,
+    LoadingIndicator: () => null,
     Column: node('Column'),
-    DropdownMenu,
     Host: node('Host'),
     Icon: () => null,
     IconButton: node('IconButton'),
@@ -248,7 +265,7 @@ describe('Android Session header', () => {
         }}
       />,
     );
-    const menus = view.querySelectorAll('[data-node="DropdownMenu"]');
+    const menus = view.querySelectorAll('[data-node="Menu"]');
     expect(menus).toHaveLength(1);
     expect(
       menus[0]!.querySelector('[data-node="Trigger"] [data-test-id="chat-identity"]'),
@@ -293,5 +310,24 @@ describe('Android Session header', () => {
     expect(view.querySelector('[data-node="MaterialMenuGroup"]')?.getAttribute('data-header')).toBe(
       `${TITLE}\nStudio Mac\n/\u200bsrv/\u200bworktrees/\u200bapp-\u200b5187`,
     );
+  });
+});
+
+describe('Android chat header tones', () => {
+  it('puts the identity on the selected tone and every control on the field tone', () => {
+    device.fontScale = 1;
+    const view = document.createElement('div');
+    view.innerHTML = renderToStaticMarkup(
+      <ConversationTopBar title={TITLE} onBack={() => {}} onCall={() => {}} onProfile={() => {}} />,
+    );
+    const tones = [
+      ...view.querySelectorAll<HTMLElement>('[data-node="Surface"], [data-node="IconButton"]'),
+    ].map((node) => [node.dataset.testId, node.dataset.tone]);
+    expect(tones).toEqual([
+      ['chat-back', 'field'],
+      ['chat-identity', 'selected'],
+      ['chat-call-button', 'field'],
+      ['chat-profile-button', 'field'],
+    ]);
   });
 });

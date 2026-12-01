@@ -9,14 +9,16 @@ import {
   commitShellPrefixDecision,
   toolApprovalPolicy,
   type ToolApprovalPolicyOptions,
-} from '../features/approvals/tool-approval-policy.js';
+} from './tool-approval-policy.js';
 
 import type { Agent } from '@deepseek-ai/dsh-agent';
+import { engineToolExecution } from './engine-tool-execution.js';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 
-import { dmChannelId, type ChannelMessage } from '../channels/channel.js';
-import type { ChannelStore } from '../channels/store.js';
+import { connectorActionOf, inputOf } from './tool-approval-input.js';
+import type { ChannelMessage } from '../channels/channel.js';
+import { dmChannelId } from '../kernel/channel-ids.js';
 import type { SessionOwnership, SessionOwnershipRecord } from '../sessions/ownership.js';
 import {
   secretCliKind,
@@ -24,11 +26,9 @@ import {
   type ToolApprovalRule,
 } from './tool-approval-rules.js';
 import type { AssignmentApprovalWaitLease } from '../runtime/assignment-approval-capacity.js';
-import {
-  approvalOverrideKey,
-  reviewToolApproval,
-} from '../features/approvals/tool-approval-review.js';
+import { approvalOverrideKey, reviewToolApproval } from './tool-approval-review.js';
 import type {
+  ApprovalChannels,
   AutoRejectionOverrideResult,
   BotCreatePreview,
   Pending,
@@ -38,12 +38,8 @@ import type {
   ToolApprovalOriginQuery,
   ToolAutoApproval,
   TrackedCall,
-} from '../features/approvals/tool-approval-types.js';
+} from './tool-approval-types.js';
 import { toolEffects } from './tool-effects.js';
-export {
-  registerChannelToolApproval,
-  requestRequiredToolApproval,
-} from '../features/approvals/tool-approval-routing.js';
 
 export type {
   AutoRejectionOverrideResult,
@@ -55,7 +51,7 @@ export type {
   ToolApprovalRequestCard,
   ToolApprovalReview,
   ToolAutoApproval,
-} from '../features/approvals/tool-approval-types.js';
+} from './tool-approval-types.js';
 
 const STOPPED_REQUEST_MEMORY = 500;
 
@@ -67,17 +63,8 @@ function bounded(set: Set<string>, limit: number): void {
   while (set.size > limit) set.delete(set.values().next().value!);
 }
 
-function inputOf(execution: ToolExecution): string | undefined {
-  try {
-    const input = JSON.stringify(execution.arguments, null, 2);
-    return typeof input === 'string' && input.length > 0 ? input : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 export class ChannelToolApproval {
-  readonly #channels: ChannelStore;
+  readonly #channels: ApprovalChannels;
   readonly #ownership: SessionOwnership;
   readonly #rules: ToolApprovalRuleStore | undefined;
   readonly #beginWait:
@@ -106,7 +93,7 @@ export class ChannelToolApproval {
   readonly #overridden = new Set<string>();
 
   constructor(
-    channels: ChannelStore,
+    channels: ApprovalChannels,
     ownership: SessionOwnership,
     rules?: ToolApprovalRuleStore,
     scope?: (agent: Agent, owner: SessionOwnershipRecord) => string | undefined,
@@ -144,6 +131,8 @@ export class ChannelToolApproval {
       requireExplicitApproval?: boolean;
       authorizationScope?: () => string;
       origin?: ToolApprovalOrigin;
+      connectorRequest?: TrackedCall['connectorRequest'];
+      connectorAction?: (args: unknown) => TrackedCall['connectorAction'];
     },
   ): (() => void) | undefined {
     const agent = execution.agent;
@@ -163,6 +152,7 @@ export class ChannelToolApproval {
     const key = callKey(agent.session.id, execution.callId);
     const effects = toolEffects(execution.name, execution.arguments);
     const origin = options?.origin;
+    const connectorAction = connectorActionOf(input, options?.connectorAction);
     const tracked: TrackedCall = {
       ...(origin === undefined ? {} : { origin }),
       agent,
@@ -182,6 +172,8 @@ export class ChannelToolApproval {
       ...(rememberable && !options?.requireExplicitApproval ? { rememberable } : {}),
       ...(device === undefined ? {} : { device }),
       ...(botCreatePreview === undefined ? {} : { botCreatePreview }),
+      ...(options?.connectorRequest && { connectorRequest: options.connectorRequest }),
+      ...(connectorAction && { connectorAction }),
     };
     tracked.scopeKey = this.#currentScope(tracked, owner)!;
     this.#tracked.set(key, tracked);
@@ -202,17 +194,9 @@ export class ChannelToolApproval {
     device?: { kind: 'computer' | 'browser'; authorizationScope?: () => string } | undefined;
     signal: AbortSignal;
   }): Promise<ApprovalOutcome> {
-    const agent = {
-      id: `engine:${request.session.id}`,
-      session: request.session,
-    } as unknown as Agent;
-    const execution = {
-      name: request.toolName,
-      callId: request.callId,
-      arguments: Object.freeze(structuredClone(request.input)),
-      agent,
-      signal: request.signal,
-    } as unknown as ToolExecution;
+    const execution = engineToolExecution(request);
+    const agent = execution.agent;
+    if (agent === undefined) return 'unavailable';
     const untrack =
       request.device === undefined
         ? this.track(execution)
@@ -385,9 +369,9 @@ export class ChannelToolApproval {
         ...(tracked.approvalReview === undefined ? {} : { approvalReview: tracked.approvalReview }),
         externalDecision: tracked.externalDecision ?? 'operation',
         allowAlways: policy.rememberable,
-        ...(tracked.botCreatePreview === undefined
-          ? {}
-          : { botCreatePreview: tracked.botCreatePreview }),
+        ...(tracked.botCreatePreview && { botCreatePreview: tracked.botCreatePreview }),
+        ...(tracked.connectorRequest && { connectorRequest: tracked.connectorRequest }),
+        ...(tracked.connectorAction && { connectorAction: tracked.connectorAction }),
       },
     };
     let resolve!: (outcome: ApprovalOutcome) => void;
@@ -490,6 +474,11 @@ export class ChannelToolApproval {
     )
       return;
     return this.executionGuard(agent, callId);
+  }
+
+  wasHumanReviewed(agent: Agent, callId: string): boolean {
+    const tracked = this.#tracked.get(callKey(agent.session.id, callId));
+    return tracked?.agent === agent && tracked.humanReviewed === true;
   }
 
   usesStandingRule(agent: Agent, callId: string): boolean {

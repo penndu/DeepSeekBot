@@ -139,7 +139,7 @@ function setup(
       ? {}
       : {
           registerWorkspace: async (path: string) => {
-            const added = await extra.registerWorkspace!(path);
+            const added = await extra.registerWorkspace!(path, human);
             registered.push(added);
             return added;
           },
@@ -154,6 +154,21 @@ function setup(
   );
   return { methods, create: creations.create, lookup: creations.lookup, send, store, grants };
 }
+
+it('previews only the Workspaces used by the requested Sessions', async () => {
+  const { methods, create, store, send } = setup();
+  expect(await methods.sessionWorkspacePaths({ sessionIds: ['a1'] })).toEqual({
+    ok: true,
+    value: { paths: ['/work/app'] },
+  });
+  expect(await methods.sessionWorkspacePaths({ sessionIds: ['b1'] })).toEqual({
+    ok: true,
+    value: { paths: ['/work/docs'] },
+  });
+  expect(create).not.toHaveBeenCalled();
+  expect(store.create).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
 
 it('creates a blank Bot, grants each Session Workspace once and sends one seed message', async () => {
   const { methods, create, send, store } = setup();
@@ -308,7 +323,7 @@ it('creates from Claude Code sessions, adds their folder as a Workspace only whe
   });
   expect(result.ok).toBe(true);
   expect(registerWorkspace).toHaveBeenCalledTimes(1);
-  expect(registerWorkspace).toHaveBeenCalledWith(folder);
+  expect(registerWorkspace).toHaveBeenCalledWith(folder, OWNER_HUMAN_CONTEXT);
   expect(grants.map((grant) => grant.workspaceId).sort()).toEqual(['ws-app', 'ws-new']);
   const body = send.mock.calls[0]![0].body;
   expect(body).toContain('DeepSeek, Claude Code, Codex sessions of mine');
@@ -535,4 +550,64 @@ it('records the import when a retry finishes a Bot that an earlier attempt only 
     }),
   ).toMatchObject({ ok: true });
   expect(capture).toHaveBeenCalledTimes(1);
+});
+
+it('anchors a worktree Session on its main checkout and lists projects with other products', async () => {
+  const main = mkdtempSync(join(tmpdir(), 'shop-'));
+  const worktree = mkdtempSync(join(tmpdir(), 'shop-wt-'));
+  const project = { key: 'remote:github.com/acme/shop', name: 'Shop', root: main };
+  const externalSessions = {
+    list: async () => [
+      {
+        sessionId: 'codex:w1',
+        source: 'codex' as const,
+        cwd: worktree,
+        lastActivityAt: 9,
+      },
+    ],
+    read: vi.fn(),
+  };
+  const workspaceLooks = {
+    sessionFolders: vi.fn(
+      async (cwds: readonly string[]) =>
+        new Map(
+          cwds.map((cwd) => [
+            cwd,
+            {
+              project: { ...project, worktree: 'shop-wt' },
+              look: { favicon: '/api/botharness/workspace-favicon?w=1&v=1' },
+            },
+          ]),
+        ),
+    ),
+  };
+  const registerWorkspace = vi.fn(async (path: string) => ({ id: 'ws-shop', path, title: 'shop' }));
+  const { methods, grants } = setup(OWNER_HUMAN_CONTEXT, true, {
+    externalSessions,
+    registerWorkspace,
+    workspaceLooks,
+  } as never);
+
+  expect(await methods.externalSessions()).toMatchObject({
+    ok: true,
+    value: {
+      sessions: [
+        {
+          sessionId: 'codex:w1',
+          project: { ...project, worktree: 'shop-wt' },
+          folderLook: { favicon: '/api/botharness/workspace-favicon?w=1&v=1' },
+        },
+      ],
+    },
+  });
+  const result = await methods.createFromSessions({
+    displayName: 'Shop keeper',
+    sessionIds: ['codex:w1'],
+    operationKey: 'sessions:worktree-anchor',
+    addWorkspaces: true,
+    workspacePaths: [main],
+  });
+  expect(result.ok).toBe(true);
+  expect(registerWorkspace).toHaveBeenCalledExactlyOnceWith(main, OWNER_HUMAN_CONTEXT);
+  expect(grants.map((grant) => grant.workspacePath)).toEqual([main]);
 });

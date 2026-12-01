@@ -24,6 +24,49 @@ import {
 
 export const MCP_REGISTRY = 'https://registry.modelcontextprotocol.io/v0';
 
+const TOOL_PAGES = 20;
+
+export interface McpConnection {
+  url: string;
+  headers: Record<string, string>;
+}
+
+export async function withMcpClient<T>(
+  connection: McpConnection,
+  signal: AbortSignal,
+  run: (client: Client) => Promise<T>,
+): Promise<T> {
+  signal.throwIfAborted();
+  const transport = new StreamableHTTPClientTransport(new URL(connection.url), {
+    requestInit: { headers: connection.headers, redirect: 'error' },
+  });
+  const client = new Client({ name: 'Tobs', version: '1.0.0' });
+  try {
+    await client.connect(transport, { signal });
+    return await run(client);
+  } finally {
+    await client.close().catch(() => undefined);
+  }
+}
+
+export async function listMcpTools(
+  client: Client,
+  signal?: AbortSignal,
+): Promise<Awaited<ReturnType<Client['listTools']>>['tools']> {
+  const tools: Awaited<ReturnType<Client['listTools']>>['tools'] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < TOOL_PAGES; page += 1) {
+    const listed = await client.listTools(
+      cursor === undefined ? {} : { cursor },
+      signal === undefined ? undefined : { signal },
+    );
+    tools.push(...listed.tools);
+    cursor = listed.nextCursor;
+    if (cursor === undefined) break;
+  }
+  return tools;
+}
+
 export interface RemoteMcpOAuth {
   authorizationServer: string;
   metadata?: AuthorizationServerMetadata;
@@ -308,14 +351,9 @@ export function createRemoteMcpClient(
       });
       await client.connect(transport);
       try {
-        const tools: RemoteMcpTool[] = [];
-        let cursor: string | undefined;
-        for (let page = 0; page < 20; page += 1) {
-          const listed = await client.listTools(cursor === undefined ? {} : { cursor });
-          for (const tool of listed.tools) tools.push({ name: tool.name });
-          cursor = listed.nextCursor;
-          if (cursor === undefined) break;
-        }
+        const tools: RemoteMcpTool[] = (await listMcpTools(client)).map((tool) => ({
+          name: tool.name,
+        }));
         const name = client.getServerVersion()?.title ?? client.getServerVersion()?.name;
         return { ...(name === undefined ? {} : { name }), tools };
       } finally {

@@ -2,11 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
 
-import {
-  BOT_DESCRIPTOR_PATH,
-  MAX_DESCRIPTOR_BYTES,
-  parseBotDescriptor,
-} from '../marketplace/descriptor.js';
+import { BOT_DESCRIPTOR_PATH, MAX_DESCRIPTOR_BYTES, parseBotDescriptor } from './descriptor.js';
 import type { AvatarAppearance } from './avatar-appearance.js';
 import {
   botBannerFromPng,

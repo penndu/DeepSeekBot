@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import { COMPOSIO_EXECUTE_TOOL, composioBatchSlugs } from '../kernel/composio-tool-effects.js';
 import type { ConnectorAccess } from './store.js';
 
 export const CONNECTOR_TOOLS: ReadonlySet<string> = new Set([
@@ -43,7 +44,6 @@ export function remoteMcpToolDenial(
   return 'No App connection with this tool is granted to this Bot any more; ask the Owner to grant one in the Bot settings.';
 }
 
-const MULTI_EXECUTE = 'COMPOSIO_MULTI_EXECUTE_TOOL';
 const DISCOVERY = new Set(['COMPOSIO_SEARCH_TOOLS', 'COMPOSIO_GET_TOOL_SCHEMAS']);
 const READ_WORDS = new Set([
   'GET',
@@ -118,7 +118,7 @@ export function readOnlyTool(slug: string, service: string): boolean {
   return words.some((word) => READ_WORDS.has(word)) && !words.some((word) => WRITE_WORDS.has(word));
 }
 
-function serviceFor(slug: string, services: readonly string[]): string | undefined {
+export function serviceFor(slug: string, services: readonly string[]): string | undefined {
   let match: string | undefined;
   for (const service of services)
     if (
@@ -129,20 +129,119 @@ function serviceFor(slug: string, services: readonly string[]): string | undefin
   return match;
 }
 
-function slugs(args: unknown): string[] | undefined {
-  if (typeof args !== 'object' || args === null) return undefined;
-  const tools = (args as { tools?: unknown }).tools;
-  if (!Array.isArray(tools) || tools.length === 0) return undefined;
-  const names: string[] = [];
-  for (const item of tools) {
-    const slug =
-      typeof item === 'object' && item !== null
-        ? (item as { tool_slug?: unknown }).tool_slug
+export function composioWriteInput(
+  name: string,
+  args: unknown,
+  access: Readonly<Record<string, ConnectorAccess>>,
+): unknown {
+  const raw = name.slice(CONNECTOR_TOOL_PREFIX.length);
+  const names =
+    name === COMPOSIO_EXECUTE_TOOL
+      ? composioBatchSlugs(args)
+      : raw.startsWith('COMPOSIO_')
+        ? []
+        : [raw];
+  const services = Object.keys(access);
+  const writes = names?.some((slug) => {
+    const service = serviceFor(slug, services);
+    return service !== undefined && !readOnlyTool(slug, service);
+  });
+  if (!writes) return undefined;
+  return name === COMPOSIO_EXECUTE_TOOL ? args : { tools: [{ tool_slug: raw, arguments: args }] };
+}
+
+export interface ComposioAccount {
+  accountId: string;
+  service: string;
+  label: string;
+  externalId?: string | undefined;
+  access?: ConnectorAccess;
+}
+
+const SELECTOR_KEY = /^(?:connected)?accounts?(?:ids?|alias(?:es)?)?$/u;
+const ARGUMENT_SELECTOR_KEY = /^(?:account|connectedaccount(?:id)?)$/u;
+
+function selections(value: unknown, pattern: RegExp): unknown[] {
+  return typeof value !== 'object' || value === null || Array.isArray(value)
+    ? []
+    : Object.entries(value).flatMap(([name, selection]) =>
+        pattern.test(name.toLowerCase().replace(/[^a-z]/gu, '')) ? [selection] : [],
+      );
+}
+
+export function composioEntryAccount<Account extends ComposioAccount>(
+  call: { batch: unknown; entry: unknown; input: unknown },
+  service: string | undefined,
+  accounts: readonly Account[],
+): Account | undefined {
+  const eligible = accounts.filter((account) => account.service === service);
+  const selectors = [
+    ...selections(call.batch, SELECTOR_KEY),
+    ...selections(call.entry, SELECTOR_KEY),
+    ...selections(call.input, ARGUMENT_SELECTOR_KEY),
+  ];
+  const named =
+    selectors.length === 0
+      ? [eligible]
+      : selectors.map((selector) =>
+          selector === null || selector === ''
+            ? eligible
+            : eligible.filter(
+                ({ externalId, label }) => selector === externalId || selector === label,
+              ),
+        );
+  const [account] = named[0] ?? [];
+  return named.every((match) => match.length === 1 && match[0] === account) ? account : undefined;
+}
+
+export function composioCallAccounts(
+  name: string,
+  args: unknown,
+  accounts: readonly ComposioAccount[],
+): ReadonlySet<string> {
+  const raw = name.slice(CONNECTOR_TOOL_PREFIX.length);
+  if (DISCOVERY.has(raw)) return new Set();
+  const calls =
+    name === COMPOSIO_EXECUTE_TOOL
+      ? composioCalls(args)
+      : [{ slug: raw, batch: undefined, entry: undefined, input: args }];
+  const services = [...new Set(accounts.map((account) => account.service))];
+  return new Set(
+    calls.map(({ slug, ...call }) => {
+      const service = serviceFor(slug, services);
+      const account = composioEntryAccount(call, service, accounts);
+      if (service === undefined || account === undefined)
+        throw new Error(`Select a single granted App connection account for ${slug}.`);
+      if (account.access === 'read' && !readOnlyTool(slug, service))
+        throw new Error(
+          `${slug} would change ${account.label}, which is read-only for this Bot; ask the Owner for write access before trying again.`,
+        );
+      return account.accountId;
+    }),
+  );
+}
+
+function composioCalls(
+  args: unknown,
+): { slug: string; batch: unknown; entry: unknown; input: unknown }[] {
+  const slugs = composioBatchSlugs(args);
+  if (
+    slugs === undefined ||
+    typeof args !== 'object' ||
+    args === null ||
+    !('tools' in args) ||
+    !Array.isArray(args.tools)
+  )
+    throw new Error('COMPOSIO_MULTI_EXECUTE_TOOL needs a tools list.');
+  const { tools } = args;
+  return slugs.map((slug, index) => {
+    const entry: unknown = tools[index];
+    const input =
+      typeof entry === 'object' && entry !== null && 'arguments' in entry
+        ? entry.arguments
         : undefined;
-    if (typeof slug !== 'string' || slug === '') return undefined;
-    names.push(slug);
-  }
-  return names;
+    return { slug, batch: args, entry, input };
+  });
 }
 
 export function connectorToolDenial(
@@ -157,9 +256,13 @@ export function connectorToolDenial(
     return 'No App connection is granted to this Bot any more; ask the Owner to grant one in the Bot settings.';
   if (DISCOVERY.has(raw)) return undefined;
   const names =
-    raw === MULTI_EXECUTE ? slugs(args) : raw.startsWith('COMPOSIO_') ? undefined : [raw];
+    name === COMPOSIO_EXECUTE_TOOL
+      ? composioBatchSlugs(args)
+      : raw.startsWith('COMPOSIO_')
+        ? undefined
+        : [raw];
   if (names === undefined)
-    return raw === MULTI_EXECUTE
+    return name === COMPOSIO_EXECUTE_TOOL
       ? 'COMPOSIO_MULTI_EXECUTE_TOOL needs a tools list in which every entry names a tool_slug.'
       : `${raw} is not available to Bots; use COMPOSIO_SEARCH_TOOLS and COMPOSIO_MULTI_EXECUTE_TOOL.`;
   for (const slug of names) {

@@ -90,7 +90,7 @@ export function SpacesSection({
   const own = spaces.find((item) => item.kind === 'account');
   const shared = spaces.filter((item) => item.kind === 'shared');
   return (
-    <SettingsSection title={t('team.spaces.title')}>
+    <SettingsSection>
       <div ref={mount}>
         {load.state === 'failed' ? <Note tone="danger">{t('team.spaces.loadFailed')}</Note> : null}
         {own === undefined ? null : (

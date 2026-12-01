@@ -2,6 +2,7 @@
 import { assertDshVersion } from './dsh-compatibility.mjs';
 import { spawnSync } from 'node:child_process';
 import { diagnosticVerdict, readClientDiagnostics } from './dev-client-diagnostics.mjs';
+import { withoutAxConnectorEnvironment } from './dev-connectors.mjs';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { request as httpRequest } from 'node:http';
@@ -20,6 +21,7 @@ Drive an isolated DeepSeekBot instance the way a user does and keep the evidence
 Commands:
   launch [--port <n>] [--build] [--dsh-version <version>] [--genui-preview-browser <absolute-executable>]
                                   Start an isolated DSH Host through dev-instance.mjs.
+                                  --connectors loads AX connector credentials on QA ports 4310–4314 (default 4310).
                                   --no-ax-model skips machine-local AX model configuration for fixture providers.
                                   --no-deepseek-secret omits launcher-injected and inherited DeepSeek API keys.
   doctor                          Check that the recorded instance is ours, alive and authenticated.
@@ -69,6 +71,7 @@ export function parseVerifyArgs(argv) {
     botMode: false,
     keepOverlays: false,
     build: false,
+    connectors: false,
     noAxModel: false,
     noDeepSeekSecret: false,
     port: undefined,
@@ -97,6 +100,9 @@ export function parseVerifyArgs(argv) {
         break;
       case '--build':
         options.build = true;
+        break;
+      case '--connectors':
+        options.connectors = true;
         break;
       case '--no-ax-model':
         options.noAxModel = true;
@@ -289,8 +295,10 @@ async function launch(options, paths) {
       );
   }
   mkdirSync(paths.evidence, { recursive: true });
-  const port = options.port ?? (await freePort());
-  const args = ['scripts/dev-instance.mjs', '--home', paths.home, '--port', String(port), '--json'];
+  const port = options.port ?? (options.connectors ? undefined : await freePort());
+  const args = ['scripts/dev-instance.mjs', '--home', paths.home, '--json'];
+  if (port !== undefined) args.push('--port', String(port));
+  if (options.connectors) args.push('--connectors');
   if (options.build) args.push('--build');
   if (options.noAxModel) args.push('--no-ax-model');
   if (options.noDeepSeekSecret) args.push('--no-deepseek-secret');
@@ -299,6 +307,7 @@ async function launch(options, paths) {
     args.push('--genui-preview-browser', options.genuiPreviewBrowser);
   const result = spawnSync(process.execPath, args, {
     cwd: repoRoot,
+    env: options.connectors ? withoutAxConnectorEnvironment(process.env) : process.env,
     encoding: 'utf8',
     timeout: 600_000,
     maxBuffer: 4 * 1024 * 1024,
@@ -320,6 +329,7 @@ async function launch(options, paths) {
     pid: instance.pid,
     origin: new URL(instance.url).origin,
     model: instance.secret,
+    ...(instance.connectors ? { connectors: instance.connectors } : {}),
     health: instance.health,
     instance: paths.instance,
     evidence: paths.evidence,
@@ -453,7 +463,7 @@ function renderAria(node, depth = 0, lines = []) {
   return lines;
 }
 
-async function withClient(options, paths, label, work) {
+export async function withClient(options, paths, label, work) {
   const instance = readInstance(paths);
   if (!alive(instance.pid))
     throw new Error('recorded Host is not running; run doctor, then launch');

@@ -47,3 +47,9 @@ Capture the DM through `verify-app shot`. Use `deepseekbot bot-sessions` and `se
 
 - The Codex sign-in belongs to the isolated Host's engine home. Authenticate it through the existing Codex login flow.
 - A replay can verify the seed at the app-server boundary. The subscription account is required for a live Codex recall result.
+
+## Managed CLI from the engine shell
+
+On a local isolated Host with a signed-in subscription, give the Tob Orchestrator a Windows PowerShell or POSIX Shell command such as `deepseekbot group-create "CLI probe" --operation-key engine-cli-probe-001` in its Human DM. Approve the engine's Shell request if it asks. Confirm that the DM then has a `deepseekbot group-create` operation approval and that the Group is absent before the decision. Allow it once, check the Group's canonical record via CLI and correlate it to the original Shell call in the Session transcript. Run with a fresh key for each engine. Without a subscription, run `pnpm exec vitest run --maxWorkers=1 packages/core/test/engine-cli-shell.test.ts` for the engine launch and broker boundary.
+
+With the same engine Session open, revoke the management grant and run `deepseekbot capabilities` in the Bot's Human DM. Restore the grant and repeat the command in that Session. Expect a refusal before the grant is restored and success afterward. The retired Claude subagent regression is in `packages/core/test/engine-subagents.test.ts`.

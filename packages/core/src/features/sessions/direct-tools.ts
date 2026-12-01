@@ -1,13 +1,14 @@
+import type { NativeDirectToolSpec } from '../../kernel/runtime-host.js';
 import { randomUUID } from 'node:crypto';
-import { HarnessError } from '@deepseek-ai/dsh-llm';
+import { DirectBotToolError } from '../../kernel/direct-bot-tool.js';
 import type { PersonaBotRecord } from '../../bots/persona-bot.js';
 import type { PersonaBotRegistry } from '../../bots/registry.js';
 import type { ChannelRecord } from '../../channels/channel.js';
 import type { ChannelStore } from '../../channels/store.js';
-import { PRIVATE_INPUT_TOOLS } from '../../credentials/tool-contract.js';
+import { PRIVATE_INPUT_TOOLS } from '../../kernel/private-input-tools.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import type { HumanContext } from '../../humans/context.js';
-import { requireSourceEffects } from '../../purge/fence.js';
+import { requireSourceEffects } from '../../database/source-fence.js';
 import type {
   BotAgentAdapter,
   BotRuntime,
@@ -22,11 +23,7 @@ import { hasIrreversibleExternalEffect, toolEffects } from '../../workspaces/too
 import type { createAssignmentReporting } from '../assignments/reporting.js';
 import type { TobCliRequestLease } from '../tob/cli-runtime.js';
 
-export interface DirectBotToolSpec {
-  name: string;
-  description: string;
-  inputSchema: unknown;
-}
+export type DirectBotToolSpec = NativeDirectToolSpec;
 
 export interface DirectBotToolCall {
   callId: string;
@@ -39,13 +36,6 @@ export interface DirectBotToolCall {
 }
 
 const DIRECT_TOOL_CALL_LIMIT = 50;
-
-export class DirectBotToolError extends HarnessError {
-  constructor(code: string, message: string) {
-    super(message, code);
-    this.name = 'DirectBotToolError';
-  }
-}
 
 const DIRECT_ASSIGNMENT_TOOLS: ReadonlySet<string> = new Set([
   'create_assignment',
@@ -227,6 +217,7 @@ export function createDirectTools(ports: DirectToolPorts) {
     let approvalHuman: HumanContext | undefined;
     if (
       PRIVATE_INPUT_TOOLS.has(tool) ||
+      ports.agents.isNativeDirectTool?.(tool) === true ||
       hasIrreversibleExternalEffect(toolEffects(tool, args)) ||
       toolEffects(tool, args)?.authority === 'management'
     ) {

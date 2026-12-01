@@ -1,3 +1,5 @@
+import { createBotModeSettings } from '../src/appearance/bot-mode-settings.js';
+import { createApprovalReviewerSettings } from '../src/workspaces/approval-reviewer-settings.js';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createBridgeMethods } from '../src/bridge/methods.js';
@@ -12,6 +14,7 @@ import {
 } from '../src/models/presets.js';
 import { createRoutingGroupStore, type RoutingGroupInput } from '../src/models/routing-groups.js';
 import { createBotStateTracker } from '../src/state/bot-state.js';
+import { ALL_PERMISSIONS } from '../src/team-policy/permissions.js';
 import { TeamService } from '../src/team/service.js';
 import { createTempRoot, createTestOwnership } from './helpers.js';
 import { createTestRegistry, registryDatabase } from './registry-fixture.js';
@@ -48,6 +51,15 @@ function fixture() {
     ownership: createTestOwnership(),
     roster: createTestRosterStore({ database: db }),
     modelPresets,
+    approvalReviewer: createApprovalReviewerSettings(rootDir),
+    botModes: {
+      settings: createBotModeSettings(rootDir),
+      productDefault: 'standard',
+      roster: async () => [
+        { id: 'standard', name: 'Standard' },
+        { id: 'alternate', name: 'Alternate' },
+      ],
+    },
     routingGroups: createRoutingGroupStore({ database: db }),
     modelCatalog: {
       list: async () => [
@@ -573,4 +585,111 @@ describe('Atomic main and sub choices', () => {
     expect(f.deps.modelPresets.get(f.pinned.id)).toEqual(f.pinned);
     expect(f.registry.get('ada')?.modelPlan).toBeUndefined();
   });
+});
+
+describe('Settings gates for Team members', () => {
+  const configure = [
+    'botModes',
+    'botModeDefaultSet',
+    'botModeTemplateSave',
+    'botModeTemplateDelete',
+    'idleCompaction',
+    'idleCompactionSet',
+    'compactionThresholdSet',
+  ] as const;
+  const ownerOnly = ['approvalReviewerModel', 'approvalReviewerModelSet'] as const;
+  const teamSettings = ['messagingDefaults', 'messagingDefaultsSet'] as const;
+  const call = async (methods: object, name: string) => {
+    const method = (methods as Record<string, (input: object) => unknown>)[name];
+    try {
+      return await method!({});
+    } catch (error) {
+      return { ok: false, error };
+    }
+  };
+  const refusedFor = async (methods: object, name: string) =>
+    ((await call(methods, name)) as { ok?: boolean; error?: { code?: string } }).error?.code ===
+    'permission-required';
+
+  it('opens Bot runtime settings with models.configure and platform defaults with team.settings', async () => {
+    const f = fixture();
+    const user = f.team.roles.create(owner, 'Users', ['models.use']).role;
+    f.team.roles.set(owner, f.member.humanId, [user.roleId]);
+    for (const name of [...configure, ...teamSettings])
+      expect(await refusedFor(f.methods, name), name).toBe(true);
+    const configurer = f.team.roles.create(owner, 'Configurer', ['models.configure']).role;
+    f.team.roles.set(owner, f.member.humanId, [configurer.roleId]);
+    for (const name of configure) expect(await refusedFor(f.methods, name), name).toBe(false);
+    for (const name of teamSettings) expect(await refusedFor(f.methods, name), name).toBe(true);
+    const settings = f.team.roles.create(owner, 'Settings', ['team.settings']).role;
+    f.team.roles.set(owner, f.member.humanId, [settings.roleId]);
+    for (const name of teamSettings) expect(await refusedFor(f.methods, name), name).toBe(false);
+    for (const name of configure) expect(await refusedFor(f.methods, name), name).toBe(true);
+  });
+  it('keeps the Host-wide reviewer model with the Owner', async () => {
+    const f = fixture();
+    const role = f.team.roles.create(owner, 'Configurer', [...ALL_PERMISSIONS]).role;
+    f.team.roles.set(owner, f.member.humanId, [role.roleId]);
+    const memberBot = createBridgeMethods({ ...f.member, caller: 'bot' }, f.deps);
+    for (const methods of [f.methods, memberBot])
+      for (const name of ownerOnly) expect(await refusedFor(methods, name), name).toBe(true);
+    expect(await f.methods.approvalReviewerModelSet({ model: permitted })).toMatchObject({
+      ok: false,
+      error: { code: 'permission-required' },
+    });
+    expect(f.deps.approvalReviewer.model()).toEqual({ kind: 'bot' });
+    const ownerMethods = createBridgeMethods(owner, f.deps);
+    expect(await ownerMethods.approvalReviewerModelSet({ model: permitted })).toMatchObject({
+      ok: true,
+      value: { model: permitted },
+    });
+    expect(f.deps.approvalReviewer.model()).toEqual({ kind: 'model', route: permitted });
+  });
+
+  it.each([
+    { method: 'botModeTemplateSave', code: 'mode-not-allowed' },
+    { method: 'botModeTemplateDelete', code: 'template-in-use' },
+  ] as const)('$method counts unreachable Bots without naming them', async ({ method, code }) => {
+    const f = fixture();
+    const role = f.team.roles.create(owner, 'Configurer', ['models.configure']).role;
+    f.team.roles.set(owner, f.member.humanId, [role.roleId]);
+    const settings = f.deps.botModes.settings;
+    const template = settings.saveTemplate({ name: 'Shared', modes: ['standard', 'alternate'] });
+    for (const slug of ['ada', 'bob']) {
+      f.registry.update(slug, { preset: 'standard' });
+      settings.setTemplateOf(slug, template.id);
+    }
+    const payload = { id: template.id, name: 'Shared', modes: ['alternate'] };
+    const memberResult = await f.methods[method](payload);
+    expect(memberResult).toMatchObject({ ok: false, error: { code, message: /ada.*1 Bot/ } });
+    expect(JSON.stringify(memberResult)).not.toContain('bob');
+    expect(await createBridgeMethods(owner, f.deps)[method](payload)).toMatchObject({
+      ok: false,
+      error: { code, message: /ada, bob/ },
+    });
+  });
+
+  it.each(['owner', 'member'] as const)(
+    'refuses S3 settings to a Bot calling as %s',
+    async (identity) => {
+      const f = fixture();
+      const role = f.team.roles.create(owner, 'Configurer', [
+        'models.configure',
+        'team.settings',
+      ]).role;
+      f.team.roles.set(owner, f.member.humanId, [role.roleId]);
+      const methods = createBridgeMethods(
+        { ...(identity === 'owner' ? owner : f.member), caller: 'bot' },
+        f.deps,
+      );
+      const results = await Promise.all(
+        [...configure, ...teamSettings].map((name) => call(methods, name)),
+      );
+      for (const [index, name] of [...configure, ...teamSettings].entries())
+        expect(results[index], name).toMatchObject({
+          ok: false,
+          error: { code: 'permission-required' },
+        });
+    },
+  );
 });

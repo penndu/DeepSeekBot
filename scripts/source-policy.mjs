@@ -4,12 +4,14 @@ import { readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { parse as parseAstro } from '@astrojs/compiler';
 import { parse as parseJavaScript } from '@babel/parser';
+import traverseModule from '@babel/traverse';
 import postcss from 'postcss';
 import { findReactEffects } from './react-effect-policy.mjs';
 import {
   appliesToStoreSubscriptions,
   findStoreSubscriptions,
 } from './store-subscription-policy.mjs';
+import { isTableOwnerSource, tableOwnerWriteAnnotation } from './table-owner-sql.mjs';
 
 const codeExtensions = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.mts', '.cts']);
 const sourceExtensions = new Set([...codeExtensions, '.astro', '.css']);
@@ -34,6 +36,14 @@ const licenseHeaderHashes = new Map([
   ['packages/client/src/client/quote-icon.tsx', '4c7e7129d7394642'],
 ]);
 const firstPartyPrefixes = ['packages/', 'scripts/', 'apps/docs/', 'apps/mobile/', 'design/'];
+const traverse = typeof traverseModule === 'function' ? traverseModule : traverseModule.default;
+const browserSource =
+  /^packages\/(?:(?:client|host-client|host-protocol)\/src\/|[^/]+\/src\/client\/)/u;
+const browserScripts = new Set([
+  'packages/browser/src/runtime/browser-page-scripts.ts',
+  'packages/core/src/diagnostics/client-observer.ts',
+]);
+const browserUuidHelper = 'packages/host-protocol/src/browser-uuid.ts';
 
 export function isPolicySource(path) {
   const normalized = path.replaceAll('\\', '/');
@@ -65,6 +75,7 @@ function issue(path, source, kind, offset, token) {
 
 function isException(path, item) {
   if (item.kind !== 'comment') return false;
+  if (isTableOwnerSource(path) && tableOwnerWriteAnnotation(item.token)) return true;
   if (item.token === '#!/usr/bin/env node' && item.line === 1 && path.startsWith('scripts/'))
     return true;
   if (
@@ -78,9 +89,20 @@ function isException(path, item) {
     item.token === '/* @vite-ignore */'
   )
     return true;
+  if (
+    /^apps\/mobile\/(?:src|app)\//u.test(path) &&
+    /^(?:\/\/ sheet-choice-exempt: \S.{11,}|\/\* sheet-choice-exempt: \S.{11,}? \*\/)$/u.test(
+      item.token,
+    )
+  )
+    return true;
   if (item.line === 1 && item.column === 1 && item.hash === licenseHeaderHashes.get(path))
     return true;
   return false;
+}
+
+function memberName(node) {
+  return node.computed ? node.property?.value : node.property?.name;
 }
 
 function scanScript(path, fragment, source, baseOffset) {
@@ -127,6 +149,27 @@ function scanScript(path, fragment, source, baseOffset) {
           fragment.slice(node.start, node.end),
         ),
       );
+  if (
+    path !== browserUuidHelper &&
+    (browserSource.test(path) || browserScripts.has(path)) &&
+    fragment.includes('randomUUID')
+  ) {
+    traverse(parsed, {
+      'MemberExpression|OptionalMemberExpression'({ node }) {
+        if (memberName(node) !== 'randomUUID') return;
+        if (node.object.name !== 'crypto' && memberName(node.object) !== 'crypto') return;
+        found.push(
+          issue(
+            path,
+            source,
+            'browser-uuid',
+            baseOffset + node.start,
+            fragment.slice(node.start, node.end),
+          ),
+        );
+      },
+    });
+  }
   if (fragment.startsWith('#!')) {
     found.push(
       issue(path, source, 'comment', baseOffset, fragment.split('\n', 1)[0].replace(/\r$/, '')),

@@ -8,6 +8,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { HostClient } from '@botharness/host-client/client';
 import { FakeHost } from '../../host-client/test/fake-host.js';
 import { ConnectionHosts, HostDetails } from '../src/client/connection-hosts.js';
+import {
+  mountHostSettingsOpener,
+  openConnectionHost,
+} from '../src/client/environment-settings-source.js';
 import { createRemoteHosts, REMOTE_HOSTS_STORAGE_KEY } from '../src/client/remote-hosts.js';
 import { zhTranslate as t } from '../src/client/locale.js';
 
@@ -100,7 +104,7 @@ const click = async (label: string) =>
     nodes.at(-1)!.click();
   });
 const open = async () => {
-  await act(async () => root.render(<ConnectionHosts t={t} accountLinked={false} />));
+  await act(async () => root.render(<ConnectionHosts t={t} />));
   await act(async () =>
     document.body.querySelector<HTMLButtonElement>('[data-connection-host="target"]')!.click(),
   );
@@ -113,6 +117,48 @@ const notifyStoredHosts = () => {
   });
   globalThis.dispatchEvent(event);
 };
+
+it('shows the timeout for a silent route and keeps saved-only routes unchecked', async () => {
+  const client = sources.client('target')!;
+  const snapshot = client.getSnapshot();
+  vi.mocked(client.getSnapshot).mockReturnValue({
+    ...snapshot,
+    routes: [
+      { url: 'http://192.168.1.8:48000', status: 'unreachable', reason: 'timeout' },
+      { url: 'https://studio.tail.ts.net', status: 'unchecked' },
+    ],
+  });
+  await open();
+  expect(host.textContent).toContain('无法连接：连接超时');
+  expect(host.textContent).toContain(t('connections.hosts.unchecked'));
+});
+
+it('moves a Web route and persists the order in the selected Host record', async () => {
+  const backup = 'http://127.0.0.1:47002';
+  const selected = sources.getSnapshot().hosts[0]!.host;
+  values.set(
+    REMOTE_HOSTS_STORAGE_KEY,
+    JSON.stringify([{ ...selected, routes: [...selected.routes, backup] }]),
+  );
+  const fake = new FakeHost('target');
+  const restored = createRemoteHosts({ carrier: fake.carrier, storage });
+  sources = restored;
+  vi.spyOn(restored.client('target')!, 'api').mockImplementation(api);
+  await open();
+  const move = document.body.querySelector<HTMLButtonElement>(`[aria-label="上移, ${backup}"]`);
+  expect(move).not.toBeNull();
+  await act(async () => move?.click());
+  expect(JSON.parse(values.get(REMOTE_HOSTS_STORAGE_KEY) ?? '[]')).toMatchObject([
+    { hostId: 'target', routeOrder: [backup, ...selected.routes] },
+  ]);
+  await click('重置连接顺序');
+  expect(
+    restored
+      .client('target')
+      ?.getSnapshot()
+      .routes?.map(({ url }) => url),
+  ).toEqual([...selected.routes, backup]);
+});
 
 it.each([false, true])(
   'keeps the user-confirmed private revision when replacement before confirmation is %s',
@@ -189,7 +235,8 @@ it('refuses a stale private row before planning instead of replacing its display
   expect(sources.getSnapshot().hosts[0]?.host.pendingConnection).toBeUndefined();
 });
 
-it('keeps local removal separate from target device revocation and confirms the target', async () => {
+it('removes the Host through the shared removal and keeps it apart from target device revocation', async () => {
+  const remove = vi.spyOn(sources, 'remove');
   await open();
   const lists = [...document.querySelectorAll('ul')];
   const routes = lists.find(
@@ -202,12 +249,13 @@ it('keeps local removal separate from target device revocation and confirms the 
   expect(devices?.textContent).not.toContain(t('connections.hosts.remove'));
   await click(t('connections.hosts.remove'));
   expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
-    t('connections.hosts.removeHint'),
+    t('connections.hosts.removeHint', { name: 'Studio' }),
   );
   await click(t('common.cancel'));
   expect(sources.getSnapshot().hosts).toHaveLength(1);
   await click(t('connections.hosts.remove'));
   await click(t('connections.hosts.remove'));
+  expect(remove).toHaveBeenCalledExactlyOnceWith('target');
   expect(sources.getSnapshot().hosts).toHaveLength(0);
   expect(api.mock.calls.every(([path]) => path === '/api/botharness/devices')).toBe(true);
 });
@@ -223,7 +271,9 @@ it('allows confirmed local removal while retaining an uncertain Host operation f
   const journal = [...values].filter(([key]) => key.startsWith('botharness.remoteHosts.operation'));
   await open();
   await click(t('connections.hosts.remove'));
-  expect(document.body.textContent).toContain(t('connections.hosts.removeHint'));
+  expect(document.body.textContent).toContain(
+    t('connections.hosts.removeHint', { name: 'Studio' }),
+  );
   await click(t('common.cancel'));
   expect(sources.getSnapshot().hosts).toHaveLength(1);
   await click(t('connections.hosts.remove'));
@@ -380,5 +430,113 @@ it.each(['prepared', 'preparing'])(
       expect.objectContaining({ body: { action: 'disable', confirm: true } }),
     );
     expect(previousApi.mock.calls.every(([path]) => path === '/api/botharness/devices')).toBe(true);
+  },
+);
+
+it('opens, expands and focuses the requested row and moves focus on after removal', async () => {
+  const opened: string[] = [];
+  const release = mountHostSettingsOpener({
+    openHost: () => {},
+    open: (section) => opened.push(section),
+  });
+  const frame = () =>
+    act(async () => new Promise<void>((done) => requestAnimationFrame(() => done())));
+  expect(openConnectionHost('target')).toBe(true);
+  expect(opened).toEqual(['devices']);
+  await act(async () => root.render(<ConnectionHosts t={t} />));
+  await frame();
+  const row = document.querySelector<HTMLButtonElement>('[data-connection-host="target"]')!;
+  expect(row.getAttribute('aria-expanded')).toBe('true');
+  expect(document.activeElement).toBe(row);
+  await act(async () => row.click());
+  expect(row.getAttribute('aria-expanded')).toBe('false');
+  await act(async () => {
+    openConnectionHost('target');
+  });
+  expect(row.getAttribute('aria-expanded')).toBe('true');
+  await click(t('connections.hosts.remove'));
+  await click(t('connections.hosts.remove'));
+  expect(sources.getSnapshot().hosts).toHaveLength(0);
+  await frame();
+  expect(document.activeElement).toBe(document.querySelector('[data-connection-hosts]'));
+  release();
+  expect(openConnectionHost('target')).toBe(false);
+});
+
+it('keeps the Host when the unsaved-draft prompt is cancelled', async () => {
+  vi.spyOn(sources, 'remove').mockResolvedValue();
+  await open();
+  await click(t('connections.hosts.remove'));
+  await click(t('connections.hosts.remove'));
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(sources.getSnapshot().hosts).toHaveLength(1);
+  expect(document.body.textContent).not.toContain(t('connections.hosts.failed'));
+});
+
+it('offers a Team member sign-out without reading the Host device list', async () => {
+  const remote = sources.getSnapshot().hosts[0]!;
+  const remove = vi.spyOn(sources, 'remove').mockResolvedValue();
+  await act(async () =>
+    root.render(
+      <HostDetails
+        remote={{
+          ...remote,
+          host: {
+            ...remote.host,
+            member: {
+              humanId: 'm',
+              username: 'sam',
+              displayName: 'Sam',
+              fingerprint: '',
+              mustChangePassword: false,
+            },
+          },
+        }}
+        t={t}
+      />,
+    ),
+  );
+  expect(api).not.toHaveBeenCalled();
+  expect(document.body.textContent).not.toContain(t('devices.list.title'));
+  await click(t('environment.signOut'));
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+    t('environment.signOut.description'),
+  );
+  await click(t('environment.signOut'));
+  expect(remove).toHaveBeenCalledExactlyOnceWith('target');
+});
+
+it.each(['unreachable', 'unconfirmed'] as const)(
+  'says the grant was not confirmed revoked when removal is %s',
+  async (outcome) => {
+    const client = sources.client('target')!;
+    const snapshot = client.getSnapshot();
+    vi.mocked(client.getSnapshot).mockReturnValue({
+      ...snapshot,
+      connection: {
+        status: 'unreachable',
+        route: 'http://127.0.0.1:47001',
+        attempt: 1,
+        reason: 'timeout',
+      },
+    });
+    await act(async () => sources.setPendingConnection('target', client, undefined));
+    await open();
+    await click(t('connections.hosts.remove'));
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      t('connections.hosts.removeOfflineHint', { name: 'Studio' }),
+    );
+    const remove = sources.remove.bind(sources);
+    vi.spyOn(sources, 'remove').mockImplementation(async (hostId) => {
+      await remove(hostId);
+      return outcome;
+    });
+    await click(t('connections.hosts.remove'));
+    expect(sources.getSnapshot().hosts).toHaveLength(0);
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="status"]')?.textContent).toContain(
+        t('connections.hosts.removeUnconfirmed', { name: 'Studio' }),
+      ),
+    );
   },
 );

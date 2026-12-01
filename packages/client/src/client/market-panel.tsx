@@ -332,7 +332,7 @@ function MarketPanelView({
       >
         {section === 'skills' ? (
           <div className="bh-market-panel">
-            <MarketSkills actions={actions} t={t} />
+            <MarketSkills actions={actions} connect={actions} t={t} />
           </div>
         ) : null}
       </div>

@@ -1,3 +1,9 @@
+import {
+  BOT_MODE_DEVELOPER_FIELD,
+  BOT_MODE_NAMESPACE,
+  BOT_MODE_SHOW_APPROVAL_REVIEW_SESSIONS_FIELD,
+  BOT_MODE_SHOW_BOT_SESSIONS_FIELD,
+} from '@botharness/host-client/shared/bot-mode-settings';
 import { parseBotCliArgs } from './cli-options.js';
 import { canonicalCliCommandName } from './cli-command-names.js';
 import type { ToolEffects } from './tool-effects-contract.js';
@@ -101,6 +107,7 @@ export const CLI_EFFECTS = {
   'loadout-template-set': { effects: management, brokerRead: false },
   loadouts: { effects: read, brokerRead: true },
   'bot-new-session': { effects: write, brokerRead: false },
+  'bot-overrides': { effects: read, brokerRead: true },
   'bot-primary-color-set': { effects: write, brokerRead: false },
   'bot-connectors': { effects: read, brokerRead: true },
   'bot-prompt': { effects: read, brokerRead: true },
@@ -134,7 +141,12 @@ export const CLI_EFFECTS = {
   'browser-install-packages': { effects: external, brokerRead: false },
   'browser-notification-clients': { effects: read, brokerRead: true },
   'browser-notifications': { effects: write, brokerRead: false },
+  'client-companions-get': { effects: read, brokerRead: true },
+  'client-companions-set': { effects: destructiveManagement, brokerRead: false },
+  'client-dm-actions-get': { effects: read, brokerRead: true },
+  'client-dm-actions-set': { effects: management, brokerRead: false },
   'client-layout-get': { effects: read, brokerRead: true },
+  'client-layout-reset': { effects: destructiveManagement, brokerRead: false },
   'client-layout-set': { effects: write, brokerRead: false },
   'client-preferences-get': { effects: read, brokerRead: true },
   'client-preferences-set': { effects: write, brokerRead: false },
@@ -230,7 +242,11 @@ export const CLI_EFFECTS = {
   'connection-clients': { effects: read, brokerRead: true },
   'connection-host': { effects: write, brokerRead: false },
   'connection-hosts': { effects: write, brokerRead: false },
+  connector: { effects: externalSecretManagement, brokerRead: false },
   'connector-connect': { effects: externalManagement, brokerRead: false },
+  'connector-catalog': { effects: read, brokerRead: true },
+  'connector-request-decide': { effects: management, brokerRead: false },
+  'connector-revoke': { effects: management, brokerRead: false },
   'connector-grant': { effects: management, brokerRead: false },
   'connector-key-clear': { effects: destructiveSecretManagement, brokerRead: false },
   'connector-key-set': { effects: externalSecretManagement, brokerRead: false },
@@ -247,7 +263,7 @@ export const CLI_EFFECTS = {
   'data-reset-confirm': { effects: destructive, brokerRead: false },
   'data-reset-preview': { effects: read, brokerRead: true },
   'desktop-window-reveal': { effects: write, brokerRead: false },
-  'developer-mode-set': { effects: write, brokerRead: false },
+  'developer-mode-set': { effects: management, brokerRead: false },
   'device-account-pair': { effects: externalSecretManagement, brokerRead: false },
   'device-activity': { effects: write, brokerRead: false },
   'device-approve-key': { effects: management, brokerRead: false },
@@ -263,6 +279,7 @@ export const CLI_EFFECTS = {
   devices: { effects: read, brokerRead: true },
   'devices-watch': { effects: read, brokerRead: true },
   'diagnostic-log-record': { effects: write, brokerRead: false },
+  'database-check': { effects: read, brokerRead: false },
   'diagnostic-logs': { effects: read, brokerRead: false },
   'diagnostic-logs-export': { effects: write, brokerRead: false },
   dm: { effects: write, brokerRead: false },
@@ -303,6 +320,8 @@ export const CLI_EFFECTS = {
   'home-model-set': { effects: write, brokerRead: false },
   'host-look': { effects: read, brokerRead: false },
   'host-ping': { effects: read, brokerRead: true },
+  'host-preferences': { effects: read, brokerRead: true },
+  'host-preferences-set': { effects: write, brokerRead: false },
   'human-identity': { effects: read, brokerRead: true },
   'human-avatar-set': { effects: write, brokerRead: false },
   'human-avatars': { effects: read, brokerRead: true },
@@ -318,6 +337,7 @@ export const CLI_EFFECTS = {
   'im-authorize': { effects: external, brokerRead: false },
   'im-bind': { effects: externalWrite, brokerRead: false },
   'im-cancel': { effects: write, brokerRead: false },
+  'im-connections': { effects: read, brokerRead: false },
   'im-credentials': { effects: externalSecretManagement, brokerRead: false },
   'im-status': { effects: read, brokerRead: true },
   'im-reconnect': { effects: externalWrite, brokerRead: false },
@@ -425,6 +445,7 @@ export const CLI_EFFECTS = {
   'overview-memory': { effects: read, brokerRead: true },
   'overview-usage': { effects: read, brokerRead: true },
   'pairing-list': { effects: read, brokerRead: true },
+  'pairing-requests': { effects: read, brokerRead: false },
   'pairing-review': { effects: management, brokerRead: false },
   'pairing-status': { effects: write, brokerRead: false },
   pairings: { effects: read, brokerRead: true },
@@ -460,7 +481,10 @@ export const CLI_EFFECTS = {
   'presence-status': { effects: read, brokerRead: false },
   private: { effects: write, brokerRead: false },
   'private-connect': { effects: externalSecretManagement, brokerRead: false },
+  'private-peer': { effects: management, brokerRead: false },
   'private-ingress-disable': { effects: externalManagement, brokerRead: false },
+  'private-direct-disable': { effects: externalManagement, brokerRead: false },
+  'private-direct-enable': { effects: externalManagement, brokerRead: false },
   'private-ingress-enable': { effects: externalManagement, brokerRead: false },
   'private-mcp-remove': { effects: secretManagement, brokerRead: false },
   'private-mcp-set': { effects: secretManagement, brokerRead: false },
@@ -511,6 +535,13 @@ export const CLI_EFFECTS = {
   'secret-unset': { effects: destructiveSecret, brokerRead: false },
   send: { effects: external, brokerRead: false },
   'send-status': { effects: read, brokerRead: true },
+  'external-roles': { effects: read, brokerRead: false },
+  'external-role-create': { effects: management, brokerRead: false },
+  'external-role-update': { effects: management, brokerRead: false },
+  'external-contacts': { effects: read, brokerRead: false },
+  'external-contact-block': { effects: management, brokerRead: false },
+  'external-contact-unblock': { effects: management, brokerRead: false },
+  'external-contact-access': { effects: read, brokerRead: false },
   'sender-access': { effects: management, brokerRead: false },
   'session-answer-approval': { effects: externalIrreversibleManagement, brokerRead: false },
   'session-answer-question': { effects: external, brokerRead: false },
@@ -533,6 +564,7 @@ export const CLI_EFFECTS = {
   'session-stop': { effects: destructive, brokerRead: false },
   'session-subagents': { effects: read, brokerRead: true },
   settings: { effects: read, brokerRead: true },
+  'settings-catalog': { effects: read, brokerRead: true },
   'settings-set': { effects: opaque, brokerRead: false },
   'share-draft-decide': { effects: write, brokerRead: false },
   'share-draft-discard': { effects: destructive, brokerRead: false },
@@ -557,7 +589,13 @@ export const CLI_EFFECTS = {
   'skills-replace': { effects: externalIrreversibleManagement, brokerRead: false },
   'skills-delete': { effects: externalIrreversibleManagement, brokerRead: false },
   'skills-mine': { effects: externalRead, brokerRead: false },
+  'skills-diff': { effects: externalRead, brokerRead: false },
+  'skills-update': { effects: externalWrite, brokerRead: false },
   'skills-add': { effects: externalWrite, brokerRead: false },
+  market: { effects: externalRead, brokerRead: false },
+  'market-skills-search': { effects: externalRead, brokerRead: true },
+  'market-skills-sections': { effects: externalRead, brokerRead: true },
+  'skills-added': { effects: memoryRead, brokerRead: true },
   'marketplace-skill-list': { effects: externalRead, brokerRead: true },
   'marketplace-skill-detail': { effects: externalRead, brokerRead: true },
   'skills-remove': { effects: memoryWrite, brokerRead: false },
@@ -568,6 +606,7 @@ export const CLI_EFFECTS = {
   'takeover-status': { effects: read, brokerRead: true },
   takeovers: { effects: read, brokerRead: true },
   'team-directory': { effects: read, brokerRead: false },
+  'member-engine-policy-set': { effects: management, brokerRead: false },
   'team-mode': { effects: management, brokerRead: false },
   'telemetry-set': { effects: write, brokerRead: false },
   'telemetry-status': { effects: read, brokerRead: true },
@@ -622,6 +661,9 @@ export const CLI_EFFECTS = {
   'window-zoom-setup-disable': { effects: write, brokerRead: false },
   'window-zoom-setup-enable': { effects: write, brokerRead: false },
   'window-zoom-setup-status': { effects: read, brokerRead: true },
+  'private-folders': { effects: read, brokerRead: false },
+  'private-folder-add': { effects: management, brokerRead: false },
+  'private-folder-remove': { effects: management, brokerRead: false },
   'workspace-create': { effects: write, brokerRead: false },
   'workspace-options': { effects: read, brokerRead: true },
 } satisfies Record<string, { effects: ToolEffects | undefined; brokerRead: boolean }>;
@@ -637,7 +679,12 @@ function botAccessEffects(
   action: string | undefined,
   values: ReturnType<typeof parseBotCliArgs>['values'],
 ): ToolEffects | undefined {
-  if (action === 'reachable' || action === 'visibility') return read;
+  if (
+    ['reachable', 'visibility', 'access-directory', 'access-roles', 'channels'].includes(
+      action ?? '',
+    )
+  )
+    return read;
   if (action === 'visibility-set') return values.preview ? read : management;
   if (action === 'switches')
     return values['proactive-dms'] === undefined &&
@@ -657,6 +704,16 @@ function familyEffects(
   fallback: ToolEffects | undefined,
 ): ToolEffects | undefined {
   switch (command) {
+    case 'connector':
+      if (action === 'catalog' || action === 'list') return read;
+      if (action === 'request-decide' || action === 'revoke') return management;
+      return action === 'grant'
+        ? values.explain && values.access === undefined
+          ? read
+          : management
+        : fallback;
+    case 'connector-grant':
+      return values.explain && values.access === undefined ? read : management;
     case 'bots': {
       switch (action) {
         case 'list':
@@ -672,8 +729,21 @@ function familyEffects(
           return botAccessEffects(action, values);
       }
     }
+    case 'market':
+      return action === 'skills' && ['sections', 'search', 'show'].includes(rest[1] ?? '')
+        ? externalRead
+        : undefined;
     case 'skills':
-      if (action === 'mine' || action === 'publish' || action === 'replace' || action === 'delete')
+      if (action === 'add') return values.confirm ? externalWrite : externalRead;
+      if (
+        action === 'mine' ||
+        action === 'added' ||
+        action === 'diff' ||
+        action === 'update' ||
+        action === 'publish' ||
+        action === 'replace' ||
+        action === 'delete'
+      )
         return declarations[`skills-${action}`]?.effects;
       return undefined;
     case 'engine':
@@ -725,7 +795,7 @@ function familyEffects(
       if (action === 'purge') return destructiveSecretManagement;
       return action === undefined ? secretManagement : management;
     case 'roles':
-      return action === 'list' || action === 'catalog' || action === 'conflicts'
+      return ['list', 'catalog', 'conflicts', 'bot-scope', 'channels'].includes(action ?? '')
         ? read
         : action === 'delete'
           ? destructiveManagement
@@ -750,6 +820,8 @@ function familyEffects(
       return action === 'list'
         ? read
         : { ...externalManagement, ...(values['token-stdin'] ? { secrets: true } : {}) };
+    case 'private-peer':
+      return action === 'show' ? read : management;
     case 'private-tunnel-enable':
       return { ...externalManagement, ...(values['token-stdin'] ? { secrets: true } : {}) };
     case 'cloud':
@@ -788,6 +860,12 @@ function familyEffects(
       return ['list', 'account-discover', 'account-status', 'enrollments'].includes(action ?? '')
         ? externalRead
         : { ...management, reach: 'external', secrets: true };
+    case 'host-preferences-set':
+      return values['developer-mode'] === undefined &&
+        values['show-bot-sessions'] === undefined &&
+        values['show-review-sessions'] === undefined
+        ? fallback
+        : management;
     case 'connection-hosts':
       return { ...read, reach: 'external' };
     case 'connection-host': {
@@ -835,8 +913,9 @@ function familyEffects(
     case 'browser-tool':
     case 'computer-tool':
     case 'todo-tool':
-    case 'settings-set':
       return undefined;
+    case 'settings-set':
+      return action?.trim() === BOT_MODE_NAMESPACE ? management : undefined;
     default:
       return fallback;
   }
@@ -870,6 +949,12 @@ export function cliEffects(argv: readonly string[]): ToolEffects | undefined {
   return effects;
 }
 
+const MANAGEMENT_SETTINGS: ReadonlySet<string> = new Set([
+  BOT_MODE_DEVELOPER_FIELD,
+  BOT_MODE_SHOW_BOT_SESSIONS_FIELD,
+  BOT_MODE_SHOW_APPROVAL_REVIEW_SESSIONS_FIELD,
+]);
+
 export function brokerCliEffects(name: string, args: unknown): ToolEffects | undefined {
   const command = name.slice('deepseekbot '.length);
   if (typeof args !== 'object' || args === null) return undefined;
@@ -888,6 +973,14 @@ export function brokerCliEffects(name: string, args: unknown): ToolEffects | und
       return undefined;
     return cliEffects(argv);
   }
+  if (
+    command === 'settings-set' &&
+    'patch' in args &&
+    typeof args.patch === 'object' &&
+    args.patch !== null &&
+    Object.keys(args.patch).some((field) => MANAGEMENT_SETTINGS.has(field))
+  )
+    return management;
   if ('command' in args && args.command === command) return cliEffects([command]);
   return undefined;
 }

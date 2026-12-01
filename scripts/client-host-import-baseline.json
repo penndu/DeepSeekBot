@@ -518,7 +518,7 @@
     "../../../core/src/channels/reply-preview.js": 1,
     "../../../core/src/channels/turn-stop.js": 2,
     "../../../core/src/channels/voice-call-record.js": 1,
-    "../../../core/src/credentials/contracts.js": 2,
+    "../../../core/src/credentials/contracts.js": 1,
     "../../../core/src/purge/contracts.js": 1,
     "../../../core/src/state/bot-state.js": 1,
     "../../../core/src/state/tool-activity.js": 1,

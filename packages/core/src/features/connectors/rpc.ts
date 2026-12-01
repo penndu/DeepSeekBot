@@ -9,6 +9,18 @@ export const connectorsRpc = {
     return unwrapAsync(this.methods.connectors({}));
   },
 
+  connectorGoogleSetup() {
+    return unwrapAsync(this.methods.connectorGoogleSetup({}));
+  },
+
+  connectorGoogleAdd(input: { clientId: string; clientSecret: string }) {
+    return unwrapAsync(this.methods.connectorGoogleAdd(input));
+  },
+
+  connectorGoogleLogin(label: string) {
+    return unwrapAsync(this.methods.connectorGoogleLogin({ label }));
+  },
+
   connectorKeySet(apiKey: string): Promise<ConnectorsView> {
     return unwrapAsync(this.methods.connectorKeySet({ apiKey }));
   },
@@ -38,6 +50,22 @@ export const connectorsRpc = {
     return unwrapAsync(
       this.methods.connectorSearch(cursor === undefined ? { query } : { query, cursor }),
     );
+  },
+
+  connectorCatalog(slug: string, query?: string) {
+    return unwrapAsync(this.methods.connectorCatalog({ slug, query }));
+  },
+
+  connectorGrantExplain(slug: string, accountId: string) {
+    return unwrapAsync(this.methods.connectorGrantExplain({ slug, accountId }));
+  },
+
+  connectorRequestDecide(
+    channelId: string,
+    messageId: string,
+    choice: 'once' | 'persistent' | 'deny',
+  ) {
+    return unwrapAsync(this.methods.connectorRequestDecide({ channelId, messageId, choice }));
   },
 
   connectorLogos(services: string[]): Promise<{ logos: Record<string, string> }> {

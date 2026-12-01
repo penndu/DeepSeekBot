@@ -12,11 +12,8 @@ import { z } from 'zod';
 import type { BotCreateCliIo } from './bot-create-cli.js';
 import { CliLiveError } from './cli-live-error.js';
 import type { connectLiveHost } from './cli-live.js';
-import {
-  inspectProfileBackup,
-  restoreProfileBackup,
-  PROFILE_BACKUP_LIMITS,
-} from '../portability/package.js';
+import { inspectProfileBackup, PROFILE_BACKUP_LIMITS } from '../portability/package.js';
+import { restoreProfileBackup } from '../features/profile-storage/backup.js';
 import { digest, ProfileBackupError } from '../portability/files.js';
 
 const PATH = '/api/botharness/profile-backup';

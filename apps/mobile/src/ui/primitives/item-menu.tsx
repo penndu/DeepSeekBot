@@ -12,6 +12,7 @@ export type ItemMenuAction = {
   glyph: MenuGlyph;
   icon?: NonNullable<LinkMenuActionProps['icon']>;
   destructive?: boolean;
+  section?: { id: string | null; name: string };
   run(): void;
 };
 export type ItemMenuProps = {

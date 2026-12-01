@@ -4,7 +4,7 @@ import type { ConnectHealthStatus } from '../../../core/src/devices/connect-heal
 import { ConnectAccountHosts } from './connect-account-hosts.js';
 import { RelationshipSettings } from './relationship-settings.js';
 import type { ConnectedHost } from '../../../core/src/devices/connect-account.js';
-import { AccountHostConnectionDetails } from './connection-hosts.js';
+import { AccountHostConnection, ConnectionHosts } from './connection-hosts.js';
 import { ConnectionMethods } from './connection-methods.js';
 import { useMountedResource } from './mounted-resource.js';
 import {
@@ -64,7 +64,12 @@ interface ConnectStatus {
 }
 
 export interface DevicesSnapshot {
-  privateRelay?: { state: string; origin?: string; issue?: string };
+  privateRelay?: {
+    state: string;
+    origin?: string;
+    issue?: string;
+    admissionMode?: 'shared' | 'per-device';
+  };
   privateTunnel?: PrivateTunnelView;
   privateRoutes?: PrivateRouteView[];
   lanBots?: LanBotSnapshot;
@@ -468,7 +473,9 @@ export function PairedDevicesSettings({
             : undefined
         }
         allowCurrentSignOut
-        details={(host) => <AccountHostConnectionDetails host={host} t={t} />}
+        details={
+          page && overview ? (host) => <AccountHostConnection host={host} t={t} /> : undefined
+        }
       />
     ) : null;
   const pairedDevices = (
@@ -580,6 +587,7 @@ export function PairedDevicesSettings({
               >
                 <ConnectionMethods management t={t} state={state} />
                 {pairedDevices}
+                <ConnectionHosts t={t} />
                 {accountComputers ?? (
                   <StatusStack title={t('devices.connect.computers')}>
                     <ListCard label={t('devices.connect.computers')}>

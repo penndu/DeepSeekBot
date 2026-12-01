@@ -1,3 +1,4 @@
+import { installNativeTools } from '../../runtime/native-agent-compat.js';
 import {
   BOT_ZIP_EXPORT_PATH,
   BOT_ZIP_FILES_PATH,
@@ -10,7 +11,7 @@ import type { Context } from '@deepseek-ai/cordis';
 
 import { createBotZipHttp, type BotZipHttpDeps } from '../../bots/bot-zip-http.js';
 import type { PersonaBotRegistry } from '../../bots/registry.js';
-import type { ConnectAccount } from '../../devices/connect-account.js';
+import type { ConnectAccount } from '../../features/environments/connect-account-types.js';
 import { createMarketplaceClient } from '../../marketplace/client.js';
 import { createInstallReceipts } from '../../marketplace/install-receipts.js';
 import { createMarketplaceSkillSource } from '../../marketplace/skill-source.js';
@@ -132,6 +133,7 @@ export function createInstallReviews(
             maxTokens: 4_000,
           },
           {
+            installTools: installNativeTools,
             sessionId,
             cwd,
             timeoutMs: INSTALL_REVIEW_TIMEOUT_MS,

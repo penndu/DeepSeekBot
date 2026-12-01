@@ -29,6 +29,9 @@ import { rowCalls, rowMenuAction, prepareHomeState, resetHomeState } from './hom
 
 let channelHistory = channelNavigationHarness();
 
+vi.mock('../src/ui/chat/native-profile-tab-memory', () => ({
+  profileTabMemory: { remember: () => undefined },
+}));
 vi.mock('../src/ui/primitives/app-dialog', () => ({
   showActionMenu: (_title: string, actions: { text: string; onPress?: () => unknown }[]) =>
     menus.push(actions),
@@ -53,15 +56,6 @@ vi.mock('expo-secure-store', () => ({
 vi.mock('expo-quick-actions', () => ({ setItems: async () => undefined }));
 
 vi.mock('react-native-gesture-handler', () => import('./gesture-handler-shim'));
-
-vi.mock('../src/ui/shell/last-chat-swipe', () => ({
-  LastChatPreview: () => null,
-  LastChatSwipe: ({ enabled, children }: { enabled: boolean; children: ReactNode }) => (
-    <div data-testid="last-chat-swipe" data-enabled={String(enabled)}>
-      {children}
-    </div>
-  ),
-}));
 
 vi.mock('expo-image', () => ({ Image: () => null }));
 vi.mock('react-native-keyboard-controller', async () => import('./keyboard-controller-shim'));
@@ -182,7 +176,7 @@ describe('Chats row actions share the Host path', () => {
       const props = rowProps.get('conversation-row-bot:ada')!;
       expect(typeof props.onLongPress).toBe(platform === 'android' ? 'function' : 'undefined');
       expect(props.accessibilityActions).toEqual([
-        ...['pin', 'section', 'mute', 'read'].map((key) => ({
+        ...['pin', 'section', 'mute', 'hide', 'read'].map((key) => ({
           name: key,
           label: t.rowActions[key as keyof typeof t.rowActions],
         })),
@@ -230,22 +224,24 @@ describe('Chats row actions share the Host path', () => {
           '[data-testid="conversation-row-bot:ada"]',
         )!.parentElement!;
         expect(preview.querySelector('[data-testid="native-preview"]')).not.toBeNull();
-        expect(preview.querySelectorAll('[data-menu-title]')).toHaveLength(5);
+        expect(preview.querySelectorAll('[data-menu-title]')).toHaveLength(6);
       }
     },
   );
-  it('Android scrolling has no row swipe recognizer; long press retains organization actions and adds deletion', async () => {
+  it('Android long press retains organization actions and adds deletion', async () => {
     Platform.OS = 'android';
     hostState.actions = true;
     hostState.unread = true;
     roster.bots[0]!.latestMessageId = 'message-1';
     const view = await home();
-    expect(view.querySelector('[data-testid^="conversation-swipe"]')).toBeNull();
+    expect(view.querySelector('[data-testid^="conversation-swipe"]')).not.toBeNull();
+    expect(view.querySelector('[data-testid^="swipe-action"]')).toBeNull();
     await rowMenuAction(view, 'pin');
     expect(menus.at(-1)!.map((action) => action.text)).toEqual([
       t.rowActions.pin,
       t.rowActions.section,
       t.rowActions.mute,
+      t.rowActions.hide,
       t.rowActions.read,
       t.deletion.deleteBot,
     ]);
@@ -259,13 +255,47 @@ describe('Chats row actions share the Host path', () => {
       params: { hostId: 'h1', channelId: 'dm-ada' },
     });
   });
-  it('iOS rows have no swipe actions; the context menu keeps pin, section, mute and read', async () => {
+  it.each(['android', 'ios'] as const)(
+    'Hide on %s removes the chat through the hidden roster and offers Hidden chats to restore it',
+    async (platform) => {
+      Platform.OS = platform;
+      hostState.actions = true;
+      let hidden: string[] = [];
+      call.mockImplementation(async (method: unknown, args: unknown) => {
+        if (method === 'rosterGet') return { pins: [], hidden, sections: [], sectionOrder: [] };
+        if (method === 'hiddenSet') {
+          hidden = (args as { hidden: string[] }).hidden;
+          return { hidden };
+        }
+        return {};
+      });
+      const view = await home();
+      expect(view.querySelector('[data-testid="hidden-chats-entry-h1"]')).toBeNull();
+      await rowMenuAction(view, 'hide');
+      expect(call).toHaveBeenLastCalledWith('hiddenSet', { hidden: ['dm-ada'] });
+      roster.arrangement = { pins: [], hidden, sections: [], sectionOrder: [] };
+      act(() => root!.unmount());
+      host?.remove();
+      const shown = await home();
+      expect(shown.querySelector('[data-testid="conversation-row-bot:ada"]')).toBeNull();
+      const entry = shown.querySelector<HTMLElement>('[data-testid="hidden-chats-entry-h1"]')!;
+      expect(entry.getAttribute('aria-label')).toBe(t.hiddenChats.label(t.hiddenChats.title, 1));
+      await act(async () => entry.click());
+      expect(push).toHaveBeenLastCalledWith({
+        pathname: '/hidden-chats',
+        params: { hostId: 'h1' },
+      });
+      call.mockImplementation(async () => ({}));
+    },
+  );
+  it('iOS context menu keeps pin, section, mute and read', async () => {
     Platform.OS = 'ios';
     hostState.actions = true;
     hostState.unread = true;
     roster.bots[0]!.latestMessageId = 'message-1';
     const view = await home();
-    expect(view.querySelector('[data-testid^="conversation-swipe"]')).toBeNull();
+    expect(view.querySelector('[data-testid^="conversation-swipe"]')).not.toBeNull();
+    expect(view.querySelector('[data-testid^="swipe-action"]')).toBeNull();
     expect(view.querySelector('[data-testid="native-preview"]')).not.toBeNull();
     await rowMenuAction(view, 'read');
     expect(call).toHaveBeenLastCalledWith('channelMarkRead', {

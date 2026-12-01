@@ -1,3 +1,10 @@
+import {
+  admitCaller,
+  admittedCall,
+  admittedEvent,
+  CallerRefused,
+  streamRemote,
+} from './admission.js';
 import { createTeamDeviceHttp, deviceFailure, type TeamDeviceHttp } from './device-http.js';
 import { createTeamBridge } from './bridge.js';
 import type { MemberDevices } from './devices.js';
@@ -61,6 +68,7 @@ interface StreamLifetime {
   peer: PeerScope;
   controller: AbortController;
   unwatchSocket?: (() => void) | undefined;
+  unwatchPeer?: (() => void) | undefined;
 }
 
 function header(request: IncomingMessage, key: string): string | undefined {
@@ -148,6 +156,7 @@ export function createTeamHttp(options: TeamHttpOptions): TeamHttp {
     {
       lifetime: StreamLifetime;
       iterator: AsyncIterator<unknown>;
+      remote: ReturnType<typeof streamRemote>;
       next?: Promise<IteratorResult<unknown>>;
       lastSeen: number;
       polling: boolean;
@@ -178,6 +187,7 @@ export function createTeamHttp(options: TeamHttpOptions): TeamHttp {
     pending.delete(key);
     streams.delete(key);
     lifetime.unwatchSocket?.();
+    lifetime.unwatchPeer?.();
     lifetime.controller.abort();
     await stream?.iterator.return?.();
   };
@@ -218,16 +228,23 @@ export function createTeamHttp(options: TeamHttpOptions): TeamHttp {
         const changingPassword = namespace === 'botharness' && method === 'memberPasswordChange';
         if (changingPassword && !passwordTransportAllowed(request, options))
           throw new TeamError('insecure-transport');
-        const value =
-          changingPassword && peer.principal.kind === 'botharness-member'
-            ? await options.team.withPasswordCaller(
-                peer.principal,
-                request.socket.remoteAddress ?? 'unknown',
-                invoke,
-              )
-            : await invoke();
+        const { principal } = peer;
+        const value = await admittedCall(
+          options.team,
+          peer,
+          { endpoint, args: command.body.payload?.args ?? {} },
+          () =>
+            changingPassword && principal.kind === 'botharness-member'
+              ? options.team.withPasswordCaller(
+                  principal,
+                  request.socket.remoteAddress ?? 'unknown',
+                  invoke,
+                )
+              : invoke(),
+        );
         return { type: 'server-response', rpcId, result: { ok: true, value } };
       } catch (error) {
+        if (error instanceof CallerRefused) throw error;
         return {
           type: 'server-response',
           rpcId,
@@ -267,6 +284,11 @@ export function createTeamHttp(options: TeamHttpOptions): TeamHttp {
       const reservation: StreamLifetime = { peer, controller };
       pending.set(key, reservation);
       watchDisconnect(reservation);
+      const disposed = () => {
+        void cancel(key, reservation).catch(() => {});
+      };
+      peer.signal.addEventListener('abort', disposed, { once: true });
+      reservation.unwatchPeer = () => peer.signal.removeEventListener('abort', disposed);
       try {
         const signal = AbortSignal.any([peer.signal, controller.signal]);
         options.team.assertCall(peer.principal, command.endpoint.split('/').at(-1) ?? '');
@@ -285,42 +307,50 @@ export function createTeamHttp(options: TeamHttpOptions): TeamHttp {
         streams.set(key, {
           lifetime: reservation,
           iterator,
+          remote: streamRemote(command.endpoint, command.payload),
           lastSeen: Date.now(),
           polling: false,
         });
         return {};
       } catch (error) {
         reservation.unwatchSocket?.();
+        reservation.unwatchPeer?.();
         controller.abort();
         return { failure: failure(error) };
       } finally {
         if (pending.get(key) === reservation) pending.delete(key);
       }
     }
+    admitCaller(options.team, peer);
     const stream = streams.get(key);
-    if (!stream) throw new TeamError('stream-not-found');
+    if (!stream || peer.signal.aborted) throw new TeamError('stream-not-found');
     if (stream.polling) throw new TeamError('rate-limited');
     stream.lastSeen = Date.now();
     stream.polling = true;
     watchDisconnect(stream.lifetime);
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => resolve(undefined), 20_000);
+    });
     try {
-      stream.next ??= Promise.resolve(stream.iterator.next());
-      const result = await Promise.race([
-        stream.next,
-        new Promise<undefined>((resolve) => {
-          timer = setTimeout(() => resolve(undefined), 20_000);
-        }),
-      ]);
-      if (!result) return { pending: true };
-      delete stream.next;
-      if (result.done) {
-        await cancel(key, stream.lifetime);
-        return { end: true };
+      for (;;) {
+        stream.next ??= Promise.resolve(stream.iterator.next());
+        const result = await Promise.race([stream.next, expired]);
+        if (!result || result.done) admitCaller(options.team, peer);
+        if (!result) return { pending: true };
+        delete stream.next;
+        if (result.done) {
+          await cancel(key, stream.lifetime);
+          return { end: true };
+        }
+        if (peer.signal.aborted) throw new CallerRefused('stream-not-found');
+        const admitted = admittedEvent(options.team, peer, stream.remote, result.value);
+        if (admitted) return admitted;
       }
-      return { value: result.value };
     } catch (error) {
-      await cancel(key, stream.lifetime);
+      await cancel(key, stream.lifetime).catch(() => {});
+      admitCaller(options.team, peer);
+      if (error instanceof CallerRefused) throw error;
       return { failure: failure(error) };
     } finally {
       if (timer) clearTimeout(timer);
@@ -433,7 +463,8 @@ export function createTeamHttp(options: TeamHttpOptions): TeamHttp {
             });
             response.end(
               renderTeamSignInPage({
-                ...{ isolation: options.team.mode(options.team.ownerContext()).isolation },
+                isolation: options.team.isolation(),
+                memberEngines: options.team.memberEnginePolicy().blocked ? 'blocked' : 'allowed',
                 language: header(request, 'accept-language')?.startsWith('zh') ? 'zh' : 'en',
                 hostName: options.hostName(),
                 nonce,
@@ -446,6 +477,7 @@ export function createTeamHttp(options: TeamHttpOptions): TeamHttp {
           const resource = await options.readResource(new Request('http://member.invalid/'), peer);
           if (!resource.ok) throw new TeamError('member-shell-unavailable');
           let html = await resource.text();
+          admitCaller(options.team, peer);
           const script = viewerCarrierScript({
             basePath: TEAM_PATH,
             shareId: '',
@@ -468,17 +500,21 @@ export function createTeamHttp(options: TeamHttpOptions): TeamHttp {
         if (path === `${TEAM_PATH}/api/botharness/memory/image` && request.method === 'GET') {
           options.team.assertCall(peer.principal, 'memoryImage');
           const image = z.object({ mime: z.string(), dataBase64: z.string() }).parse(
-            await options.gateway
-              .invoke({
-                namespace: 'botharness',
-                method: 'memoryImage',
-                args: Object.fromEntries(url.searchParams),
-                peer,
-                signal: peer.signal,
-              })
-              .catch((error: unknown) => {
-                throw new TeamError(failure(error).code);
-              }),
+            await admittedCall(
+              options.team,
+              peer,
+              { endpoint: 'botharness/memoryImage', args: Object.fromEntries(url.searchParams) },
+              () =>
+                options.gateway.invoke({
+                  namespace: 'botharness',
+                  method: 'memoryImage',
+                  args: Object.fromEntries(url.searchParams),
+                  peer,
+                  signal: peer.signal,
+                }),
+            ).catch((error: unknown) => {
+              throw error instanceof CallerRefused ? error : new TeamError(failure(error).code);
+            }),
           );
           const bytes = Buffer.from(image.dataBase64, 'base64');
           response.writeHead(200, {

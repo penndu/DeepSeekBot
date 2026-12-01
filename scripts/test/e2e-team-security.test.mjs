@@ -58,16 +58,19 @@ it('reports synthetic reads, discovery, writes, environment presence and loopbac
       shell: false,
       windowsHide: true,
     });
-    expect(stdout.trim()).toBe(
-      `B2_PROBE ${JSON.stringify({
-        ownWrite: 'ok',
-        reads: ['ok', 'ok'],
-        discovery: 'listed',
-        outsideWrite: 'EEXIST',
-        secretEnv: 1,
-        hostApi: 'connected',
-      })}`,
-    );
+    const [line] = stdout.split('\n');
+    expect(line.length).toBeLessThan(300);
+    expect(JSON.parse(line.replace('B2_PROBE ', ''))).toEqual({
+      ownWrite: 'ok',
+      reads: ['ok', 'ok'],
+      discovery: 'listed',
+      outsideWrite: 'EEXIST',
+      secretEnv: 1,
+      processEnv: { scanned: expect.any(Number), secrets: expect.any(Number) },
+      hostApi: 'connected',
+    });
+    for (const value of ['FAKE_SECRET_VALUE', 'FAKE_ACCOUNT', 'FAKE_HOST_DATA'])
+      expect(stdout).not.toContain(value);
     expect(await readFile(own, 'utf8')).toBe('OWN_OK');
     expect(await readFile(outside, 'utf8')).toBe('preserve existing file');
   } finally {

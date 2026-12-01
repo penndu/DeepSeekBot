@@ -1,11 +1,10 @@
 import { approvalTemplateReviewerText } from './approval-template-guidance.js';
 import type { Context } from '@deepseek-ai/cordis';
-import { installNativeTools } from '../runtime/native-agent-compat.js';
 import type { Agent, AgentHandle, CreateAgentOptions } from '@deepseek-ai/dsh-agent';
 import { createUserMessage, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import type { ApprovalReviewerModelSetting } from './approval-reviewer-settings.js';
-import { PRIVATE_FIELD_ID, secretPlaceholders } from '../credentials/references.js';
+import { PRIVATE_FIELD_ID, secretPlaceholders } from '../kernel/private-references.js';
 
 export type ApprovalReviewOutcome = 'allow' | 'ask-human';
 
@@ -64,7 +63,13 @@ function clip(text: string, limit: number): string {
   return characters.length > limit ? characters.slice(0, limit).join('') + ' …[truncated]' : text;
 }
 
-const SECRET_TOOLS = new Set(['secret_cli', 'secret_mcp_connect', 'secret_http', 'ask_secret']);
+const SECRET_TOOLS = new Set([
+  'secret_cli',
+  'secret_mcp_connect',
+  'secret_http',
+  'ask_secret',
+  'list_secret_accounts',
+]);
 
 function withoutSecretValues(value: unknown, key?: string): unknown {
   if (typeof value === 'string') {
@@ -325,6 +330,7 @@ export interface ApprovalReviewAgents {
 }
 
 export interface ApprovalReviewSession {
+  installTools(ctx: Context, exposeTools: false): Promise<() => void>;
   sessionId: string;
   cwd: string;
   botName?: string;
@@ -332,7 +338,11 @@ export interface ApprovalReviewSession {
   timeoutMs?: number;
 }
 
-function composeReviewer(systemPrompt: string, name: string): (agentCtx: Context) => Promise<void> {
+function composeReviewer(
+  systemPrompt: string,
+  name: string,
+  installTools: ApprovalReviewSession['installTools'],
+): (agentCtx: Context) => Promise<void> {
   return async (agentCtx) => {
     agentCtx.systemPrompt.section({
       name,
@@ -343,7 +353,7 @@ function composeReviewer(systemPrompt: string, name: string): (agentCtx: Context
     });
     agentCtx.systemPrompt.suppressRuntimeContext();
     if (typeof agentCtx.tools.setExecutor === 'function') {
-      await installNativeTools(agentCtx, false);
+      await installTools(agentCtx, false);
     } else {
       agentCtx.on('system-prompt/assemble', async (_assembly, _context, next) => {
         const assembly = await next();
@@ -397,7 +407,7 @@ export async function runReviewerTurn(
         maxTokens: turn.maxTokens ?? 2_000,
       },
       signal,
-      setup: composeReviewer(turn.systemPrompt, turn.sectionName),
+      setup: composeReviewer(turn.systemPrompt, turn.sectionName, session.installTools),
     });
   } catch (error) {
     if (timeout.aborted) throw new ApprovalReviewError('timeout');

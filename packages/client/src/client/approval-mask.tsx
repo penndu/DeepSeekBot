@@ -2,30 +2,14 @@ import type { ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
 import { Note } from './ds/note.js';
-import { color, radius, space, text } from './ds/tokens.stylex.js';
+import { RequestCard, requestCardStyles } from './ds/request-card.js';
+import { color, text } from './ds/tokens.stylex.js';
 import type { BotHarnessTranslate } from './locale.js';
 import type { ApprovalCardView } from './store.js';
 import { approvalStateKey } from './approval-mask-text.js';
 
 const styles = stylex.create({
-  card: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: space.x1,
-    maxWidth: '420px',
-    paddingBlock: space.x3,
-    paddingInline: space.x4,
-    borderRadius: radius.lg,
-    backgroundColor: color.surface,
-    minWidth: 0,
-  },
-  title: {
-    margin: 0,
-    color: color.fg,
-    fontSize: text.bodySize,
-    lineHeight: text.bodyLine,
-    fontWeight: text.strong,
-  },
+  flush: { margin: 0 },
   meta: { margin: 0, color: color.muted, fontSize: text.metaSize, lineHeight: text.metaLine },
 });
 
@@ -37,10 +21,14 @@ export function MaskedApprovalCard({
   t: BotHarnessTranslate;
 }): ReactElement {
   return (
-    <div {...stylex.props(styles.card)} data-approval-masked={approval.kind} role="group">
-      <p {...stylex.props(styles.title)}>{t(`approval.masked.${approval.kind}`)}</p>
-      <p {...stylex.props(styles.meta)}>{t(approvalStateKey(approval.state))}</p>
-    </div>
+    <RequestCard hook="bh-masked-approval" data-approval-masked={approval.kind} role="group">
+      <p {...stylex.props(requestCardStyles.prompt, styles.flush)}>
+        {t(`approval.masked.${approval.kind}`)}
+      </p>
+      <p {...stylex.props(requestCardStyles.caption, styles.flush)}>
+        {t(approvalStateKey(approval.state))}
+      </p>
+    </RequestCard>
   );
 }
 

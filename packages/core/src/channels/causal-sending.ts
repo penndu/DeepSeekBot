@@ -13,7 +13,7 @@ import { BotHopLimitReached } from './hop-limit.js';
 import { SendReviewRequired, type GroupSendReview } from './send-review.js';
 import { isOwnerHumanDmSource } from '../tob/dm-source.js';
 import { TobError } from '../tob/service.js';
-import { requireSourceEffects } from '../purge/fence.js';
+import { requireSourceEffects } from '../database/source-fence.js';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { isValidSlug } from '../bots/slug.js';

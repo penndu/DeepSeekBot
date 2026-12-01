@@ -1,5 +1,5 @@
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
-import { requireSourceContent } from '../purge/fence.js';
+import { requireSourceContent } from '../database/source-fence.js';
 import { parseReportContent, type AssignmentReportContent } from './assignment-report.js';
 import type { AssignmentReportPage } from './assignment-tail.js';
 

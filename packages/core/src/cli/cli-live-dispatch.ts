@@ -33,6 +33,7 @@ import { isClientSettingsCommand, runClientSettings } from './cli-client-setting
 import { FEEDBACK_COMMANDS, runFeedbackCommand } from './cli-feedback.js';
 import { DIAGNOSTIC_LOG_COMMANDS, runDiagnosticLogCommand } from './cli-diagnostic-logs.js';
 import { runDoctor } from './cli-doctor.js';
+import { runDatabaseCheck } from './cli-database-check.js';
 import { runBugReport } from './cli-bug-report.js';
 import { APPEARANCE_COMMANDS, runAppearanceCommand } from './cli-appearance.js';
 import { prepareCloud, prepareCloudWork } from './cli-cloud.js';
@@ -75,11 +76,14 @@ import {
 } from './cli-skills.js';
 import { VOICE_CALL_PATH, type VoiceCallResult } from '../voice/call-contract.js';
 import { isStorageCommand, runStorageCommand, type StorageValues } from './cli-storage.js';
+import { isBotOverrideCommand, runBotOverrideCommand } from './cli-bot-overrides.js';
+import { isSettingsCatalogCommand, runSettingsCatalogCommand } from './cli-settings-catalog.js';
+import { isHostPreferenceCommand, runHostPreferenceCommand } from './cli-host-preferences.js';
 import { isIdleCompactionCommand, runIdleCompactionCommand } from './cli-idle-compaction.js';
 import { isBotModeCommand, runBotModeCommand } from './cli-bot-modes.js';
 import { isConnectCommand, runConnectCommand } from './cli-connect.js';
 import { isShareDraftCommand, runShareDraftCommand } from './cli-share-draft.js';
-import { PRIVATE_FIELD_ID } from '../credentials/references.js';
+import { PRIVATE_FIELD_ID } from '../kernel/private-references.js';
 import { DEVICE_COMMANDS, runDeviceCommand } from './cli-browser-computer-operations.js';
 import { CONTROL_COMMANDS, runControlCommand } from './cli-live-control.js';
 import { connectLiveHost, record } from './cli-live-host.js';
@@ -173,6 +177,7 @@ export async function runLiveCli(
     return runDoctor(values, io, () =>
       connectLiveHost(values, io, AbortSignal.timeout(timeoutMs(values.timeout))),
     );
+  if (command === 'database-check') return runDatabaseCheck(rest, values, io);
   if (DIAGNOSTIC_LOG_COMMANDS.some((entry) => entry.command === command))
     return runDiagnosticLogCommand(command, values, io, () =>
       connectLiveHost(values, io, AbortSignal.timeout(timeoutMs(values.timeout))),
@@ -345,6 +350,20 @@ export async function runLiveCli(
     });
   if (isStorageCommand(command))
     return runStorageCommand(command, rest, values as StorageValues, io, async () => {
+      const signal = AbortSignal.timeout(timeoutMs(values.timeout));
+      return (await connectLiveHost(values, io, signal)).rpc;
+    });
+  if (isHostPreferenceCommand(command))
+    return runHostPreferenceCommand(command, rest, values, async () => {
+      const signal = AbortSignal.timeout(timeoutMs(values.timeout));
+      return (await connectLiveHost(values, io, signal)).rpc;
+    });
+  if (isSettingsCatalogCommand(command))
+    return runSettingsCatalogCommand(rest, values, () =>
+      connectLiveHost(values, io, AbortSignal.timeout(timeoutMs(values.timeout))),
+    );
+  if (isBotOverrideCommand(command))
+    return runBotOverrideCommand(rest, async () => {
       const signal = AbortSignal.timeout(timeoutMs(values.timeout));
       return (await connectLiveHost(values, io, signal)).rpc;
     });

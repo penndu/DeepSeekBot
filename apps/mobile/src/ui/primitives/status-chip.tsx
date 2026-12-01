@@ -1,5 +1,6 @@
-import { Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
 
+import { Pressable } from './press';
 import type { ColorRole } from '../design/resolve-theme';
 import { capsuleRadius } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';
@@ -38,9 +39,14 @@ export function StatusChip({
         gap: space.x3,
       }}
     >
-      <DrawerMaterial />
+      <DrawerMaterial
+        rounded={Platform.OS === 'android' && capsuleRadius(theme.fontScale) !== radius.round}
+      />
       {busy ? (
-        <LoadingIndicator size="control" color={theme.color.fg} />
+        <LoadingIndicator
+          size="control"
+          color={Platform.OS === 'android' ? theme.color.accentText : theme.color.fg}
+        />
       ) : (
         <View
           accessibilityElementsHidden

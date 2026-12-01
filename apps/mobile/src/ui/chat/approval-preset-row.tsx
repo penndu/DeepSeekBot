@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, ToastAndroid, View, type ViewInstance } from 'react-native';
+import { AccessibilityInfo, Platform, View, type ViewInstance } from 'react-native';
 
 import type { ApprovalTemplates } from '@botharness/host-client/bot-settings';
 import { space } from '../design/tokens';
 import { useMounted } from '../mounted';
+import { appNotices } from '../primitives/app-notice';
 import { Text } from '../primitives/text';
 import { errorText } from '../request-parts';
 import { useStrings } from '../strings';
@@ -74,7 +75,7 @@ export function ApprovalPresetRow({ port }: { port: ApprovalPresetPort }) {
         const message = t.autoApprovalSwitched(
           presetMenu(optimistic, t.autoApprovalFollowGlobal).name,
         );
-        if (Platform.OS === 'android') ToastAndroid.show(message, ToastAndroid.SHORT);
+        if (Platform.OS === 'android') appNotices.show(message);
         else AccessibilityInfo.announceForAccessibility(message);
         seq = ++reads.current;
         const next = await port.load().catch(() => undefined);

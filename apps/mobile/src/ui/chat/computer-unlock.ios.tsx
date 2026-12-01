@@ -300,7 +300,7 @@ export function ComputerSecurity({ unlock }: { unlock: ReturnType<typeof useComp
             ]}
           />
         </Host>
-        <Text tone="muted">
+        <Text variant="support" tone="muted">
           {unlock.locked && !unlock.saved
             ? t.computerUnlockSetupUnlocked
             : t.computerUnlockExplanation}

@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { DatabaseSync } from 'node:sqlite';
+import { privateChannelRecipients } from './private-content.js';
 import { OperationalDatabaseError, type OperationalDatabaseModulePort } from '../database/owner.js';
 import type { HumanContext } from '../humans/context.js';
 import { accountSpaceFiles, prepareSpaceTransfer } from '../workspaces/space-lifecycle.js';
@@ -66,7 +68,7 @@ export function commitOwnerTransfer(
       `).run(from, to);
       return roleAccessEnded;
     },
-    ['team'],
+    ['team', 'team-owner'],
   );
 }
 
@@ -234,7 +236,38 @@ export async function transfer(
   if (!currentTarget || (!currentTarget.owner && currentTarget.status !== 'active'))
     throw new TeamError('transfer-target-invalid');
   const preview = this.transferPreview(human, humanId);
+  const transferred = JSON.stringify(preview.channels.map((channel) => channel.channelId));
+  const transferredBots = JSON.stringify(preview.bots.map((bot) => bot.slug));
+  const membershipTargets = `channel_id IN (SELECT value FROM json_each(?))
+    OR (json_extract(record_json, '$.type') = 'group' AND EXISTS
+      (SELECT 1 FROM json_each(record_json, '$.members') m
+        WHERE m.value IN (SELECT value FROM json_each(?))))`;
+  const transfersToOwner = toHumanId === human.humanId && this.isOwner(human);
+  const privateChannelsGainingOwner = (db: DatabaseSync) =>
+    z
+      .array(z.object({ id: z.string(), name: z.string(), owner: z.string().nullable() }))
+      .parse(
+        db
+          .prepare(`SELECT c.channel_id AS id, json_extract(c.record_json, '$.name') AS name,
+        c.owner_human_id AS owner FROM channel_records c
+        WHERE (${membershipTargets})
+          AND json_extract(c.visibility_json, '$.kind') = 'private'
+          AND json_extract(c.record_json, '$.deletedAt') IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM channel_human_members m
+            WHERE m.channel_id = c.channel_id AND m.human_id = ? AND m.left_at IS NULL
+          ) ORDER BY c.channel_id`)
+          .all(transferred, transferredBots, toHumanId),
+      )
+      .map(({ id, name, owner }) => ({
+        kind: 'channel' as const,
+        objectId: id,
+        name,
+        ownerHumanIds: privateChannelRecipients(db, id, owner),
+      }));
   if (this.spaceProvider) {
+    this.spaces.privateFolders?.assertWorkspace(this.spaces.path('spaces/' + humanId), human);
+    this.spaces.privateFolders?.assertWorkspace(this.spaces.path('spaces/' + toHumanId), human);
     this.spaces.ensureAccount(humanId);
     this.spaces.ensureAccount(toHumanId);
   }
@@ -247,62 +280,64 @@ export async function transfer(
         preview.bots.map((bot) => bot.slug),
       )
     : undefined;
-  const transferred = JSON.stringify(preview.channels.map((channel) => channel.channelId));
-  try {
-    this.db.transaction(
-      (db) => {
-        for (const bot of preview.bots)
-          this.privateAccess.recordBotAction(
-            human,
-            { ...bot, ownerHumanId: humanId },
-            'transfer',
-            db,
-          );
-        spaceTransfer?.commit(db);
-        db.prepare(`UPDATE channel_records SET record_json = json_set(record_json, '$.dmHumanId', ?)
+  const apply = (db: DatabaseSync) => {
+    for (const bot of preview.bots)
+      this.privateAccess.recordBotAction(human, { ...bot, ownerHumanId: humanId }, 'transfer', db);
+    spaceTransfer?.commit(db);
+    db.prepare(`UPDATE channel_records SET record_json = json_set(record_json, '$.dmHumanId', ?)
           WHERE json_extract(record_json, '$.type') = 'dm'
             AND json_extract(record_json, '$.dmHumanId') IS NULL
             AND json_extract(record_json, '$.botSlug') IN (
               SELECT slug FROM persona_bots WHERE owner_human_id = ?
                 AND slug IN (SELECT value FROM json_each(?)))`).run(
-          humanId,
-          humanId,
-          JSON.stringify(preview.bots.map((bot) => bot.slug)),
-        );
-        db.prepare(`UPDATE persona_bots SET owner_human_id = ?, body = json_set(body, '$.ownerHumanId', ?)
+      humanId,
+      humanId,
+      transferredBots,
+    );
+    db.prepare(`UPDATE persona_bots SET owner_human_id = ?, body = json_set(body, '$.ownerHumanId', ?)
           WHERE slug IN (SELECT value FROM json_each(?)) AND owner_human_id = ?`).run(
-          toHumanId,
-          toHumanId,
-          JSON.stringify(preview.bots.map((bot) => bot.slug)),
-          humanId,
-        );
-        db.prepare(`UPDATE channel_records SET owner_human_id = ?, record_json = json_set(record_json, '$.ownerHumanId', ?)
+      toHumanId,
+      toHumanId,
+      transferredBots,
+      humanId,
+    );
+    db.prepare(`UPDATE channel_records SET owner_human_id = ?, record_json = json_set(record_json, '$.ownerHumanId', ?)
         WHERE json_extract(record_json, '$.type') = 'group'
         AND owner_human_id = ?`).run(toHumanId, toHumanId, humanId);
-        db.prepare(`INSERT INTO channel_human_members(channel_id, human_id, display_name, visible_from_revision, joined_at)
+    db.prepare(`INSERT INTO channel_human_members(channel_id, human_id, display_name, visible_from_revision, joined_at)
         SELECT channel_id, ?, ?, 1, ? FROM channel_records
-        WHERE channel_id IN (SELECT value FROM json_each(?))
-          OR (json_extract(record_json, '$.type') = 'group' AND EXISTS
-            (SELECT 1 FROM json_each(record_json, '$.members') m
-              WHERE m.value IN (SELECT value FROM json_each(?))))
+        WHERE ${membershipTargets}
         ON CONFLICT(channel_id, human_id) DO UPDATE SET left_at = NULL, membership_basis = 'invited'`).run(
-          toHumanId,
-          target.displayName,
-          new Date(this.now()).toISOString(),
-          transferred,
-          JSON.stringify(preview.bots.map((bot) => bot.slug)),
-        );
-      },
-      [
-        'team',
-        'channel',
-        'bot-registry',
-        'bot-ownership',
-        'workspace-spaces',
-        'workspace-grants',
-        'private-audit',
-      ],
+      toHumanId,
+      target.displayName,
+      new Date(this.now()).toISOString(),
+      transferred,
+      transferredBots,
     );
+  };
+  const topics = [
+    'team',
+    'channel',
+    'bot-registry',
+    'bot-ownership',
+    'workspace-spaces',
+    'workspace-grants',
+    'private-audit',
+  ];
+  try {
+    if (transfersToOwner) {
+      this.privateAccess.recordOpens(
+        human,
+        (db) => {
+          const opens = privateChannelsGainingOwner(db);
+          apply(db);
+          return opens;
+        },
+        { topics },
+      );
+    } else {
+      this.db.transaction(apply, topics);
+    }
   } catch (error) {
     if (error instanceof OperationalDatabaseError && error.code === 'post-commit-interrupted') {
       await Promise.allSettled([
@@ -314,6 +349,7 @@ export async function transfer(
       spaceTransfer?.rollback();
       if (error instanceof OperationalDatabaseError && error.cause instanceof TeamError)
         throw error.cause;
+      if (error instanceof OperationalDatabaseError) throw new TeamError('member-transfer-failed');
     }
     throw error;
   }

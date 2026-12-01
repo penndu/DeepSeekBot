@@ -1,3 +1,5 @@
+import type { Context } from '@deepseek-ai/cordis';
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol';
 import type { OwnedSessionSummary } from './methods.js';
 import type { HostSessionBridgeMethods } from './host-sessions.js';
 import type { SessionSendResult } from './contribution.js';
@@ -7,6 +9,17 @@ import type { TurnTrace } from '../../bots/tool-trace.js';
 import type { SessionToolDetail } from '../../runtime/session-tool-detail.js';
 import type { ManualCompactionResult } from '../../runtime/idle-compaction.js';
 import type { IdleCompactionView, OwnedSessionBot, SessionsBridgeMethods } from './methods.js';
+
+async function untilPeerEnds<T>(ended: AbortSignal | undefined, result: Promise<T>): Promise<T> {
+  const value = await result;
+  if (ended?.aborted)
+    throw new RemoteError(
+      'gateway/peer-disposed' as RemoteError['code'],
+      'typert gateway: botharness/sessionLive: the calling Peer has been disposed',
+      { endpoint: 'botharness/sessionLive' },
+    );
+  return value;
+}
 
 export function botNewSession(
   methods: SessionsBridgeMethods,
@@ -183,6 +196,7 @@ export function botSessionIds(methods: SessionsBridgeMethods): {
 }
 
 type SessionRpcReceiver = {
+  readonly ctx: Context;
   readonly methods: SessionsBridgeMethods &
     HostSessionBridgeMethods & {
       sessionMessageSend(payload: unknown): Promise<SessionSendResult>;
@@ -329,9 +343,22 @@ export const sessionDetailsRpc = {
     return unwrapAsync(this.methods.sessionTranscript({ slug, sessionId }));
   },
 
-  sessionLive(slug: string | null, sessionId: string, after?: number) {
-    return unwrapAsync(
-      this.methods.sessionLive({ slug, sessionId, ...(after === undefined ? {} : { after }) }),
+  sessionLive(
+    slug: string | null,
+    sessionId: string,
+    after: number | undefined,
+    signal: AbortSignal,
+  ) {
+    const peer = this.ctx.invocation?.peer;
+    const ended: AbortSignal | undefined = peer?.signal;
+    return untilPeerEnds(
+      peer?.principal?.kind === 'botharness-member' ? undefined : ended,
+      unwrapAsync(
+        this.methods.sessionLive(
+          { slug, sessionId, ...(after === undefined ? {} : { after }) },
+          ended === undefined ? signal : AbortSignal.any([signal, ended]),
+        ),
+      ),
     );
   },
 
