@@ -1,4 +1,7 @@
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -229,5 +232,18 @@ describe('composio catalogue command', () => {
       record: false,
       failed: false,
     });
+  });
+});
+
+describe('composio catalogue command in plain Node', () => {
+  it('loads the list from source and gets as far as reading the pages', () => {
+    const run = spawnSync(
+      process.execPath,
+      ['scripts/composio-catalogue.mjs', '--from', join(tmpdir(), 'no-composio-pages')],
+      { encoding: 'utf8', windowsHide: true, timeout: 60_000 },
+    );
+    expect(run.status).toBe(1);
+    expect(run.stderr).not.toContain('ERR_MODULE_NOT_FOUND');
+    expect(run.stderr).toMatch(/ENOENT.*gmail\.md/u);
   });
 });

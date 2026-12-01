@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -190,6 +191,16 @@ export function outcome({ write, errors, unsafe, changes }) {
   const sound = errors.length === 0 && unsafe.length === 0;
   return { record: write && sound, failed: !sound || (changes.length > 0 && !write) };
 }
+
+registerHooks({
+  resolve(specifier, context, next) {
+    const source =
+      specifier.startsWith('.') && context.parentURL?.endsWith('.ts')
+        ? specifier.replace(/\.js$/u, '.ts')
+        : specifier;
+    return next(source, context);
+  },
+});
 
 async function source(path) {
   return import(pathToFileURL(join(root, 'packages/core/src/connectors', path)).href);
