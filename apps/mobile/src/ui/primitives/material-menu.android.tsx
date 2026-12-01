@@ -27,6 +27,8 @@ import { SystemSymbol } from './system-symbol';
 export type MaterialMenuItem = {
   key: string;
   label: string;
+  detail?: string | undefined;
+  accessibilityLabel?: string;
   icon?: ReactElement | undefined;
   onPress(): void;
   disabled?: boolean;
@@ -184,7 +186,7 @@ export function MaterialMenuGroup({
         const modifiers = [
           fillMaxWidth(),
           ...(item.testID ? [testID(item.testID)] : []),
-          semantics({ contentDescription: item.label }),
+          semantics({ contentDescription: item.accessibilityLabel ?? item.label }),
         ];
         const label = <Text style={{ typography: 'labelLarge' }}>{item.label}</Text>;
         const icon =
@@ -238,6 +240,18 @@ export function MaterialMenuGroup({
                 : {})}
             >
               <DropdownMenuItem.Text>{label}</DropdownMenuItem.Text>
+              {item.detail === undefined ? null : (
+                <DropdownMenuItem.SupportingText>
+                  <Text
+                    color={theme.color.muted}
+                    style={{ typography: 'bodySmall', letterSpacing: 0 }}
+                    maxLines={2}
+                    overflow="ellipsis"
+                  >
+                    {item.detail}
+                  </Text>
+                </DropdownMenuItem.SupportingText>
+              )}
               {icon === null ? null : (
                 <DropdownMenuItem.LeadingIcon>{icon}</DropdownMenuItem.LeadingIcon>
               )}
