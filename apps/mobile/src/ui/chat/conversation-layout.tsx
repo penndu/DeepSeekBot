@@ -1,7 +1,7 @@
 import type { useProfilePaging } from './profile-paging';
 import { NativePageHeader } from '../primitives/native-page-navigation';
 import { SelectionBar, SelectionScreenshot } from './message-selection-ui';
-import { SelectionToolbar } from './selection-toolbar';
+import { SelectionToolbar, SelectionToolbarSpace } from './selection-toolbar';
 import { selectionText } from './message-selection';
 import { Stack } from 'expo-router';
 import { Platform, View } from 'react-native';
@@ -448,15 +448,7 @@ export function renderConversation({
                       {android ? noticeView : null}
                       {missingGroup ? null : pickedTools !== undefined ? (
                         android ? (
-                          <SelectionToolbar
-                            count={pickedTools.count}
-                            onCopy={pickedTools.onCopy}
-                            onScreenshot={pickedTools.onScreenshot}
-                            {...(composable ? { reply: { onPress: pickedTools.onReply } } : {})}
-                            {...(activeChannel && saved
-                              ? { feedback: { onPress: pickedTools.onFeedback } }
-                              : {})}
-                          />
+                          <SelectionToolbarSpace />
                         ) : (
                           <SelectionBar {...pickedTools} />
                         )
@@ -571,6 +563,17 @@ export function renderConversation({
                     })
                   )}
                 </ChatTimelineFrame>
+                {android && !missingGroup && pickedTools !== undefined ? (
+                  <SelectionToolbar
+                    count={pickedTools.count}
+                    onCopy={pickedTools.onCopy}
+                    onScreenshot={pickedTools.onScreenshot}
+                    {...(composable ? { reply: { onPress: pickedTools.onReply } } : {})}
+                    {...(activeChannel && saved
+                      ? { feedback: { onPress: pickedTools.onFeedback } }
+                      : {})}
+                  />
+                ) : null}
               </ChatBackdrop>
               {android ? (
                 <ConversationTopBar
