@@ -279,9 +279,9 @@ export const zh = {
   'autoApproval.templatesSection': '全部模板',
   'autoApproval.activeTag': '生效中',
   'autoApproval.hintOff':
-    '选一个模板后，审批员会先按模板替你回答此 Bot 的工具审批，拿不准的才发卡片给你。审批员的模型服务商会收到调用内容，包括邮件的收件人、主题和正文。',
-  'autoApproval.hintOn':
-    '{description} 审批员按这个模板替你回答，拿不准的仍发卡片给你。审批员的模型服务商会收到调用内容，包括邮件的收件人、主题和正文。',
+    '选一个模板后，审批员会先按模板替你回答此 Bot 的工具审批，拿不准的才发卡片给你。',
+  'autoApproval.providerInfo': '审批员的模型服务商会收到调用内容，包括邮件的收件人、主题和正文。',
+  'autoApproval.hintOn': '{description} 审批员按这个模板替你回答，拿不准的仍发卡片给你。',
   'autoApproval.allowed': '按「{template}」自动批准',
   'autoApproval.askHuman': '「{template}」已转交你确认',
   'autoApproval.rejected': '按「{template}」自动拒绝',
@@ -711,9 +711,11 @@ export const en = {
   'autoApproval.templatesSection': 'All templates',
   'autoApproval.activeTag': 'Active',
   'autoApproval.hintOff':
-    "Pick a template: the Approval Reviewer answers by it and sends you only calls it can't decide. Its model provider receives the call, including an email’s recipients, subject and body.",
+    "Pick a template: the Approval Reviewer answers by it and sends you only calls it can't decide.",
+  'autoApproval.providerInfo':
+    'The Approval Reviewer’s model provider receives the call, including an email’s recipients, subject and body.',
   'autoApproval.hintOn':
-    '{description} The Approval Reviewer answers by it and sends you calls it is unsure about. Its model provider receives the call, including an email’s recipients, subject and body.',
+    '{description} The Approval Reviewer answers by it and sends you calls it is unsure about.',
   'autoApproval.allowed': 'auto-approved by {template}',
   'autoApproval.askHuman': '{template} sent this to you',
   'autoApproval.rejected': 'auto-rejected by {template}',

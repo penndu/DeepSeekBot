@@ -274,6 +274,7 @@ export function ApprovalTemplateEntry({
           rootRef={state.mount}
           data={{ 'data-approval-template': '' }}
           title={t('autoApproval.title')}
+          info={{ label: t('autoApproval.title'), text: t('autoApproval.providerInfo') }}
           description={
             !state.loaded
               ? t(
