@@ -262,6 +262,34 @@ it('refuses a full plan that leaves out an enabled job', async () => {
   expect(postMerge.status().lastVerified).toBeNull();
 });
 
+it('refuses an incremental plan that leaves out a job its test mode needs', async () => {
+  const { land, first, postMerge } = setup();
+  await postMerge.runNext();
+  const without = PLAN.replace("['tests', 'ui-visual']", "['build']");
+  land({ 'scripts/gate/post-merge-plan.mjs': without, 'broken.txt': 'x' });
+  expect(await postMerge.runNext()).toMatchObject({
+    verdict: 'error',
+    reason: 'The CI Plan lacks tests',
+  });
+  expect(postMerge.status().lastVerified).toBe(first);
+});
+
+it('sends later alerts when the webhook refuses an earlier one', async () => {
+  let refused;
+  const { land, alerts, postMerge } = setup({
+    alert: async (text) => {
+      if (!refused || text.includes(refused)) throw new Error('webhook refused it');
+    },
+  });
+  refused = land({ 'broken.txt': 'x' }).slice(0, 12);
+  await postMerge.runNext();
+  land({ 'broken.txt': null });
+  await postMerge.runNext();
+  const second = land({ 'broken.txt': 'again' });
+  await postMerge.runNext();
+  expect(alerts).toEqual([expect.stringContaining(second.slice(0, 12))]);
+});
+
 it('verifies everything again when another job is enabled', async () => {
   const { first, ledger, postMerge, create } = setup();
   await postMerge.runNext();

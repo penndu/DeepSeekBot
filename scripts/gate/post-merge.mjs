@@ -15,7 +15,11 @@ const MINUTE = 60_000;
 const ERROR_LIMIT = 3;
 const ERROR_BACKOFF_MS = 5 * MINUTE;
 const INFRASTRUCTURE = 'infrastructure';
-const ALWAYS_PLANNED = ['build'];
+const PLANNED_FOR = {
+  none: ['build'],
+  affected: ['build', 'tests', 'e2e-smoke'],
+  full: ['build', 'tests', 'e2e-smoke', 'ui-visual', 'confinement', 'perf-budget'],
+};
 const PLAN_BYTES = 4 * 1024 * 1024;
 const INFRASTRUCTURE_EXITS = new Set([125, 137]);
 const JOB_NAME = /^[a-z][a-z0-9-]*$/;
@@ -194,6 +198,7 @@ export function readPlan(dir) {
   const { tests, reason, jobs } = JSON.parse(readFileSync(file, 'utf8'));
   if (!Array.isArray(jobs) || !jobs.every((name) => JOB_NAME.test(name)))
     throw new Error('The CI Plan has no valid job list');
+  if (!Object.hasOwn(PLANNED_FOR, tests)) throw new Error('The CI Plan has no valid test mode');
   return { tests, reason: String(reason).slice(0, 400), jobs };
 }
 
@@ -220,14 +225,13 @@ export function createPostMerge({
   const state = () => foldPostMerge(ledger.events());
 
   async function announce() {
-    try {
-      for (const { run, jobs: names } of pendingAlerts(state())) {
+    for (const { run, jobs: names } of pendingAlerts(state()))
+      try {
         await alert(alertText(run, names));
         ledger.append('ops-alerted', null, { runId: run.runId, jobs: names });
+      } catch (error) {
+        onError(error);
       }
-    } catch (error) {
-      onError(error);
-    }
   }
 
   const covers = (run) => enabled.every((name) => run.enabled.includes(name));
@@ -282,7 +286,8 @@ export function createPostMerge({
         if ((await run(job)) !== 0) return finish('error', `${job.name} failed`);
       const selected = readPlan(dir);
       note('post-merge-planned', selected);
-      const missing = (base ? ALWAYS_PLANNED : jobs.map(({ name }) => name)).filter(
+      const required = base ? PLANNED_FOR[selected.tests] : jobs.map(({ name }) => name);
+      const missing = required.filter(
         (name) => enabled.includes(name) && !selected.jobs.includes(name),
       );
       if (missing.length > 0) return finish('error', `The CI Plan lacks ${missing.join(', ')}`);
