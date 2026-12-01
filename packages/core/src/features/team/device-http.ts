@@ -6,6 +6,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { z } from 'zod';
 import { TeamError } from '../../team-policy/error.js';
 import { type TeamService } from '../../team/service.js';
+import { admittedCall, admittedEvent, CallerRefused, streamRemote } from './admission.js';
 import type { MemberDevices } from './devices.js';
 import { passwordTransportAllowed, readTeamBody, teamJson } from './http.js';
 
@@ -156,20 +157,28 @@ export function createTeamDeviceHttp(options: {
               peer,
               signal: peer.signal,
             });
-          const value =
-            changingPassword && peer.principal.kind === 'botharness-member'
-              ? await options.team.withPasswordCaller(
-                  peer.principal,
-                  request.socket.remoteAddress ?? 'unknown',
-                  invoke,
-                )
-              : await invoke();
+          const { principal } = peer;
+          const value = await admittedCall(
+            options.team,
+            peer,
+            { endpoint, args: input.payload?.args ?? {} },
+            () =>
+              changingPassword && principal.kind === 'botharness-member'
+                ? options.team.withPasswordCaller(
+                    principal,
+                    request.socket.remoteAddress ?? 'unknown',
+                    invoke,
+                  )
+                : invoke(),
+            () => options.team.deviceRefusal(authorization(request)),
+          );
           teamJson(response, 200, {
             type: 'server-response',
             rpcId: input.rpcId,
             result: { ok: true, value },
           });
         } catch (error) {
+          if (error instanceof CallerRefused) throw error;
           teamJson(response, 200, {
             type: 'server-response',
             rpcId: input.rpcId,
@@ -255,6 +264,7 @@ export function createTeamDeviceHttp(options: {
             try {
               options.team.assertCall(peer.principal, frame.endpoint.split('/').at(-1) ?? '');
               const signal = AbortSignal.any([peer.signal, controller.signal]);
+              const remote = streamRemote(frame.endpoint, frame.payload);
               const iterable = await options.gateway.wireStream.open(
                 frame.endpoint,
                 frame.payload,
@@ -264,12 +274,14 @@ export function createTeamDeviceHttp(options: {
               );
               for await (const value of iterable) {
                 if (signal.aborted) break;
-                assertDevice(peer);
-                send({ type: 'item', streamId: frame.streamId, value });
+                const admitted = admittedEvent(options.team, peer, remote, value);
+                if (admitted)
+                  send({ type: 'item', streamId: frame.streamId, value: admitted.value });
               }
               if (!signal.aborted) send({ type: 'end', streamId: frame.streamId });
             } catch (error) {
-              if (!controller.signal.aborted)
+              if (error instanceof CallerRefused) close();
+              else if (!controller.signal.aborted)
                 send({
                   type: 'error',
                   streamId: frame.streamId,

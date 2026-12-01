@@ -39,7 +39,7 @@ import {
   summarizeSessionTranscript,
   type SessionTranscript,
 } from '../../runtime/session-transcript.js';
-import type { SessionLiveSnapshot } from '../../runtime/session-live.js';
+import { LIVE_WAIT_MS, type SessionLiveSnapshot } from '../../runtime/session-live.js';
 import type { DshSessionEvent } from '../../sessions/source.js';
 import {
   compareSessionKeys,
@@ -204,10 +204,15 @@ export function createHostSessionsMethods(
     }
   }
 
-  async function snapshot(id: string, after: number | undefined, unowned: boolean) {
+  async function snapshot(
+    id: string,
+    after: number | undefined,
+    unowned: boolean,
+    signal?: AbortSignal,
+  ) {
     const live = deps.sessionLive;
     if (live === undefined) return unavailable;
-    if (after !== undefined) await live.wait(id, after);
+    if (after !== undefined) await live.wait(id, after, LIVE_WAIT_MS, signal);
     if (unowned && deps.ownership.resolve(id) !== undefined) return missing;
     return { ok: true as const, value: { sessionId: id, ...live.snapshot(id) } };
   }
@@ -416,7 +421,10 @@ export function createHostSessionsMethods(
         };
       });
     },
-    async sessionLive(payload: unknown): Promise<
+    async sessionLive(
+      payload: unknown,
+      signal?: AbortSignal,
+    ): Promise<
       BridgeResult<
         {
           sessionId: string;
@@ -432,7 +440,7 @@ export function createHostSessionsMethods(
         return invalidInput('after must be an integer');
       if (source['slug'] === null)
         return native(payload, async (service, id) => {
-          const current = await snapshot(id, after, true);
+          const current = await snapshot(id, after, true, signal);
           if (!current.ok || service.pendingInput === undefined) return current;
           const pendingInput = await service.pendingInput(id);
           if (!nativeAllowed()) return denied;
@@ -448,7 +456,13 @@ export function createHostSessionsMethods(
           ok: false,
           error: { code: 'not-found', message: `unknown Session: ${sessionId}` },
         };
-      return snapshot(sessionId, after, false);
+      const current = await snapshot(sessionId, after, false, signal);
+      if (deps.ownership.resolve(sessionId)?.botSlug !== slug)
+        return {
+          ok: false,
+          error: { code: 'not-found', message: `unknown Session: ${sessionId}` },
+        };
+      return current;
     },
     sessionModel(payload: unknown) {
       return native(payload, async (service, id) => {
