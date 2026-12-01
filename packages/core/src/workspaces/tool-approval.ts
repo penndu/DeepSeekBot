@@ -25,7 +25,7 @@ import {
   type ToolApprovalRuleStore,
   type ToolApprovalRule,
 } from './tool-approval-rules.js';
-import type { AssignmentApprovalWaitLease } from '../runtime/assignment-approval-capacity.js';
+import type { AssignmentApprovalWaitLease } from './assignment-wait.js';
 import { approvalOverrideKey, reviewToolApproval } from './tool-approval-review.js';
 import type {
   ApprovalChannels,
