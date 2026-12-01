@@ -730,7 +730,7 @@ function nativeQuestion() {
     port: {
       bind: () => undefined,
       read: () => state.current,
-      recordAnswer: () => undefined,
+      recordAnswer: vi.fn(),
       answer: () => 'accepted' as const,
     } satisfies TimedQuestionPort,
     settle(selected: string) {
@@ -832,6 +832,19 @@ it('a native question on a text-only platform gets one answered message, with th
   ).toEqual([`Answered / 已回答\nqa\n#${delivery.reference}`]);
 });
 
+function restart(f: NativeFixture, port: TimedQuestionPort) {
+  return {
+    nextOwner: questionOwner(f.core, port),
+    restarted: createQuestionMessaging({
+      database: attachOperationalModule(f.core.operationalDatabase, 'question-recovery-test'),
+      pairing: f.core.externalMessaging.pairing,
+      approvals: f.core.externalMessaging.approvals,
+      provider: () => createDshImProvider(f.host)!,
+      isBotActive: () => true,
+    }),
+  };
+}
+
 it.each([
   { name: 'an accepted answer', early: true },
   { name: 'an open question', early: false },
@@ -848,14 +861,7 @@ it.each([
   f.owner.close();
   if (early) native.settle('qa');
   const before = cardUpdates(f).length;
-  const nextOwner = questionOwner(f.core, native.port);
-  const restarted = createQuestionMessaging({
-    database: attachOperationalModule(f.core.operationalDatabase, 'question-recovery-test'),
-    pairing: f.core.externalMessaging.pairing,
-    approvals: f.core.externalMessaging.approvals,
-    provider: () => createDshImProvider(f.host)!,
-    isBotActive: () => true,
-  });
+  const { nextOwner, restarted } = restart(f, native.port);
   try {
     const recovering = nextOwner.recover([{ channelId: 'dm-ada', messageId: delivery.id }]);
     restarted.attach(nextOwner, f.core.channels);
@@ -869,6 +875,105 @@ it.each([
     const shown = cardUpdates(f).slice(before);
     expect(shown.at(-1)).toMatchObject({ status: 'answered', detail: 'qa' });
     expect(shown.filter((card) => card.status === 'answered')).toHaveLength(1);
+  } finally {
+    restarted.close();
+  }
+});
+
+it.each(['refused', 'failed'] as const)(
+  'when storing an accepted native answer is %s, another answer submits nothing and the next reconcile settles the card',
+  async (save) => {
+    const native = nativeQuestion();
+    const f = await fixture(false, native.port);
+    const { answer, delivery } = await f.start();
+    await f.action(delivery.id, { values: [{ selected: [1] }] });
+    await accepted(f, delivery.id);
+    native.settle('qa');
+    const store = vi.spyOn(f.core.channels, 'reconcileQuestionAnswer');
+    if (save === 'refused') store.mockResolvedValueOnce(undefined);
+    else store.mockRejectedValueOnce(new Error('simulated'));
+    await f.owner.reconcileSession('bh-question-qa').catch(() => undefined);
+    await quiet();
+    expect(store).toHaveBeenCalledOnce();
+    expect(cardUpdates(f)).toEqual([]);
+    expect(await f.action(delivery.id, { values: [{ selected: [0] }] })).toMatchObject({
+      status: 'refused',
+    });
+    await f.text('A', delivery.receipt!.messageId);
+    await quiet();
+    expect(native.port.recordAnswer).toHaveBeenCalledOnce();
+    expect(await answer).toEqual({ answers: [{ id: 'choice', selected: ['qa'] }] });
+    expect(cardUpdates(f)).toEqual([]);
+    await f.owner.reconcileSession('bh-question-qa');
+    await quiet();
+    expect(cardUpdates(f).map(({ status, detail }) => ({ status, detail }))).toEqual([
+      { status: 'answered', detail: 'qa' },
+    ]);
+  },
+);
+
+it('after a crash before an accepted answer is stored, a click submits nothing and recovery settles the card', async () => {
+  const native = nativeQuestion();
+  const f = await fixture(false, native.port);
+  const { delivery } = await f.start();
+  await f.action(delivery.id, { values: [{ selected: [1] }] });
+  await accepted(f, delivery.id);
+  f.core.externalMessaging.questions.close();
+  f.owner.close();
+  native.settle('qa');
+  const { nextOwner, restarted } = restart(f, native.port);
+  try {
+    restarted.attach(nextOwner, f.core.channels);
+    await quiet();
+    expect(cardUpdates(f)).toEqual([]);
+    expect(
+      await restarted.action(
+        'dsh-im/feishu',
+        {
+          version: 1,
+          channel: 'feishu',
+          botId: 'lark-qa',
+          fingerprint,
+          actorId: 'ou_alice',
+          conversationId: 'oc_private',
+          messageId: 'om_' + delivery.id,
+          requestId: delivery.id,
+          action: 'answer',
+          values: [{ selected: [0] }],
+        },
+        new AbortController().signal,
+      ),
+    ).toMatchObject({ status: 'refused' });
+    await nextOwner.recover([{ channelId: 'dm-ada', messageId: delivery.id }]);
+    await quiet();
+    expect(native.port.recordAnswer).toHaveBeenCalledOnce();
+    expect(cardUpdates(f).map(({ status, detail }) => ({ status, detail }))).toEqual([
+      { status: 'answered', detail: 'qa' },
+    ]);
+  } finally {
+    restarted.close();
+  }
+});
+
+it('after a restart, an open question on a text-only platform is told expired, then answered', async () => {
+  const native = nativeQuestion();
+  const f = await fixture(true, native.port);
+  const { delivery } = await f.start();
+  f.core.externalMessaging.questions.close();
+  f.owner.close();
+  const { nextOwner, restarted } = restart(f, native.port);
+  try {
+    restarted.attach(nextOwner, f.core.channels);
+    await nextOwner.recover([{ channelId: 'dm-ada', messageId: delivery.id }]);
+    await quiet();
+    native.settle('qa');
+    await nextOwner.reconcileSession('bh-question-qa');
+    await quiet();
+    const told = f.replies.mock.calls.map((call) => String(call[2]));
+    expect(told.filter((body) => /已过期|已回答/.test(body))).toEqual([
+      expect.stringContaining('已过期'),
+      `Answered / 已回答\nqa\n#${delivery.reference}`,
+    ]);
   } finally {
     restarted.close();
   }
