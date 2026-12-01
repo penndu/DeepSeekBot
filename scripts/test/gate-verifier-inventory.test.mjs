@@ -110,6 +110,27 @@ it('resolves native lookups from the working directory and directory descriptors
   expect(problems(start, open(12))).toEqual(unknown);
 });
 
+it('tells module resolution of plain source apart from a tool looking for its config', () => {
+  const missing = (path) => `12 access("/w/repo/${path}", F_OK) = -1 ENOENT (No such file)`;
+  const problems = (strace, files) =>
+    lookupProblems({ strace, root: '/w/repo', tracked: new Set(files), inventory });
+  const probe = missing('apps/mobile/app.config.ts');
+  const unguarded = ['looked up but not guarded: apps/mobile/app.config.ts'];
+  expect(problems(probe, ['apps/mobile/app.config.js'])).toEqual([]);
+  expect(problems(probe, [])).toEqual(unguarded);
+  const executed = { ...inventory, executed: ['apps/mobile/app.config.js'] };
+  expect(
+    lookupProblems({
+      strace: probe,
+      root: '/w/repo',
+      tracked: new Set(executed.executed),
+      inventory: executed,
+    }),
+  ).toEqual(unguarded);
+  const manifest = '12 openat(AT_FDCWD, "/w/repo/deploy/x/package.json", O_RDONLY) = 7';
+  expect(problems(manifest, ['deploy/x/package.json'])).toEqual([]);
+});
+
 it('refuses a log that mixes format:check with another check', () => {
   const strace = [
     '11 execve("/w/repo/node_modules/.bin/oxfmt", ["oxfmt", "--check", "."], 0x1) = 0',
