@@ -5,7 +5,7 @@ import {
   DIRECT_RETRY_MAX_MS,
   DIRECT_RETRY_MIN_MS,
   DIRECT_STABLE_MS,
-  encryptedCarrier,
+  createEncryptedTransport,
 } from '@botharness/host-client/encrypted-carrier';
 import { ConnectChannel } from '@botharness/host-protocol/noise/channel';
 import { noisePublicKey } from '@botharness/host-protocol/noise/xk';
@@ -99,7 +99,7 @@ function fakeHost(
       };
     },
   };
-  const carrier = encryptedCarrier({
+  const { carrier, direct: controls } = createEncryptedTransport({
     raw,
     hostId: 'host',
     credential: 'device-credential',
@@ -122,7 +122,7 @@ function fakeHost(
     const link = links.filter((item) => item.via === via).at(-1);
     link?.events.closed(`${via}-closed`);
   };
-  return { carrier, offers, call, drop, directOffer };
+  return { carrier, direct: controls, offers, call, drop, directOffer };
 }
 
 it.each([
@@ -209,8 +209,8 @@ it('retries immediately once when the relay admits after both links drop', async
     expect(await host.call()).toBe('relay');
     await vi.advanceTimersByTimeAsync(10);
     expect(host.offers).toHaveLength(2);
-    host.carrier.retryDirectNow(ORIGIN);
-    host.carrier.retryDirectNow(ORIGIN);
+    host.direct?.retryNow(ORIGIN);
+    host.direct?.retryNow(ORIGIN);
     await vi.advanceTimersByTimeAsync(10);
     expect(host.offers).toHaveLength(2);
     expect(await host.call()).toBe('direct');
@@ -290,7 +290,7 @@ it('uses a verified network event once when the old peer closes after verificati
   try {
     await host.call();
     await vi.advanceTimersByTimeAsync(10);
-    host.carrier.retryDirectNow(ORIGIN);
+    host.direct?.retryNow(ORIGIN);
     host.drop('direct');
     await vi.advanceTimersByTimeAsync(10);
     expect(host.offers).toHaveLength(2);
@@ -300,6 +300,6 @@ it('uses a verified network event once when the old peer closes after verificati
     await vi.advanceTimersByTimeAsync(DIRECT_RETRY_MIN_MS);
     expect(host.offers).toHaveLength(3);
   } finally {
-    host.carrier.close();
+    host.carrier.close?.();
   }
 });

@@ -4,7 +4,10 @@ import { createHostClient } from '@botharness/host-client/client';
 import { FakeHost } from '../../../packages/host-client/test/fake-host';
 import { createHostActivity } from '@botharness/host-client/live-activity';
 import { createHostPush } from '@botharness/host-client/push';
-import { encryptedCarrier } from '@botharness/host-client/encrypted-carrier';
+import {
+  createEncryptedTransport,
+  encryptedCarrier,
+} from '@botharness/host-client/encrypted-carrier';
 import type { HostCarrier, HostSocket, HostSocketEvents } from '@botharness/host-protocol/carrier';
 import { ConnectChannel } from '@botharness/host-protocol/noise/channel';
 import { noisePublicKey } from '@botharness/host-protocol/noise/xk';
@@ -270,7 +273,7 @@ function fixture(application?: FakeHost) {
       trace.filter((event) => event.phase === 'open' && event.at >= start && event.at < end).length,
     create() {
       let attempts = 0;
-      const carrier = encryptedCarrier({
+      const { carrier, direct } = createEncryptedTransport({
         raw: {
           ...raw,
           openDirect(signal, ice, lifetime) {
@@ -289,7 +292,7 @@ function fixture(application?: FakeHost) {
             method: 'POST',
             signal: new AbortController().signal,
           }),
-        wake: () => carrier.retryDirectNow(routes[0]),
+        wake: () => direct?.retryNow(routes[0]),
         attempts: () => attempts,
         close: () => carrier.close?.(),
       };
@@ -840,7 +843,8 @@ it('calls a custody carrier through its prototype with its original receiver', a
     const events = { open() {}, message() {}, closed() {} };
     expect(await (await carrier.request(routes[0], scope)).text()).toBe('1');
     carrier.openSocket(routes[0], events).close();
-    carrier.close();
+    expect(carrier).toBe(delegate);
+    carrier.close?.();
     expect(await (await delegate.request()).text()).toBe('4');
     expect(host.resources()).toEqual([0, 0, 0]);
   } finally {

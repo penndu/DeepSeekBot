@@ -415,7 +415,7 @@ interface DirectRetry {
   timer: ReturnType<typeof setTimeout> | undefined;
 }
 
-export function encryptedCarrier(options: {
+interface EncryptedTransportOptions {
   requireEncryption?: boolean;
   direct?: boolean;
   directRetryHistory?: ReturnType<typeof createDirectRetryHistory>;
@@ -425,22 +425,25 @@ export function encryptedCarrier(options: {
   hostId: string;
   credential: string;
   encryption?: HostEncryption;
-}): HostCarrier & {
-  retryDirectNow(origin: string): void;
-  retireDirect(): void;
-  resumeDirect(): void;
-  close(): void;
+}
+
+interface DirectControls {
+  retryNow(origin: string): void;
+  retire(): void;
+  resume(): void;
+}
+
+export function encryptedCarrier(options: EncryptedTransportOptions): HostCarrier {
+  return createEncryptedTransport(options).carrier;
+}
+
+export function createEncryptedTransport(options: EncryptedTransportOptions): {
+  carrier: HostCarrier;
+  direct?: DirectControls;
 } {
   if (options.raw.custody && isCustodyHandle(options.credential)) {
-    const carrier = options.raw.custody({ hostId: options.hostId, credential: options.credential });
     return {
-      request: (url, init) => carrier.request(url, init),
-      openSocket: (url, events, headers) => carrier.openSocket(url, events, headers),
-      randomBytes: () => secureRandom(carrier),
-      retryDirectNow() {},
-      retireDirect() {},
-      resumeDirect() {},
-      close: () => carrier.close?.(),
+      carrier: options.raw.custody({ hostId: options.hostId, credential: options.credential }),
     };
   }
   const needsEncryption = (origin: string) =>
@@ -820,9 +823,8 @@ export function encryptedCarrier(options: {
       }
     });
   };
-  return {
-    randomBytes: () => secureRandom(options.raw),
-    retireDirect() {
+  const direct: DirectControls = {
+    retire() {
       if (closedCarrier || retired) return;
       retired = true;
       for (const [origin, state] of retries) {
@@ -835,6 +837,21 @@ export function encryptedCarrier(options: {
         clearTimeout(state.timer);
       }
     },
+    resume() {
+      for (const origin of sessions.keys()) upgrade(origin, true);
+    },
+    retryNow(origin) {
+      if (closedCarrier || retired || options.direct === false || !options.raw.openDirect) return;
+      if (directs.get(origin)?.admitted) {
+        const state = retryState(origin);
+        if (state.budget.recoveryAfter <= Date.now()) state.retryOnDropUntil = Date.now() + 5_000;
+        return;
+      }
+      upgrade(origin, true);
+    },
+  };
+  const carrier: HostCarrier = {
+    randomBytes: () => secureRandom(options.raw),
     close: () => {
       if (closedCarrier) return;
       closedCarrier = true;
@@ -847,18 +864,6 @@ export function encryptedCarrier(options: {
       for (const current of directs.values()) current.close();
       sessions.clear();
       directs.clear();
-    },
-    resumeDirect() {
-      for (const origin of sessions.keys()) upgrade(origin, true);
-    },
-    retryDirectNow(origin) {
-      if (closedCarrier || retired || options.direct === false || !options.raw.openDirect) return;
-      if (directs.get(origin)?.admitted) {
-        const state = retryState(origin);
-        if (state.budget.recoveryAfter <= Date.now()) state.retryOnDropUntil = Date.now() + 5_000;
-        return;
-      }
-      upgrade(origin, true);
     },
     async request(url, init) {
       if (closedCarrier) throw new Error('channel-disconnected');
@@ -908,5 +913,6 @@ export function encryptedCarrier(options: {
       };
     },
   };
+  return { carrier, direct };
 }
 import { deviceRelayToken, PRIVATE_RELAY_V3 } from '@botharness/host-protocol/private-relay';

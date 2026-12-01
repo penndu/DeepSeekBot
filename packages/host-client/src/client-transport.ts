@@ -1,9 +1,8 @@
 import type { HostCarrier } from '@botharness/host-protocol/carrier';
 import type { HostClientOptions } from './client-contract';
-import { createDirectRetryHistory, encryptedCarrier } from './encrypted-carrier';
+import { createDirectRetryHistory, createEncryptedTransport } from './encrypted-carrier';
 
-interface HostTransportOwner {
-  carrier: ReturnType<typeof encryptedCarrier>;
+interface HostTransportOwner extends ReturnType<typeof createEncryptedTransport> {
   reads: AbortController;
   requests: number;
 }
@@ -11,7 +10,7 @@ interface HostTransportOwner {
 export function createHostTransport(options: HostClientOptions) {
   const directRetryHistory = createDirectRetryHistory();
   const open = (live: boolean): HostTransportOwner => ({
-    carrier: encryptedCarrier({
+    ...createEncryptedTransport({
       raw: options.carrier,
       direct: live && options.direct === true,
       directRetryHistory,
@@ -29,8 +28,8 @@ export function createHostTransport(options: HostClientOptions) {
   let stopped = false;
   const retire = (owner: HostTransportOwner) => {
     owner.reads.abort();
-    owner.carrier.retireDirect();
-    if (owner.requests === 0) owner.carrier.close();
+    owner.direct?.retire();
+    if (owner.requests === 0) owner.carrier.close?.();
     else draining.add(owner);
   };
   const carrier: HostCarrier = {
@@ -40,7 +39,7 @@ export function createHostTransport(options: HostClientOptions) {
       try {
         return await owner.carrier.request(url, init);
       } finally {
-        owner.carrier.close();
+        owner.carrier.close?.();
       }
     },
     openSocket: (url, events, headers) => current.carrier.openSocket(url, events, headers),
@@ -61,14 +60,14 @@ export function createHostTransport(options: HostClientOptions) {
     close() {
       stopped = true;
       current.reads.abort();
-      current.carrier.close();
-      for (const owner of draining) owner.carrier.close();
+      current.carrier.close?.();
+      for (const owner of draining) owner.carrier.close?.();
       draining.clear();
     },
     drained(owner: HostTransportOwner) {
       if (!draining.delete(owner)) return;
-      owner.carrier.close();
-      if (draining.size === 0 && !stopped) current.carrier.resumeDirect();
+      owner.carrier.close?.();
+      if (draining.size === 0 && !stopped) current.direct?.resume();
     },
     replace() {
       const previous = current;

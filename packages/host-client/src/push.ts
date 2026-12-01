@@ -244,7 +244,7 @@ export function createHostPush(
         }
         throw new PushRequestFailed('unreachable');
       } finally {
-        transport.close();
+        transport.close?.();
       }
     });
 

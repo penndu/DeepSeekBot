@@ -913,7 +913,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
       recovery.reset();
       preferredSwitchAt = -Infinity;
       if (snapshot.connection.status === 'connected') {
-        liveWatch?.check(() => transport.current.carrier.retryDirectNow(route));
+        liveWatch?.check(() => transport.current.direct?.retryNow(route));
         void recoverPreferred();
       } else wakeRetry();
     },
@@ -938,7 +938,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
           const current = liveSocket;
           liveWatch?.check(() => {
             options.telemetry?.update('connected');
-            transport.current.carrier.retryDirectNow(route);
+            transport.current.direct?.retryNow(route);
             void refreshConnected(async () => {
               await compatibilityProbe.probe();
               if (current === liveSocket && running) await reload();
@@ -949,7 +949,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
         void refreshConnected().then(
           () => {
             if (running && snapshot.connection.status === 'connected') {
-              transport.current.carrier.retryDirectNow(route);
+              transport.current.direct?.retryNow(route);
               options.telemetry?.update('connected');
             }
           },

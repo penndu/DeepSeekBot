@@ -61,7 +61,7 @@ export function createHostActivity(
           }
           throw new ActivityRequestFailed('unreachable');
         } finally {
-          transport.close();
+          transport.close?.();
         }
       }),
   };
