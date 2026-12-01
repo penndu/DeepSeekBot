@@ -46,6 +46,9 @@ import { emptyTeamHost, rows, prepareHomeState, resetHomeState } from './home-se
 
 let channelHistory = channelNavigationHarness();
 
+vi.mock('../src/ui/chat/native-profile-tab-memory', () => ({
+  profileTabMemory: { remember: () => undefined },
+}));
 vi.mock('../src/ui/primitives/app-dialog', () => ({
   showActionMenu: (_title: string, actions: { text: string; onPress?: () => unknown }[]) =>
     menus.push(actions),
