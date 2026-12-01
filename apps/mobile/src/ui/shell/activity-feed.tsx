@@ -4,6 +4,7 @@ import { DEFAULT_HOST_LOOK } from '@botharness/host-client/ui/design/host-look';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { KeyboardFormScroll } from '../primitives/keyboard-form';
 import { PullToRefresh } from '../primitives/pull-to-refresh';
+import { RevealList } from '../chat/reveal-list';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   useCallback,
@@ -47,6 +48,7 @@ import { AvatarSlot, CONVERSATION_AVATAR, CONVERSATION_RING } from '../chat/avat
 import { shortTime } from '../chat/conversations';
 import { SourceName } from '../chat/source-name';
 import { ApprovalCard } from '../chat/approval-card';
+import { askedBy } from '../chat/request-bot-avatar';
 import { approvalPresetPort } from '../chat/approval-preset-port';
 import { QuestionCard } from '../chat/question-card';
 import { useDesignTheme } from '../design/theme';
@@ -364,7 +366,7 @@ function Post({
             />
           )
         ) : item.kind === 'tool-approval' ? (
-          <ApprovalCard port={ports.approval} preset={ports.preset} wide onSettled={settled} />
+          <ApprovalCard {...askedBy(client, botSlug, localName, ports)} wide onSettled={settled} />
         ) : (
           <QuestionCard port={ports.question} botName={name} wide onSettled={settled} />
         )}
@@ -811,7 +813,7 @@ const ActivityPage = memo(function ActivityPage({
     >
       <PullToRefresh refreshing={refreshing} onRefresh={refresh}>
         {(pull) => (
-          <Animated.FlatList
+          <RevealList
             {...pull}
             contentInsetAdjustmentBehavior="never"
             contentContainerStyle={{

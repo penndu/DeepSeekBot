@@ -6,7 +6,10 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Context } from '@deepseek-ai/cordis';
 import { SandboxUnavailableError } from '@deepseek-ai/dsh-sandbox';
 
-import type { BotHarnessCore } from '../plugin.js';
+import type { AttachmentStore } from '../attachments/store.js';
+import type { TeamService } from '../team/service.js';
+import type { GrantCore } from '../workspaces/grant-native-tools.js';
+import type { PrivateFolders } from '../workspaces/private-folders.js';
 import { within } from '../workspaces/space-paths.js';
 import { isMemberBot } from '../workspaces/grant-execution.js';
 import { sessionRoots } from '../workspaces/grant-native-tools.js';
@@ -24,13 +27,10 @@ import {
   type ShellReachHost,
 } from './shell-reach.js';
 
-export type ConfinementCore = Pick<
-  BotHarnessCore,
-  'ownership' | 'runtime' | 'grants' | 'registry'
-> & {
-  attachments: Pick<BotHarnessCore['attachments'], 'rootDir'>;
-  privateFolders?: Pick<BotHarnessCore['privateFolders'], 'planPaths'>;
-  team?: Pick<BotHarnessCore['team'], 'ownerContext' | 'enabled'>;
+export type ConfinementCore = GrantCore & {
+  attachments: Pick<AttachmentStore, 'rootDir'>;
+  privateFolders?: Pick<PrivateFolders, 'planPaths'>;
+  team?: Pick<TeamService, 'ownerContext' | 'enabled'>;
 };
 
 type Mode = 'read-only' | 'workspace-write';

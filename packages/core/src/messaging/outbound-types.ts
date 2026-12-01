@@ -147,7 +147,18 @@ export type MessagingApp = MessagingAccount & {
   boundBotSlug?: string;
   bindingId?: string;
   bindingRevision?: number;
+  bindingMismatch?: true;
 };
+
+export interface MessagingBindingSelection {
+  expected: { id: string; revision: number } | null;
+  validate(): void;
+}
+
+export interface MessagingAppInventory {
+  apps: MessagingApp[];
+  reconnectOnly: { providerId: string; accountRef: string }[];
+}
 
 export type { MessagingReadMode } from '@botharness/host-protocol/messaging-connections';
 
@@ -240,13 +251,18 @@ export interface OutboundMessaging {
   inbound: InboundMessaging;
   defaults<Platform extends string = 'feishu'>(platform?: Platform): MessagingDefaults<Platform>;
   setDefaults(input: MessagingDefaultsInput): Promise<MessagingDefaults>;
-  identity(botSlug: string, input: MessagingIdentityInput): Promise<MessagingIdentity>;
+  identity(
+    botSlug: string,
+    input: MessagingIdentityInput,
+    selection?: MessagingBindingSelection,
+  ): Promise<MessagingIdentity>;
   reply(
     botSlug: string,
     sourceEventId: string,
     text: string,
     messageKey?: string,
   ): Promise<OutboxIntent>;
+  replyNotice(botSlug: string, sourceEventId: string, id: string, text: string): Promise<void>;
   replyCapability(
     botSlug: string,
     source: ExternalSource,
@@ -292,6 +308,7 @@ export interface OutboundMessaging {
   disableBot(botSlug: string): Promise<void>;
   deletionDependencies(botSlug: string): { identities: string[]; grants: string[] };
   apps(): Promise<MessagingApp[]>;
+  appInventory(providerId?: string): Promise<MessagingAppInventory>;
   setups(): Promise<(import('./provider.js').MessagingSetup & { providerId: string })[]>;
   channelBridges(channelId: string, mode?: MessagingReadMode): Promise<ChannelBridgeSnapshot>;
   targets(providerId: string, accountRef: string): Promise<MessagingTarget[]>;

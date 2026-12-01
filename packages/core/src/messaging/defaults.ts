@@ -19,7 +19,7 @@ export const messagingDefaultsInput = z
     identityEnabled: z.boolean(),
     typingEnabled: z.boolean().optional(),
     newConversations: z.enum(['auto', 'ask']).optional(),
-    groupInteractions: z.boolean().optional(),
+    groupInteractions: z.boolean().nullable().optional(),
   })
   .strict()
   .refine(
@@ -34,9 +34,10 @@ export const messagingDefaultsInput = z
 export type MessagingDefaultsInput = z.infer<typeof messagingDefaultsInput>;
 export type MessagingDefaults<Platform extends string = MessagingDefaultsPlatform> = Omit<
   MessagingDefaultsInput,
-  'expectedRevision' | 'platform'
+  'expectedRevision' | 'platform' | 'groupInteractions'
 > & {
   platform: Platform;
+  groupInteractions?: boolean;
   revision: number;
   changedAt: string;
 };
@@ -72,13 +73,12 @@ export function commitMessagingDefaults(
   const parsed = messagingDefaultsInput.parse(input);
   const prior = messagingDefaults(db, parsed.platform);
   if (prior.revision !== parsed.expectedRevision) throw new MessagingError('defaults-stale');
-  const { expectedRevision: _expected, ...preferences } = parsed;
+  const { expectedRevision: _expected, groupInteractions: requested, ...preferences } = parsed;
+  const groupInteractions = requested === undefined ? prior.groupInteractions : requested;
   const value = {
     ...preferences,
     newConversations: preferences.newConversations ?? prior.newConversations ?? 'auto',
-    ...((preferences.groupInteractions ?? prior.groupInteractions) === undefined
-      ? {}
-      : { groupInteractions: preferences.groupInteractions ?? prior.groupInteractions }),
+    ...(groupInteractions === undefined || groupInteractions === null ? {} : { groupInteractions }),
     ...(parsed.platform === 'weixin'
       ? { typingEnabled: preferences.typingEnabled ?? prior.typingEnabled ?? true }
       : {}),

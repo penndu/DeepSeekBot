@@ -255,7 +255,10 @@ export function createConnectorStore(database: OperationalDatabaseModulePort): C
           .prepare(
             `INSERT INTO connector_grants (bot_slug, account_id, access, granted_at)
                VALUES (?, ?, ?, ?)
-               ON CONFLICT (bot_slug, account_id) DO UPDATE SET access = excluded.access`,
+               ON CONFLICT (bot_slug, account_id) DO UPDATE SET
+                 granted_at = CASE WHEN access = excluded.access THEN granted_at
+                                   ELSE excluded.granted_at END,
+                 access = excluded.access`,
           )
           .run(botSlug, accountId, access, new Date().toISOString());
         return true;

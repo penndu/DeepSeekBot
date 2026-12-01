@@ -160,7 +160,19 @@ describe('IM messaging commands', () => {
     const live = await snapshotHost(() => ({ platform: platform, revision: 2 }));
     const read = await invoke(['messaging-defaults', platform], live.url);
     expect(read.code).toBe(0);
-    expect(read.json).toEqual({ platform: platform, revision: 2 });
+    expect(read.json).toEqual({
+      platform: platform,
+      revision: 2,
+      ...(platform === 'discord'
+        ? {
+            groupPlacement: {
+              questions: 'group',
+              approvals: 'management-dm',
+              source: 'default',
+            },
+          }
+        : {}),
+    });
     const policy = {
       expectedRevision: 1,
       collection: 'mentions',
@@ -209,6 +221,7 @@ describe('IM messaging commands', () => {
         groupInteractions: true,
         groupInteractionsInheritance: 'inherit',
         groupInteractionsRevision: 2,
+        groupPlacement: { questions: 'group', approvals: 'group', source: 'platform' },
       },
     ]);
     expect(grants.text).not.toContain('d'.repeat(64));
@@ -343,6 +356,60 @@ describe('IM messaging commands', () => {
     ])
       expect((await invoke(argv, live.url, '{}')).json.error.code).toBe('usage');
   });
+
+  it.each([
+    [null, 'group', 'management-dm', 'default'],
+    [true, 'group', 'group', 'platform'],
+    [false, 'management-dm', 'management-dm', 'platform'],
+  ] as const)(
+    'sets the platform group value to %s and shows where requests go',
+    async (groupInteractions, questions, approvals, source) => {
+      const live = await snapshotHost(() => ({
+        platform: 'slack',
+        revision: 2,
+        ...(groupInteractions === null ? {} : { groupInteractions }),
+      }));
+      const set = await invoke(
+        ['messaging-defaults-set', 'slack', '--input-stdin'],
+        live.url,
+        JSON.stringify({ expectedRevision: 1, groupInteractions }),
+      );
+      expect(live.calls).toEqual([
+        {
+          method: 'messagingDefaultsSet',
+          args: { input: { expectedRevision: 1, groupInteractions, platform: 'slack' } },
+        },
+      ]);
+      expect(set.json.groupPlacement).toEqual({ questions, approvals, source });
+    },
+  );
+
+  it.each([
+    ['--inherit', null, 'inherit', 'group', 'management-dm', 'default'],
+    ['--inherit', true, 'inherit', 'group', 'group', 'platform'],
+    ['--enabled', true, 'custom', 'group', 'group', 'binding'],
+    ['--disabled', false, 'custom', 'management-dm', 'management-dm', 'binding'],
+  ] as const)(
+    'messaging-group-interactions %s shows value %s (%s)',
+    async (flag, groupInteractions, groupInteractionsInheritance, questions, approvals, source) => {
+      const live = await snapshotHost(() => ({
+        identity: {
+          id: BINDING,
+          platform: 'feishu',
+          groupInteractions,
+          groupInteractionsInheritance,
+        },
+      }));
+      const result = await invoke(
+        ['messaging-group-interactions', BOT, '--binding', BINDING, flag],
+        live.url,
+      );
+      expect(result.json.identity).toMatchObject({
+        groupInteractions,
+        groupPlacement: { questions, approvals, source },
+      });
+    },
+  );
 
   it('turns group approvals and answers on, off or back to the platform default for one binding', async () => {
     const live = await snapshotHost((_method, args) => ({

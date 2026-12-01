@@ -6,9 +6,9 @@ import { radius, space } from '../design/tokens';
 import { badgeCount } from '../primitives/badge-count';
 import { Text } from '../primitives/text';
 import { ChevronDownIcon } from '../shell/icons';
-import { useLiquidGlass } from '../primitives/drawer-material';
 import { ComposerCircleButton, composerBar } from './composer-chrome';
 import { useStrings } from '../strings';
+import { useLiquidGlass } from '../surface/liquid-glass';
 
 export function JumpToLatest({ unseen, onPress }: { unseen: number; onPress(): void }) {
   const t = useStrings();

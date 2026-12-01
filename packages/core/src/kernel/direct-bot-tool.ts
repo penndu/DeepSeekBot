@@ -6,3 +6,13 @@ export class DirectBotToolError extends HarnessError {
     this.name = 'DirectBotToolError';
   }
 }
+
+export interface DirectBotToolCall {
+  callId: string;
+  tool: string;
+  args: Record<string, unknown>;
+  at: string;
+  durationMs: number;
+  outcome: 'ok' | 'error';
+  result: string;
+}

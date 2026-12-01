@@ -78,7 +78,10 @@ export function createOutboundSnapshot(context: {
   approvals: ApprovalMessaging;
   questions: QuestionMessaging;
   failureAlerts: FailureAlerts;
-}): Pick<OutboundMessaging, 'channelBridges' | 'apps' | 'setups' | 'snapshot' | 'connections'> {
+}): Pick<
+  OutboundMessaging,
+  'channelBridges' | 'apps' | 'appInventory' | 'setups' | 'snapshot' | 'connections'
+> {
   const {
     database,
     providers,
@@ -254,31 +257,46 @@ export function createOutboundSnapshot(context: {
       };
     },
     async apps() {
-      const accounts = (
+      return (await this.appInventory()).apps;
+    },
+    async appInventory(providerId) {
+      const registration = providerId === undefined ? undefined : providers.get(providerId);
+      const registrations =
+        providerId === undefined ? [...providers.values()] : registration ? [registration] : [];
+      const inventory = (
         await Promise.allSettled(
-          [...providers.values()].map(async (entry) =>
-            (await bounded(entry.provider.accounts())).map((account) => ({
-              ...account,
-              providerId: entry.provider.id,
-            })),
-          ),
+          registrations.map(async ({ provider, token }) => {
+            const { accounts, reconnectOnly } = await bounded(
+              provider.accountInventory?.() ??
+                provider.accounts().then((accounts) => ({ accounts, reconnectOnly: [] })),
+            );
+            current(provider.id, token);
+            return {
+              accounts: accounts.map((account) => ({ ...account, providerId: provider.id })),
+              reconnectOnly: reconnectOnly.map((accountRef) => ({
+                providerId: provider.id,
+                accountRef,
+              })),
+            };
+          }),
         )
-      ).flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
+      ).flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+      const accounts = inventory.flatMap((provider) => provider.accounts);
       const bindings = database.read((db) =>
         db
           .prepare(
-            'SELECT id, bot_slug, provider_id, account_ref, fingerprint, revision FROM messaging_bindings WHERE revoked_at IS NULL',
+            'SELECT id, revision, bot_slug, provider_id, account_ref, fingerprint FROM messaging_bindings WHERE revoked_at IS NULL',
           )
           .all(),
       ) as {
         id: string;
+        revision: number;
         bot_slug: string;
         provider_id: string;
         account_ref: string;
         fingerprint: string;
-        revision: number;
       }[];
-      return accounts.map((account) => {
+      const apps = accounts.map((account) => {
         const bound = bindings.find(
           (b) =>
             b.provider_id === account.providerId &&
@@ -290,9 +308,13 @@ export function createOutboundSnapshot(context: {
               boundBotSlug: bound.bot_slug,
               bindingId: bound.id,
               bindingRevision: bound.revision,
+              ...(bound.account_ref !== account.ref || bound.fingerprint !== account.fingerprint
+                ? { bindingMismatch: true as const }
+                : {}),
             }
           : account;
       });
+      return { apps, reconnectOnly: inventory.flatMap((provider) => provider.reconnectOnly) };
     },
     async setups() {
       return (

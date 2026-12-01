@@ -12,12 +12,12 @@ import { useDesignTheme, type DesignTheme } from '../design/theme';
 import { edge, radius, space, workspaceStack } from '../design/tokens';
 import { DrawerListItem } from '../primitives/drawer-list-item';
 import { SettingsRow } from '../primitives/settings-row';
-import { useLiquidGlass } from '../primitives/drawer-material';
 import { ActionMenuButton, type MenuAction } from '../primitives/action-menu-button';
 import { showActionMenu } from '../primitives/app-dialog';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import { HostTile } from './host-tile';
+import { useLiquidGlass } from '../surface/liquid-glass';
 
 export function ComputerTile({
   look,

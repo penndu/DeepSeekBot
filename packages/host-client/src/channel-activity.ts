@@ -1,3 +1,4 @@
+import { parseConnectorRuleNames } from '@botharness/host-protocol/connector-rule';
 import type {
   BotCreateAction,
   BotDmAction,
@@ -72,6 +73,8 @@ function approvalReview(value: unknown): value is ChannelToolAutoApproval {
       text(review[key]),
     ) &&
     typeof review['input'] === 'string' &&
+    (review['connector'] === undefined ||
+      parseConnectorRuleNames(review['connector']) !== undefined) &&
     (review['templateVersion'] === undefined || text(review['templateVersion'])) &&
     (review['outcome'] === 'allowed' ||
       review['outcome'] === 'ask-human' ||

@@ -107,6 +107,7 @@
     "scripts/ui-rule-mobile-loading.mjs",
     "scripts/ui-rule-mobile-material.mjs",
     "scripts/ui-rule-mobile-sheet.mjs",
+    "scripts/ui-rule-mobile-surface.mjs",
     "scripts/ui-rule-styles.mjs",
     "scripts/ui-rule-xstyle.mjs",
     "scripts/verification-inventory.mjs",

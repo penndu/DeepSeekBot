@@ -50,7 +50,6 @@ vi.mock('react-native-reanimated', () => import('./reanimated-shim'));
 
 vi.mock('../src/ui/chat/header-chrome', () => ({ titleChipFill: () => ({}) }));
 vi.mock('../src/ui/chat/native-header', () => ({
-  glassHeader: false,
   barLabelProps: {},
   barLabelStyle: {},
   headerContentScale: () => 1,

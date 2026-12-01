@@ -18,16 +18,15 @@ for (const service of services) {
   entries.push(`  ${service}: ${JSON.stringify(svg)},`);
 }
 
+const file = `${root}packages/host-client/src/shared/connector-logos.ts`;
+const source = readFileSync(file, 'utf8');
+const helpers = source.slice(source.indexOf('const ALIASES'));
 writeFileSync(
-  `${root}packages/client/src/client/ds/brand-logos.ts`,
+  file,
   `const SVG: Readonly<Record<string, string>> = {
 ${entries.join('\n')}
 };
 
-export function connectorLogo(service: string): string | undefined {
-  const svg = SVG[service];
-  return svg === undefined ? undefined : \`data:image/svg+xml;charset=utf-8,\${encodeURIComponent(svg)}\`;
-}
-`,
+${helpers}`,
 );
 console.log(`wrote ${entries.length} logos`);

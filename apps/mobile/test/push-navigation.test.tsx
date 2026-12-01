@@ -37,6 +37,7 @@ const fixture = vi.hoisted(() => {
     selection: 0,
     approvalGate: Promise.resolve(),
     approvals: 0,
+    tool: 'bash',
     offline: new Set<string>(),
   };
 });
@@ -62,7 +63,32 @@ vi.mock('../src/host/native-conversation-filter', async () => {
 vi.mock('@botharness/host-client/client', () => ({
   createHostClient: () => ({
     stop() {},
-    call: async () => {
+    call: async (method: string) => {
+      if (method === 'toolApprovalStatus') return { status: 'pending' };
+      if (method === 'channelTimeline')
+        return {
+          revision: 1,
+          page: {
+            entries: [
+              {
+                id: 'approval',
+                at: '2026-11-30T00:00:00Z',
+                author: { kind: 'bot', slug: 'helper' },
+                body: 'request',
+                toolApprovalRequest: {
+                  toolName: fixture.tool,
+                  role: 'orchestrator',
+                  cwd: '/qa',
+                  input: '{}',
+                },
+              },
+            ],
+            olderCursor: null,
+            newerCursor: null,
+            hasOlder: false,
+            hasNewer: false,
+          },
+        };
       fixture.approvals++;
       await fixture.approvalGate;
     },
@@ -191,6 +217,7 @@ if (!originalRoster) throw new Error('Missing test Roster');
 beforeEach(() => {
   fixture.selection = 0;
   fixture.approvals = 0;
+  fixture.tool = 'bash';
   fixture.approvalGate = Promise.resolve();
   vi.useFakeTimers();
   state = initialState();
@@ -440,6 +467,17 @@ it('maps unexpected persistence failures to localized feedback', async () => {
   });
   expect(fixture.alerts).toEqual([t.channelOpeningFailed]);
   expect(state.routes).toHaveLength(1);
+});
+
+it('opens a connector write instead of approving it from the notification', async () => {
+  fixture.tool = 'google_gmail_send';
+  await mount();
+  await act(async () =>
+    fixture.tap?.({ ...notification(), kind: 'tool-approval', messageId: 'approval' }, 'approve'),
+  );
+  expect(fixture.approvals).toBe(0);
+  expect(visibleRoute(state)).toMatchObject({ name: 'channel/[id]' });
+  expect(fixture.alerts).toEqual([]);
 });
 
 it('finishes an authorized notification action without overriding a newer manual Host selection', async () => {

@@ -68,10 +68,23 @@ export const en = {
   },
   alwaysToolScope: (tool: string) =>
     `With Always allow, this Bot uses ${tool} in this folder without asking again, even with different inputs. Shell commands may reach outside this folder.`,
+  alwaysConnectorScope: (actions: readonly string[]) =>
+    `With Always allow, this Bot runs only these actions without asking again, with any content. It ends when the account, its access, this folder’s access, the Bot’s or Host’s owner or your right to approve changes:\n${actions.join('\n')}`,
   alwaysServiceScope:
     'Allow and remember this service, keeping its independent access restrictions.',
   alwaysKindScope:
     'With Always allow, this program runs with any arguments, without asking, for the same account and environment variable names.',
+  alwaysOff: {
+    authority:
+      'Always allow is off: only the Bot’s owner, or someone who may approve its opaque tools, can save it.',
+    once: 'Always allow is off: this Bot holds the account just this once. Turn the account on for the Bot first.',
+    'too-long':
+      'Always allow is off: this call has more than 20 different actions, too many to list here.',
+    unclear: 'Always allow is off: the Host cannot list every action and account of this call.',
+    policy:
+      'Always allow is off: this call’s text names a change to approvals, Memory publishing or Marketplace.',
+    delegated: 'Always allow is off: this call comes from a Subagent or was started with bot-tool.',
+  },
   alwaysUnavailable: 'This operation needs individual confirmation and cannot be always allowed.',
   riskTool:
     'This tool may access files outside authorized folders. Review the full input and approval scope.',
@@ -143,13 +156,62 @@ export const en = {
       attendees: 'Attendees',
       body: 'Message',
     },
+    mail: {
+      label: 'Email',
+      account: 'From account',
+      from: 'Asks to send as',
+      attachments: 'Attachments',
+      noSubject: 'No subject in this call',
+      noRecipient: 'No recipient in this call',
+      noBody: 'No message in this call',
+      thread: 'In an existing conversation',
+      expand: 'Show full message',
+      collapse: 'Show less',
+      openCall: 'View the full call',
+      cut: 'The rest is in the full call',
+      html: 'HTML email, shown as text. Formatting or hidden parts can make it look different.',
+      source: {
+        format: 'Text or HTML is unclear, so the source is shown.',
+        limits: 'This HTML is too complex, so only the start of its source is shown.',
+      },
+      misleading: 'A link shows one address and opens another',
+      unusual: 'A link address has unusual characters',
+      also: (items: string) => `Also contains: ${items}`,
+      extra: {
+        styles: (count: number) => `styles (${count})`,
+        scripts: (count: number) => `scripts (${count})`,
+        templates: (count: number) => `templates (${count})`,
+        titles: (count: number) => `page titles (${count})`,
+        comments: (count: number) => `comments (${count})`,
+        embedded: (count: number) => `embedded content (${count})`,
+        images: (count: number) => `background images (${count})`,
+        labels: (count: number) => `labels and tooltips (${count})`,
+        links: (count: number) => `links not shown (${count})`,
+      },
+      image: 'Image',
+      control: 'Form control',
+      link: 'Link to',
+      moreLinks: (count: number) => `${count} more links like this`,
+      mark: {
+        link: 'Mark: real link target',
+        image: 'Mark: image',
+        control: 'Mark: form control',
+      },
+      unnamed: (count: number) => `${count} without a name`,
+    },
   },
   replyInChat: 'Or reply in the chat below.',
   option: (letter: string, label: string) => `${letter}. ${label}`,
+  chatPlatform: {
+    category: 'Chat platform',
+    join: (bot: string | undefined, platform: string) =>
+      bot === undefined ? `Set up a ${platform} connection` : `Connect ${bot} to ${platform}`,
+    effect: (bot: string | undefined, platform: string) =>
+      `Once connected, ${bot ?? 'this Bot'} can receive and answer messages in ${platform}.`,
+  },
   connector: {
     category: 'App connection',
     use: (name: string) => `Wants to use ${name}`,
-    connect: (name: string) => `Wants to use ${name}, which has no account yet`,
     connectOnComputer: 'Connect an account in Settings on your computer, then ask again.',
     read: 'Read',
     write: 'Read and write',
@@ -165,6 +227,14 @@ export const en = {
     footer: 'Turned on means Read. Add accounts or change access on your computer.',
     empty: 'No App connections yet. Add one in Settings on your computer.',
     onceDetail: (access: string) => `Just this once · ${access}`,
+    asks: (bot: string, name: string) => `${bot} wants to use ${name}`,
+    noAccount: 'No account connected yet',
+    signIn: 'Set by sign-in',
+    signInDetail: (access: string) =>
+      `Asked for ${access}. The sign-in decides, and it can include writing.`,
+    readDetail: 'Look things up',
+    writeDetail: 'Look things up, send, create and change',
+    reasonBy: (bot: string | undefined) => `Reason, written by ${bot ?? 'the Bot'}`,
     loadFailed: 'Could not load App connections.',
     saveFailed: 'Could not change access. Try again.',
     outcome: {
@@ -237,7 +307,7 @@ export const en = {
   autoApprovalUnavailable: (name: string) => `${name} (unavailable)`,
   autoApprovalOffHint: 'You approve each card',
   autoApprovalFooter:
-    "A reviewer answers this Bot's approvals by the template. Anything it is unsure about still comes to you.",
+    "A reviewer answers this Bot's approvals by the template. Anything it is unsure about still comes to you. Its model provider receives the call, including an email’s recipients, subject and body.",
   autoApprovalCautious: 'Cautious',
   autoApprovalCautiousHint:
     'Allows reading and planning. Asks you before anything leaves the computer.',
@@ -308,9 +378,19 @@ export const zh: typeof en = {
   },
   alwaysToolScope: (tool: string) =>
     `选「总是允许」后，这个 Bot 在这个文件夹里用 ${tool} 不再问你，换参数也一样。终端命令可能访问这个文件夹之外。`,
+  alwaysConnectorScope: (actions: readonly string[]) =>
+    `选「总是允许」后，这个 Bot 只有下面这些操作不再问你，内容不限。账号、账号的权限、这个文件夹的授权、Bot 或 Host 的所有者，或你的审批权限变化后失效：\n${actions.join('\n')}`,
   alwaysServiceScope: '允许并记住这个服务，仍保留其独立访问限制。',
   alwaysKindScope:
     '选「总是允许」后，这个程序用同一账号、同一组环境变量名运行时不再问你，参数不限。',
+  alwaysOff: {
+    authority: '不能设为总是允许：只有 Bot 的所有者，或有权批准它的不透明工具的人，才能保存。',
+    once: '不能设为总是允许：这个 Bot 只有一次性授权。先为这个 Bot 开启这个账号。',
+    'too-long': '不能设为总是允许：这次调用有超过 20 个不同操作，列不下。',
+    unclear: '不能设为总是允许：Host 无法列出这次调用的全部操作和账号。',
+    policy: '不能设为总是允许：这次调用的文字里提到了修改审批、发布记忆或 Marketplace。',
+    delegated: '不能设为总是允许：这次调用来自子代理，或由 bot-tool 发起。',
+  },
   alwaysUnavailable: '这个操作每次都要单独确认，不能设为总是允许。',
   riskTool: '此工具可能访问已授权文件夹以外的内容。检查完整输入和批准范围。',
   riskSecretCli:
@@ -380,13 +460,62 @@ export const zh: typeof en = {
       attendees: '参加者',
       body: '正文',
     },
+    mail: {
+      label: '邮件',
+      account: '发件账号',
+      from: '请求的发件人',
+      attachments: '附件',
+      noSubject: '调用里没有主题',
+      noRecipient: '调用里没有收件人',
+      noBody: '调用里没有正文',
+      thread: '在已有的会话里',
+      expand: '展开全文',
+      collapse: '收起',
+      openCall: '查看完整调用',
+      cut: '其余内容在完整调用里',
+      html: 'HTML 邮件，以文字显示。格式或隐藏的内容会让它看起来不同。',
+      source: {
+        format: '无法确定是文字还是 HTML，显示原文。',
+        limits: '这封 HTML 太复杂，只显示原文的开头。',
+      },
+      misleading: '有链接的文字和真实地址不一致',
+      unusual: '有链接的地址含特殊字符',
+      also: (items: string) => `还包含：${items}`,
+      extra: {
+        styles: (count: number) => `${count} 段样式`,
+        scripts: (count: number) => `${count} 段脚本`,
+        templates: (count: number) => `${count} 个模板`,
+        titles: (count: number) => `${count} 个页面标题`,
+        comments: (count: number) => `${count} 条注释`,
+        embedded: (count: number) => `${count} 处嵌入内容`,
+        images: (count: number) => `${count} 张背景图`,
+        labels: (count: number) => `${count} 处提示文字`,
+        links: (count: number) => `${count} 个没有显示的链接`,
+      },
+      image: '图片',
+      control: '表单控件',
+      link: '链接到',
+      moreLinks: (count: number) => `还有 ${count} 个这样的链接`,
+      mark: {
+        link: '标记：链接的真实地址',
+        image: '标记：图片',
+        control: '标记：表单控件',
+      },
+      unnamed: (count: number) => `${count} 个没有名字`,
+    },
   },
   replyInChat: '或者在下方聊天中回复。',
   option: (letter: string, label: string) => `${letter}. ${label}`,
+  chatPlatform: {
+    category: '聊天平台',
+    join: (bot: string | undefined, platform: string) =>
+      bot === undefined ? `配置 ${platform} 连接` : `把 ${bot} 接入 ${platform}`,
+    effect: (bot: string | undefined, platform: string) =>
+      `接入后，${bot ?? '这个 Bot'} 可以在 ${platform} 收消息和回复。`,
+  },
   connector: {
     category: '应用连接',
     use: (name: string) => `想使用 ${name}`,
-    connect: (name: string) => `想使用 ${name}，但还没有可用的账号`,
     connectOnComputer: '在电脑上的设置里连接账号后，再让 Bot 问一次。',
     read: '只读',
     write: '读写',
@@ -402,6 +531,13 @@ export const zh: typeof en = {
     footer: '开启即只读。添加账号或更改权限请在电脑上操作。',
     empty: '还没有应用连接。在电脑上的设置里添加。',
     onceDetail: (access: string) => `仅这一次 · ${access}`,
+    asks: (bot: string, name: string) => `${bot} 想使用 ${name}`,
+    noAccount: '还没有连接账号',
+    signIn: '由登录决定',
+    signInDetail: (access: string) => `请求的是${access}，实际以登录时的授权为准，可能包含写入。`,
+    readDetail: '查看内容',
+    writeDetail: '查看内容，也能发送、新建和修改',
+    reasonBy: (bot: string | undefined) => `理由，由 ${bot ?? 'Bot'} 写`,
     loadFailed: '应用连接加载失败。',
     saveFailed: '更改失败，再试一次。',
     outcome: {
@@ -467,7 +603,8 @@ export const zh: typeof en = {
   autoApprovalInherited: (template: string) => `来自全局：${template}`,
   autoApprovalUnavailable: (name: string) => `${name}（不可用）`,
   autoApprovalOffHint: '每张卡片由你批准',
-  autoApprovalFooter: '审批员按模板替你处理此 Bot 的审批，拿不准的仍交给你。',
+  autoApprovalFooter:
+    '审批员按模板替你处理此 Bot 的审批，拿不准的仍交给你。审批员的模型服务商会收到调用内容，包括邮件的收件人、主题和正文。',
   autoApprovalCautious: '谨慎',
   autoApprovalCautiousHint: '允许读取和规划，离开这台电脑的操作都问你。',
   autoApprovalGetWorkDone: '把活干完',

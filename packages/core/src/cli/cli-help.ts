@@ -197,6 +197,7 @@ Usage:
   tobs im-bind <id> --app <app-id>
   tobs im-unbind <id> --app <app-id>
   tobs im-reconnect <id> --app <app-id>
+  tobs im-setup-account <channel> --message-id <card-id> [--app <selection-id> [--reconnect|--confirm]]
   tobs im-status <id> [--read-mode saved|status]
   tobs im-connections [--read-mode saved|status]
   tobs channel-connect <channel> --bot <id> --conversation <external-id> [--app <app-id>]
@@ -375,6 +376,15 @@ Live Host:
   Question stdin: {"answers":[{"id":"question-id","selected":["option"],"custom":"optional"}]}
   Private input stdin: {"field_id":"confidential value",...}; only declared fields.
   Private input commands return status/acceptance only and never retry a submission.
+
+Stopping device routes:
+  private-route stop, private-tunnel-disable, private-ingress-disable, private-direct-disable
+  and connection-host stop-route private-tunnel can leave existing peer connections open.
+  phone-route-disable stops new connections through the managed Tailscale route.
+  Existing peer connections may stay open.
+  device-lan disable and connection-host stop-route lan close LAN sockets.
+  Use device-revoke (connection-host revoke-device for a paired Host) to disconnect
+  the device immediately on every route.
 
 Models:
   model-presets lists the profile presets; model-preset-create mints one from

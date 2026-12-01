@@ -8,7 +8,8 @@ import { BotAvatar } from '../bot-avatar';
 import { useDesignTheme } from '../design/theme';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
-import { barLabelProps, headerContentScale, glassHeader } from './native-header';
+import { barLabelProps, headerContentScale } from './native-header';
+import { systemGlass } from '../surface/system-surface';
 
 const AVATAR = 28;
 
@@ -25,7 +26,7 @@ export function ChatTitle({
 }) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const contentScale = glassHeader ? headerContentScale(theme) : 1;
+  const contentScale = systemGlass() ? headerContentScale(theme) : 1;
   const avatarSize = AVATAR * contentScale;
   const headerStatus = useHeaderStatus(bot, undefined);
   const name = bot?.displayName ?? fallback;

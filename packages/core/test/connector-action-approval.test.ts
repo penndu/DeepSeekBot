@@ -53,7 +53,7 @@ describe('connector action approvals', () => {
           tool_slug: 'GMAIL_SEND_EMAIL',
           arguments: { recipient_email: 'ann@example.com', subject: 'Renewal', body: 'Hi' },
         },
-        { tool_slug: 'GMAIL_LIST_EMAILS', arguments: {} },
+        { tool_slug: 'GMAIL_LIST_THREADS', arguments: {} },
       ],
     };
     const dispatch = vi.fn(async () => 'sent');
@@ -112,11 +112,12 @@ describe('connector action approvals', () => {
               { key: 'subject', values: ['Renewal'] },
               { key: 'body', values: ['Hi'] },
             ],
+            mail: { other: 0, bodies: [{ parts: [{ text: 'Hi' }] }] },
           },
           {
             service: 'gmail',
             app: 'Gmail',
-            action: 'List emails',
+            action: 'List threads',
             other: 0,
             fields: [{ key: 'account', values: ['Work'] }],
           },
@@ -153,8 +154,8 @@ describe('connector action approvals', () => {
         if (mode === 'throws') throw new Error('unreadable');
         return undefined;
       });
-      state.broker.track(state.execution(), 'each-use', false, undefined, undefined, {
-        requireExplicitApproval: true,
+      state.broker.track(state.execution(), 'web-only', false, undefined, undefined, {
+        connectorActions: () => [],
         connectorAction: summarize,
       });
       const answer = state.broker.ask({ agent: state.agent, toolName: 'bash', callId: 'call-1' });

@@ -4,7 +4,6 @@ import {
   accessibilityLabel,
   background,
   buttonBorderShape,
-  buttonStyle,
   contentShape,
   disabled as nativeDisabled,
   opacity,
@@ -14,8 +13,9 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import { useDesignTheme } from '../design/theme';
 import { edge, radius, space } from '../design/tokens';
-import { useLiquidGlass } from '../primitives/drawer-material';
 import type { ComposerSymbol } from './composer-symbol';
+import { useLiquidGlass } from '../surface/liquid-glass';
+import { glassButton } from '../surface/glass-modifiers.ios';
 
 export function NativeComposerButton({
   label,
@@ -62,7 +62,7 @@ export function NativeComposerButton({
           if (!disabled) onPress();
         }}
         modifiers={[
-          buttonStyle(standaloneGlass ? 'glass' : 'plain'),
+          glassButton(standaloneGlass, 'plain'),
           buttonBorderShape('circle'),
           accessibilityLabel(label),
           nativeDisabled(disabled),

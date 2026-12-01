@@ -376,13 +376,14 @@ function PrivateTunnelRouteSettings({
                 variant="outline"
                 size="sm"
                 disabled={busy}
+                aria-description={t('connections.privateStopHint')}
                 onClick={() => void send({ action: 'disable' })}
               >
                 {t('privateTunnel.disable')}
               </Button>
             }
           >
-            {t('privateTunnel.panel.turnOffHint')}
+            {t('privateTunnel.panel.turnOffHint')} {t('connections.privateStopHint')}
           </StatusFact>
         </StatusDisclosure>
       </StatusStack>
@@ -664,6 +665,8 @@ export function PrivateTunnelSettings(
                     variant="outline"
                     size="sm"
                     disabled={locked || busy || !fresh}
+                    title={route.enabled ? t('connections.privateStopHint') : undefined}
+                    aria-description={route.enabled ? t('connections.privateStopHint') : undefined}
                     onClick={() => void change(route.enabled ? 'stop' : 'start', route.id)}
                   >
                     {t(route.enabled ? 'privateTunnel.routes.stop' : 'privateTunnel.routes.start')}
@@ -708,7 +711,7 @@ export function PrivateTunnelSettings(
           icon="info"
           tone="warning"
           title={t('privateTunnel.routes.remove')}
-          body={t('privateTunnel.routes.removeHint')}
+          body={`${t('privateTunnel.routes.removeHint')} ${t('connections.privateStopHint')}`}
           action={
             <>
               <Button variant="outline" disabled={busy} onClick={() => setRemove(undefined)}>

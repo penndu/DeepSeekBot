@@ -4,7 +4,7 @@ import type {
   HostSessionProject,
 } from './host-sessions';
 import type { TurnTarget, SessionTurnModelSwitch } from './turn-target';
-import type { ToolEffects } from '../../core/src/workspaces/tool-effects';
+import type { ToolApprovalRequestCard } from './tool-approval-card';
 import type { BotPrimaryColor } from '../../core/src/bots/primary-color';
 import type { ChannelReplyPreviewMedia } from '../../core/src/channels/reply-preview';
 import type { SkillOwner } from '../../core/src/skills/entries';
@@ -701,16 +701,13 @@ export interface HumanAttentionPage {
   nextCursor?: string;
 }
 
-export interface ToolApprovalRequestCard {
-  effects?: ToolEffects;
-  toolName: string;
-  role: 'orchestrator' | 'assignment';
-  cwd: string;
-  input: string;
-  allowAlways?: boolean;
-  connectorRequest?: unknown;
-  connectorAction?: unknown;
-}
+export type ConnectorSender =
+  | { kind: 'owner' | 'outside' | 'bot' | 'several' | 'unknown' }
+  | { kind: 'member'; name?: string; username?: string };
+
+export type ConnectorRequestOrigin =
+  | { kind: 'group' | 'dm' | 'external'; name?: string; sender?: ConnectorSender }
+  | { kind: 'ambiguous' | 'unknown'; sender?: ConnectorSender };
 
 export type ToolApprovalOutcome =
   | 'allowed-once'
@@ -894,6 +891,7 @@ export interface WireApprovalRule {
   revokedAt?: string;
   externalCreator?: WireApprovalActor;
   autoApprovedCount?: number;
+  connector?: import('./connector-rule.js').ConnectorRuleName;
 }
 
 export type WireApprovalCard = {
@@ -985,3 +983,5 @@ export type {
   QuestionOption,
   UserQuestionStatus,
 } from './user-question';
+export type { ToolApprovalRequestCard } from './tool-approval-card';
+export type { WireImConnectAccount, WireImConnectAccountResult } from './im-connect-account';

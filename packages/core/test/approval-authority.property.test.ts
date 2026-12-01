@@ -2,7 +2,11 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { parseApprovalReview } from '../src/workspaces/approval-reviewer.js';
-import { decideToolApproval, type ToolEffects } from '../src/workspaces/tool-effects.js';
+import {
+  decideToolApproval,
+  type ToolApprovalContext,
+  type ToolEffects,
+} from '../src/workspaces/tool-effects.js';
 
 const changes = fc.constantFrom<ToolEffects['changes'][]>('none', 'reversible', 'irreversible');
 const reach = fc.constantFrom<ToolEffects['reach'][]>('local', 'workspace', 'memory', 'external');
@@ -26,12 +30,80 @@ const request = fc.record({
   explicitApproval: fc.boolean(),
   legacyProtected: fc.boolean(),
   device: fc.boolean(),
-  standingRule: fc.constantFrom('none' as const, 'ordinary' as const, 'explicit' as const),
+  standingRule: fc.constantFrom(
+    'none' as const,
+    'ordinary' as const,
+    'explicit' as const,
+    'connector' as const,
+  ),
   reviewer: fc.boolean(),
   rememberable: fc.boolean(),
+  connector: fc.constant<boolean>(false),
+  delegated: fc.boolean(),
 });
+const connectorRequest = request.map((context) => ({ ...context, connector: true }));
+const held = (
+  effect: ToolEffects | undefined,
+  context: Extract<ToolApprovalContext, { stage: 'request' }>,
+) =>
+  context.legacyProtected ||
+  context.explicitApproval ||
+  context.eachUse ||
+  context.device ||
+  context.delegated ||
+  effect?.authority === 'management';
 
 describe('approval authority follows docs/decisions/approvals.md', () => {
+  it('never answers a connector call by Full Access, a device grant or an ordinary rule', () => {
+    fc.assert(
+      fc.property(effects, connectorRequest, (effect, context) => {
+        const { path, explicitRule } = decideToolApproval(effect, {
+          ...context,
+          fullAccess: true,
+          eachUse: false,
+          explicitApproval: false,
+        });
+        expect(['standing-rule', 'reviewer', 'human']).toContain(path);
+        expect(explicitRule).toBe(true);
+        if (path === 'standing-rule') expect(context.standingRule).toBe('connector');
+        if (context.device || context.delegated) expect(path).toBe('human');
+      }),
+      { numRuns: 2000 },
+    );
+  });
+
+  it('answers a connector call by its own rule, then the Reviewer, then the Human', () => {
+    fc.assert(
+      fc.property(effects, connectorRequest, (effect, context) => {
+        const decided = decideToolApproval(effect, context);
+        expect(decided.path).toBe(
+          held(effect, context)
+            ? 'human'
+            : context.standingRule === 'connector'
+              ? 'standing-rule'
+              : context.reviewer
+                ? 'reviewer'
+                : 'human',
+        );
+        expect(decided.rememberable).toBe(context.rememberable && !held(effect, context));
+        expect(decideToolApproval(effect, { ...context, fullAccess: !context.fullAccess })).toEqual(
+          decided,
+        );
+      }),
+      { numRuns: 2000 },
+    );
+  });
+
+  it('never lets a connector rule answer any other call', () => {
+    fc.assert(
+      fc.property(effects, request, (effect, context) => {
+        const none = decideToolApproval(effect, { ...context, standingRule: 'none' });
+        expect(decideToolApproval(effect, { ...context, standingRule: 'connector' })).toEqual(none);
+      }),
+      { numRuns: 2000 },
+    );
+  });
+
   it('keeps protected operations away from Full Access, the Reviewer and ordinary rules', () => {
     fc.assert(
       fc.property(effects, request, (effect, context) => {

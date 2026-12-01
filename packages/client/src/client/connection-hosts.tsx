@@ -145,7 +145,7 @@ function HostDetailsSession({
           if (source.client(remote.host.hostId) === client) throw error;
           outcome = 'unreachable';
         }
-        if (outcome === 'unreachable') onUnconfirmedRemoval?.(name);
+        if (outcome !== undefined && outcome !== 'revoked') onUnconfirmedRemoval?.(name);
         if (live.current) setConfirm(undefined);
         return;
       }
@@ -558,6 +558,13 @@ function HostDetailsSession({
               });
           }}
         >
+          {confirm.action === 'stop-route' ? (
+            <Note>
+              {t(
+                confirm.kind === 'lan' ? 'connections.lanStopHint' : 'connections.privateStopHint',
+              )}
+            </Note>
+          ) : null}
           {plan?.disconnects && plan.alternatives.length ? (
             <Select
               label={t('connections.remote.handover')}

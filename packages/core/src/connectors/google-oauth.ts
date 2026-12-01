@@ -110,7 +110,11 @@ export async function googleJson<T>(
   const response = await googleFetch(fetcher, url, init);
   if (!response.ok) {
     await response.body?.cancel().catch(() => undefined);
-    throw new ConnectorError('upstream', `Google rejected the request (HTTP ${response.status}).`);
+    throw new ConnectorError(
+      'upstream',
+      `Google rejected the request (HTTP ${response.status}).`,
+      response.status,
+    );
   }
   const parsed = await response
     .text()

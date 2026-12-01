@@ -88,6 +88,7 @@ export const headerBarItem = { top: 0, margin: 16, size: 44, glyph: 20 } as cons
 export const navigationBar = {
   height: 64,
   attachedHeight: 49,
+  attachedIconCentre: 19,
   itemWidth: 80,
   radius: 20,
   indicatorWidth: 40,
@@ -206,6 +207,8 @@ export const conversationType = {
   name: { fontSize: 18, lineHeight: 24 },
   preview: { fontSize: 15, lineHeight: 20 },
 } as const;
+
+export const mailSubject = { fontSize: 20, lineHeight: 26 } as const;
 
 export const TYPE_ROLES = [
   'meta',
@@ -536,5 +539,7 @@ export const signInBrand = {
   googleMark: { red: '#ea4335', blue: '#4285f4', yellow: '#fbbc05', green: '#34a853' },
   appIcon: 64,
 } as const;
+
+export const logoTile = '#ffffff';
 
 export const qrCode = { ink: '#000000', paper: '#ffffff' } as const;

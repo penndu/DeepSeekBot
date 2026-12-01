@@ -1,7 +1,10 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { finished as finishedWriting } from 'node:stream/promises';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
 
 export const STORE_PATH = '/pnpm-store';
 
@@ -175,11 +178,18 @@ function command({
   throw new Error(`Unknown job runner: ${runner}`);
 }
 
-export function createContainerReaper(run = docker) {
+export function createContainerReaper(run = dockerAsync) {
   const left = new Set();
-  const remove = (name) => {
+  const remove = async (name) => {
+    const filter = `name=^/?${name}$`;
+    const list = async () =>
+      (await run('ps', '-aq', '--filter', filter)).split('\n').filter(Boolean);
     try {
-      removeContainers(`^/?${name}$`, run);
+      const found = await list();
+      if (found.length > 0) {
+        await run('rm', '--force', ...found).catch(() => {});
+        if ((await list()).length > 0) throw new Error(`${name} is still there`);
+      }
       left.delete(name);
     } catch {
       left.add(name);
@@ -187,8 +197,8 @@ export function createContainerReaper(run = docker) {
   };
   return {
     remove,
-    retry() {
-      for (const name of left) remove(name);
+    async retry() {
+      await Promise.all([...left].map(remove));
     },
   };
 }
@@ -196,7 +206,7 @@ export function createContainerReaper(run = docker) {
 const reaper = createContainerReaper();
 
 export function retryContainerRemoval() {
-  reaper.retry();
+  return reaper.retry();
 }
 
 export function scrubbedEnv(source = process.env) {
@@ -253,8 +263,8 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
     let stopped = false;
     const stop = () => {
       stopped = true;
-      if (runner === 'docker') reaper.remove(name);
-      child.kill('SIGKILL');
+      const removed = runner === 'docker' ? reaper.remove(name) : Promise.resolve();
+      void removed.then(() => child.kill('SIGKILL'));
     };
     const timer = setTimeout(() => {
       timedOut = true;
@@ -265,9 +275,9 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
       if (finished) return;
       finished = true;
       clearTimeout(timer);
-      if (stopped && runner === 'docker') reaper.remove(name);
       sink.end();
-      void written.then((logError) => {
+      void written.then(async (logError) => {
+        if (stopped && runner === 'docker') await reaper.remove(name);
         const failed = logError ? `The job log can't be written: ${logError.message}` : failure;
         const text = failed ? `${output}\n${failed}` : output;
         resolve({
@@ -291,6 +301,15 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
     child.once('error', (error) => finish(127, error.message));
     child.once('close', (code, signal) => finish(code ?? (signal ? 137 : 1)));
   });
+}
+
+async function dockerAsync(...args) {
+  const { stdout } = await execFileAsync('docker', args, {
+    encoding: 'utf8',
+    timeout: DOCKER_TIMEOUT_MS,
+    windowsHide: true,
+  });
+  return stdout;
 }
 
 function docker(...args) {

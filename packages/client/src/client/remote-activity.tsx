@@ -14,6 +14,7 @@ import type { ActivityListSource } from './activity-list-view.js';
 import { ActivityListSourceButton } from './activity-list-controls.js';
 import { createHostActivityActions, type HostActivityActions } from './host-activity-actions.js';
 import { useMountedResource } from './mounted-resource.js';
+import type { RequestBot } from './im-connect-card.js';
 import { ToolApprovalCard } from './tool-approval-card.js';
 import { UserQuestionCard } from './user-question-card.js';
 import type { BotHarnessTranslate } from './locale.js';
@@ -82,12 +83,14 @@ export function remoteActivityPage(
 
 function RemoteActivityDetail({
   item,
+  bot,
   actions,
   t,
   onClose,
   onOpen,
 }: {
   item: HumanAttentionItem;
+  bot: RequestBot | undefined;
   actions: HostActivityActions;
   t: BotHarnessTranslate;
   onClose(): void;
@@ -150,6 +153,7 @@ function RemoteActivityDetail({
           channelId={item.channelId}
           surface="activity"
           hostScoped
+          bot={bot}
           t={t}
         />
       ) : message?.userQuestionRequest ? (
@@ -254,6 +258,7 @@ export function createRemoteActivitySource({
       <RemoteActivityDetail
         key={hostId + item.id}
         item={item}
+        bot={bots.find((bot) => bot.slug === item.botSlug)}
         actions={commands}
         t={t}
         onClose={onClose}

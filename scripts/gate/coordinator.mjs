@@ -252,7 +252,7 @@ export function createGate({
     if (busy) return undefined;
     busy = true;
     try {
-      retryContainerRemoval();
+      await retryContainerRemoval();
       return await runOne();
     } finally {
       busy = false;

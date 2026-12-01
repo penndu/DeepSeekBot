@@ -33,9 +33,12 @@ class ApprovalAlertsTest {
     var allowed = true
     val posted = mutableListOf<String>()
     val cancelled = mutableListOf<String>()
+    val categories = mutableListOf<String?>()
     override fun permitted() = allowed
-    override suspend fun build(notification: Notification, behavior: NotificationBehaviorRecord?) =
-      android.app.Notification.Builder(context, "requests").setContentTitle("Approval").build()
+    override suspend fun build(notification: Notification, behavior: NotificationBehaviorRecord?): android.app.Notification {
+      categories.add(notification.notificationRequest.content.categoryId)
+      return android.app.Notification.Builder(context, "requests").setContentTitle("Approval").build()
+    }
     override fun post(identifier: String, notification: android.app.Notification) { posted.add(identifier) }
     override fun cancel(identifier: String) { cancelled.add(identifier) }
   }
@@ -165,5 +168,30 @@ class ApprovalAlertsTest {
     alerts.hosts(setOf("studio"), true, kinds = mapOf("approval" to true, "question" to false))
     alerts.present(request("fcm", kind = "user-question"), null, false)
     assertEquals(emptyList<String>(), platform.posted)
+  }
+
+  private fun backgroundSnapshot(kind: String, category: String?) = JSONObject().put("hostId", "studio")
+    .put("pending", JSONArray(listOf("approval-1")))
+    .put("alerts", JSONArray(listOf(JSONObject().put("title", "Helper").put("body", "Needs your approval: Gmail")
+      .apply { category?.let { put("categoryId", it) } }
+      .put("data", JSONObject().put("v", 1).put("hostId", "studio").put("itemId", "approval-1").put("kind", kind)))))
+
+  @Test fun quickButtonsNeedTheSnapshotToOfferThem() = runBlocking {
+    alerts.reconcile(backgroundSnapshot("tool-approval", "tool-approval-once"))
+    assertEquals(listOf<String?>("tool-approval-once"), platform.categories)
+  }
+
+  @Test fun aRequestTheSnapshotDoesNotOfferHasNoQuickButtons() = runBlocking {
+    alerts.reconcile(backgroundSnapshot("tool-approval", null))
+    assertEquals(listOf<String?>(null), platform.categories)
+    assertEquals(1, platform.posted.size)
+  }
+
+  @Test fun anUnknownCategoryOrAnotherKindHasNoQuickButtons() = runBlocking {
+    alerts.reconcile(backgroundSnapshot("tool-approval", "tool-approval"))
+    alerts.forget("studio")
+    alerts.hosts(setOf("studio"), true)
+    alerts.reconcile(backgroundSnapshot("workspace-grant-request", "tool-approval-once"))
+    assertEquals(listOf<String?>(null, null), platform.categories)
   }
 }

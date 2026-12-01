@@ -10,6 +10,7 @@ import { type ChannelMessage } from '../channels/channel.js';
 import { attachOperationalModule } from '../database/owner.js';
 import { createSessionOwnership } from '../sessions/ownership.js';
 import type { BotRuntimeOptions } from './bot-runtime-types.js';
+import type { TurnSource } from './turn-sources.js';
 import type { BotHoldCause, InterruptedToolCall } from '../features/sessions/agent-run-types.js';
 
 export function createBotRuntimeState(options: BotRuntimeOptions) {
@@ -32,17 +33,7 @@ export function createBotRuntimeState(options: BotRuntimeOptions) {
   const failureStreaks = new Map<string, number>();
   const typingTurns = new Map<string, MessagingProcessing>();
   const typingAssignments = new Map<string, MessagingProcessing>();
-  const turnSources = new Map<
-    string,
-    {
-      sessionId: string;
-      eventIds: Set<string>;
-      acceptedEventIds: Set<string>;
-      inboundChannelId: string | undefined;
-      steeredChannelIds: Set<string>;
-      memoryObservation: 'source-event' | 'recovered-question';
-    }
-  >();
+  const turnSources = new Map<string, TurnSource>();
   const memoryTurnOperations = new Set<string>();
   const activeMemoryEvents = new Map<
     string,
@@ -57,7 +48,7 @@ export function createBotRuntimeState(options: BotRuntimeOptions) {
   const interruptedTools = new Map<string, InterruptedToolCall[]>();
   const pendingDeliveries = new Map<string, string>();
   const triageQueued = new Set<string>();
-  const triageRunning = new Map<string, number>();
+  const triageRunning = new Map<string, Set<string>>();
   const triageBaseline = new Map<string, number>();
   const triageStalled = new Map<string, Set<string>>();
   const groupAdmissionRetries = new Map<string, NodeJS.Timeout>();
