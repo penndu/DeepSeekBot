@@ -558,6 +558,13 @@ function HostDetailsSession({
               });
           }}
         >
+          {confirm.action === 'stop-route' ? (
+            <Note>
+              {t(
+                confirm.kind === 'lan' ? 'connections.lanStopHint' : 'connections.privateStopHint',
+              )}
+            </Note>
+          ) : null}
           {plan?.disconnects && plan.alternatives.length ? (
             <Select
               label={t('connections.remote.handover')}

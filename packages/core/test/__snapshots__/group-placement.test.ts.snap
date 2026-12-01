@@ -1,0 +1,85 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`discord, latest message: where a question and an approval go 1`] = `
+{
+  "platform false, Binding false": "question management DM, approval management DM",
+  "platform false, Binding true": "question oc_team, approval oc_team",
+  "platform false, Binding unset": "question management DM, approval management DM",
+  "platform true, Binding false": "question management DM, approval management DM",
+  "platform true, Binding true": "question oc_team, approval oc_team",
+  "platform true, Binding unset": "question oc_team, approval oc_team",
+  "platform unset, Binding false": "question management DM, approval management DM",
+  "platform unset, Binding true": "question oc_team, approval oc_team",
+  "platform unset, Binding unset": "question oc_team, approval management DM",
+}
+`;
+
+exports[`discord, turn source: where a question and an approval go 1`] = `
+{
+  "platform false, Binding false": "question management DM, approval management DM",
+  "platform false, Binding true": "question oc_team, approval oc_team",
+  "platform false, Binding unset": "question management DM, approval management DM",
+  "platform true, Binding false": "question management DM, approval management DM",
+  "platform true, Binding true": "question oc_team, approval oc_team",
+  "platform true, Binding unset": "question oc_team, approval oc_team",
+  "platform unset, Binding false": "question management DM, approval management DM",
+  "platform unset, Binding true": "question oc_team, approval oc_team",
+  "platform unset, Binding unset": "question oc_team, approval management DM",
+}
+`;
+
+exports[`feishu, latest message: where a question and an approval go 1`] = `
+{
+  "platform false, Binding false": "question management DM, approval management DM",
+  "platform false, Binding true": "question oc_team, approval oc_team",
+  "platform false, Binding unset": "question management DM, approval management DM",
+  "platform true, Binding false": "question management DM, approval management DM",
+  "platform true, Binding true": "question oc_team, approval oc_team",
+  "platform true, Binding unset": "question oc_team, approval oc_team",
+  "platform unset, Binding false": "question management DM, approval management DM",
+  "platform unset, Binding true": "question oc_team, approval oc_team",
+  "platform unset, Binding unset": "question oc_team, approval management DM",
+}
+`;
+
+exports[`feishu, turn source: where a question and an approval go 1`] = `
+{
+  "platform false, Binding false": "question management DM, approval management DM",
+  "platform false, Binding true": "question oc_team, approval oc_team",
+  "platform false, Binding unset": "question management DM, approval management DM",
+  "platform true, Binding false": "question management DM, approval management DM",
+  "platform true, Binding true": "question oc_team, approval oc_team",
+  "platform true, Binding unset": "question oc_team, approval oc_team",
+  "platform unset, Binding false": "question management DM, approval management DM",
+  "platform unset, Binding true": "question oc_team, approval oc_team",
+  "platform unset, Binding unset": "question oc_team, approval management DM",
+}
+`;
+
+exports[`slack, latest message: where a question and an approval go 1`] = `
+{
+  "platform false, Binding false": "question management DM, approval management DM",
+  "platform false, Binding true": "question oc_team, approval oc_team",
+  "platform false, Binding unset": "question management DM, approval management DM",
+  "platform true, Binding false": "question management DM, approval management DM",
+  "platform true, Binding true": "question oc_team, approval oc_team",
+  "platform true, Binding unset": "question oc_team, approval oc_team",
+  "platform unset, Binding false": "question management DM, approval management DM",
+  "platform unset, Binding true": "question oc_team, approval oc_team",
+  "platform unset, Binding unset": "question oc_team, approval management DM",
+}
+`;
+
+exports[`slack, turn source: where a question and an approval go 1`] = `
+{
+  "platform false, Binding false": "question management DM, approval management DM",
+  "platform false, Binding true": "question oc_team, approval oc_team",
+  "platform false, Binding unset": "question management DM, approval management DM",
+  "platform true, Binding false": "question management DM, approval management DM",
+  "platform true, Binding true": "question oc_team, approval oc_team",
+  "platform true, Binding unset": "question oc_team, approval oc_team",
+  "platform unset, Binding false": "question management DM, approval management DM",
+  "platform unset, Binding true": "question oc_team, approval oc_team",
+  "platform unset, Binding unset": "question oc_team, approval management DM",
+}
+`;

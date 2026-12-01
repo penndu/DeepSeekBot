@@ -194,6 +194,9 @@ export const zh = {
   'team.permission.workspaces.createFolder': '在已获授权的文件夹内新建文件夹',
   'team.permission.approvals.opaqueTools': '审批 Shell 等工具',
   'team.permission.approvals.opaqueTools.hint': '批准的命令可以访问整台 Host。',
+  'team.permission.approvals.reviewer': '管理审批模型',
+  'team.permission.approvals.reviewer.hint':
+    '选择由哪个模型回答审批：Host 的默认，以及自己能管理的 Bot。',
   'team.permission.usage.view': '查看用量',
   'team.permission.audit.view': '查看谁看过私有内容',
   'team.permission.privateContent.view': '查看他人的私有内容',
@@ -679,6 +682,9 @@ export const en = {
   'team.permission.workspaces.createFolder': 'Create folders in granted folders',
   'team.permission.approvals.opaqueTools': 'Approve Shell and similar tools',
   'team.permission.approvals.opaqueTools.hint': 'An approved command can reach the whole Host.',
+  'team.permission.approvals.reviewer': 'Manage reviewer models',
+  'team.permission.approvals.reviewer.hint':
+    'Choose which model answers approvals: the Host default, and Bots they can manage.',
   'team.permission.usage.view': 'See usage',
   'team.permission.audit.view': 'See who viewed private content',
   'team.permission.privateContent.view': "View others' private content",

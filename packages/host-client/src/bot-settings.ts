@@ -11,6 +11,13 @@ import type {
   WireWorkspaceGrant,
 } from '@botharness/host-protocol/wire';
 import { readApprovalTemplates, setBotApprovalTemplate } from './approval-readers';
+import {
+  loadBotReviewer,
+  setBotReviewer,
+  type BotReviewer,
+  type BotReviewerOverride,
+  type BotReviewerView,
+} from './approval-reviewer';
 export { INHERIT_APPROVAL_TEMPLATE } from './approval-readers';
 import { MethodRefused, type HostClient } from './client';
 import { HostAnswerInvalid, record, some, text, type HostCall } from './host-answer';
@@ -531,6 +538,8 @@ export interface BotSettings {
   ): Promise<AssignmentAccess>;
   loadTemplates(): Promise<ApprovalTemplates>;
   setTemplate(template: string | null): Promise<void>;
+  loadReviewer(): Promise<BotReviewer | undefined>;
+  setReviewer(override: BotReviewerOverride): Promise<BotReviewerView>;
 }
 
 export function botSettings(client: HostClient, slug: string): BotSettings {
@@ -552,6 +561,8 @@ export function botSettings(client: HostClient, slug: string): BotSettings {
       setAssignmentAccess(client, slug, mode, acknowledgeRisk, scope),
     loadTemplates: () => loadApprovalTemplates(client, slug),
     setTemplate: (template) => setApprovalTemplate(client, slug, template),
+    loadReviewer: () => loadBotReviewer(client, slug),
+    setReviewer: (override) => setBotReviewer(client, slug, override),
   };
 }
 

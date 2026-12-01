@@ -85,6 +85,8 @@ Approval, question, grant and other request cards in a chat, Activity or compani
 - **Nested blocks line up.** A well such as a command, diff or option list keeps its own inner padding, but its outer edge sits on the content inset. A primitive used as a row, such as the clickable summary `Button`, resets its padding with `paddingBlock`/`paddingInline`: StyleX resolves by property specificity, so a `padding` shorthand in `xstyle` loses to the primitive's own longhand.
 - **Reading order.** Heading and state, then the subject (sentence and command or file), then irreversible effects and risks the Human must read before choosing, then the outcome, and the actions last. Context the Human can look up (rule scope, Host access, working folder, origin) goes behind the info icon or Details, not in a caption line on the card. Nothing sits above the card.
 
+A request whose content has a familiar form uses it: an email as a letter, an event with a date block, a chat message as a message, a Skill with what it brings, a site as an address bar. Icons, names and origin come from the Host, and an unknown action keeps the general card ([#5902](../decisions/approvals.md#request-scenes)).
+
 [UI rule `xstyleShorthand`](../../scripts/check-ui-rules.mjs) rejects a `padding` or `margin` shorthand in a style passed through `xstyle`. Review the rest with a rendered card: measure that row edges and gaps match in both themes.
 
 ## Component names and motion

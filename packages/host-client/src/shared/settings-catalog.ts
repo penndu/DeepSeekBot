@@ -21,6 +21,7 @@ type Commands = readonly [readWith: readonly string[], writeWith: readonly strin
 
 const ANYONE: Access = ['any', 'any'];
 const OWNER: Access = ['owner', 'owner'];
+const REVIEWER: Access = ['approvals.reviewer', 'approvals.reviewer'];
 const MODELS: Access = ['models.configure', 'models.configure'];
 const SOURCES: Access = ['modelSources.manage', 'modelSources.manage'];
 const IM: Access = ['im.bind', 'im.bind'];
@@ -83,7 +84,7 @@ const SECTIONS = [
     [...BOT_RUN, 'settings-set'],
   ]),
   define('model-presets', 'host', ANYONE_READS_MODELS, MODEL_GROUPS),
-  define('auto-approval', 'host', OWNER, APPROVALS),
+  define('auto-approval', 'host', REVIEWER, APPROVALS),
   define('prompts', 'host', OWNER, PROMPTS),
   define('voice', 'host', OWNER, VOICE),
   define('connectors', 'host', OWNER, [['connectors'], ['connector-connect', 'connector-key-set']]),
@@ -137,7 +138,7 @@ const SECTIONS = [
   ),
   define('environment-team', 'host', ANYONE, [['team-mode'], ['team-mode']], 'team'),
   define('environment-account', 'host', ANYONE, ACCOUNT, 'account'),
-  define('environment-approvals', 'host', OWNER, APPROVALS, 'auto-approval'),
+  define('environment-approvals', 'host', REVIEWER, APPROVALS, 'auto-approval'),
   define('environment-prompts', 'host', OWNER, PROMPTS, 'prompts'),
   define('environment-voice', 'host', OWNER, VOICE, 'voice'),
   define('environment-im-apps', 'host', IM, IM_APPS, 'im-apps'),

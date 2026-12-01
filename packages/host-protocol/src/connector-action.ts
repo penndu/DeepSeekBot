@@ -1,3 +1,5 @@
+import { isConnectorScene, type ConnectorScene } from './connector-scene';
+
 export const INVISIBLE_CHARACTER =
   '[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Co}\\p{Zl}\\p{Zp}\\u034f\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u2065\\u2800\\u3164\\uffa0\\ufe00-\\ufe0f\\ufff0-\\ufff8\\u{e0000}-\\u{e0fff}]';
 
@@ -103,6 +105,7 @@ export interface ConnectorAction extends ConnectorOthers {
   accountUnclear?: true;
   known?: true;
   mail?: ConnectorMail;
+  scene?: ConnectorScene;
 }
 
 export interface ConnectorActionSummary extends ConnectorOthers {
@@ -299,6 +302,7 @@ function parseAction(value: unknown): ConnectorAction | undefined {
   const verb = CONNECTOR_ACTION_VERBS.find((name) => name === row['verb']);
   const fields: ConnectorActionField[] = [];
   const mail = row['mail'];
+  const scene = row['scene'];
   let unread = 0;
   for (const entry of row['fields']) {
     const field = parseField(entry);
@@ -317,6 +321,9 @@ function parseAction(value: unknown): ConnectorAction | undefined {
     ...(row['known'] === true ? { known: true } : {}),
     ...(row['accountUnclear'] === true ? { accountUnclear: true } : {}),
     ...(unread === 0 && isMail(mail) ? { mail } : {}),
+    ...(unread === 0 && isConnectorScene(scene, { isList: isMailList, isBody: isMailBody })
+      ? { scene }
+      : {}),
   };
 }
 

@@ -94,7 +94,8 @@ describe('Team mode Host Permission ceiling', () => {
             !memberHoldsIt ||
             requested === 'privateContent.view' ||
             requested === 'modelSources.manage' ||
-            requested === 'bots.manageGrants'
+            requested === 'bots.manageGrants' ||
+            requested === 'approvals.reviewer'
           ) {
             expect(create).toThrow(expect.objectContaining({ code: 'permission-not-grantable' }));
           } else {

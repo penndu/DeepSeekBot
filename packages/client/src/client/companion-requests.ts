@@ -1,3 +1,4 @@
+import { parseBrowserApproval } from '@botharness/host-protocol/browser-approval';
 import { parseConnectorActionSummary } from '@botharness/host-protocol/connector-action';
 import {
   parseConnectorRuleOff,
@@ -131,6 +132,9 @@ export function companionRequests(value: unknown, botSlug: string): CompanionReq
         ? parseConnectorRequestOrigin(item['connectorRequestOrigin'])
         : undefined;
     const connectorAction = parseConnectorActionSummary(item['connectorAction']);
+    const browserApproval = item['toolName'].startsWith('browser_')
+      ? parseBrowserApproval(item['browserApproval'])
+      : undefined;
     const connectorRule =
       connectorAction === undefined ? undefined : parseConnectorRuleOffer(item['connectorRule']);
     const connectorRuleOff = parseConnectorRuleOff(item['connectorRuleOff']);
@@ -148,6 +152,7 @@ export function companionRequests(value: unknown, botSlug: string): CompanionReq
         ...(connectorRequest === undefined ? {} : { connectorRequest }),
         ...(connectorRequestOrigin === undefined ? {} : { connectorRequestOrigin }),
         ...(connectorAction === undefined ? {} : { connectorAction }),
+        ...(browserApproval === undefined ? {} : { browserApproval }),
         ...(connectorRule === undefined ? {} : { connectorRule }),
         ...(connectorRuleOff === undefined ? {} : { connectorRuleOff }),
         ...(['operation', 'web-only', 'each-use'].includes(String(item['externalDecision']))

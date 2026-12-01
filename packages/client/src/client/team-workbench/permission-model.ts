@@ -2,6 +2,7 @@ import type { BotHarnessKey, BotHarnessTranslate } from '../locale.js';
 import type { TeamModeView } from '../team-bridge.js';
 import {
   MANAGE_ROLES,
+  OWNER_GRANTED,
   canGrant,
   canManage,
   type PermissionEntry,
@@ -26,18 +27,21 @@ export const WORKBENCH_GROUPS: readonly (readonly [string, readonly string[]])[]
     ],
   ],
   ['communicate', ['dm.humans']],
-  ['oversight', ['approvals.opaqueTools', 'usage.view', 'audit.view', 'privateContent.view']],
+  [
+    'oversight',
+    [
+      'approvals.opaqueTools',
+      'approvals.reviewer',
+      'usage.view',
+      'audit.view',
+      'privateContent.view',
+    ],
+  ],
 ];
 
 export const HIGH_RISK: ReadonlySet<string> = new Set([
   'approvals.opaqueTools',
   'privateContent.view',
-]);
-
-const OWNER_GRANTED: ReadonlySet<string> = new Set([
-  'privateContent.view',
-  'modelSources.manage',
-  'bots.manageGrants',
 ]);
 
 export function groupCatalog(

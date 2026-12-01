@@ -52,6 +52,26 @@ it('lists every section for the Owner and only the permitted ones for a member',
   expect(row('general')).toMatchObject({ canWrite: false });
 });
 
+it('lists the approval pages with their reviewer commands for a member with the reviewer grant', async () => {
+  const f = teamModelFixture();
+  const { role } = f.team.roles.create(owner, 'Reviewers', ['approvals.reviewer']);
+  f.team.roles.set(owner, f.member.humanId, [role.roleId]);
+  const { sections } = (await runSettingsCatalogCommand(
+    [],
+    { as: 'm' },
+    host(f.methods),
+  )) as Answer;
+  for (const id of ['auto-approval', 'environment-approvals'])
+    expect(sections.find((section) => section.id === id)).toMatchObject({
+      readPermission: 'approvals.reviewer',
+      writePermission: 'approvals.reviewer',
+      canWrite: true,
+      readWith: expect.arrayContaining(['approval-reviewer-model']),
+      writeWith: expect.arrayContaining(['approval-reviewer-model-set']),
+    });
+  expect(sections.find((section) => section.id === 'prompts')).toBeUndefined();
+});
+
 it('refuses an answer that is not for the named member', async () => {
   const f = teamModelFixture();
   await expect(

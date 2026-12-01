@@ -1,4 +1,5 @@
 import { deviceToolAuthorization } from '../workspaces/grant-execution.js';
+import type { BrowserAccessFacts } from '../kernel/browser-access.js';
 import type { EngineToolGate } from './engine-tools.js';
 
 export interface EngineDeviceTools {
@@ -7,6 +8,7 @@ export interface EngineDeviceTools {
   authorizationScope?(sessionId?: string): string;
   approvalScope?(sessionId: string): string;
   markAuthorized?(sessionId: string, scope?: string): boolean | void;
+  approvalAccess?(sessionId: string): BrowserAccessFacts | undefined;
 }
 
 export interface EngineToolGateDeps {
@@ -44,6 +46,7 @@ export function createEngineToolGate(deps: EngineToolGateDeps): EngineToolGate {
           ...(approvalScope === undefined
             ? {}
             : { authorizationScope: () => approvalScope(session.id) }),
+          ...(kind === 'browser' ? { browserAccess: tools.approvalAccess?.(session.id) } : {}),
         },
       });
       if (outcome !== 'allowed-once') return `Human approval was ${outcome}`;

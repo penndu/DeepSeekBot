@@ -73,6 +73,12 @@ const GROUPS: readonly PermissionGroup[] = ['members', 'channels', 'bots', 'comp
 
 export const MANAGE_MEMBERS = 'members.manage';
 export const MANAGE_ROLES = 'roles.manage';
+export const OWNER_GRANTED: ReadonlySet<string> = new Set([
+  'privateContent.view',
+  'modelSources.manage',
+  'bots.manageGrants',
+  'approvals.reviewer',
+]);
 
 function list<T>(value: unknown, parse: (row: Record<string, unknown>) => T | undefined): T[] {
   const items = Array.isArray(value) ? value : record(value)?.['items'];
@@ -376,12 +382,7 @@ export interface GrantingViewer {
 
 export function canGrant(viewer: GrantingViewer, permission: string): boolean {
   if (viewer.owner) return true;
-  return (
-    permission !== 'privateContent.view' &&
-    permission !== 'modelSources.manage' &&
-    permission !== 'bots.manageGrants' &&
-    viewer.permissions.includes(permission)
-  );
+  return !OWNER_GRANTED.has(permission) && viewer.permissions.includes(permission);
 }
 
 export function canGrantAll(viewer: GrantingViewer, permissions: readonly string[]): boolean {

@@ -1,3 +1,7 @@
+import {
+  parseBrowserApproval,
+  type BrowserApproval,
+} from '@botharness/host-protocol/browser-approval';
 import { parseConnectorRequestOrigin } from '@botharness/host-protocol/connector-request-origin';
 import type { ConnectorRequestOrigin } from '@botharness/host-protocol/wire';
 import {
@@ -76,6 +80,7 @@ export interface ApprovalRequest extends RequestRef {
   connectorRequest?: ConnectorRequestView;
   connectorRequestOrigin?: ConnectorRequestOrigin;
   connectorAction?: ConnectorActionSummary;
+  browserApproval?: BrowserApproval;
   connectorRule?: ConnectorRuleOffer;
   connectorRuleOff?: ConnectorRuleOff;
 }
@@ -91,6 +96,7 @@ export type ApprovalContent = Pick<
   | 'connectorRequest'
   | 'connectorRequestOrigin'
   | 'connectorAction'
+  | 'browserApproval'
   | 'connectorRule'
   | 'connectorRuleOff'
 >;
@@ -115,6 +121,10 @@ export function approvalContent(value: unknown): ApprovalContent | undefined {
       : undefined;
   const connectorAction =
     'connectorAction' in value ? parseConnectorActionSummary(value.connectorAction) : undefined;
+  const browserApproval =
+    value.toolName.startsWith('browser_') && 'browserApproval' in value
+      ? parseBrowserApproval(value.browserApproval)
+      : undefined;
   const connectorRule =
     connectorAction !== undefined && 'connectorRule' in value
       ? parseConnectorRuleOffer(value.connectorRule)
@@ -127,6 +137,7 @@ export function approvalContent(value: unknown): ApprovalContent | undefined {
     ...(connectorRequest === undefined ? {} : { connectorRequest }),
     ...(connectorRequestOrigin === undefined ? {} : { connectorRequestOrigin }),
     ...(connectorAction === undefined ? {} : { connectorAction }),
+    ...(browserApproval === undefined ? {} : { browserApproval }),
     ...(connectorRule === undefined ? {} : { connectorRule }),
     ...(connectorRuleOff === undefined ? {} : { connectorRuleOff }),
     toolName: value.toolName,
@@ -205,6 +216,7 @@ export async function loadApproval(client: HostCall, ref: RequestRef): Promise<A
       ? {}
       : { connectorRequestOrigin: card.connectorRequestOrigin }),
     ...(card.connectorAction === undefined ? {} : { connectorAction: card.connectorAction }),
+    ...(card.browserApproval === undefined ? {} : { browserApproval: card.browserApproval }),
     ...(card.connectorRule === undefined ? {} : { connectorRule: card.connectorRule }),
     ...(card.connectorRuleOff === undefined ? {} : { connectorRuleOff: card.connectorRuleOff }),
     ...(approval?.masked === false && approval.canDecide === false ? { canDecide: false } : {}),

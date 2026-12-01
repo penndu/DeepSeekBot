@@ -112,6 +112,7 @@ function gate(settings: ApprovalReviewerSettings) {
       },
       review: createApprovalReviewRunner({
         setting: () => settings.model(),
+        override: (slug) => settings.override?.(slug) ?? null,
         botRoute: () => botRoute,
         validate,
         agents: () => agents,
@@ -185,7 +186,10 @@ describe('Profile-wide reviewer model setting', () => {
   it('posts the card and logs why when the set model is unavailable, never using another model', async () => {
     const settings = createApprovalReviewerSettings(profileDir());
     settings.setModel({ provider: 'deepseek', model: 'no-such-model' });
-    const state = gate(settings);
+    const state = gate({
+      ...settings,
+      override: () => ({ provider: 'deepseek', model: 'unavailable-override' }),
+    });
     const answer = state.ask();
     await vi.waitFor(() =>
       expect(state.messages.filter((message) => message.toolApprovalRequest)).toHaveLength(1),
@@ -236,6 +240,9 @@ describe('Profile-wide reviewer model setting', () => {
     expect(changesApprovalPolicy('{"method":"approvalReviewerModelSet"}')).toBe(true);
     expect(changesApprovalPolicy('echo {} > ~/.dsh/botharness/approval-reviewer.json')).toBe(true);
     expect(changesApprovalPolicy('deepseekbot approval-reviewer-model')).toBe(false);
+    expect(changesApprovalPolicy('deepseekbot bot-approval-reviewer-model-reset ada')).toBe(true);
+    expect(changesApprovalPolicy('deepseekbot bot-approval-reviewer-model-set ada bot')).toBe(true);
+    expect(changesApprovalPolicy('deepseekbot bot-approval-reviewer-model ada')).toBe(false);
     expect(
       requiresHumanToolApproval('bash', {
         command: 'deepseekbot approval-reviewer-model-set deepseek/x',
@@ -245,6 +252,20 @@ describe('Profile-wide reviewer model setting', () => {
       requiresHumanToolApproval('bash', { command: 'deepseekbot approval-reviewer-model' }),
     ).toBe(false);
   });
+});
+
+it('reviews with the Bot override, then falls back to the Host when it disappears', async () => {
+  const settings = createApprovalReviewerSettings(profileDir());
+  settings.setModel({ provider: 'deepseek', model: 'fast-reviewer' });
+  const available = gate({ ...settings, override: () => 'bot' });
+  await available.ask();
+  expect(available.streamed[0]).toMatchObject({ model: botRoute.model });
+  const unavailable = gate({
+    ...settings,
+    override: () => ({ provider: 'deepseek', model: 'gone' }),
+  });
+  await unavailable.ask();
+  expect(unavailable.streamed[0]).toMatchObject({ model: 'fast-reviewer' });
 });
 
 describe('approvalReviewerModel bridge methods', () => {
@@ -337,6 +358,28 @@ describe('approval-reviewer-model CLI', () => {
         { model: { provider: 'openrouter', model: 'deepseek/some-model' } },
       ],
       ['approvalReviewerModelSet', { model: null }],
+    ]);
+  });
+
+  it('reads, sets and resets a Bot reviewer through the bridge', async () => {
+    const host = rpc();
+    await runApprovalReviewerCommand('bot-approval-reviewer-model', ['ada'], {}, host.connect);
+    await runApprovalReviewerCommand(
+      'bot-approval-reviewer-model-set',
+      ['ada', 'bot'],
+      {},
+      host.connect,
+    );
+    await runApprovalReviewerCommand(
+      'bot-approval-reviewer-model-reset',
+      ['ada'],
+      {},
+      host.connect,
+    );
+    expect(host.calls).toEqual([
+      ['botApprovalReviewerModel', { slug: 'ada' }],
+      ['botApprovalReviewerModelSet', { slug: 'ada', model: 'bot' }],
+      ['botApprovalReviewerModelSet', { slug: 'ada', model: null }],
     ]);
   });
 

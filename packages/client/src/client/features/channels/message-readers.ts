@@ -1,3 +1,4 @@
+import { parseBrowserApproval } from '@botharness/host-protocol/browser-approval';
 import { parseConnectorActionSummary } from '@botharness/host-protocol/connector-action';
 import {
   parseConnectorRuleNames,
@@ -153,6 +154,9 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
           }
         : undefined;
     const connectorAction = parseConnectorActionSummary(request['connectorAction']);
+    const browserApproval = request['toolName'].startsWith('browser_')
+      ? parseBrowserApproval(request['browserApproval'])
+      : undefined;
     const connectorRule =
       connectorAction === undefined ? undefined : parseConnectorRuleOffer(request['connectorRule']);
     const connectorRuleOff = parseConnectorRuleOff(request['connectorRuleOff']);
@@ -198,6 +202,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
       ...(connectorRequest === undefined ? {} : { connectorRequest }),
       ...(connectorRequestOrigin === undefined ? {} : { connectorRequestOrigin }),
       ...(connectorAction === undefined ? {} : { connectorAction }),
+      ...(browserApproval === undefined ? {} : { browserApproval }),
       ...(connectorRule === undefined ? {} : { connectorRule }),
       ...(connectorRuleOff === undefined ? {} : { connectorRuleOff }),
     };

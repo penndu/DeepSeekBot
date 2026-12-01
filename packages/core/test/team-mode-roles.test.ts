@@ -62,7 +62,8 @@ describe('M3 Host Roles and devices', { timeout: 60_000 }, () => {
           .strict(),
       )
       .parse(await f.invoke('permissionCatalog'));
-    expect(catalog).toHaveLength(20);
+    expect(catalog).toHaveLength(21);
+    expect(catalog).toContainEqual({ id: 'approvals.reviewer', group: 'oversight' });
     expect(catalog).toContainEqual({
       id: 'channels.manageAll',
       group: 'channels',
@@ -84,6 +85,9 @@ describe('M3 Host Roles and devices', { timeout: 60_000 }, () => {
     });
     const builtins = f.team.roles.list(owner);
     expect(builtins.find((r) => r.builtin === 'admin')?.permissions).toHaveLength(17);
+    expect(builtins.find((r) => r.builtin === 'admin')?.permissions).not.toContain(
+      'approvals.reviewer',
+    );
     expect(builtins.find((r) => r.builtin === 'admin')?.permissions).toContain('models.configure');
     expect(builtins.find((r) => r.builtin === 'admin')?.permissions).not.toContain(
       'privateContent.view',
@@ -135,6 +139,9 @@ describe('M3 Host Roles and devices', { timeout: 60_000 }, () => {
     );
     expect(() =>
       f.team.roles.update(owner, 'admin', { permissions: ['privateContent.view'] }),
+    ).toThrow('permission-not-grantable');
+    expect(() =>
+      f.team.roles.update(owner, 'admin', { permissions: ['approvals.reviewer'] }),
     ).toThrow('permission-not-grantable');
     expect(() => f.team.roles.update(owner, 'absent', {})).toThrow('role-not-found');
     expect(() => f.team.roles.delete(owner, 'absent')).toThrow('role-not-found');

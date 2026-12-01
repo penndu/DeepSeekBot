@@ -11,10 +11,13 @@ import {
   connectorActionRows,
   connectorActionShortened,
   connectorMailView,
+  connectorSceneUsed,
   type ConnectorActionRow,
 } from '@botharness/host-client/shared/connector-action';
+import { connectorSceneView } from '@botharness/host-client/shared/connector-scene';
 
 import { ConnectorMail } from './connector-mail.js';
+import { ConnectorScene } from './connector-scene.js';
 import { Button } from './ds/button.js';
 import { Tag } from './ds/tag.js';
 import { hooked } from './ds/hooked.js';
@@ -43,7 +46,13 @@ function documentLocale(): string | undefined {
 }
 
 export function connectorActionTitle(action: ConnectorAction, t: BotHarnessTranslate): string {
-  return `${action.app} · ${action.verb === undefined ? action.action : t(`approval.action.verb.${action.verb}`)}`;
+  const name =
+    action.verb !== undefined
+      ? t(`approval.action.verb.${action.verb}`)
+      : connectorSceneUsed(action)?.kind === 'chat'
+        ? t('approval.scene.sendMessage')
+        : action.action;
+  return `${action.app} · ${name}`;
 }
 
 export function connectorActionSentence(
@@ -164,8 +173,15 @@ export function ConnectorActionSubject({
       {shown.map((action, index) => {
         const rows = connectorActionRows(action, documentLocale());
         const mail = connectorMailView(action, documentLocale());
+        const scene = connectorSceneView(action, documentLocale());
         return (
-          <div key={index} {...stylex.props(styles.group, mail === undefined && styles.well)}>
+          <div
+            key={index}
+            {...stylex.props(
+              styles.group,
+              mail === undefined && scene === undefined && styles.well,
+            )}
+          >
             {titled ? (
               <span {...stylex.props(styles.prompt, local.title)}>
                 <ConnectorLogo service={action.service} size={16} logos={logos} />
@@ -180,6 +196,15 @@ export function ConnectorActionSubject({
             ) : null}
             {mail !== undefined ? (
               <ConnectorMail view={mail} onShowCall={onShowCall} t={t} />
+            ) : scene !== undefined ? (
+              <ConnectorScene
+                view={scene}
+                service={action.service}
+                app={action.app}
+                logos={logos}
+                onShowCall={onShowCall}
+                t={t}
+              />
             ) : rows.length === 0 ? (
               titled || action.incomplete === true || action.known !== true ? null : (
                 <span {...stylex.props(styles.caption)}>{t('approval.action.noFields')}</span>

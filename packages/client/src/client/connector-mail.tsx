@@ -33,7 +33,7 @@ import {
 } from './ds/tobs.stylex.js';
 import type { BotHarnessTranslate } from './locale.js';
 
-const local = stylex.create({
+export const mailStyles = stylex.create({
   mail: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: space.x4 },
   subject: {
     margin: 0,
@@ -132,7 +132,7 @@ function MailToggle({
     <Button
       type="button"
       variant="text"
-      xstyle={local.toggle}
+      xstyle={mailStyles.toggle}
       aria-expanded={open}
       aria-controls={controls}
       onClick={(event: MouseEvent<HTMLButtonElement>) => {
@@ -152,7 +152,7 @@ function MailValue({
   index,
   t,
 }: {
-  row: ConnectorMailRow;
+  row: MailFactRow;
   index: number;
   t: BotHarnessTranslate;
 }): ReactElement {
@@ -160,7 +160,7 @@ function MailValue({
   const text = (
     <>
       {label === undefined ? null : <bdi {...stylex.props(styles.caption)}>{`${label}: `}</bdi>}
-      <bdi {...stylex.props(local.value)}>{row.values[index]}</bdi>
+      <bdi {...stylex.props(mailStyles.value)}>{row.values[index]}</bdi>
     </>
   );
   return (
@@ -176,19 +176,27 @@ function MailValue({
   );
 }
 
-function MailFact({
+export type MailFactRow = Omit<ConnectorMailRow, 'key'> & { key: string };
+
+export function MailFact({
   label,
   row,
   t,
 }: {
   label: string;
-  row: ConnectorMailRow;
+  row: MailFactRow;
   t: BotHarnessTranslate;
 }): ReactElement {
   return (
-    <div data-mail-row={row.key} {...stylex.props(local.row)}>
-      <dt {...stylex.props(styles.caption, local.label)}>{label}</dt>
-      <dd {...stylex.props(styles.caption, local.values, row.key === 'attachments' && local.files)}>
+    <div data-mail-row={row.key} {...stylex.props(mailStyles.row)}>
+      <dt {...stylex.props(styles.caption, mailStyles.label)}>{label}</dt>
+      <dd
+        {...stylex.props(
+          styles.caption,
+          mailStyles.values,
+          row.key === 'attachments' && mailStyles.files,
+        )}
+      >
         {row.values.map((_value, index) => (
           <MailValue key={index} row={row} index={index} t={t} />
         ))}
@@ -210,9 +218,10 @@ function MailTarget({ link, t }: { link: string; t: BotHarnessTranslate }): Reac
       data-mail-link=""
       role="group"
       aria-label={t('approval.mail.a11y.link')}
-      {...stylex.props(local.target)}
+      {...stylex.props(mailStyles.target)}
     >
-      <span {...stylex.props(local.together)}>{t('approval.mail.link')}</span> <bdi>{link}</bdi>
+      <span {...stylex.props(mailStyles.together)}>{t('approval.mail.link')}</span>{' '}
+      <bdi>{link}</bdi>
     </span>
   );
 }
@@ -247,25 +256,25 @@ function MailNotes({
   ];
   if (notes.length === 0 && links.length === 0) return null;
   return (
-    <ul data-mail-notes="" {...stylex.props(styles.caption, local.notes)}>
+    <ul data-mail-notes="" {...stylex.props(styles.caption, mailStyles.notes)}>
       {notes.map((note) => (
         <li key={note}>{note}</li>
       ))}
       {notes.length === 0 ? null : (
         <li>
-          <Button type="button" variant="text" xstyle={local.toggle} onClick={onShowCall}>
+          <Button type="button" variant="text" xstyle={mailStyles.toggle} onClick={onShowCall}>
             {t('approval.action.viewCall')}
           </Button>
         </li>
       )}
       {links.map((note) => (
-        <li key={note} {...stylex.props(local.warning)}>
+        <li key={note} {...stylex.props(mailStyles.warning)}>
           {note}
         </li>
       ))}
       {warnings.links.map(({ text, link, unusual }, index) => (
         <li key={index} data-mail-flagged="">
-          {text === '' ? null : <bdi {...stylex.props(local.link)}>{text}</bdi>}{' '}
+          {text === '' ? null : <bdi {...stylex.props(mailStyles.link)}>{text}</bdi>}{' '}
           <MailTarget link={link} t={t} />
           {unusual ? (
             <>
@@ -297,7 +306,7 @@ function MailPart({ part, t }: { part: ConnectorMailPart; t: BotHarnessTranslate
     ) : text === link ? null : link === undefined ? (
       text
     ) : (
-      <bdi {...stylex.props(local.link)}>{text}</bdi>
+      <bdi {...stylex.props(mailStyles.link)}>{text}</bdi>
     );
   if (link === undefined) return <span>{shown}</span>;
   return (
@@ -315,12 +324,14 @@ function MailPart({ part, t }: { part: ConnectorMailPart; t: BotHarnessTranslate
   );
 }
 
-function MailMessage({
+export function MailMessage({
   body,
+  name,
   onShowCall,
   t,
 }: {
   body: ConnectorMailBody;
+  name?: string;
   onShowCall: () => void;
   t: BotHarnessTranslate;
 }): ReactElement {
@@ -329,9 +340,9 @@ function MailMessage({
   const preview = useMemo(() => connectorMailPreview(body), [body]);
   const warnings = useMemo(() => connectorMailWarnings(body), [body]);
   const folded = preview !== undefined && !open;
-  const label = t('approval.action.field.body');
+  const label = name ?? t('approval.action.field.body');
   return (
-    <div {...stylex.props(local.region)}>
+    <div {...stylex.props(mailStyles.region)}>
       {body.label === undefined ? null : (
         <span {...stylex.props(styles.caption)}>
           {label} (<bdi>{body.label}</bdi>)
@@ -344,7 +355,7 @@ function MailMessage({
         dir="auto"
         aria-label={label}
         data-mail-body={folded ? 'collapsed' : 'whole'}
-        {...stylex.props(local.body, folded && local.fade)}
+        {...stylex.props(mailStyles.body, folded && mailStyles.fade)}
       >
         {body.blank === true
           ? t('approval.action.hidden')
@@ -354,9 +365,9 @@ function MailMessage({
         {folded ? '…' : ''}
       </div>
       {body.cut === true ? (
-        <span data-mail-cut="" {...stylex.props(styles.caption, local.warning)}>
+        <span data-mail-cut="" {...stylex.props(styles.caption, mailStyles.warning)}>
           {`${t('approval.mail.cut')} `}
-          <Button type="button" variant="text" xstyle={local.toggle} onClick={onShowCall}>
+          <Button type="button" variant="text" xstyle={mailStyles.toggle} onClick={onShowCall}>
             {t('approval.action.viewCall')}
           </Button>
         </span>
@@ -378,11 +389,11 @@ export function ConnectorMail({
   t: BotHarnessTranslate;
 }): ReactElement {
   const { account, attachments, mail, rows, subject } = view;
-  const absent = (text: string) => <span {...stylex.props(local.absent)}>{text}</span>;
-  const divider = <div aria-hidden="true" {...stylex.props(local.divider)} />;
+  const absent = (text: string) => <span {...stylex.props(mailStyles.absent)}>{text}</span>;
+  const divider = <div aria-hidden="true" {...stylex.props(mailStyles.divider)} />;
   return (
-    <section aria-label={t('approval.mail.label')} data-mail="" {...stylex.props(local.mail)}>
-      <h4 {...stylex.props(local.subject)}>
+    <section aria-label={t('approval.mail.label')} data-mail="" {...stylex.props(mailStyles.mail)}>
+      <h4 {...stylex.props(mailStyles.subject)}>
         {subject === undefined ? absent(t('approval.mail.noSubject')) : null}
         {subject?.values.map((value, index) => (
           <bdi key={index}>
@@ -398,12 +409,12 @@ export function ConnectorMail({
         <span {...stylex.props(styles.caption)}>{t('approval.mail.thread')}</span>
       ) : null}
       {account === undefined ? null : (
-        <div data-mail-row="account" {...stylex.props(local.sender)}>
-          <span aria-hidden="true" {...stylex.props(local.avatar)}>
+        <div data-mail-row="account" {...stylex.props(mailStyles.sender)}>
+          <span aria-hidden="true" {...stylex.props(mailStyles.avatar)}>
             {[...account.label][0]?.toUpperCase()}
           </span>
-          <span {...stylex.props(local.identity)}>
-            <bdi {...stylex.props(local.name)}>{account.label}</bdi>
+          <span {...stylex.props(mailStyles.identity)}>
+            <bdi {...stylex.props(mailStyles.name)}>{account.label}</bdi>
             <span {...stylex.props(styles.caption)}>
               {t('approval.mail.field.account')}
               {account.identity === undefined ? null : (
@@ -417,7 +428,7 @@ export function ConnectorMail({
         </div>
       )}
       {divider}
-      <dl {...stylex.props(local.rows)}>
+      <dl {...stylex.props(mailStyles.rows)}>
         {rows.map((row) => (
           <MailFact
             key={row.key}
@@ -431,9 +442,11 @@ export function ConnectorMail({
           />
         ))}
         {view.addressed ? null : (
-          <div data-mail-row="none" {...stylex.props(local.row)}>
-            <dt {...stylex.props(styles.caption, local.label)}>{t('approval.action.field.to')}</dt>
-            <dd {...stylex.props(styles.caption, local.values)}>
+          <div data-mail-row="none" {...stylex.props(mailStyles.row)}>
+            <dt {...stylex.props(styles.caption, mailStyles.label)}>
+              {t('approval.action.field.to')}
+            </dt>
+            <dd {...stylex.props(styles.caption, mailStyles.values)}>
               {t('approval.mail.noRecipient')}
             </dd>
           </div>
@@ -448,7 +461,7 @@ export function ConnectorMail({
         ))
       )}
       {attachments === undefined ? null : (
-        <dl {...stylex.props(local.rows)}>
+        <dl {...stylex.props(mailStyles.rows)}>
           <MailFact label={t('approval.mail.field.attachments')} row={attachments} t={t} />
         </dl>
       )}
