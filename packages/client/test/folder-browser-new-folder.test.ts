@@ -14,7 +14,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => {
 import { createActions, type HostDirectoryListing } from '../src/client/actions.js';
 import { zhTranslate } from '../src/client/locale.js';
 import { createStore } from '../src/client/store.js';
-import { FolderBrowser } from '../src/client/workspace-grants-entry.js';
+import { FolderBrowser } from '../src/client/folder-browser.js';
 import { buttonNamed, fieldNamed, typeInto } from './primitive-mocks.js';
 import { fakeTeamMode } from '../../host-client/test/reader-fixtures.js';
 
@@ -116,6 +116,7 @@ describe('FolderBrowser New folder', () => {
     ['folder-create/outside-grant', 'grant.newFolder.outsideGrant'],
     ['folder-create/denied', 'grant.newFolder.denied'],
     ['permission-required', 'grant.newFolder.permission'],
+    ['private-folder-owner-required', 'privateFolders.refused'],
   ] as const)('shows the Host refusal %s inline', async (code, key) => {
     const { actions } = host({
       create: { ok: false, error: { code, message: 'Host text', details: {} } },

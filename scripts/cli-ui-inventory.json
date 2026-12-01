@@ -663,9 +663,11 @@
     },
     {
       "id": "host-private-folders",
-      "description": "Host Owner private folders and member Shell isolation status. The settings surface is tracked in #5786.",
+      "description": "Host Owner private folders and member Shell isolation status. The Team workbench Internal member settings page lists, adds and removes them.",
       "scope": "Host Owner",
-      "surfaces": [],
+      "surfaces": [
+        "setting:packages/client/src/client/team-workbench/private-folders-section.tsx:{folder.path}"
+      ],
       "commands": ["private-folders", "private-folder-add", "private-folder-remove"]
     },
     {
@@ -673,7 +675,7 @@
       "description": "Workspace access and grant controls.",
       "scope": "Host",
       "surfaces": [
-        "setting:packages/client/src/client/workspace-grants-entry.tsx:{t('grant.browseLocation')}",
+        "setting:packages/client/src/client/folder-browser.tsx:{t('grant.browseLocation')}",
         "setting:packages/client/src/client/workspace-grants-entry.tsx:{t('access.scopeTitle')}",
         "setting:packages/client/src/client/workspace-grants-entry.tsx:{t('access.title')}"
       ],
