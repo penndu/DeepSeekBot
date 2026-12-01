@@ -6,6 +6,9 @@ import { PreferenceRow } from './primitives/preference-row';
 import { Button } from './primitives/button';
 import { SettingsFormItem } from './primitives/settings-form';
 import { Text } from './primitives/text';
+import { depthSwatch, styleSwatch } from './design/material-tokens';
+import { useDesignTheme } from './design/theme';
+import { ACCENT_DEPTHS, COLOR_STYLES, THEME_COLORS, type ThemeColor } from './design/theme-options';
 import { space } from './design/tokens';
 import type { LayerName } from './design/layers';
 import { useStrings } from './strings';
@@ -54,6 +57,68 @@ export function AppearanceSetting({ on = 'sheet' }: { on?: LayerName }) {
         { value: 'dark', label: t.dark, icon: 'dark' },
       ]}
       onChange={interfacePreferences.setAppearance}
+    />
+  );
+}
+
+export function ColorStyleSetting({ on = 'sheet' }: { on?: LayerName }) {
+  const t = useStrings().interfacePreferences;
+  const theme = useDesignTheme();
+  const state = usePreferences();
+  return (
+    <PreferenceRow
+      on={on}
+      title={t.colorStyle}
+      icon="colorStyle"
+      testID="settings-color-style"
+      value={state.colorStyle}
+      options={COLOR_STYLES.map((style) => ({
+        value: style,
+        label: t.colorStyles[style],
+        swatch: styleSwatch(theme, style),
+      }))}
+      onChange={interfacePreferences.setColorStyle}
+    />
+  );
+}
+
+export function AccentDepthSetting({ on = 'sheet' }: { on?: LayerName }) {
+  const t = useStrings().interfacePreferences;
+  const theme = useDesignTheme();
+  const state = usePreferences();
+  return (
+    <PreferenceRow
+      on={on}
+      title={t.accentDepth}
+      icon="colorStyle"
+      testID="settings-accent-depth"
+      value={state.accentDepth}
+      options={ACCENT_DEPTHS.map((depth) => ({
+        value: depth,
+        label: t.accentDepths[depth],
+        swatch: depthSwatch(theme, depth),
+      }))}
+      onChange={interfacePreferences.setAccentDepth}
+    />
+  );
+}
+
+export function ThemeColorSetting({ on = 'sheet' }: { on?: LayerName }) {
+  const t = useStrings().interfacePreferences;
+  const state = usePreferences();
+  return (
+    <PreferenceRow
+      on={on}
+      title={t.themeColor}
+      icon="themeColor"
+      testID="settings-theme-color"
+      value={state.themeColor}
+      options={(Object.keys(THEME_COLORS) as ThemeColor[]).map((name) => ({
+        value: name,
+        label: t.themeColors[name],
+        swatch: [THEME_COLORS[name]],
+      }))}
+      onChange={interfacePreferences.setThemeColor}
     />
   );
 }

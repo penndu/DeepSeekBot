@@ -9,6 +9,7 @@ import type { Inbox } from '@botharness/host-client/inbox';
 import {
   answerQuestion,
   decideApproval,
+  decideConnectorRequest,
   handledHere,
   grantRequestPort,
   loadApproval,
@@ -19,6 +20,7 @@ import { useCreateFolder } from '../../host/member-permissions';
 import { ApprovalCard } from './approval-card';
 import { approvalPresetPort } from './approval-preset-port';
 import { GrantRequestCard } from './grant-request-card';
+import { requestAsker } from './request-bot-avatar';
 import { PrivateInputCard } from './private-input-card';
 import { TakeoverCard } from './takeover-card';
 import { type BubbleGroup } from './bubble-shape';
@@ -72,6 +74,11 @@ export const RequestCard = memo(function RequestCard({
         void inbox?.refresh();
         return result;
       },
+      decideConnector: async (choice: Parameters<typeof decideConnectorRequest>[2]) => {
+        const result = await decideConnectorRequest(client, ref, choice);
+        void inbox?.refresh();
+        return result;
+      },
     }),
     [client, inbox, ref],
   );
@@ -93,6 +100,7 @@ export const RequestCard = memo(function RequestCard({
     [client, inbox, ref, createFolder],
   );
 
+  const asker = useMemo(() => requestAsker(client, botSlug, botName), [client, botName, botSlug]);
   const subject = card.subject === undefined ? {} : { subject: card.subject };
   if (card.kind === 'takeover' && card.takeover !== undefined)
     return (
@@ -132,6 +140,7 @@ export const RequestCard = memo(function RequestCard({
     return (
       <ApprovalCard
         port={approval}
+        asker={asker}
         contentCleared={message.source?.message.contentPurge !== undefined}
         {...(card.approvalContent === undefined ? {} : { content: card.approvalContent })}
         {...subject}

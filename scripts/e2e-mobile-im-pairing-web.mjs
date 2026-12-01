@@ -415,7 +415,7 @@ async function main() {
     await page.waitForFunction(() => !document.querySelector('[data-testid="pairing-approve"]'), {
       timeout: 30_000,
     });
-    await text('Paired people');
+    await text('Approved people');
     await page.waitForFunction(() => document.body.innerText.includes('Teammate'), {
       timeout: 30_000,
     });

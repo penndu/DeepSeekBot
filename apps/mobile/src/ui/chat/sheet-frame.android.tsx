@@ -4,6 +4,7 @@ import { useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { space } from '../design/tokens';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { SystemSheet } from '../primitives/system-sheet';
 import type { SheetFrameProps } from './sheet-frame';
@@ -23,12 +24,7 @@ export function SheetFrame({
   const contentHeight = height - insets.top - insets.bottom - theme.touch * 2 - keyboard;
   if (!visible) return null;
   return (
-    <Host
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
-      pointerEvents="box-none"
-      style={StyleSheet.absoluteFill}
-    >
+    <Host {...hostTheme(theme)} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       <ModalBottomSheet onDismissRequest={onClose} skipPartiallyExpanded={resizable !== true}>
         <RNHostView matchContents={{ vertical: true }}>
           <View

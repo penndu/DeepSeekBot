@@ -73,7 +73,7 @@ export function TeamUsageSection({
     return () => controller.abort();
   }, [call, period]);
   return (
-    <SettingsSection title={t('team.usage.title')}>
+    <SettingsSection>
       <SettingsRow
         rootRef={mount}
         title={t('team.usage.period')}

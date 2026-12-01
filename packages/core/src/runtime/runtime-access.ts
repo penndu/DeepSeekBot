@@ -8,7 +8,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { createChannelFileAccess } from '../features/channel-files/events.js';
 import type { createVoiceAccess, queryCallWindow } from '../features/voice/events.js';
 import { humanContext, OWNER_HUMAN_CONTEXT } from '../humans/context.js';
-import { requireSourceEffects } from '../purge/fence.js';
+import { requireSourceEffects } from '../database/source-fence.js';
 import { BotNetworkDeliveryError } from './bot-network.js';
 import type {
   BotCreateInput,
@@ -38,6 +38,7 @@ import type {
   ChannelMessageView,
   OrchestratorChannelAccess,
 } from './runtime-access-types.js';
+import type { TurnSource } from './turn-sources.js';
 import { createChannelReads } from './runtime-reads.js';
 import {
   GroupReplySourceRevoked,
@@ -91,14 +92,7 @@ interface ChannelAccessPorts {
   requireMembership: (botSlug: string, channelId: string) => ChannelRecord;
   requireTurnAccess: (botSlug: string, ids: Iterable<string>) => void;
   team: TeamService | undefined;
-  turnSources: ReadonlyMap<
-    string,
-    {
-      sessionId: string;
-      inboundChannelId: string | undefined;
-      steeredChannelIds: ReadonlySet<string>;
-    }
-  >;
+  turnSources: ReadonlyMap<string, TurnSource>;
   voiceMessages: BotRuntimeOptions['voiceMessages'];
 }
 

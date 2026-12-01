@@ -10,13 +10,13 @@ import {
   type useChatInitialScroll,
 } from './chat-timeline-chrome';
 import { ChatList } from '../primitives/chat-list';
-import type { useOverlaySettle } from '../primitives/composer-drop';
 import type { usePullToCompose } from './pull-to-compose';
 import { SwipeOpen } from '../shell/swipe-open';
 import { PullToComposeHint } from './pull-to-compose-hint';
 import { HumanAvatarClientContext } from '../../host/human-profile';
 import { SpeakerAnchor } from './speaker-anchor';
 import { SPEAKER_VIEWPORT } from './speaker-span';
+import { RevealScope } from './reveal-scope';
 import { SpeakerStageContext } from './speaker-row';
 import { SendFlightsContext } from './send-fly';
 import { space } from '../design/tokens';
@@ -39,7 +39,6 @@ type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
 export function renderConversationTimeline({
   t,
   islandFloor,
-  overlaySettle,
   paging,
   focus,
   focusRequest,
@@ -65,7 +64,6 @@ export function renderConversationTimeline({
   history: Pick<HistoryChrome, 'onScroll' | 'onScrollToTop' | 'hiddenNow'>;
   t: ReturnType<typeof useStrings>;
   islandFloor: number;
-  overlaySettle: ReturnType<typeof useOverlaySettle>;
   paging: ReturnType<typeof useProfilePaging>;
   focus: string | undefined;
   focusRequest: string | undefined;
@@ -123,7 +121,7 @@ export function renderConversationTimeline({
     renderItem,
   } = rowRendering;
   const { missing, profileTravel, canSwipeProfile, swipeProfile } = profile;
-  return (
+  const layout = (
     <SwipeOpen
       testID="chat-profile-swipe"
       enabled={!android && paging === undefined && canSwipeProfile}
@@ -275,7 +273,6 @@ export function renderConversationTimeline({
           style={[
             { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
             latest.overlayStyle,
-            overlaySettle,
           ]}
           onLayout={() => {
             viewportLayout.value += 1;
@@ -309,5 +306,14 @@ export function renderConversationTimeline({
         </Animated.View>
       </Animated.View>
     </SwipeOpen>
+  );
+  return (
+    <RevealScope
+      top={headerOverlap + headerPadding + space.x3}
+      inverted={android}
+      reveal={latest.reveal}
+    >
+      {layout}
+    </RevealScope>
   );
 }

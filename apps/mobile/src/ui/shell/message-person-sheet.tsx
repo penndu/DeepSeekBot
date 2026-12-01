@@ -101,9 +101,13 @@ export function MessagePersonSheet({
         on={SHEET_GROUP}
       />
     ) : load.people.length === 0 ? (
-      <Text tone="muted">{t.messagePerson.empty}</Text>
+      <Text variant="support" tone="muted">
+        {t.messagePerson.empty}
+      </Text>
     ) : people.length === 0 ? (
-      <Text tone="muted">{t.messagePerson.noMatch}</Text>
+      <Text variant="support" tone="muted">
+        {t.messagePerson.noMatch}
+      </Text>
     ) : null;
   return (
     <Sheet

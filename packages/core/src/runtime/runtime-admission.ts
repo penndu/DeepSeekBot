@@ -9,7 +9,7 @@ import type { TobCliTurn } from '../kernel/tob-cli-request.js';
 import type { TeamService } from '../team/service.js';
 import { botOwner } from '../team-policy/bot-access.js';
 import type { HumanContext } from '../humans/context.js';
-import { requireSourceEffects } from '../purge/fence.js';
+import { requireSourceEffects } from '../database/source-fence.js';
 import type { createMemoryEvents } from '../features/memory/events.js';
 import type {
   callTimelineNote,
@@ -28,7 +28,7 @@ import { isBotDmChannel, type ChannelMessage, type ChannelRecord } from '../chan
 import type { ChannelStore } from '../channels/store.js';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 import { SESSION_DIRECT_MESSAGE_PREFIX, sessionDirectPrompt } from './session-direct-message.js';
-import type { BotSourcePolicyStore } from './source-policy.js';
+import type { BotSourcePolicyStore } from '../channels/bot-source-policy-store.js';
 import type { PromptText } from '../prompts/prompt-parts.js';
 import {
   sessionSkillText,

@@ -9,7 +9,7 @@ import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import { externalMemberWake } from '../../messaging/defaults.js';
 import type { ExternalContextQuery } from '../../messaging/inbound.js';
 import type { OutboundMessaging } from '../../messaging/outbound.js';
-import { requireSourceEffects } from '../../purge/fence.js';
+import { requireSourceEffects } from '../../database/source-fence.js';
 import { BotMessageError } from '../../runtime/bot-message-tool.js';
 import type {
   OrchestratorAssignmentAccess,
@@ -20,7 +20,7 @@ import type {
 import type { InboxHistoryQuery } from '../../runtime/inbox-history.js';
 import type { InboxTriage, OrchestratorInboxTriage } from '../../runtime/inbox-triage.js';
 import { sessionDirectSpeaker } from '../../runtime/session-direct-message.js';
-import type { BotSourcePolicyStore } from '../../runtime/source-policy.js';
+import type { BotSourcePolicyStore } from '../../channels/bot-source-policy-store.js';
 import { botOwner } from '../../team-policy/bot-access.js';
 import type { TeamService } from '../../team/service.js';
 import { holdsManagementGrant } from '../../bots/management-grants.js';

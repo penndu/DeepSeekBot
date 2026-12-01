@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseBotDescriptor } from '../../core/src/marketplace/descriptor.js';
+import { parseBotDescriptor } from '../../core/src/bots/descriptor.js';
 import {
   guessTextLanguage,
   parseMarketplaceLanguage,

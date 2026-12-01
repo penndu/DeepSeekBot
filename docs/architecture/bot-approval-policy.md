@@ -47,6 +47,8 @@ Trusted effect declarations from #4210 describe each tool call and appear on app
 
 Card-created Tool Approval Rules remain deterministic, Bot-scoped authorizations with their existing role, authority scope and execution checks. The Bot permissions table shows their source such as “From approval card”, role, scope and revoke action. This separate display does not turn them into the template editor's natural-language Always allow rows. They are not written into the shared template, granted to other Bots using it, or included in template copies. A natural-language row cannot override an already matched deterministic rule; the Human must revoke that rule to return those requests to review.
 
+A connector call uses its own rules: one action with one account. Full Access never answers it; the Reviewer may ([decision](../decisions/approvals.md#connector-always-allow)).
+
 Current ownership, Workspace Grant, device-target and rule-revocation checks remain independent of model permission. Effective policy management skips the model Reviewer and Full Access, but may use an explicitly saved authorization covering that management operation under ADR-0249. Existing ordinary rules do not gain management authority. Management approval identifies affected Bots.
 
 ## Creation, editing and deletion

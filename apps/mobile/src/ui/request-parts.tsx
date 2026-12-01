@@ -6,6 +6,7 @@ import { Pressable, View } from 'react-native';
 
 import { useStrings } from './strings';
 import { useTheme } from './theme';
+import { surfaceEdge } from './design/surface-edge';
 import { LoadingIndicator } from './primitives/loading-indicator';
 
 export type NoticeTone = 'success' | 'warning' | 'danger';
@@ -23,8 +24,7 @@ export function Notice({ tone, children }: { tone: NoticeTone; children: ReactNo
       testID={`notice-${tone}`}
       style={{
         backgroundColor: colors.surface,
-        borderColor: theme.border,
-        borderWidth: tone === 'success' ? 1 : 0,
+        ...(tone === 'success' ? surfaceEdge(theme.border) : {}),
         borderRadius: 10,
         padding: 12,
       }}
@@ -65,8 +65,7 @@ export function ActionButton({
         borderRadius: 12,
         paddingHorizontal: 16,
         backgroundColor: filled ? theme.accent : theme.surface,
-        borderWidth: filled ? 0 : 1,
-        borderColor: theme.border,
+        ...(filled ? {} : surfaceEdge(theme.border)),
         opacity: disabled ? 0.45 : pressed ? 0.7 : 1,
       })}
     >

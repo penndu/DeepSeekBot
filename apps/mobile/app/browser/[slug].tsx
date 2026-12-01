@@ -1,8 +1,9 @@
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { Pressable } from '../../src/ui/primitives/press';
 import { TextInput } from '../../src/ui/primitives/system-text';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Keyboard, Pressable, View, type ViewInstance, type TextInputInstance } from 'react-native';
+import { Keyboard, View, type ViewInstance, type TextInputInstance } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -105,13 +106,18 @@ export default function BrowserScreen() {
               {message === undefined ? (
                 <>
                   <LoadingIndicator color={theme.color.muted} />
-                  <Text tone="muted" style={{ marginTop: space.x4 }}>
+                  <Text variant="support" tone="muted" style={{ marginTop: space.x4 }}>
                     {t.browserLoading}
                   </Text>
                 </>
               ) : (
                 <>
-                  <Text accessibilityRole="alert" tone="muted" style={{ textAlign: 'center' }}>
+                  <Text
+                    variant="support"
+                    accessibilityRole="alert"
+                    tone="muted"
+                    style={{ textAlign: 'center' }}
+                  >
                     {message}
                   </Text>
                   {!revoked ? null : (

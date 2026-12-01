@@ -59,6 +59,14 @@ function signInKey(accountId: string) {
   return credentialKey('botharness-connectors', `google-${accountId}`);
 }
 
+function signInEnded(error: unknown): boolean {
+  return (
+    error instanceof ConnectorError &&
+    (error.code === 'not-configured' ||
+      (error.code === 'upstream' && [400, 401, 403].includes(error.status ?? 0)))
+  );
+}
+
 export class GoogleConnectors {
   readonly #store: ConnectorStore;
   readonly #options: Options;
@@ -341,30 +349,37 @@ export class GoogleConnectors {
     requests: readonly [GoogleRequest, ...GoogleRequest[]];
     signal: AbortSignal;
     authorize(): void;
+    claim?(): (() => void) | undefined;
   }): Promise<unknown> {
     input.authorize();
     const token = await this.#accessToken(input.accountId);
     let result: unknown;
-    for (const request of input.requests) {
-      input.signal.throwIfAborted();
-      input.authorize();
-      result = await googleJson(
-        this.#fetch,
-        request.url,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            ...(request.payload === undefined ? {} : { 'Content-Type': 'application/json' }),
+    let finish: (() => void) | undefined;
+    try {
+      for (const [index, request] of input.requests.entries()) {
+        input.signal.throwIfAborted();
+        input.authorize();
+        if (index === 0) finish = input.claim?.();
+        result = await googleJson(
+          this.#fetch,
+          request.url,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              ...(request.payload === undefined ? {} : { 'Content-Type': 'application/json' }),
+            },
+            ...(request.payload === undefined
+              ? {}
+              : { method: 'POST', body: JSON.stringify(request.payload) }),
+            signal: input.signal,
           },
-          ...(request.payload === undefined
-            ? {}
-            : { method: 'POST', body: JSON.stringify(request.payload) }),
-          signal: input.signal,
-        },
-        request.response,
-      );
+          request.response,
+        );
+      }
+      return result;
+    } finally {
+      finish?.();
     }
-    return result;
   }
 
   #accessToken(accountId: string): Promise<string> {
@@ -395,7 +410,8 @@ export class GoogleConnectors {
           });
         this.#cache(accountId, token);
         return token.access_token;
-      } catch {
+      } catch (error) {
+        if (!signInEnded(error)) throw error;
         this.#tokens.delete(accountId);
         this.#store.updateAccount(accountId, { status: 'expired' });
         this.#options.changed();

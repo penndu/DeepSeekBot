@@ -36,7 +36,7 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 vi.mock('../src/ui/bot-avatar', () => ({ BotAvatar: () => null }));
 vi.mock('../src/ui/primitives/system-symbol', () => ({ SystemSymbol: () => null }));
-vi.mock('../src/ui/primitives/drawer-material', () => ({ useLiquidGlass: () => false }));
+vi.mock('../src/ui/surface/liquid-glass', () => ({ useLiquidGlass: () => false }));
 vi.mock('../src/ui/chat/composer-chrome', () => ({ ComposerFieldMaterial: () => null }));
 
 import type { SkillOption } from '../src/ui/chat/skill-draft';

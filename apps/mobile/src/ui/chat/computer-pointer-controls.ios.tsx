@@ -4,19 +4,20 @@ import { Button, RNHostView } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   buttonBorderShape,
-  buttonStyle,
   controlSize,
   disabled,
   dynamicTypeSize,
   frame,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
-import { useLiquidGlass } from '../primitives/drawer-material';
 import { ComputerScrollPad } from './computer-scroll-pad';
 import { useStrings } from '../strings';
 import { ComputerMouseIcon } from './computer-mouse-icon';
+import { useLiquidGlass } from '../surface/liquid-glass';
+import { glassButton } from '../surface/glass-modifiers.ios';
 
 export function ComputerPointerControls({
   enabled,
@@ -38,8 +39,7 @@ export function ComputerPointerControls({
       <Host
         matchContents={{ vertical: true }}
         style={{ width: theme.touch * 1.75 }}
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
+        {...hostTheme(theme)}
       >
         <Button
           testID={`computer-video-${side}-click`}
@@ -47,7 +47,7 @@ export function ComputerPointerControls({
             if (enabled) onClick(side);
           }}
           modifiers={[
-            buttonStyle(glass ? 'glass' : 'bordered'),
+            glassButton(glass, 'regular'),
             buttonBorderShape('roundedRectangle'),
             controlSize('regular'),
             dynamicTypeSize('large'),

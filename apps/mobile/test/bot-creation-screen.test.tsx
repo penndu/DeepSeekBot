@@ -342,6 +342,9 @@ vi.mock('../src/ui/design/theme', async () => {
   const { resolveTheme } = await import('../src/ui/design/resolve-theme');
   return { useDesignTheme: () => resolveTheme('light', {}, 'ios') };
 });
+vi.mock('../src/ui/shell/tab-island-screen', () => ({
+  ChatIslandScreen: ({ children }: { children: ReactNode }) => children,
+}));
 vi.mock('../src/ui/chat/conversation-screen', () => ({
   ConversationScreen: () => createElement('main', null, 'Conversation'),
 }));

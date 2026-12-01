@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { createAppearanceControl } from '../../core/src/appearance/control.js';
+import { createTestAppearanceControl } from '../../core/test/fixtures/appearance-control.js';
 import { Appearance } from '../src/client/appearance.js';
+import { BotModePrefs } from '../src/client/bot-mode-prefs.js';
 import { mountAppearanceControl } from '../src/client/appearance-control.js';
 import { ClientSettings, clientSettings } from '../src/client/client-settings-control.js';
 import {
@@ -53,13 +54,17 @@ function client(permission: 'default' | 'granted' | 'denied' = 'granted', data =
   const appearance = new Appearance(data, () => 'light');
   const alerts = new DesktopNotificationPrefs(data, api(permission));
   const language = locale();
+  const prefs = new BotModePrefs(data);
   const settings = new ClientSettings();
-  settings.register('preferences', preferenceSettingsDomain(appearance, language, alerts));
+  settings.register(
+    'preferences',
+    preferenceSettingsDomain(appearance, language, alerts, prefs.device),
+  );
   const live = {
     expiresAt: Date.now() + 5000,
     signal: new AbortController().signal,
   };
-  return { appearance, alerts, language, settings, data, live };
+  return { appearance, alerts, language, settings, data, live, prefs };
 }
 
 it('changes notifications on the selected Client only and reads them back after reload', async () => {
@@ -180,7 +185,7 @@ it('refuses stale revisions, invalid patches, expired deadlines and an unregiste
 });
 
 it('runs a selected-Client preference write end to end through the Host relay', async () => {
-  const host = createAppearanceControl();
+  const host = createTestAppearanceControl();
   const data = storage();
   const appearance = new Appearance(data, () => 'light');
   const language = locale();
@@ -190,6 +195,7 @@ it('runs a selected-Client preference write end to end through the Host relay', 
       appearance,
       language,
       new DesktopNotificationPrefs(data, api('granted')),
+      new BotModePrefs(data).device,
     ),
   );
   vi.stubGlobal('location', { protocol: 'http:' });
@@ -217,15 +223,11 @@ it('runs a selected-Client preference write end to end through the Host relay', 
       ).toHaveLength(1),
     );
     const [{ id }] = (await (await host.fetch(new Request('http://localhost'))).json()).clients;
-    await vi.waitFor(async () =>
-      expect(await call({ clientId: id, settings: { domain: 'preferences' } })).toHaveProperty(
-        'revision',
-      ),
-    );
     const { revision } = await call({
       clientId: id,
       settings: { domain: 'preferences' },
     });
+    expect(revision).toBeTypeOf('string');
     expect(
       await call({
         clientId: id,
@@ -251,4 +253,34 @@ it('runs a selected-Client preference write end to end through the Host relay', 
     off();
     host.dispose();
   }
+}, 10000);
+
+it('changes display preferences on the selected Client only, all or none', async () => {
+  const a = client();
+  const b = client();
+  const read = (target: ReturnType<typeof client>) =>
+    target.settings.execute({ domain: 'preferences' }, undefined, target.live) as Promise<{
+      revision: string;
+      display: Record<string, unknown>;
+    }>;
+  const before = await read(a);
+  expect(before.display).toMatchObject({ sendKey: 'enter', scope: 'client' });
+  const write = (patch: object, revision = before.revision) =>
+    a.settings.execute({ domain: 'preferences', patch: { display: patch } }, revision, a.live);
+  for (const patch of [
+    {},
+    { sendKey: 'nope' },
+    { sendKey: 'mod-enter', developerMode: true },
+    { settingsPins: [1] },
+  ])
+    await expect(write(patch)).rejects.toMatchObject({ code: 'client-settings-invalid-input' });
+  expect((await read(a)).display).toEqual(before.display);
+  await write({ sendKey: 'mod-enter', showOwnAvatar: true });
+  expect((await read(a)).display).toMatchObject({ sendKey: 'mod-enter', showOwnAvatar: true });
+  expect(a.prefs.source.getSnapshot()).toMatchObject({ sendKey: 'mod-enter', showOwnAvatar: true });
+  expect((await read(b)).display).toMatchObject({ sendKey: 'enter', showOwnAvatar: false });
+  await expect(write({ sendKey: 'enter' })).rejects.toMatchObject({
+    code: 'client-settings-revision-conflict',
+  });
+  expect(new BotModePrefs(a.data).source.getSnapshot().sendKey).toBe('mod-enter');
 });

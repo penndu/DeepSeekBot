@@ -14,11 +14,13 @@ import {
 import {
   assertPageIntegrity,
   foreignKeyOrphans,
+  measureDatabaseCheck,
   migrateInStaging,
   readSchemaGeneration,
   summarizeOrphans,
   validateSchemaPlan,
   verifyMigrationLedger,
+  type PageIntegrityCheck,
 } from './schema-preparation.js';
 import { FOUNDATION_SCHEMA_PLAN, type SchemaPlan } from './schema.js';
 
@@ -31,6 +33,7 @@ export type OperationalDatabaseMode = 'ready' | 'recovery' | 'closed';
 export type OperationalDatabaseErrorCode =
   | 'closed'
   | 'commit-failed'
+  | 'database-not-found'
   | 'integrity-failed'
   | 'lease-unavailable'
   | 'migration-failed'
@@ -78,15 +81,23 @@ export interface OperationalDatabaseStartup {
     | 'lease-lock'
     | 'lease-metadata'
     | 'source-validation'
+    | 'staged-source-validation'
     | 'migration'
     | 'staged-validation'
     | 'activation'
     | 'active-validation'
     | 'ready';
   durationMs: number;
+  checks: OperationalDatabaseCheckTiming[];
   targetGeneration: number;
   migrationGeneration?: number;
   observedWriter?: ProfileWriterLeaseMetadata;
+}
+
+export interface OperationalDatabaseCheckTiming {
+  stage: OperationalDatabaseStartup['stage'];
+  check: PageIntegrityCheck | 'foreign_key_check';
+  durationMs: number;
 }
 
 export interface ProfileWriterLeaseMetadata {
@@ -218,7 +229,7 @@ class OwnerImplementation implements OperationalDatabaseOwner {
     const leaseHolder = readLeaseMetadata(internal.leaseMetadataPath);
     return {
       mode: this.mode,
-      startup: { ...internal.startup },
+      startup: { ...internal.startup, checks: [...internal.startup.checks] },
       databasePath: this.databasePath,
       ...(this.generation === undefined ? {} : { generation: this.generation }),
       ...(this.recovery === undefined ? {} : { recovery: this.recovery }),
@@ -286,6 +297,7 @@ export function mountOperationalDatabase(
       pid: process.pid,
       stage: 'lease-open',
       durationMs: 0,
+      checks: [],
       targetGeneration: (options.schemaPlan ?? FOUNDATION_SCHEMA_PLAN).targetGeneration,
     },
     startedAt: performance.now(),
@@ -501,10 +513,14 @@ export function withOperationalBackup<T>(
   }
 }
 
-export function validateOperationalSnapshot(path: string): number {
+export function validateOperationalSnapshot(
+  path: string,
+  check: PageIntegrityCheck = 'integrity_check',
+): number {
   const database = new DatabaseSync(path, { readOnly: true });
   try {
-    assertPageIntegrity(database);
+    database.exec('BEGIN');
+    assertPageIntegrity(database, check);
     return readSchemaGeneration(database);
   } finally {
     database.close();
@@ -546,14 +562,19 @@ function prepareDatabase(
   validateSchemaPlan(plan);
 
   let sourceGeneration = 0;
-  let sourceOrphans = new Map<string, number>();
+  let orphans = new Map<string, number>();
   let needsLedger = false;
+  let database: DatabaseSync | undefined;
   if (existsSync(databasePath)) {
-    let source: DatabaseSync | undefined;
     try {
-      source = openDatabase(databasePath);
-      assertPageIntegrity(source);
-      sourceOrphans = foreignKeyOrphans(source);
+      const source = openDatabase(databasePath);
+      database = source;
+      measureDatabaseCheck(internal.startup, 'quick_check', () =>
+        assertPageIntegrity(source, 'quick_check'),
+      );
+      orphans = measureDatabaseCheck(internal.startup, 'foreign_key_check', () =>
+        foreignKeyOrphans(source),
+      );
       sourceGeneration = readSchemaGeneration(source);
       needsLedger = !verifyMigrationLedger(source, sourceGeneration, plan);
       if (sourceGeneration < plan.targetGeneration || needsLedger) {
@@ -566,38 +587,28 @@ function prepareDatabase(
             'Could not checkpoint the active database before staged migration',
           );
         }
+        closeDatabase(database);
+        database = undefined;
       }
     } catch (error) {
+      closeDatabase(database);
       if (error instanceof OperationalDatabaseError) throw error;
       throw toOperationalError('open-failed', 'Could not open operational database', error);
-    } finally {
-      closeDatabase(source);
     }
   }
 
   if (sourceGeneration < plan.targetGeneration || needsLedger) {
-    migrateInStaging(databasePath, sourceGeneration, sourceOrphans, plan, internal, {
+    orphans = migrateInStaging(databasePath, sourceGeneration, orphans, plan, internal, {
       openDatabase,
       closeDatabase,
     });
   }
 
   internal.startup.stage = 'active-validation';
-  let database: DatabaseSync | undefined;
   try {
-    database = openDatabase(databasePath);
+    database ??= openDatabase(databasePath);
     configureActiveDatabase(database);
-    assertPageIntegrity(database);
-    const orphans = foreignKeyOrphans(database);
-    const generation = readSchemaGeneration(database);
-    verifyMigrationLedger(database, generation, plan, false);
-    if (generation !== plan.targetGeneration) {
-      throw new OperationalDatabaseError(
-        'migration-failed',
-        `Expected schema generation ${plan.targetGeneration}, found ${generation}`,
-      );
-    }
-    return { database, generation, orphans };
+    return { database, generation: plan.targetGeneration, orphans };
   } catch (error) {
     closeDatabase(database);
     if (error instanceof OperationalDatabaseError) throw error;

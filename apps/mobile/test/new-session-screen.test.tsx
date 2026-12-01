@@ -29,6 +29,7 @@ vi.mock('../src/ui/interface-preferences', async (original) => ({
   ...(await original<typeof import('../src/ui/interface-preferences')>()),
   useSessionsTab: () => true,
 }));
+vi.mock('../src/cloud/native', () => ({ useCloudSnapshot: () => ({ rows: [] }) }));
 vi.mock('../src/host/native-conversation-filter', () => ({
   useConversationFilter: () => [fixture.scope, () => {}],
 }));
@@ -60,7 +61,10 @@ vi.mock('../src/host/host-session', () => {
     },
   });
   return {
-    useHostSession: () => host('studio', 'Studio'),
+    useHostSession: () => ({
+      ...host('studio', 'Studio'),
+      hosts: [{ hostId: 'studio' }, { hostId: 'laptop' }],
+    }),
     useHostSessions: () => [host('studio', 'Studio'), host('laptop', 'Laptop')],
     useHostSnapshot: () => ({ connection: { status: 'connected' } }),
   };
@@ -259,6 +263,21 @@ it('keeps the draft and shows the Host refusal when creation fails', async () =>
     'Couldn’t start the Session.',
   );
   expect(fixture.replace).not.toHaveBeenCalled();
+});
+
+it('explains a Session refused in the Owner’s private folder', async () => {
+  const { MethodRefused } = await import('@botharness/host-client/client');
+  fixture.folder = { path: '/work/app', title: 'app' };
+  fixture.call.mockRejectedValue(
+    new MethodRefused('private-folder-owner-required', 'Host English text'),
+  );
+  const { view, click } = await render();
+  await click('type');
+  await click('send');
+  expect(view.querySelector('[role="alert"]')?.textContent).toContain(
+    "This overlaps the Owner's private folder. Only the Owner can grant it.",
+  );
+  expect(view.textContent).not.toContain('Host English text');
 });
 
 it('tells a member that only the Host Owner can start Sessions', async () => {

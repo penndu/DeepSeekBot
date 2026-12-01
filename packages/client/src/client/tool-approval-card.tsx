@@ -26,10 +26,14 @@ import { useClientStore, useConversationStore } from './use-client-store.js';
 import { useMountedResource } from './mounted-resource.js';
 import { subscribeWorkspaceGrantChanges } from './workspace-grant-events.js';
 import type { CompanionRequestTarget } from './companion-requests.js';
+import { connectorRuleScope } from './connector-rule-text.js';
 import { approvalCountdown } from './approval-countdown.js';
 import { ApprovalInput } from './approval-input.js';
 import { approvalMemoryEdit, approvalSummary } from '@botharness/host-client/shared/approval-diff';
 import { InfoTip } from './ds/info-tip.js';
+import { imConnectPlatform } from '@botharness/host-client/shared/im-connect';
+import { ImConnectAction } from './im-connect-action.js';
+import { ImConnectSubject, type RequestBot } from './im-connect-card.js';
 import { BotCreateApprovalPreview, botCreateArgs } from './bot-create-approval.js';
 import { ApprovalPresetPicker } from './approval-preset-picker.js';
 import type { TemplateActions } from './approval-template-entry.js';
@@ -38,6 +42,17 @@ import type {
   ShellPrefixApproval,
   WireShellApprovalSuggestions,
 } from '@botharness/host-protocol/wire';
+import type { ConnectorRequestChoice } from '@botharness/host-client/shared/connector-request';
+import type { ConnectorActions } from './features/connectors/bridge.js';
+import {
+  ConnectorRequestActions,
+  ConnectorRequestOutcome,
+  ConnectorRequestSubject,
+  connectorRequestOf,
+} from './connector-request-card.js';
+import { ConnectorActionSubject, connectorActionSentence } from './connector-action-card.js';
+import { RequestSceneSubject, requestSceneSentence, useRequestScene } from './request-scene.js';
+import { visibleInput } from '@botharness/host-client/shared/connector-action';
 
 function sourceBlockSentence(
   toolName: string,
@@ -64,6 +79,9 @@ function sourceBlockSentence(
   );
 }
 
+const TIP_ACTIONS = 5;
+const local = stylex.create({ lines: { whiteSpace: 'pre-line', overflowWrap: 'anywhere' } });
+
 function isReadTimeout(error: unknown): boolean {
   const cause: unknown = error instanceof Error ? error.cause : undefined;
   const failure = cause ?? error;
@@ -85,6 +103,7 @@ export function ToolApprovalCard({
   channelId: sourceChannelId,
   surface = 'chat',
   hostScoped = false,
+  bot: hostBot,
 }: {
   surface?: 'chat' | 'activity';
   message: ChannelMessage;
@@ -92,12 +111,17 @@ export function ToolApprovalCard({
     BridgeActions,
     | 'requestHost'
     | 'toolApprovalStatus'
+    | 'imConnectAccount'
+    | 'reconnectImConnectAccount'
     | 'toolApprovalState'
     | 'toolApprovalExecutionState'
     | 'decideToolApproval'
   > &
-    TemplateActions;
+    TemplateActions &
+    Pick<ConnectorActions, 'connectorRequestDecide' | 'connectors' | 'connectorLogos'> &
+    Partial<Pick<BridgeActions, 'appSetup' | 'messagingApps' | 'messagingIdentity'>>;
   hostScoped?: boolean;
+  bot?: RequestBot | undefined;
   channelId?: string | undefined;
   decision?:
     | 'allowed-once'
@@ -113,17 +137,28 @@ export function ToolApprovalCard({
   const store = useConversationStore();
   const host = useMessageHost()?.client;
   const request = message.toolApprovalRequest!;
+  const imPlatform = imConnectPlatform(request.toolName, request.input);
   const memoryEdit = approvalMemoryEdit(request.toolName, request.input);
   const memoryBot = useClientStore((state) =>
     memoryEdit === undefined
       ? undefined
       : state.bots.find((bot) => bot.slug === memoryEdit.target)?.displayName,
   );
+  const scene = useRequestScene(request);
   const secretCli = request.toolName === 'secret_cli';
-  const canAlwaysAllow = request.allowAlways ?? false;
+  const connector = connectorRequestOf(request);
+  const { connectorAction, connectorRule } = request;
+  const [connectorChoice, setConnectorChoice] = useState<ConnectorRequestChoice>();
+  const [busyConnector, setBusyConnector] = useState<ConnectorRequestChoice>();
+  const [connectorReady, setConnectorReady] = useState(connector?.account !== undefined);
+  const canAlwaysAllow = request.allowAlways === true || connectorRule !== undefined;
   const [acceptedDecision, setAcceptedDecision] = useState<typeof decision>();
   const effectiveDecision = decision ?? acceptedDecision;
   const botSlug = message.author.kind === 'bot' ? message.author.slug : undefined;
+  const rosterBot = useClientStore((state) =>
+    hostScoped ? undefined : state.bots.find((bot) => bot.slug === botSlug),
+  );
+  const asker = hostBot ?? rosterBot;
   const cardChannelId = sourceChannelId ?? 'dm-' + botSlug;
   const [status, setStatus] = useState<
     'loading' | 'pending' | 'expired' | 'stopped' | 'decided' | 'unavailable'
@@ -277,11 +312,14 @@ export function ToolApprovalCard({
       | 'rejected',
     rule?: ShellPrefixApproval,
     report?: (cause: unknown) => void,
+    choice?: ConnectorRequestChoice,
   ): void => {
     if (botSlug === undefined || submitting.current || !actionable) return;
+    if (connector !== undefined && choice === undefined) return;
     if (companionTarget && !qualified()) return;
     setBusy(true);
     setBusyChoice(outcome);
+    setBusyConnector(choice);
     setError(undefined);
     const channelId = cardChannelId;
     if (
@@ -305,10 +343,14 @@ export function ToolApprovalCard({
           return;
         }
       }
-      await (rule === undefined
-        ? actions.decideToolApproval(channelId, message.id, outcome)
-        : actions.decideToolApproval(channelId, message.id, outcome, rule));
+      if (choice !== undefined)
+        await actions.connectorRequestDecide!(channelId, message.id, choice);
+      else
+        await (rule === undefined
+          ? actions.decideToolApproval(channelId, message.id, outcome)
+          : actions.decideToolApproval(channelId, message.id, outcome, rule));
       if (mounted.current) {
+        if (choice !== undefined) setConnectorChoice(choice);
         setAcceptedDecision(outcome);
         setStatus('decided');
       }
@@ -347,6 +389,8 @@ export function ToolApprovalCard({
       });
   };
   const disabled = busy || !actionable || (companionTarget !== undefined && !qualified());
+  const decideConnector = (choice: ConnectorRequestChoice): void =>
+    decide(choice === 'deny' ? 'rejected' : 'allowed-once', undefined, undefined, choice);
   const scopeMenu = useShellScopeMenu({
     suggestions: shellSuggestions,
     toolName: request.toolName,
@@ -381,7 +425,18 @@ export function ToolApprovalCard({
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     if (disabled) return;
     const onCard = target === event.currentTarget;
-    if (key === 'y' || (key === 'Enter' && onCard)) decide('allowed-once');
+    if (connector !== undefined) {
+      if (key === 'n' || key === 'Escape') decideConnector('deny');
+      else if (connectorReady && (key === 'y' || (key === 'Enter' && onCard)))
+        decideConnector('once');
+      else if (connectorReady && key === 'a') decideConnector('persistent');
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if ((key === 'y' || (key === 'Enter' && onCard)) && imPlatform === undefined)
+      decide('allowed-once');
     else if (key === 'n' || key === 'Escape') decide('rejected');
     else if (key === 'a' && canAlwaysAllow) decide('allowed-always-tool');
     else return;
@@ -396,25 +451,33 @@ export function ToolApprovalCard({
       ? botCreateArgs(request.input)
       : undefined;
   const category = t(
-    memoryEdit !== undefined
-      ? 'approval.category.memory'
-      : botCreate !== undefined
-        ? 'approval.category.bot'
-        : request.toolName === 'bash' || request.toolName === 'shell'
-          ? 'approval.category.terminal'
-          : summary.file !== undefined
-            ? 'approval.category.file'
-            : request.toolName.startsWith('browser')
-              ? 'approval.category.browser'
-              : 'approval.category.tool',
+    connector !== undefined || connectorAction !== undefined
+      ? 'approval.category.connector'
+      : imPlatform !== undefined
+        ? 'appSetup.category'
+        : memoryEdit !== undefined
+          ? 'approval.category.memory'
+          : botCreate !== undefined
+            ? 'approval.category.bot'
+            : request.toolName === 'bash' || request.toolName === 'shell'
+              ? 'approval.category.terminal'
+              : summary.file !== undefined
+                ? 'approval.category.file'
+                : request.toolName.startsWith('browser')
+                  ? 'approval.category.browser'
+                  : scene?.kind === 'skill'
+                    ? 'approval.skill.category'
+                    : 'approval.category.tool',
   );
   const sentence =
+    (connectorAction === undefined ? undefined : connectorActionSentence(connectorAction, t)) ??
     (memoryEdit === undefined
       ? undefined
       : t('approval.summaryMemory', { name: memoryBot ?? memoryEdit.target })) ??
     (botCreate === undefined
       ? undefined
       : t('approval.botCreate.summary', { name: botCreate.displayName })) ??
+    (scene === undefined ? undefined : requestSceneSentence(scene, t)) ??
     sourceBlockSentence(request.toolName, request.input, t) ??
     summary.description ??
     (summary.command !== undefined
@@ -451,16 +514,22 @@ export function ToolApprovalCard({
         : undefined;
   const scope =
     effectiveDecision !== undefined || actionable
-      ? canAlwaysAllow
-        ? t(
-            secretCli
-              ? 'approval.allowKindRisk'
-              : request.toolName === 'secret_mcp_connect'
-                ? 'approval.alwaysServiceScope'
-                : 'approval.alwaysToolScope',
-            { tool: request.toolName },
-          )
-        : t('approval.alwaysUnavailable')
+      ? connectorRule !== undefined
+        ? connectorRuleScope(connectorRule, t, TIP_ACTIONS)
+        : canAlwaysAllow
+          ? t(
+              secretCli
+                ? 'approval.allowKindRisk'
+                : request.toolName === 'secret_mcp_connect'
+                  ? 'approval.alwaysServiceScope'
+                  : 'approval.alwaysToolScope',
+              { tool: request.toolName },
+            )
+          : t(
+              request.connectorRuleOff === undefined
+                ? 'approval.alwaysUnavailable'
+                : `approval.alwaysOff.${request.connectorRuleOff}`,
+            )
       : undefined;
   const effects =
     request.effects === undefined
@@ -482,23 +551,25 @@ export function ToolApprovalCard({
       ? t('approval.opaqueWarning')
       : undefined;
   const info = (
-    memoryEdit === undefined
-      ? [
-          origin,
-          t('approval.cwd', { path: request.cwd }),
-          effects,
-          review,
-          secretRisk === undefined ? scope : undefined,
-          hostAccess,
-        ]
-      : [
-          `${memoryBot ?? memoryEdit.target} · ${memoryEdit.label}${request.toolName === 'deepseekbot memory-save' ? ` @ ${memoryEdit.base}` : ''}`,
-          effects,
-          origin,
-          review,
-          scope !== undefined && canAlwaysAllow ? t('approval.alwaysMemoryScope') : scope,
-          hostAccess,
-        ]
+    connector !== undefined
+      ? [origin, review, hostAccess]
+      : memoryEdit === undefined
+        ? [
+            origin,
+            t('approval.cwd', { path: request.cwd }),
+            effects,
+            review,
+            secretRisk === undefined ? scope : undefined,
+            hostAccess,
+          ]
+        : [
+            `${memoryBot ?? memoryEdit.target} · ${memoryEdit.label}${request.toolName === 'deepseekbot memory-save' ? ` @ ${memoryEdit.base}` : ''}`,
+            effects,
+            origin,
+            review,
+            scope !== undefined && canAlwaysAllow ? t('approval.alwaysMemoryScope') : scope,
+            hostAccess,
+          ]
   )
     .filter((line) => line !== undefined && line !== '')
     .join('\n');
@@ -516,11 +587,21 @@ export function ToolApprovalCard({
       <div id={detailsId} {...hooked('bh-tool-approval-details-body', styles.group)}>
         <ApprovalInput
           toolName={request.toolName}
-          input={request.input}
+          input={
+            connectorAction === undefined && scene === undefined
+              ? request.input
+              : visibleInput(request.input)
+          }
           t={t}
           caption={summary.description === undefined}
+          whole={connectorAction !== undefined || scene !== undefined}
           compact={compact}
         />
+        {scope === undefined || connectorAction === undefined ? null : (
+          <div {...hooked('bh-tool-approval-rule', styles.caption, local.lines)}>
+            {connectorRule === undefined ? scope : connectorRuleScope(connectorRule, t)}
+          </div>
+        )}
         <div {...stylex.props(styles.caption)}>
           {t(
             request.toolName === 'channel_attachment_open'
@@ -541,7 +622,7 @@ export function ToolApprovalCard({
     if (!event.currentTarget.contains(target)) return;
     if (
       target.closest(
-        'button, a, input, textarea, select, label, [role="group"], [data-approval-preset], .bh-tool-approval-details-body',
+        'button, a, input, textarea, select, label, [role="group"], [data-approval-preset], [data-mail], [data-scene], .bh-tool-approval-details-body',
       ) !== null
     )
       return;
@@ -560,9 +641,13 @@ export function ToolApprovalCard({
       aria-label={actionable ? t('approval.requestTitle') : undefined}
       aria-keyshortcuts={
         actionable && surface !== 'activity'
-          ? canAlwaysAllow
-            ? 'Y Enter N Escape A'
-            : 'Y Enter N Escape'
+          ? connector !== undefined
+            ? connectorReady
+              ? 'Y Enter N Escape A'
+              : 'N Escape'
+            : canAlwaysAllow
+              ? 'Y Enter N Escape A'
+              : 'Y Enter N Escape'
           : undefined
       }
       data-open={open || undefined}
@@ -589,39 +674,71 @@ export function ToolApprovalCard({
       >
         {category}
       </RequestHeading>
-      <>
-        {memoryEdit !== undefined ? (
-          <div {...hooked('bh-request-summary', styles.group)}>
-            <span {...hooked('bh-tool-approval-sentence', styles.prompt)}>{sentence}</span>
-            {preview}
-          </div>
-        ) : (
-          <Button
-            type="button"
-            className="bh-request-summary"
-            xstyle={styles.summary}
-            aria-expanded={open}
-            aria-controls={open ? detailsId : undefined}
-            title={t(open ? 'approval.hideDetails' : 'approval.showDetails')}
-            onClick={() => setOpen((current) => !current)}
-          >
-            <span {...hooked('bh-tool-approval-sentence', styles.prompt)}>{sentence}</span>
-            {preview}
-          </Button>
-        )}
-        {botCreate === undefined ? null : (
-          <BotCreateApprovalPreview
-            args={botCreate}
-            preview={request.botCreatePreview}
-            compact={!open}
-            t={t}
-          />
-        )}
-        {request.effects?.changes !== 'irreversible' || memoryEdit !== undefined ? null : (
-          <div {...hooked('bh-tool-approval-effects', styles.caption)}>{effects}</div>
-        )}
-        {details}
-      </>
+      {connector !== undefined ? (
+        <ConnectorRequestSubject
+          request={connector}
+          source={request}
+          bot={asker?.displayName}
+          live={actionable}
+          actions={actions}
+          onReady={setConnectorReady}
+          t={t}
+        />
+      ) : (
+        <>
+          {imPlatform !== undefined ? (
+            <ImConnectSubject
+              platform={imPlatform}
+              bot={asker}
+              open={open}
+              detailsId={detailsId}
+              onToggle={() => setOpen((current) => !current)}
+              t={t}
+            />
+          ) : memoryEdit !== undefined ? (
+            <div {...hooked('bh-request-summary', styles.group)}>
+              <span {...hooked('bh-tool-approval-sentence', styles.prompt)}>{sentence}</span>
+              {preview}
+            </div>
+          ) : (
+            <Button
+              type="button"
+              className="bh-request-summary"
+              xstyle={styles.summary}
+              aria-expanded={open}
+              aria-controls={open ? detailsId : undefined}
+              title={t(open ? 'approval.hideDetails' : 'approval.showDetails')}
+              onClick={() => setOpen((current) => !current)}
+            >
+              <span {...hooked('bh-tool-approval-sentence', styles.prompt)}>{sentence}</span>
+              {preview}
+            </Button>
+          )}
+          {connectorAction === undefined ? null : (
+            <ConnectorActionSubject
+              summary={connectorAction}
+              logos={actions.connectorLogos}
+              onShowCall={() => setOpen(true)}
+              t={t}
+            />
+          )}
+          {scene === undefined ? null : (
+            <RequestSceneSubject scene={scene} onShowCall={() => setOpen(true)} t={t} />
+          )}
+          {botCreate === undefined ? null : (
+            <BotCreateApprovalPreview
+              args={botCreate}
+              preview={request.botCreatePreview}
+              compact={!open}
+              t={t}
+            />
+          )}
+          {request.effects?.changes !== 'irreversible' || memoryEdit !== undefined ? null : (
+            <div {...hooked('bh-tool-approval-effects', styles.caption)}>{effects}</div>
+          )}
+          {details}
+        </>
+      )}
       {executionState === 'waiting-human' ||
       executionState === 'waiting-capacity' ||
       executionState === 'needs-repair' ? (
@@ -638,7 +755,9 @@ export function ToolApprovalCard({
       {secretRisk === undefined ? null : (
         <div {...hooked('bh-tool-approval-scope', styles.caption)}>{secretRisk}</div>
       )}
-      {settled !== undefined ? (
+      {settled !== undefined && connector !== undefined ? (
+        <ConnectorRequestOutcome settled={settled} choice={connectorChoice} t={t} />
+      ) : settled !== undefined ? (
         <RequestOutcome
           outcome={settled}
           title={t(
@@ -658,33 +777,73 @@ export function ToolApprovalCard({
           {category + ' · ' + t(`approval.outcome.${settled}`)}
         </RequestOutcome>
       ) : null}
-      {effectiveDecision !== undefined || actionable ? (
+      {connector !== undefined && actionable ? (
+        <ConnectorRequestActions
+          groupRef={focusMount}
+          ready={connectorReady}
+          size={size}
+          disabled={disabled}
+          pending={busy ? busyConnector : undefined}
+          decide={decideConnector}
+          t={t}
+        />
+      ) : connector !== undefined ? (
+        viewOnly && status === 'pending' && effectiveDecision === undefined ? (
+          <div role="status" data-approval-view-only="" {...stylex.props(styles.caption)}>
+            {t('approval.viewOnly')}
+          </div>
+        ) : status === 'loading' || status === 'unavailable' ? (
+          <div role="status" {...stylex.props(styles.caption)}>
+            {t(status === 'loading' ? 'approval.loading' : 'companion.requestUnavailable')}
+          </div>
+        ) : null
+      ) : actionable || (effectiveDecision !== undefined && imPlatform === undefined) ? (
         <ActionGroup groupRef={focusMount} className="bh-tool-approval-actions" stack>
-          <ActionButton
-            pill
-            tone="primary"
-            size={size}
-            disabled={disabled}
-            aria-pressed={selectedChoice === 'allowed-once'}
-            busy={busy && busyChoice === 'allowed-once'}
-            onClick={() => decide('allowed-once')}
-          >
-            {t('approval.allowOnce')}
-          </ActionButton>
-          <ActionButton
-            pill
+          {imPlatform && botSlug && actions.messagingIdentity && actionable ? (
+            <ImConnectAction
+              actions={{ ...actions, messagingIdentity: actions.messagingIdentity }}
+              botSlug={botSlug}
+              channelId={cardChannelId}
+              messageId={message.id}
+              platform={imPlatform}
+              size={size}
+              disabled={disabled}
+              approve={() => decide('allowed-once')}
+              accepted={() => {
+                setAcceptedDecision('allowed-once');
+                setStatus('decided');
+              }}
+              t={t}
+            />
+          ) : imPlatform === undefined ? (
+            <ActionButton
+              pill
+              tone="primary"
+              size={size}
+              disabled={disabled}
+              aria-pressed={selectedChoice === 'allowed-once'}
+              busy={busy && busyChoice === 'allowed-once'}
+              onClick={() => decide('allowed-once')}
+            >
+              {t('approval.allowOnce')}
+            </ActionButton>
+          ) : null}
+          {imPlatform === undefined ? (
+            <ActionButton
+              pill
 
-            size={size}
-            disabled={disabled || !canAlwaysAllow}
-            aria-pressed={selectedChoice === 'allowed-always-tool'}
-            busy={busy && busyChoice !== undefined && busyChoice.startsWith('allowed-always')}
-            {...scopeMenu.trigger}
-            onClick={() => {
-              if (!scopeMenu.consumeClick()) decide('allowed-always-tool');
-            }}
-          >
-            {t('approval.allowAlways')}
-          </ActionButton>
+              size={size}
+              disabled={disabled || !canAlwaysAllow}
+              aria-pressed={selectedChoice === 'allowed-always-tool'}
+              busy={busy && busyChoice !== undefined && busyChoice.startsWith('allowed-always')}
+              {...scopeMenu.trigger}
+              onClick={() => {
+                if (!scopeMenu.consumeClick()) decide('allowed-always-tool');
+              }}
+            >
+              {t('approval.allowAlways')}
+            </ActionButton>
+          ) : null}
           <ActionButton
             pill
 
@@ -708,7 +867,10 @@ export function ToolApprovalCard({
         </div>
       ) : null}
       {scopeMenu.overlay}
-      {actionable && botSlug !== undefined ? (
+      {actionable &&
+      botSlug !== undefined &&
+      connector === undefined &&
+      imPlatform === undefined ? (
         <ApprovalPresetPicker botSlug={botSlug} actions={actions} manage={!hostScoped} t={t} />
       ) : null}
       {status === 'unavailable' ? (

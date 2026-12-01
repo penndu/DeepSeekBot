@@ -197,6 +197,12 @@ export interface ToolApprovalRequestCard {
   cwd: string;
   input: string;
   botCreatePreview?: BotCreatePreview;
+  connectorAction?: import('@botharness/host-protocol/connector-action').ConnectorActionSummary;
+  browserApproval?: import('@botharness/host-protocol/browser-approval').BrowserApproval;
+  connectorRule?: import('@botharness/host-protocol/connector-rule').ConnectorRuleOffer;
+  connectorRuleOff?: import('@botharness/host-protocol/connector-rule').ConnectorRuleOff;
+  connectorRequest?: import('@botharness/host-client/shared/connector-request').ConnectorRequestView;
+  connectorRequestOrigin?: import('@botharness/host-protocol/wire').ConnectorRequestOrigin;
 }
 
 export type ApprovalCardView = import('../../../core/src/team/approval-contract.js').ApprovalCard;
@@ -263,6 +269,7 @@ export interface ChannelReaction {
 }
 
 export interface ChannelMessage {
+  unavailable?: true;
   genui?: ReturnType<typeof import('../../../core/src/channels/genui.js').parseGenuiContent>;
   genuiUnavailable?: true;
   genuiReply?: import('../../../core/src/channels/genui.js').GenuiMessageReply;
@@ -349,7 +356,7 @@ export interface ChannelMessage {
   toolApprovalDecision?: ToolApprovalDecision;
   userQuestionRequest?: UserQuestionRequestCard;
   userQuestionResolution?: UserQuestionResolution;
-  privateInputRequest?: import('../../../core/src/credentials/contracts.js').PrivateInputCard;
+  privateInputRequest?: import('@botharness/host-protocol/private-input').PrivateInputCard;
   privateInputResolution?: import('../../../core/src/credentials/contracts.js').PrivateInputResolution;
   takeoverRequest?: import('../../../core/src/takeover/contracts.js').TakeoverRequestCard;
   takeoverResolution?: import('../../../core/src/takeover/contracts.js').TakeoverResolution;
@@ -391,6 +398,7 @@ export interface OwnedSessionSummary {
   assignmentModelRoute?: { provider: string; model: string; reasoningEffort?: string };
   modelRoute?: { provider: string; model: string; reasoningEffort?: string };
   currentTarget?: import('@botharness/host-protocol/turn-target').TurnTarget;
+  linkModel?: import('@botharness/host-protocol/turn-target').TurnTarget;
   engine?: {
     engine: string;
     account?: string;

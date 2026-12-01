@@ -8,6 +8,8 @@ import {
 } from '@deepseek-ai/dsh-tools';
 import type { Context } from '@deepseek-ai/cordis';
 
+import { googleActionSummary } from '../../connectors/action-summary.js';
+import { googleRuleActions } from '../../connectors/rule-actions.js';
 import type { ChannelToolApproval } from '../../workspaces/tool-approval.js';
 import {
   createEvent,
@@ -18,9 +20,13 @@ import {
   writeMail,
   type GoogleRequest,
 } from '../../connectors/google-api.js';
-import type { BotConnector, ConnectorService } from '../../connectors/service.js';
+import type {
+  BotConnector,
+  ConnectorService,
+  ConnectorSessionScope,
+} from '../../connectors/service.js';
 
-type Account = Pick<BotConnector, 'accountId' | 'label' | 'access'>;
+type Account = Pick<BotConnector, 'accountId' | 'label' | 'identity' | 'access'>;
 type RequestBatch = readonly [GoogleRequest, ...GoogleRequest[]];
 type Execute = (input: {
   call: ToolRunContext;
@@ -120,7 +126,7 @@ function tools(accounts: readonly Account[] | undefined, execute: Execute) {
       defineTool({
         name: 'google_calendar_create_event',
         description:
-          'Create an event on the selected Google account’s primary calendar. Requires approval.',
+          'Create an event on the selected Google account’s primary calendar. Requires approval, a saved Always allow or your Approval Template.',
         ...send.options(
           {
             account: send.account,
@@ -165,7 +171,8 @@ function tools(accounts: readonly Account[] | undefined, execute: Execute) {
     write.bind(
       defineTool({
         name: 'google_gmail_draft',
-        description: 'Save a Gmail draft. Requires approval.',
+        description:
+          'Save a Gmail draft. Requires approval, a saved Always allow or your Approval Template.',
         ...write.options({ account: write.account, ...message }, (args) => [
           writeMail('draft', args.to, args.subject, args.body),
         ]),
@@ -174,7 +181,8 @@ function tools(accounts: readonly Account[] | undefined, execute: Execute) {
     send.bind(
       defineTool({
         name: 'google_gmail_send',
-        description: 'Send a plain-text Gmail message. Requires approval.',
+        description:
+          'Send a plain-text Gmail message. Requires approval, a saved Always allow or your Approval Template.',
         ...send.options({ account: send.account, ...message }, (args) => [
           writeMail('send', args.to, args.subject, args.body),
         ]),
@@ -222,10 +230,11 @@ export function mountGoogleTools(options: {
   agentCtx: { tools: Pick<Context['tools'], 'register'> };
   service: ConnectorService;
   botSlug: string;
+  scope: ConnectorSessionScope;
   live(call: ToolRunContext): boolean;
   approval(): Pick<ChannelToolApproval, 'ask' | 'track' | 'executionGuard'> | undefined;
 }) {
-  const { agentCtx, botSlug, live, service } = options;
+  const { agentCtx, botSlug, live, service, scope } = options;
   let bindings = '';
   let registrations: Array<() => void> = [];
   const clear = () => {
@@ -235,14 +244,21 @@ export function mountGoogleTools(options: {
   const execute: Execute = async ({ call, write, account, requests }) => {
     const { name } = call;
     const revision = service.account(account.accountId)?.revision;
+    let release: (() => void) | undefined;
+    const claim = () => {
+      release = service.consumeOnce(botSlug, scope.sessionId, new Set([account.accountId]));
+      return release;
+    };
     const allowed = () =>
       live(call) &&
       service.account(account.accountId)?.revision === revision &&
-      service
-        .googleForBot(botSlug)
-        .some(
-          (grant) => grant.accountId === account.accountId && (!write || grant.access === 'write'),
-        );
+      (release !== undefined ||
+        service
+          .googleForBot(botSlug, scope)
+          .some(
+            (grant) =>
+              grant.accountId === account.accountId && (!write || grant.access === 'write'),
+          ));
     const requireGrant = () => {
       call.signal.throwIfAborted();
       if (!allowed())
@@ -254,6 +270,7 @@ export function mountGoogleTools(options: {
         accountId: account.accountId,
         requests,
         signal: call.signal,
+        claim,
         authorize: requireGrant,
       });
 
@@ -267,13 +284,17 @@ export function mountGoogleTools(options: {
     });
     const untrack = approval.track(
       { ...call, arguments: approvalArgs },
-      'each-use',
+      'web-only',
       false,
       undefined,
       undefined,
       {
-        requireExplicitApproval: true,
+        connectorActions: () =>
+          googleRuleActions(name, account, (accountId) =>
+            service.ruleAuthority(botSlug, accountId),
+          ),
         authorizationScope: () => (allowed() ? account.accountId : ''),
+        connectorAction: (args) => googleActionSummary(name, args, account),
       },
     );
     if (untrack === undefined) throw new Error('Human Tool Approval is unavailable.');
@@ -291,6 +312,7 @@ export function mountGoogleTools(options: {
         accountId: account.accountId,
         requests,
         signal: call.signal,
+        claim,
         authorize() {
           requireGrant();
           if (guard?.(name, approvalArgs) !== true)
@@ -302,7 +324,7 @@ export function mountGoogleTools(options: {
     }
   };
   const sync = () => {
-    const accounts = service.googleForBot(botSlug);
+    const accounts = service.googleForBot(botSlug, scope);
     const current = JSON.stringify(accounts);
     if (current === bindings) return;
     bindings = current;

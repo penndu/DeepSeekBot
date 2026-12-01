@@ -2,6 +2,7 @@ import { Host, Switch } from '@expo/ui/jetpack-compose';
 import { View } from 'react-native';
 
 import { androidSettings } from '../design/tokens';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import type { ToggleProps } from './toggle';
 
@@ -29,8 +30,7 @@ export function Toggle({
     >
       <View importantForAccessibility="no-hide-descendants">
         <Host
-          colorScheme={theme.scheme}
-          seedColor={theme.color.accent}
+          {...hostTheme(theme)}
           style={{ width: androidSettings.switchWidth, height: androidSettings.switchHeight }}
         >
           <Switch

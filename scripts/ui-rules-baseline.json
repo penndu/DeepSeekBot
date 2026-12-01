@@ -850,7 +850,6 @@
       "width: 6px"
     ],
     "packages/client/src/client/host-look-settings.tsx": ["width: 200px"],
-    "packages/client/src/client/host-tabs.tsx": ["outlineOffset: -2px"],
     "packages/client/src/client/human-name-settings.tsx": ["width: 200px"],
     "packages/client/src/client/human-profile-setup.tsx": ["height: 64px", "width: 64px"],
     "packages/client/src/client/internal-tour-styles.ts": [
@@ -1476,7 +1475,7 @@
     "packages/client/src/client/paired-devices.tsx": ["Tobs Connect"]
   },
   "pressableLabel": {
-    "apps/mobile/src/ui/primitives/swipe-row.tsx": ["Pressable", "Pressable"],
+    "apps/mobile/src/ui/primitives/swipe-row.tsx": ["Pressable"],
     "apps/mobile/src/ui/shell/activity-feed.tsx": ["Pressable"]
   },
   "touchTarget": {
@@ -1484,13 +1483,11 @@
     "apps/mobile/src/ui/chat/call-audio-menu.android.tsx": ["Pressable"],
     "apps/mobile/src/ui/chat/channel-media.tsx": ["Pressable"],
     "apps/mobile/src/ui/chat/message-bubble.tsx": ["Pressable"],
-    "apps/mobile/src/ui/chat/message-selection-ui.tsx": ["Pressable"],
     "apps/mobile/src/ui/chat/reply-quote.tsx": ["Pressable"],
     "apps/mobile/src/ui/floating-exit.tsx": ["Pressable"],
     "apps/mobile/src/ui/primitives/copyable-fingerprint.tsx": ["Pressable"],
     "apps/mobile/src/ui/primitives/device-alert-banner.tsx": ["Pressable"],
     "apps/mobile/src/ui/primitives/participant-choice.tsx": ["Pressable"],
-    "apps/mobile/src/ui/primitives/plus-menu-button.android.tsx": ["Pressable"],
     "apps/mobile/src/ui/primitives/plus-menu-button.tsx": ["Pressable", "Pressable", "Pressable"],
     "apps/mobile/src/ui/primitives/swipe-row.tsx": ["Pressable", "Pressable"],
     "apps/mobile/src/ui/question-view.tsx": ["Pressable"],
@@ -1504,5 +1501,10 @@
   "sheetSurface": {},
   "sheetChoice": {},
   "sheetHeader": {},
+  "bubbleTone": {},
+  "surfaceBorder": {},
+  "hostTheme": {},
+  "materialRole": {},
+  "loadingIndicator": {},
   "wrappingCapsule": {}
 }

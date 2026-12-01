@@ -83,6 +83,7 @@ const LOCAL_MEMORY_COMMANDS: ReadonlySet<string> = new Set([
 
 const LOCAL_LOG_COMMANDS = new Set([
   'doctor',
+  'database-check',
   'diagnostic-logs',
   'diagnostic-logs-export',
   'bug-report',
@@ -268,6 +269,28 @@ export async function runBotCreateCli(
       } else if (values.help !== true)
         throw usageError(
           'skills takes add, added, diff, update, publish, replace, delete or mine.',
+        );
+    } else if (command === 'connector') {
+      const [action, ...targets] = rest;
+      if (action === 'list') {
+        command = 'connectors';
+        rest = targets;
+      } else if (
+        action === 'catalog' ||
+        action === 'grant' ||
+        action === 'request-decide' ||
+        action === 'revoke'
+      ) {
+        command = `connector-${action}`;
+        rest = targets;
+      } else if (
+        values.help !== true &&
+        action !== 'setup' &&
+        action !== 'add' &&
+        action !== 'login'
+      )
+        throw usageError(
+          'connector needs list, catalog, grant, revoke, request-decide, setup, add or login.',
         );
     } else if (command === 'engine') {
       const [action, ...targets] = rest;
@@ -670,7 +693,22 @@ export async function runBotCreateCli(
           2,
         ),
       );
-      io.stderr(`tobs: ${error.message}`);
+      const clash =
+        error.code.startsWith('private-folder-') &&
+        error.details !== undefined &&
+        'path' in error.details &&
+        typeof error.details.path === 'string'
+          ? [
+              error.details.path,
+              ...('botSlug' in error.details && typeof error.details.botSlug === 'string'
+                ? [`bot ${error.details.botSlug}`]
+                : []),
+              ...('sessionId' in error.details && typeof error.details.sessionId === 'string'
+                ? [`session ${error.details.sessionId}`]
+                : []),
+            ].join(', ')
+          : undefined;
+      io.stderr(`tobs: ${error.message}${clash === undefined ? '' : ` (${clash})`}`);
       return error.code === 'usage' ? 2 : 1;
     }
     if (error instanceof CliFailure) {

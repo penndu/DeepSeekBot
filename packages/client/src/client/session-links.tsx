@@ -10,12 +10,16 @@ import { personaBotSessionRows } from './session-rows.js';
 import { useSessionViewPreference } from './session-view-prefs.js';
 import { useClientStore } from './use-client-store.js';
 import type { ChannelMessage } from './store.js';
+import { ModelBrandIcon, type ModelBrand } from './model-brand.js';
 
 export type SessionLink = NonNullable<ChannelMessage['sessionLinks']>[number];
 
 export type OpenSession = (botSlug: string | undefined, sessionId: string, title: string) => void;
 
 export const SessionOpenContext = createContext<OpenSession | undefined>(undefined);
+export const SessionLinkBrandContext = createContext<ReadonlyMap<string, ModelBrand> | undefined>(
+  undefined,
+);
 
 export const useOpenSession = (): OpenSession | undefined => useContext(SessionOpenContext);
 
@@ -26,14 +30,33 @@ export function hasSessionMentions(body: string): boolean {
   return /\]\(session:[A-Za-z0-9_.:-]/u.test(body);
 }
 
-export function withSessionMentionLinks(body: string): string {
-  return body.replace(MENTION, (_match, id: string) => `](${MENTION_HOST}${id})`);
+export function sessionMentions(body: string): string[] {
+  return [...body.matchAll(MENTION)].map((match) => match[1] ?? '');
+}
+
+export function withSessionMentionLinks(
+  body: string,
+  brands?: ReadonlyMap<string, ModelBrand>,
+): string {
+  return body.replace(MENTION, (_match, id: string) => {
+    const brand = brands?.get(id);
+    return `](${MENTION_HOST}${id}${brand === undefined ? '' : `?model=${brand}`})`;
+  });
 }
 
 export function sessionMentionId(href: string): string | undefined {
   if (!href.startsWith(MENTION_HOST)) return undefined;
-  const id = decodeURIComponent(href.slice(MENTION_HOST.length));
+  const id = href.slice(MENTION_HOST.length).split('?')[0] ?? '';
   return /^[A-Za-z0-9_.:-]{1,200}$/u.test(id) ? id : undefined;
+}
+
+export function SessionLinkIcon({ sessionId }: { sessionId: string }): ReactElement {
+  const brand = useContext(SessionLinkBrandContext)?.get(sessionId);
+  return brand === undefined ? (
+    <ChannelSidebarIcon name={ASSIGNMENT_SESSION_ICON} size={14} />
+  ) : (
+    <ModelBrandIcon brand={brand} size={14} />
+  );
 }
 
 const styles = stylex.create({
@@ -126,7 +149,7 @@ export function SessionLinkRail({
                   <ChipButton
                     filled
                     data-session-link={link.sessionId}
-                    icon={<ChannelSidebarIcon name={ASSIGNMENT_SESSION_ICON} size={14} />}
+                    icon={<SessionLinkIcon sessionId={link.sessionId} />}
                     disabled={open === undefined}
                     onClick={() => open?.(botSlug, link.sessionId, title)}
                     title={own.length === 1 ? label : undefined}

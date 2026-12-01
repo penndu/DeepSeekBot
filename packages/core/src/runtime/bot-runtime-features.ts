@@ -10,7 +10,7 @@ import { createInboxHistoryQuery } from './inbox-history.js';
 import { createInboxTriage } from './inbox-triage.js';
 import { DEFAULT_BOT_HOP_LIMIT } from '../channels/channel.js';
 import { attachOperationalModule } from '../database/owner.js';
-import { createBotSourcePolicyStore } from './source-policy.js';
+import { createBotSourcePolicyStore } from '../channels/bot-source-policy-store.js';
 import { DEFAULT_PROMPT_TEXT } from '../prompts/prompt-parts.js';
 import { DEFAULT_PROMPT_LIMITS } from '../prompts/prompt-limits.js';
 import type { BotRuntime, BotRuntimeOptions } from './bot-runtime-types.js';
@@ -538,6 +538,7 @@ export function createBotRuntimeFeatures(
     registry,
     runOrchestratorTurn: (...args) => orchestratorTurns.runOrchestratorTurn(...args),
     sessionArchived: (...args) => sessionArchived?.call(runtime, ...args),
+    team,
     turnSources,
     warn,
   });
@@ -933,6 +934,7 @@ export function createBotRuntimeFeatures(
 
   return {
     runtimeHost: groupDigest.runtimeHost,
+    activityEvents,
     admissions,
     assignmentExecution,
     assignmentRouting,

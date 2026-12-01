@@ -24,7 +24,7 @@ import {
   type VoiceCallResult,
 } from '../voice/call-contract.js';
 import { decodeDirectOffer, DIRECT_PATH, type DirectResult } from './direct.js';
-import { APP_VERSION_HEADER } from './client-compat.js';
+import { appVersionHeader } from './client-compat.js';
 import { ADDRESS_ROUTE_SOURCE, deviceIceRoute, noisePeerHeaders } from './route-context.js';
 import { createAdmissionSlots, type AdmissionSlot } from './admission-slots.js';
 import { createPendingPairs } from './pending-pairs.js';
@@ -34,12 +34,16 @@ import {
   type ComputerUnlockOwner,
 } from '../../../computer/src/unlock-contract.js';
 import { dispatchComputerUnlock } from './computer-unlock-channel.js';
-import { encryptedGatewayPathAllowed } from './encrypted-gateway-path.js';
+import { encryptedGatewayPathAllowed, isUnpair } from './encrypted-gateway-path.js';
+import type { CallChannelDiagnostic, CloseTrigger } from './call-channel-diagnostic.js';
+
+export type { CallChannelDiagnostic } from './call-channel-diagnostic.js';
 
 const BODY_LIMIT = 4 * 1024 * 1024;
 const QUEUE_LIMIT = 20 * 1024 * 1024;
 const DEADLINE = 10_000;
 const ADMISSION_DEADLINE = 30_000;
+const UNPAIR_DEADLINE = 2_000;
 const field = (input: Record<string, unknown>, name: string): string | undefined =>
   typeof input[name] === 'string' ? input[name] : undefined;
 function record(value: unknown): Record<string, unknown> {
@@ -47,35 +51,6 @@ function record(value: unknown): Record<string, unknown> {
     throw new Error('channel-message-invalid');
   return value as Record<string, unknown>;
 }
-type CloseTrigger =
-  | 'socket-close'
-  | 'socket-error'
-  | 'send-failed'
-  | 'queue-limit'
-  | 'stream-error'
-  | 'revoked'
-  | 'idle-timeout'
-  | 'handshake-timeout'
-  | 'admission-timeout'
-  | 'pair-replaced'
-  | 'gateway-dispose'
-  | 'invalid-frame'
-  | 'request-failed'
-  | 'refused';
-export interface CallChannelDiagnostic {
-  channelId: string;
-  route: 'connect' | 'lan';
-  phase: 'channel-close' | 'abandoned-open-cleanup' | 'hangup-request';
-  trigger: CloseTrigger | 'request-cancelled' | 'device-command';
-  callId?: string;
-}
-function appVersionHeader(input: Record<string, unknown>): Record<string, string> {
-  const version = input['appVersion'];
-  return typeof version === 'string' && version.length <= 32 && /^[0-9A-Za-z.+-]+$/u.test(version)
-    ? { [APP_VERSION_HEADER]: version }
-    : {};
-}
-
 let nextCallChannel = 0;
 
 type DeviceSignIn = (
@@ -167,6 +142,9 @@ export function createEncryptedGateway(options: {
     };
     const streams = new Map<string, WebSocket>();
     const requests = new Map<string, () => void>();
+    const revoked = () => close('revoked');
+    let departed: (() => void) | undefined;
+    let sealed = false;
     let videoBinding: LocalVideoBinding | undefined;
     let videoPending = 0;
     const observedCalls = new Set<string>();
@@ -228,6 +206,7 @@ export function createEncryptedGateway(options: {
     const close = (trigger: CloseTrigger) => {
       if (closed) return;
       closed = true;
+      departed?.();
       closeTrigger = trigger;
       if (observedCalls.size === 0 && callPending > 0) diagnostic('channel-close', trigger);
       for (const callId of observedCalls) diagnostic('channel-close', trigger, callId);
@@ -267,7 +246,7 @@ export function createEncryptedGateway(options: {
     negotiating++;
     changed();
     const send = (value: unknown): boolean => {
-      if (closed || socket.readyState !== WebSocket.OPEN) return false;
+      if (closed || sealed || socket.readyState !== WebSocket.OPEN) return false;
       try {
         for (const frame of channel.send(JSON.stringify(value))) {
           if (socket.bufferedAmount + frame.length > QUEUE_LIMIT) {
@@ -570,6 +549,22 @@ export function createEncryptedGateway(options: {
           callPending--;
         });
     };
+    const unpair = (id: string) => {
+      departed = options.pairing.unpair(deviceId!, revoked);
+      for (const stream of streams.values()) stream.terminate();
+      for (const cancel of requests.values()) cancel();
+      streams.clear();
+      requests.clear();
+      send({
+        type: 'response',
+        id,
+        status: 200,
+        contentType: 'application/json',
+        body: Buffer.from(JSON.stringify({ revoked: true })).toString('base64'),
+      });
+      sealed = true;
+      setTimeout(() => close('unpaired'), UNPAIR_DEADLINE).unref();
+    };
     const forward = (input: Record<string, unknown>) => {
       const id = field(input, 'id'),
         path = field(input, 'path'),
@@ -599,6 +594,7 @@ export function createEncryptedGateway(options: {
         /\/(?:computer|browser|voice|direct)(?:\/|$)/u.test(path)
       )
         throw new Error('remote-access/denied');
+      if (isUnpair(path, method) && !credential?.startsWith('member.')) return unpair(id);
       if (path === `/botharness-device${LOCAL_VIDEO_PATH}`) return video(id, input);
       if (path === `/botharness-device${VOICE_CALL_PATH}`) return call(id, input);
       if (path === `/botharness-device${DIRECT_PATH}`) return direct(id, input);
@@ -645,7 +641,7 @@ export function createEncryptedGateway(options: {
                 body: Buffer.concat(chunks).toString('base64'),
               });
           });
-          response.on('error', () => close('request-failed'));
+          response.on('error', () => sealed || close('request-failed'));
         },
       );
       const cancel = () => upstream.destroy();
@@ -822,7 +818,7 @@ export function createEncryptedGateway(options: {
         encrypted++;
         changed();
         deviceId = admission.device.id;
-        detach = options.pairing.attachStream(deviceId, () => close('revoked'));
+        detach = options.pairing.attachStream(deviceId, revoked);
         if (options.direct && options.route !== 'lan') {
           directIce = options.directIce?.(iceRoute) ?? DEFAULT_PRIVATE_ICE;
           send({ type: 'admitted', directIce });
@@ -892,6 +888,7 @@ export function createEncryptedGateway(options: {
     let queued = 0,
       queuedBytes = 0;
     socket.on('message', (data, binary) => {
+      if (sealed) return;
       try {
         if (binary) return close('invalid-frame');
         lastMessage = Date.now();
@@ -908,7 +905,7 @@ export function createEncryptedGateway(options: {
           const input = record(JSON.parse(result.message));
           operations = operations
             .then(async () => {
-              if (!closed) {
+              if (!closed && !sealed) {
                 const credit = input['credit'];
                 if (
                   credit !== undefined &&

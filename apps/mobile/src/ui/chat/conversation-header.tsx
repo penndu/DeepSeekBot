@@ -15,13 +15,7 @@ import { WorkingStatus } from './working-status';
 import { ChatTitle } from './chat-title';
 import { runningSessionCount } from '../../host/session-stop';
 import { HeaderActionGroup, HeaderBackButton, titleChipFill } from './header-chrome';
-import {
-  barLabelStyle,
-  barLabelProps,
-  glassHeader,
-  headerIslands,
-  headerControlHeight,
-} from './native-header';
+import { barLabelStyle, barLabelProps, headerIslands, headerControlHeight } from './native-header';
 import { swipeEntry } from '../shell/swipe-entry';
 import { capsuleRadius } from '../design/large-text-fallback';
 import { pressTint, type useDesignTheme } from '../design/theme';
@@ -35,7 +29,7 @@ import type { useConversationMessageState } from './conversation-message-actions
 import type { useConversationRowRendering } from './conversation-rows';
 import type { useConversationDraft } from './conversation-composition';
 import type { useConversationTimelineRows } from './conversation-timeline';
-import type { ConversationPresentation } from './conversation-screen';
+import { systemGlass } from '../surface/system-surface';
 
 export function useConversationProfile({
   focused,
@@ -48,7 +42,6 @@ export function useConversationProfile({
   setProfileOpen,
   prepareProfile,
   stackRoot,
-  closePresentation,
   source,
   messageState,
   rowRendering,
@@ -63,7 +56,6 @@ export function useConversationProfile({
   setProfileOpen: Dispatch<SetStateAction<boolean>>;
   prepareProfile: () => void;
   stackRoot: boolean;
-  closePresentation: ConversationPresentation['onClose'] | undefined;
   source: ReturnType<typeof useConversationSource>;
   messageState: Pick<
     ReturnType<typeof useConversationMessageState>,
@@ -107,7 +99,7 @@ export function useConversationProfile({
   useLayoutEffect(() => {
     if (missingGroup && focused) Keyboard.dismiss();
   }, [missingGroup, focused]);
-  const backToChats = () => (closePresentation ? closePresentation() : router.dismissTo('/'));
+  const backToChats = () => router.dismissTo('/');
   const profileTravel = useSharedValue(0);
   const canGoBack = !stackRoot && router.canGoBack();
   const botDmName =
@@ -155,7 +147,7 @@ export function useConversationProfile({
       disabled={!saved || hostRefused}
       onPress={press}
       style={({ pressed }) => ({
-        minHeight: glassHeader ? headerControlHeight(theme) : theme.touch,
+        minHeight: systemGlass() ? headerControlHeight(theme) : theme.touch,
         flexShrink: 1,
         flexDirection: 'row',
         alignItems: 'center',
@@ -321,15 +313,15 @@ export function conversationHeader({
       space.x5 * 2 -
       theme.touch -
       headerGap * 2 -
-      (ios && glassHeader && canOpenProfile && placeCall !== undefined
+      (ios && systemGlass() && canOpenProfile && placeCall !== undefined
         ? theme.touch * 2
         : (theme.touch +
             (ios ? Math.min(space.x3, Math.max(0, (theme.fontScale - 1) * space.x3)) : 0)) *
           (canOpenProfile && placeCall !== undefined ? 2 : 1)) -
-      (ios && glassHeader ? space.x4 * 2 : 0),
+      (ios && systemGlass() ? space.x4 * 2 : 0),
   );
   const nativeHeaderRow =
-    ios && glassHeader ? (
+    ios && systemGlass() ? (
       <ChatHeaderRow
         title={title}
         back={tabRoot ? undefined : { label: t.back, testID: 'chat-back-button', onPress: leave }}

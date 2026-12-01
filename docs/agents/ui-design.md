@@ -33,7 +33,7 @@ Desktop style literals, viewport breakpoints and motion are enforced by [UI rule
 
 Use the shared primitives in the [desktop/Web component catalogue](../../packages/client/src/client/ds/README.md), enforced by [UI rule 7](../../scripts/check-ui-rules.mjs). Review whether differently named components duplicate a catalogue primitive.
 
-Settings-row slots and primary actions within one dialog are enforced by [UI rule 11](../../scripts/check-ui-rules.mjs). Review descriptions at large text sizes and verify one primary action per surface, including actions added by separate components or runtime data.
+Settings-row slots, descriptions of at most two lines and primary actions within one dialog are enforced by [UI rule 11](../../scripts/check-ui-rules.mjs). Review descriptions at large text sizes and verify one primary action per surface, including actions added by separate components or runtime data.
 
 ## Large text
 
@@ -84,6 +84,8 @@ Approval, question, grant and other request cards in a chat, Activity or compani
 - **One row gap.** The heading, subject, warnings, notes and the action group are separated by one gap: `space.x3` (8px) on desktop and Web and `space.x4` (12px) on native cards. A nested group inside the card, such as a sentence above its command, repeats the same gap rather than a tighter one.
 - **Nested blocks line up.** A well such as a command, diff or option list keeps its own inner padding, but its outer edge sits on the content inset. A primitive used as a row, such as the clickable summary `Button`, resets its padding with `paddingBlock`/`paddingInline`: StyleX resolves by property specificity, so a `padding` shorthand in `xstyle` loses to the primitive's own longhand.
 - **Reading order.** Heading and state, then the subject (sentence and command or file), then irreversible effects and risks the Human must read before choosing, then the outcome, and the actions last. Context the Human can look up (rule scope, Host access, working folder, origin) goes behind the info icon or Details, not in a caption line on the card. Nothing sits above the card.
+
+A request whose content has a familiar form uses it: an email as a letter, an event with a date block, a chat message as a message, a Skill with what it brings, a site as an address bar. Icons, names and origin come from the Host, and an unknown action keeps the general card ([#5902](../decisions/approvals.md#request-scenes)).
 
 [UI rule `xstyleShorthand`](../../scripts/check-ui-rules.mjs) rejects a `padding` or `margin` shorthand in a style passed through `xstyle`. Review the rest with a rendered card: measure that row edges and gaps match in both themes.
 

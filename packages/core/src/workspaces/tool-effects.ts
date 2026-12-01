@@ -73,6 +73,7 @@ export const FIRST_PARTY_TOOL_EFFECTS = {
   cloud_work: send,
   connector_catalog: read,
   connector_request: { ...write, authority: 'management' },
+  im_connect: write,
   [COMPOSIO_EXECUTE_TOOL]: (args: unknown) => (composioBatchSends(args) ? send : write),
   computer_click: computerAct,
   computer_get_desktop_state: computerRead,
@@ -257,9 +258,11 @@ export type ToolApprovalContext =
       readonly explicitApproval: boolean;
       readonly legacyProtected: boolean;
       readonly device: boolean;
-      readonly standingRule: 'none' | 'ordinary' | 'explicit';
+      readonly standingRule: 'none' | 'ordinary' | 'explicit' | 'connector';
       readonly reviewer: boolean;
       readonly rememberable: boolean;
+      readonly connector: boolean;
+      readonly delegated: boolean;
     };
 
 export interface ToolApprovalPath {
@@ -307,6 +310,19 @@ export function decideToolApproval(
   }
   const explicit =
     context.legacyProtected || context.explicitApproval || effects?.authority === 'management';
+  if (context.connector) {
+    const held = explicit || context.eachUse || context.device || context.delegated;
+    const decided = { rememberable: context.rememberable && !held, explicitRule: true };
+    if (!held && context.standingRule === 'connector')
+      return { ...decided, path: 'standing-rule', reason: 'saved-authorization' };
+    if (!held && context.reviewer)
+      return { ...decided, path: 'reviewer', reason: 'template-review' };
+    return {
+      ...decided,
+      path: 'human',
+      reason: explicit ? 'protected-operation' : 'human-required',
+    };
+  }
   const explicitRule = explicit || context.device;
   const rememberable = !context.eachUse || context.rememberable;
   if (!explicit && !context.eachUse && context.fullAccess)

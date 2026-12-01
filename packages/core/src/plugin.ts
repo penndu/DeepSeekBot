@@ -1,3 +1,4 @@
+import type { HostConnectionHandle } from '@deepseek-ai/dsh-client-connection';
 import type { NativeSessions } from './features/sessions/host-sessions.js';
 import type { ReleaseInstaller } from './release/service.js';
 import * as diagnosticsFeature from './features/diagnostics/plugin.js';
@@ -242,7 +243,7 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
   ctx.effect(() => () => turnRefusals.clear(), 'botharness: refused Turn reasons');
   const tobCliInvocation = tobFeature.createCliInvocation();
   const sessionLive = new SessionLiveStreams();
-  const { engineHost, localEngines, followPresetEngines } = requireHostFeatureHook(
+  const { engineHost, localEngines, bindEngineHost } = requireHostFeatureHook(
     featureContributions,
     'subscriptionEngines',
   )(
@@ -357,7 +358,7 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
       { nativeSessions: () => hostNativeSessions, externalSessions },
     ),
   );
-  followPresetEngines();
+  bindEngineHost();
   const modelProviders = requireHostFeatureHook(featureContributions, 'modelProviders')(
     ctx,
     core,
@@ -777,7 +778,11 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
   );
 
   ctx.inject(['connection'], (connectionCtx) => {
-    const connection = (connectionCtx as unknown as { connection: HostFetchConnection }).connection;
+    const connection = (
+      connectionCtx as unknown as {
+        connection: HostFetchConnection & Pick<HostConnectionHandle, 'admit'>;
+      }
+    ).connection;
     forEachHostFeature(featureContributions, (hooks) =>
       hooks.subscriptionEngineRoute?.(connectionCtx, connection, {
         core,

@@ -194,6 +194,7 @@ export function SettingsRows({
 export interface SettingsSectionProps {
   readonly title?: ReactNode;
   readonly description?: ReactNode;
+  readonly info?: { readonly label: string; readonly text: string } | undefined;
   readonly action?: ReactNode;
   readonly portaled?: boolean;
   readonly rootRef?: Ref<HTMLElement> | undefined;
@@ -204,6 +205,7 @@ export interface SettingsSectionProps {
 export function SettingsSection({
   title,
   description,
+  info,
   action,
   portaled = false,
   rootRef,
@@ -221,9 +223,12 @@ export function SettingsSection({
       {title === undefined ? null : (
         <div {...stylex.props(styles.sectionHead)}>
           <div {...stylex.props(styles.sectionTitleLine)}>
-            <h3 id={`${id}-title`} {...stylex.props(styles.sectionTitle)}>
-              {title}
-            </h3>
+            <div {...stylex.props(styles.titleLine)}>
+              <h3 id={`${id}-title`} {...stylex.props(styles.sectionTitle)}>
+                {title}
+              </h3>
+              {info === undefined ? null : <InfoTip label={info.label} text={info.text} />}
+            </div>
             {action}
           </div>
           {description === undefined ? null : (

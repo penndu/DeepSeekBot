@@ -686,6 +686,7 @@ export class ChannelUserQuestions {
             this.#pending.delete(id);
             this.#publishAttention(pending.botSlug);
             this.#statusChanged(id, pending);
+            this.#observe(id, pending, 'answered');
           }
         } finally {
           pending.deciding = false;

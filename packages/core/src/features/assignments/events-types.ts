@@ -25,6 +25,7 @@ export interface AssignmentRow {
   model_group_id?: string | null;
   model_effort?: string | null;
   agent_preset?: string | null;
+  connector_ceiling_json?: string | null;
   archived_at?: string | null;
   created_at: string;
   updated_at: string;

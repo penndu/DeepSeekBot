@@ -26,7 +26,7 @@ export default function PairTailscaleScreen() {
         }
         header={
           params.mode === 'lan' ? null : (
-            <Text tone="muted">
+            <Text variant="support" tone="muted">
               {params.mode === 'private' ? t.pairChoice.privateHint : t.pairChoice.tailscaleHint}
             </Text>
           )

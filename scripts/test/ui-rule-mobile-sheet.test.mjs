@@ -120,7 +120,7 @@ describe('mobile sheet surface', () => {
           <>
             <Modal visible presentationStyle="pageSheet">{children}</Modal>
             <Modal visible presentationStyle="formSheet" backdropColor={theme.color.base} />
-            <Modal visible presentationStyle="pageSheet" backdropColor={systemSheetBackdrop()} />
+            <Modal visible presentationStyle="pageSheet" backdropColor={sheetFill('sheetModal')} />
             <Modal visible presentationStyle="overFullScreen" />
             <Modal visible presentationStyle="pageSheet" transparent={false} />
             <Modal visible presentationStyle="pageSheet" transparent />

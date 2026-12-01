@@ -4,11 +4,12 @@ import type {
   HostSessionProject,
 } from './host-sessions';
 import type { TurnTarget, SessionTurnModelSwitch } from './turn-target';
-import type { ToolEffects } from '../../core/src/workspaces/tool-effects';
+import type { ToolApprovalRequestCard } from './tool-approval-card';
 import type { BotPrimaryColor } from '../../core/src/bots/primary-color';
 import type { ChannelReplyPreviewMedia } from '../../core/src/channels/reply-preview';
 import type { SkillOwner } from '../../core/src/skills/entries';
 import type { PrivateAccessNoticeDetails } from './private-access-notice';
+import type { QuestionItem, UserQuestionStatus } from './user-question';
 
 export interface PromptSectionView {
   name: string;
@@ -700,14 +701,13 @@ export interface HumanAttentionPage {
   nextCursor?: string;
 }
 
-export interface ToolApprovalRequestCard {
-  effects?: ToolEffects;
-  toolName: string;
-  role: 'orchestrator' | 'assignment';
-  cwd: string;
-  input: string;
-  allowAlways?: boolean;
-}
+export type ConnectorSender =
+  | { kind: 'owner' | 'outside' | 'bot' | 'several' | 'unknown' }
+  | { kind: 'member'; name?: string; username?: string };
+
+export type ConnectorRequestOrigin =
+  | { kind: 'group' | 'dm' | 'external'; name?: string; sender?: ConnectorSender }
+  | { kind: 'ambiguous' | 'unknown'; sender?: ConnectorSender };
 
 export type ToolApprovalOutcome =
   | 'allowed-once'
@@ -716,30 +716,6 @@ export type ToolApprovalOutcome =
   | 'allowed-always-prefix'
   | 'allowed-always-all'
   | 'rejected';
-
-export interface QuestionOption {
-  label: string;
-  description?: string;
-}
-
-export interface QuestionItem {
-  id: string;
-  question: string;
-  detail?: string;
-  header?: string;
-  options?: QuestionOption[];
-  multiSelect?: boolean;
-}
-
-export interface QuestionAnswerItem {
-  id: string;
-  selected: string[];
-  custom?: string;
-}
-
-export interface QuestionAnswer {
-  answers: QuestionAnswerItem[];
-}
 
 export interface TimelineMessage {
   privateAccessNotice?: true;
@@ -768,7 +744,6 @@ export interface TimelinePage {
 }
 
 export type ToolApprovalStatus = 'pending' | 'expired' | 'stopped';
-export type UserQuestionStatus = 'pending' | 'submitted' | 'answered' | 'expired';
 
 export type UsagePeriod = 'today' | 'week' | 'month' | 'quarter';
 
@@ -916,6 +891,7 @@ export interface WireApprovalRule {
   revokedAt?: string;
   externalCreator?: WireApprovalActor;
   autoApprovedCount?: number;
+  connector?: import('./connector-rule.js').ConnectorRuleName;
 }
 
 export type WireApprovalCard = {
@@ -996,5 +972,16 @@ export type {
   WireProfileActivity,
   WireRosterSnapshot,
   WireTeamMode,
+  WireMemberEnginePolicy,
   WireWorkspaceGrant,
 } from './management-wire';
+
+export type {
+  QuestionAnswer,
+  QuestionAnswerItem,
+  QuestionItem,
+  QuestionOption,
+  UserQuestionStatus,
+} from './user-question';
+export type { ToolApprovalRequestCard } from './tool-approval-card';
+export type { WireImConnectAccount, WireImConnectAccountResult } from './im-connect-account';

@@ -190,7 +190,7 @@ export function createChannelAppender({
     }
     if (channel === undefined) return once ? { status: 'missing' as const } : undefined;
     if (message.author.kind === 'bot')
-      humanAccess.current?.requireBotPost?.(message.author.slug, channel);
+      humanAccess.current?.requireBotPost?.(message.author.slug, channel, message);
     const stored = placementsById(id, [message.id]);
     const existing = projectRows(id, stored)[0];
     if (existing !== undefined) {

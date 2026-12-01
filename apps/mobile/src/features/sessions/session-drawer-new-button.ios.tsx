@@ -2,7 +2,6 @@ import { Button, Host, Label } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   buttonBorderShape,
-  buttonStyle,
   dynamicTypeSize,
   font,
   foregroundStyle,
@@ -10,24 +9,21 @@ import {
   lineLimit,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
+import { hostTheme } from '../../ui/design/material-tokens';
 import { useDesignTheme } from '../../ui/design/theme';
 import { space } from '../../ui/design/tokens';
-import { useLiquidGlass } from '../../ui/primitives/drawer-material';
+import { useLiquidGlass } from '../../ui/surface/liquid-glass';
+import { glassButton } from '../../ui/surface/glass-modifiers.ios';
 
 export function SessionDrawerNewButton({ label, onPress }: { label: string; onPress(): void }) {
   const theme = useDesignTheme();
   const glass = useLiquidGlass();
   return (
-    <Host
-      key={theme.scheme}
-      style={{ flex: 1, height: theme.touch }}
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
-    >
+    <Host key={theme.scheme} style={{ flex: 1, height: theme.touch }} {...hostTheme(theme)}>
       <Button
         onPress={onPress}
         modifiers={[
-          buttonStyle(glass ? 'glassProminent' : 'borderedProminent'),
+          glassButton(glass, 'prominent'),
           buttonBorderShape('roundedRectangle', theme.touch / 2),
           tint(theme.color.accent),
           dynamicTypeSize({ max: 'xxxLarge' }),

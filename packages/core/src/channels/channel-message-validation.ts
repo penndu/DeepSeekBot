@@ -13,7 +13,7 @@ import { isChannelManagementGrant } from '@botharness/host-protocol/management-g
 import { isChannelModelSwitch } from './model-switch.js';
 import { isChannelVoiceCallRecord } from './voice-call-record.js';
 import { isChannelAttachmentRef, isChannelClearedAttachment } from '../attachments/ref.js';
-import { privateRequestSchema } from '../credentials/contracts.js';
+import { privateInputCardSchema } from '@botharness/host-protocol/private-input';
 import { isTakeoverRequestCard, isTakeoverResolution } from '../takeover/contracts.js';
 import { PRIVATE_REFERENCE } from '../kernel/private-references.js';
 import { isValidChannelId } from './channel-record.js';
@@ -679,34 +679,12 @@ export function isChannelMessage(value: unknown): value is ChannelMessage {
       return false;
   }
   const privateRequest = message['privateInputRequest'];
-  if (privateRequest !== undefined) {
-    if (
-      typeof privateRequest !== 'object' ||
-      privateRequest === null ||
-      (message['author'] as ChannelMessageAuthor)?.kind !== 'bot'
-    )
-      return false;
-    const {
-      sessionId,
-      expiresAt,
-      replacesMessageId,
-      opaque,
-      decidedBy: _decidedBy,
-      ...declaration
-    } = privateRequest as Record<string, unknown>;
-    if (
-      (opaque !== undefined && typeof opaque !== 'boolean') ||
-      (sessionId === undefined
-        ? replacesMessageId === undefined
-        : typeof sessionId !== 'string' || sessionId.length === 0) ||
-      (replacesMessageId !== undefined &&
-        (typeof replacesMessageId !== 'string' || !/^[0-9a-f-]{36}$/.test(replacesMessageId))) ||
-      (expiresAt !== undefined &&
-        (typeof expiresAt !== 'string' || !Number.isFinite(Date.parse(expiresAt)))) ||
-      !privateRequestSchema.safeParse(declaration).success
-    )
-      return false;
-  }
+  if (
+    privateRequest !== undefined &&
+    ((message['author'] as ChannelMessageAuthor)?.kind !== 'bot' ||
+      !privateInputCardSchema.safeParse(privateRequest).success)
+  )
+    return false;
   const privateResolution = message['privateInputResolution'];
   if (privateResolution !== undefined) {
     if (

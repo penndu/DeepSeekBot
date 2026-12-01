@@ -1,4 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { Context } from '@deepseek-ai/cordis';
+import type { Agent } from '@deepseek-ai/dsh-agent';
+import { ToolCallId } from '@deepseek-ai/dsh-llm';
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools';
+import type { BotAgentSetup } from '../src/plugin-types.js';
 
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
@@ -9,9 +14,15 @@ import {
   createComposioClient,
   type ComposioClient,
 } from '../src/connectors/composio.js';
-import { connectorToolDenial, readOnlyTool } from '../src/connectors/policy.js';
-import { connectorAccessMap, connectorCatalogFor } from '../src/features/connectors/plugin.js';
-import { runConnectorCommand } from '../src/cli/cli-connectors.js';
+import { composioRead } from '../src/connectors/composio-reads.js';
+import { connectorToolDenial } from '../src/connectors/policy.js';
+import {
+  connectorAccessMap,
+  connectorCatalogFor,
+  mountConnectors,
+  runComposioInvocation,
+} from '../src/features/connectors/plugin.js';
+import { connectorCapabilities } from '../src/connectors/catalog.js';
 import { createTempRoot } from './helpers.js';
 
 function credentials() {
@@ -107,6 +118,325 @@ function setup(client: ComposioClient) {
 }
 
 describe('connector accounts and grants', () => {
+  it('limits a one-time Account Grant to its Session and consumes it without persisting it', async () => {
+    const { client } = fakeClient();
+    const { owner, store, service } = setup(client);
+    try {
+      const account = store.createAccount({
+        service: 'gmail',
+        label: 'Work',
+        externalId: 'ca_work',
+      });
+      store.updateAccount(account.accountId, { status: 'active' });
+      expect(await service.decideRequest('origin', 'call-1', 'once', async () => true)).toBe(true);
+      expect(await service.takeRequestDecision('different', 'call-1')).toBeUndefined();
+      expect(await service.takeRequestDecision('origin', 'call-1')).toBe('once');
+      expect(await service.takeRequestDecision('origin', 'call-1')).toBeUndefined();
+      service.grantOnce('ada', 'origin', account.accountId, 'write');
+      expect(service.forBot('ada')).toEqual([]);
+      expect(service.forBot('another', { sessionId: 'origin' })).toEqual([]);
+      expect(service.forBot('ada', { sessionId: 'different' })).toEqual([]);
+      const ceiling = [connectorCapabilities(account.accountId).read];
+      expect(service.forBot('ada', { sessionId: 'origin', ceiling })).toMatchObject([
+        { access: 'read' },
+      ]);
+      expect(service.forBot('ada', { sessionId: 'origin' })).toMatchObject([{ access: 'write' }]);
+      const complete = service.consumeOnce('ada', 'origin', new Set([account.accountId]));
+      expect(service.forBot('ada', { sessionId: 'origin' })).toEqual([]);
+      complete?.();
+      expect(store.grants('ada')).toEqual([]);
+      service.grant('ada', account.accountId, 'read');
+      expect(
+        service.forBot('ada', {
+          sessionId: 'origin',
+          ceiling: [
+            connectorCapabilities(account.accountId).read,
+            connectorCapabilities(account.accountId).write,
+          ],
+        }),
+      ).toMatchObject([{ access: 'read' }]);
+    } finally {
+      owner.close();
+    }
+  });
+
+  it('writes a permanent Account Grant only after a recorded persistent decision', async () => {
+    const { client } = fakeClient();
+    const { owner, store, service } = setup(client);
+    const effects: Array<() => void> = [];
+    try {
+      const account = store.createAccount({
+        service: 'gmail',
+        label: 'Work',
+        externalId: 'ca_work',
+      });
+      store.updateAccount(account.accountId, { status: 'active' });
+      const agent = { session: { id: 'requesting-session' } } as Agent;
+      const collect = (effect: () => () => void) => {
+        effects.push(effect());
+      };
+      const ctx = {
+        effect: collect,
+        on: vi.fn(),
+        tools: { guard: vi.fn() },
+        agents: { get: () => agent },
+      } as unknown as Context;
+      const setupAgent = vi.fn<(setup: BotAgentSetup) => () => void>(() => () => undefined);
+      const register = vi.fn<Context['tools']['register']>(() => () => undefined);
+      const agentCtx = { effect: collect, tools: { register } } as unknown as Context;
+      mountConnectors(
+        ctx,
+        { contributeBotAgentSetup: setupAgent, ownership: { resolve: vi.fn() } as never },
+        service,
+      );
+      setupAgent.mock.calls[0]![0](agentCtx, agent, { botSlug: 'ada', rootRole: 'orchestrator' });
+      const tool = register.mock.calls
+        .map(([definition]) => definition)
+        .find(({ name }) => name === 'connector_request');
+      if (tool === undefined) throw new Error('Connector request tool unavailable');
+      const args = { account_id: account.accountId, access: 'read', reason: 'Read the inbox' };
+      const run = async (id: string) => {
+        const callId = ToolCallId(id);
+        return tool.execute(args, {
+          callId,
+          rootCallId: callId,
+          agent,
+          name: tool.name,
+          arguments: args,
+          token: Symbol(id) as ToolRunContext['token'],
+          signal: new AbortController().signal,
+          deferContext() {},
+          concludeTurn() {},
+        });
+      };
+
+      expect(JSON.parse(String(await run('missing')))).toMatchObject({ granted: false });
+      await expect(
+        service.decideRequest(agent.session.id, 'rejected', 'once', async () => {
+          throw new Error('decision failed');
+        }),
+      ).rejects.toThrow('decision failed');
+      expect(JSON.parse(String(await run('rejected')))).toMatchObject({ granted: false });
+      expect(store.grants('ada')).toEqual([]);
+
+      await service.decideRequest(agent.session.id, 'confirmed', 'persistent', async () => true);
+      expect(JSON.parse(String(await run('confirmed')))).toMatchObject({ granted: true });
+      expect(store.grants('ada')).toMatchObject([{ accountId: account.accountId, access: 'read' }]);
+      expect(JSON.parse(String(await run('confirmed')))).toMatchObject({ granted: false });
+
+      const other = store.createAccount({
+        service: 'stripe',
+        label: 'Books',
+        externalId: 'ca_books',
+      });
+      store.updateAccount(other.accountId, { status: 'active' });
+      args.account_id = other.accountId;
+      await service.decideRequest(agent.session.id, 'stripe', 'persistent', async () => true);
+      const granted = JSON.parse(String(await run('stripe')));
+      expect(granted).toMatchObject({ granted: true, access: 'read' });
+      expect(granted.note).toContain('no reviewed reads');
+      expect(tool.description).toContain('no reviewed reads');
+    } finally {
+      for (const dispose of effects.reverse()) dispose();
+      owner.close();
+    }
+  });
+
+  it('clears one-time grants only for the Bot and account that is downgraded', () => {
+    const { client } = fakeClient();
+    const { owner, store, service } = setup(client);
+    try {
+      const [work, personal] = ['Work', 'Personal'].map((label) => {
+        const account = store.createAccount({ service: 'gmail', label, externalId: label });
+        store.updateAccount(account.accountId, { status: 'active' });
+        return account.accountId;
+      });
+      service.grant('ada', work!, 'write');
+      service.grantOnce('ada', 'a', work!, 'write');
+      service.grantOnce('ada', 'b', work!, 'read');
+      service.grantOnce('ada', 'a', personal!, 'read');
+      service.grantOnce('bea', 'c', work!, 'write');
+
+      service.grant('ada', work!, 'read');
+      expect(service.onceGrants('ada')).toEqual([{ accountId: personal, access: 'read' }]);
+      expect(service.onceGrants('bea')).toEqual([{ accountId: work, access: 'write' }]);
+      expect(service.forBot('ada', { sessionId: 'a' })).toEqual(
+        expect.arrayContaining([expect.objectContaining({ accountId: work, access: 'read' })]),
+      );
+    } finally {
+      owner.close();
+    }
+  });
+
+  it('consumes a Composio one-time grant for the selected account only', async () => {
+    const { client } = fakeClient();
+    const { owner, store, service } = setup(client);
+    const scope = { sessionId: 'requesting-session' };
+    try {
+      for (const [label, externalId] of [
+        ['Work', 'ca_work'],
+        ['Personal', 'ca_personal'],
+      ] as const) {
+        const account = store.createAccount({ service: 'gmail', label, externalId });
+        store.updateAccount(account.accountId, { status: 'active' });
+        service.grantOnce('ada', scope.sessionId, account.accountId, 'read');
+      }
+      const dispatched = vi.fn();
+      const invoke = (args: unknown) =>
+        runComposioInvocation({
+          service,
+          botSlug: 'ada',
+          scope,
+          approve: undefined,
+          execution: {
+            name: 'mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL',
+            arguments: args,
+            callId: ToolCallId('call'),
+            rootCallId: ToolCallId('call'),
+            token: Symbol('call') as ToolRunContext['token'],
+            signal: new AbortController().signal,
+          },
+          authorize: () => connectorAccessMap(service, 'ada', scope),
+          dispatch: async (claim) => {
+            const finish = claim();
+            dispatched();
+            finish?.();
+          },
+        });
+      await expect(
+        invoke({ tools: [{ tool_slug: 'GMAIL_LIST_THREADS', arguments: {} }] }),
+      ).rejects.toThrow('Select');
+      expect(dispatched).not.toHaveBeenCalled();
+      await invoke({
+        tools: [{ tool_slug: 'GMAIL_LIST_THREADS', arguments: { account: 'ca_personal' } }],
+      });
+      expect(service.forBot('ada', scope)).toMatchObject([{ label: 'Work' }]);
+      await invoke({
+        tools: [{ tool_slug: 'GMAIL_LIST_THREADS', arguments: { account: 'Work' } }],
+      });
+      expect(service.forBot('ada', scope)).toEqual([]);
+      expect(dispatched).toHaveBeenCalledTimes(2);
+    } finally {
+      owner.close();
+    }
+  });
+
+  it('previews a connector request for the card and lists one-time grants until revoked', () => {
+    const { client } = fakeClient();
+    const { owner, store, service } = setup(client);
+    try {
+      const own = store.createAccount({
+        service: 'gmail',
+        label: 'Ada mail',
+        externalId: 'ca_ada',
+        holderSlug: 'ada',
+      });
+      store.updateAccount(own.accountId, { status: 'active', identity: 'ada@example.com' });
+      expect(
+        service.requestPreview('ada', {
+          account_id: own.accountId,
+          access: 'read',
+          reason: 'Find the invoice',
+        }),
+      ).toEqual({
+        service: 'gmail',
+        name: 'Gmail',
+        access: 'read',
+        reason: 'Find the invoice',
+        account: {
+          accountId: own.accountId,
+          label: 'Ada mail',
+          identity: 'ada@example.com',
+          holder: 'bot',
+        },
+      });
+      expect(
+        service.requestPreview('ada', { service: 'notion', access: 'write', reason: 'Draft' }),
+      ).toEqual({ service: 'notion', name: 'Notion', access: 'write', reason: 'Draft' });
+      expect(service.requestedAccount({ service: 'gmail' })?.accountId).toBe(own.accountId);
+      const second = store.createAccount({
+        service: 'gmail',
+        label: 'Shared',
+        externalId: 'ca_shared',
+      });
+      store.updateAccount(second.accountId, { status: 'active' });
+      expect(service.requestedAccount({ service: 'gmail' })).toBeUndefined();
+      expect(
+        service.requestPreview('ada', { service: 'gmail', access: 'read', reason: '' }),
+      ).toEqual({ service: 'gmail', name: 'Gmail', access: 'read', reason: '' });
+      service.grantOnce('ada', 'session-1', second.accountId, 'read');
+      expect(service.onceGrants('ada')).toEqual([{ accountId: second.accountId, access: 'read' }]);
+      expect(service.onceGrants('grace')).toEqual([]);
+      service.grant('ada', second.accountId, undefined);
+      expect(service.onceGrants('ada')).toEqual([]);
+    } finally {
+      owner.close();
+    }
+  });
+
+  it('refuses the next tool call in a running Session after revoking one of two pinned accounts', async () => {
+    const { client } = fakeClient();
+    const { owner, store, service } = setup(client);
+    const effects: Array<() => void> = [];
+    try {
+      await service.setKey('ak_test_key_1234');
+      const accounts = ['work', 'personal'].map((label) => {
+        const entry = store.createAccount({ service: 'gmail', label, externalId: `ca_${label}` });
+        store.updateAccount(entry.accountId, { status: 'active' });
+        service.grant('ada', entry.accountId, 'write');
+        return entry;
+      });
+      const collect = (effect: () => () => void) => {
+        effects.push(effect());
+      };
+      const guard = vi.fn<Context['tools']['guard']>();
+      const ctx = { effect: collect, on: vi.fn(), tools: { guard } } as unknown as Context;
+      const setupAgent = vi.fn<(setup: BotAgentSetup) => () => void>(() => () => undefined);
+      const agent = { session: { id: 'assignment-ada' } } as Agent;
+      const plugin = vi.fn(() => ({ dispose: vi.fn() }));
+      const agentCtx = {
+        effect: collect,
+        plugin,
+        tools: { register: vi.fn() },
+      } as unknown as Context;
+      mountConnectors(
+        ctx,
+        { contributeBotAgentSetup: setupAgent, ownership: { resolve: vi.fn() } as never },
+        service,
+      );
+      const setup = setupAgent.mock.calls[0]![0];
+      const helper = { session: { id: 'helper-ada' } } as Agent;
+      setup(agentCtx, helper, { botSlug: 'ada', rootRole: 'assignment' });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(plugin).not.toHaveBeenCalled();
+      setup(agentCtx, agent, {
+        botSlug: 'ada',
+        rootRole: 'assignment',
+        connectorCeiling: accounts.map((account) => connectorCapabilities(account.accountId).read),
+      });
+      await vi.waitFor(() => expect(plugin).toHaveBeenCalledOnce());
+      const input = {
+        agent,
+        name: 'mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL',
+        arguments: {
+          tools: [{ tool_slug: 'GMAIL_LIST_THREADS' }],
+        },
+      } as Parameters<Parameters<Context['tools']['guard']>[0]>[0];
+      const dispatchGuard = guard.mock.calls[1]?.[0];
+      expect(dispatchGuard?.({ ...input, agent: helper })).toBeDefined();
+      expect(dispatchGuard?.(input)).toBeUndefined();
+      service.grant('ada', accounts[1]!.accountId, undefined);
+      expect(dispatchGuard?.(input)).toContain('changed');
+      expect(plugin).toHaveBeenCalledOnce();
+      await vi.waitFor(() => expect(plugin).toHaveBeenCalledTimes(2));
+      expect(dispatchGuard?.(input)).toBeUndefined();
+    } finally {
+      for (const dispose of effects.reverse()) dispose();
+      owner.close();
+    }
+  });
+
   it('stores the key, links an account, syncs it, grants it and pins the Bot session', async () => {
     const { client, calls } = fakeClient();
     const { owner, service, vault, changes } = setup(client);
@@ -322,13 +652,13 @@ describe('connector accounts and grants', () => {
 });
 
 describe('connector tool policy', () => {
-  it('classifies Composio tool slugs as read-only only when they only read', () => {
-    expect(readOnlyTool('GMAIL_FETCH_EMAILS', 'gmail')).toBe(true);
-    expect(readOnlyTool('GOOGLECALENDAR_EVENTS_LIST', 'googlecalendar')).toBe(true);
-    expect(readOnlyTool('GMAIL_SEND_EMAIL', 'gmail')).toBe(false);
-    expect(readOnlyTool('GMAIL_CREATE_EMAIL_DRAFT', 'gmail')).toBe(false);
-    expect(readOnlyTool('GITHUB_LIST_AND_DELETE', 'github')).toBe(false);
-    expect(readOnlyTool('NOTION_PAGE', 'notion')).toBe(false);
+  it('counts a Composio tool as a read only when it is on the reviewed list', () => {
+    expect(composioRead('GMAIL_FETCH_EMAILS', {})).toBe(true);
+    expect(composioRead('GOOGLECALENDAR_EVENTS_LIST', {})).toBe(true);
+    expect(composioRead('GMAIL_SEND_EMAIL', {})).toBe(false);
+    expect(composioRead('GMAIL_CREATE_EMAIL_DRAFT', {})).toBe(false);
+    expect(composioRead('GITHUB_LIST_AND_DELETE', {})).toBe(false);
+    expect(composioRead('NOTION_PAGE', {})).toBe(false);
   });
 
   it('allows discovery, gates execution by service and access, and refuses sandboxes', () => {
@@ -393,7 +723,11 @@ describe('connector catalog for a Bot', () => {
           label: 'Gmail',
         },
       ]);
-      expect(requestable.catalog.map((entry) => entry.service)).toEqual(['gmail', 'outlook']);
+      expect(requestable.catalog).toMatchObject([
+        { kind: 'app', service: 'google_workspace', connected: false },
+        { kind: 'app', service: 'gmail', connected: true, account_id: account.accountId },
+        { kind: 'app', service: 'outlook', connected: false },
+      ]);
       expect(requestable.next).toContain('connector_request');
       service.grant('ada', account.accountId, 'read');
       const granted = connectorCatalogFor(service, 'ada', true);
@@ -402,6 +736,13 @@ describe('connector catalog for a Bot', () => {
       ]);
       expect(granted.requestable).toEqual([]);
       expect(granted.next).toContain('COMPOSIO_MULTI_EXECUTE_TOOL');
+      expect(granted.mcp_servers).toMatchObject([
+        { kind: 'mcp', connected: false },
+        {},
+        {},
+        {},
+        {},
+      ]);
       expect(JSON.stringify(granted)).not.toContain('ak_test_key_1234');
     } finally {
       owner.close();
@@ -635,51 +976,5 @@ describe('Composio client', () => {
       { id: 'ca_2', service: 'notion', status: 'pending' },
       { id: 'ca_3', service: 'slack', status: 'expired' },
     ]);
-  });
-});
-
-describe('deepseekbot connector commands', () => {
-  const run = async (command: string, rest: string[], values = {}, stdin = '') => {
-    const calls: Array<[string, Record<string, unknown>]> = [];
-    await runConnectorCommand(
-      command as never,
-      rest,
-      values,
-      { readStdin: async () => stdin },
-      async () => async (method, payload) => {
-        calls.push([method, payload]);
-        return {};
-      },
-    );
-    return calls;
-  };
-
-  it('maps commands to bridge methods and reads the key from stdin', async () => {
-    expect(await run('connectors', [])).toEqual([['connectors', {}]]);
-    expect(await run('connector-key-set', [], { 'key-stdin': true }, 'ak_live_1\n')).toEqual([
-      ['connectorKeySet', { apiKey: 'ak_live_1' }],
-    ]);
-    expect(await run('connector-connect', ['gmail'], { label: 'Work' })).toEqual([
-      ['connectorConnect', { service: 'gmail', label: 'Work' }],
-    ]);
-    expect(await run('connector-grant', ['ada', 'acc'], { access: 'none' })).toEqual([
-      ['connectorGrantSet', { slug: 'ada', accountId: 'acc', access: null }],
-    ]);
-    expect(await run('connector-remove', ['acc'], { confirm: true })).toEqual([
-      ['connectorAccountRemove', { accountId: 'acc' }],
-    ]);
-    expect(await run('bot-connectors', ['ada'])).toEqual([['botConnectors', { slug: 'ada' }]]);
-    expect(await run('connector-search', ['crm'], { cursor: 'c2' })).toEqual([
-      ['connectorSearch', { query: 'crm', cursor: 'c2' }],
-    ]);
-    expect(await run('connector-search', [])).toEqual([['connectorSearch', { query: '' }]]);
-  });
-
-  it('refuses a key on the command line, a missing access and an unconfirmed removal', async () => {
-    await expect(run('connector-key-set', ['ak_live_1'])).rejects.toThrow('no positional');
-    await expect(run('connector-key-set', [])).rejects.toThrow('--key-stdin');
-    await expect(run('connector-grant', ['ada', 'acc'])).rejects.toThrow('--access');
-    await expect(run('connector-remove', ['acc'])).rejects.toThrow('--confirm');
-    await expect(run('connector-key-clear', [])).rejects.toThrow('--confirm');
   });
 });

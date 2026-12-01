@@ -15,7 +15,7 @@ import {
   type OperationalDatabaseModulePort,
   type OperationalDatabaseOwner,
 } from '../database/owner.js';
-import type { IdleCompactionRecord } from '../runtime/idle-compaction.js';
+import type { IdleCompactionRecord } from './idle-compaction.js';
 import type { SessionOwnership, SessionOwnershipRecord } from '../sessions/ownership.js';
 import type { DshSessionEvent } from '../sessions/source.js';
 import {

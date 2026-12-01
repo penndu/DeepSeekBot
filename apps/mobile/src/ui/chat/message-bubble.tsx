@@ -44,11 +44,13 @@ import {
   type MessageAttachment,
 } from '@botharness/host-client/conversation';
 import { SessionLinkChips, type SessionLinkNeed } from './session-link-chips';
+import type { ModelBrand } from '@botharness/host-client/shared/model-brand';
 import type { WireSessionLink } from '@botharness/host-protocol/wire';
 import type { RosterBot } from '@botharness/host-client/client';
 import type { ConversationPlayback } from '../../host/conversation-playback';
 import { spring } from '../design/motion';
 import { doubleTap, lift, motion, space } from '../design/tokens';
+import { bubbleTone } from '../design/resolve-theme';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { MessageBody } from './message-body';
 import { Text } from '../primitives/text';
@@ -155,10 +157,12 @@ export function BubbleBody({
   quote,
   onOpenSession,
   sessionLinkNeeds,
+  sessionLinkBrands,
   messageAccessibility,
 }: {
   onOpenSession?: OpenSessionLink | undefined;
   sessionLinkNeeds?: ReadonlyMap<string, SessionLinkNeed> | undefined;
+  sessionLinkBrands?: ReadonlyMap<string, ModelBrand> | undefined;
   messageAccessibility?: MessageAccessibility | undefined;
   quote?: ReactNode;
   onLayout?: ((event: LayoutChangeEvent) => void) | undefined;
@@ -175,7 +179,7 @@ export function BubbleBody({
   const theme = useDesignTheme();
   const backdrop = useContext(SendFlyBackdrop);
   const human = message.author === 'human';
-  const ink = human ? 'onAccent' : 'fg';
+  const surface = bubbleTone(theme, human);
   const { width: screen } = useWindowDimensions();
   const images = message.attachments.filter((attachment) => attachment.kind === 'image');
   const files = message.attachments.filter((attachment) => attachment.kind !== 'image');
@@ -213,7 +217,7 @@ export function BubbleBody({
       )}
       {files.length > 0 ? <MessageFiles files={files} human={human} onShare={onShare} /> : null}
       {message.card ? (
-        <Text variant="meta" tone={human ? ink : 'muted'} style={{ fontStyle: 'italic' }}>
+        <Text variant="meta" tone={human ? 'mine' : 'muted'} style={{ fontStyle: 'italic' }}>
           {t.card}
         </Text>
       ) : null}
@@ -235,6 +239,7 @@ export function BubbleBody({
           kind="sent"
           links={links}
           needs={sessionLinkNeeds}
+          brands={sessionLinkBrands}
           onOpen={(link) => onOpenSession(link, message.bot)}
         />
         {messageAccessibility !== undefined && !hasBody ? (
@@ -251,6 +256,7 @@ export function BubbleBody({
           kind="created"
           links={links}
           needs={sessionLinkNeeds}
+          brands={sessionLinkBrands}
           onOpen={(link) => onOpenSession(link, message.bot)}
         />
       </View>
@@ -264,8 +270,7 @@ export function BubbleBody({
         ...fill,
         ...(album ? { width, padding: 0, paddingHorizontal: 0, paddingVertical: 0 } : null),
         overflow: album || fill?.maxHeight !== undefined ? 'hidden' : 'visible',
-        backgroundColor:
-          backdrop !== undefined ? 'transparent' : human ? theme.color.accent : theme.color.surface,
+        backgroundColor: backdrop !== undefined ? 'transparent' : surface.fill,
         gap: album ? 0 : space.x2,
       }}
     >
@@ -280,7 +285,7 @@ export function BubbleBody({
               bottom: 0,
               left: 0,
               ...bubbleCorners(human, group),
-              backgroundColor: human ? theme.color.accent : theme.color.surface,
+              backgroundColor: surface.fill,
             },
             backdrop,
           ]}
@@ -490,7 +495,7 @@ function PressableBubble({
                 })}
         delayLongPress={motion.lift}
         android_ripple={{
-          color: pressTint(human ? theme.color.onAccent : theme.color.fg),
+          color: pressTint(bubbleTone(theme, human).ink),
           foreground: true,
         }}
         onPressIn={() => {
@@ -551,6 +556,7 @@ export const MessageBubble = memo(function MessageBubble({
   onInteractionStart,
   onOpenSession,
   sessionLinkNeeds,
+  sessionLinkBrands,
   readers = NO_READERS,
   bots = NO_BOTS,
   botName = (id) => id,
@@ -576,6 +582,7 @@ export const MessageBubble = memo(function MessageBubble({
   onInteractionStart?: () => void;
   onOpenSession?: OpenSessionLink | undefined;
   sessionLinkNeeds?: ReadonlyMap<string, SessionLinkNeed> | undefined;
+  sessionLinkBrands?: ReadonlyMap<string, ModelBrand> | undefined;
   readers?: readonly string[] | undefined;
   bots?: readonly RosterBot[] | undefined;
   botName?: (id: string) => string;
@@ -641,6 +648,7 @@ export const MessageBubble = memo(function MessageBubble({
       group={group}
       onOpenSession={onOpenSession}
       sessionLinkNeeds={sessionLinkNeeds}
+      sessionLinkBrands={sessionLinkBrands}
       messageAccessibility={messageAccessibility}
       onLayout={(event) =>
         setCompact(singleLine(event.nativeEvent.layout.height, theme.type.body.line, fontScale))

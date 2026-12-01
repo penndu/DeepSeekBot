@@ -201,6 +201,10 @@ vi.mock('../src/host/speech', () => ({
   useDictation: () => ({ state: { status: 'idle' }, mountRef: () => undefined }),
 }));
 
+vi.mock('../src/ui/surface/system-surface', async (original) => ({
+  ...(await original<typeof import('../src/ui/surface/system-surface')>()),
+  systemGlass: () => state.glassHeader,
+}));
 vi.mock('../src/ui/chat/native-header', mockNativeHeader);
 
 vi.mock('../src/ui/chat/chat-header-actions', mockChatHeaderActions);
@@ -463,23 +467,15 @@ describe('missing conversation navigation', () => {
   });
 });
 
-it('preloads inline chat without marking read or recording recents until it settles open', async () => {
+it('preloads a chat without marking read or recording recents until it settles open', async () => {
   const os = Platform.OS;
   Object.assign(Platform, { OS: 'android' });
   const place = focusConversation();
   container = document.createElement('div');
   root = createRoot(container);
-  const onClose = vi.fn(),
-    onNestedChange = vi.fn();
   const show = (active: boolean) =>
     act(async () =>
-      root!.render(
-        <ConversationScreen
-          place={place}
-          focus={undefined}
-          presentation={{ active, onClose, onNestedChange }}
-        />,
-      ),
+      root!.render(<ConversationScreen place={place} focus={undefined} active={active} />),
     );
   visibility.read.mockClear();
   visibility.recent.mockClear();
@@ -487,40 +483,14 @@ it('preloads inline chat without marking read or recording recents until it sett
     await show(false);
     expect(visibility.read.mock.calls.every(([node]) => node === null)).toBe(true);
     expect(visibility.recent.mock.calls.every(([node]) => node === null)).toBe(true);
-    expect(container.querySelector('header')).toBeNull();
     await show(true);
     expect(visibility.read.mock.calls.some(([node]) => node !== null)).toBe(true);
     expect(visibility.recent.mock.calls.some(([node]) => node !== null)).toBe(true);
-    await press(container, 'Header back');
-    expect(onClose).toHaveBeenCalledOnce();
     visibility.read.mockClear();
     visibility.recent.mockClear();
     await show(false);
     expect(visibility.read.mock.calls.every(([node]) => node === null)).toBe(true);
     expect(visibility.recent.mock.calls.every(([node]) => node === null)).toBe(true);
-  } finally {
-    Object.assign(Platform, { OS: os });
-  }
-});
-
-it('closes an inline deleted conversation through its recovery action', async () => {
-  const os = Platform.OS;
-  Object.assign(Platform, { OS: 'android' });
-  container = document.createElement('div');
-  root = createRoot(container);
-  const onClose = vi.fn();
-  try {
-    await act(async () =>
-      root!.render(
-        <ConversationScreen
-          place={{ kind: 'dm', slug: 'gone' }}
-          focus={undefined}
-          presentation={{ active: true, onClose, onNestedChange: () => {} }}
-        />,
-      ),
-    );
-    await press(container, t.backToChats);
-    expect(onClose).toHaveBeenCalledOnce();
   } finally {
     Object.assign(Platform, { OS: os });
   }

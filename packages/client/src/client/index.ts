@@ -24,6 +24,7 @@ import { bindBotAppearance } from './bot-color-scheme.js';
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client';
 import { setWorkShortcutNotice } from './keyboard-settings.js';
 import { createElement } from 'react';
+import { provideComputerSetupDiagnostics } from './connection-diagnostics.js';
 import { bindTobPresentation } from './tob-presentation.js';
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store';
 import { registerWorkspaceShortcuts, migrateWorkShortcut } from './workspace-shortcuts.js';
@@ -42,7 +43,6 @@ import type {} from '@deepseek-ai/dsh-api-workspace-controller/client';
 import type {} from '@deepseek-ai/dsh-api-session-controller/client';
 import type { SessionId } from '@deepseek-ai/dsh-session/types';
 
-import { DEFAULT_SETTINGS_PINS } from '@botharness/host-client/shared/bot-mode-settings';
 import {
   fullClientLocator,
   privateInputLocator,
@@ -54,7 +54,6 @@ import { createFileOpenPreferences } from './file-open-preferences.js';
 import { createActions, type BridgeActions } from './actions.js';
 import { ProviderAppSetup } from './provider-app-setup.js';
 import { BotModePrefs } from './bot-mode-prefs.js';
-import type { SettingsPins } from './settings-home.js';
 import {
   BotSessionFolders,
   mountBotFolderProjection,
@@ -124,7 +123,6 @@ import {
 } from './bridge.js';
 import { listBots } from '@botharness/host-client/bots';
 import { observeResource } from './messaging-defaults-live.js';
-import type { CompanionSource } from './live-snapshots.js';
 import { sessionBotReference } from './mentions.js';
 import { en, LOCALE_NS, zh } from './locale.js';
 import { browserSystemMotionSource, mountMotionPolicyAttribute } from './motion-preference.js';
@@ -137,7 +135,7 @@ import { store } from './store.js';
 import { WindowCompanions } from './window-companions.js';
 import { WindowCompanionsView } from './window-companions-view.js';
 
-import { mountClientRoster } from './client-live.js';
+import { mountClientRoster, prepareClientLive } from './client-live.js';
 import { registerNativeSessionModelSwitch } from './native-session-model-switch.js';
 import { panelInfoOf, registerClientPanels } from './client-panel-registration.js';
 import { registerClientSettings } from './client-settings-registration.js';
@@ -164,9 +162,9 @@ export const inject = [
 ];
 
 export const PANEL_ID = 'botharness' as MainPanelId;
-
 export function apply(ctx: ClientContext): void {
   const member = memberPage();
+  const live = prepareClientLive(ctx, () => companion.reconnect());
   ctx.effect(() => clearConversationDrafts);
   ctx.effect(() => {
     if (typeof window === 'undefined' || member) return () => {};
@@ -280,12 +278,11 @@ export function apply(ctx: ClientContext): void {
   const setupRpc = connectionRpc(ctx);
   if (setupRpc) actions.appSetup = new ProviderAppSetup(setupRpc);
   recordRemoteHosts((event, properties) => actions.telemetryEvent(event, properties));
-  let companionSource: ((url: string) => CompanionSource) | undefined;
   const companion = new WindowCompanions({
     storage,
     exists: (botId) => botExists(call, botId),
     context: profileContext,
-    source: (url) => companionSource?.(url) ?? new EventSource(url),
+    source: live.companionSource,
     update: async (value) => {
       const response = await fetch('./api/botharness/companion', {
         method: 'POST',
@@ -368,6 +365,8 @@ export function apply(ctx: ClientContext): void {
             ctx.locale,
             desktopNotifications,
             shortcutBindings,
+            prefs.device,
+            companion,
           ),
     'botharness: selected-Client settings control',
   );
@@ -403,13 +402,6 @@ export function apply(ctx: ClientContext): void {
     ),
   );
   const botSettingsSections = botSettingsSectionSource(ctx);
-  const settingsPins: SettingsPins = {
-    getSnapshot: () => prefs.source.getSnapshot().settingsPins ?? DEFAULT_SETTINGS_PINS,
-    subscribe: (listener) => prefs.source.subscribe(listener),
-    set: (pins) => {
-      prefs.setSettingsPins(pins);
-    },
-  };
   const quickSwitcherSettings: QuickSwitcherSettings = {
     search: (query) =>
       searchSettings(
@@ -437,7 +429,7 @@ export function apply(ctx: ClientContext): void {
           call,
           sections: botSettingsSections,
           environments: member ? undefined : remoteHosts(t),
-          pins: member ? undefined : settingsPins,
+          pins: member ? undefined : prefs.pins,
         }),
         children: {
           'botharness.settings.section': { kind: 'list', scope: 'root' },
@@ -604,6 +596,7 @@ export function apply(ctx: ClientContext): void {
       botSettings.open(BOT_SETTINGS_SECTIONS.shortcuts);
     }),
   );
+  provideComputerSetupDiagnostics(ctx, t);
   ctx.provide('channelSidebar', channelSidebar);
   ctx.provide('botharnessResourceObserver', (resource, refresh) =>
     observeResource(resource, refresh, 10_000, 60_000, true),
@@ -796,10 +789,7 @@ export function apply(ctx: ClientContext): void {
     member,
     storage,
     remapSortModes: (mapping) => prefs.remapSectionSortModes(mapping),
-    setCompanionSource(source) {
-      companionSource = source;
-      companion.reconnect();
-    },
+    setCompanionSource: live.setCompanionSource,
   });
   ctx.effect(() => {
     let stopped = false;

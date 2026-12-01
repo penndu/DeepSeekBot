@@ -1,6 +1,6 @@
 import { Stack, useGlobalSearchParams, usePathname } from 'expo-router';
 import { useMemo, useRef, type ReactNode } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { CreationEntrySource } from '../../host/bot-creation-entry';
@@ -13,6 +13,7 @@ import { SheetScreen } from '../primitives/sheet-screen';
 import { StepBar } from '../primitives/step-bar';
 import { CreationContext, CreationLeaveContext, useCreationModel } from './create-bot-screen';
 import { useCreationDraftGuard } from './creation-draft-guard';
+import { sheetFill } from '../surface/system-surface';
 
 export type CreationModel = ReturnType<typeof useCreationModel>;
 
@@ -60,7 +61,7 @@ function CreationFlowOwner({
   );
   const reducedMotion = useReducedMotion();
   const { theme, bar, exit, mounted, pairedMount, slowMount } = model;
-  const page = Platform.OS === 'ios' ? 'transparent' : theme.overlay.fill;
+  const page = sheetFill('sheet', theme);
   return (
     <CreationContext.Provider value={model}>
       <CreationLeaveContext.Provider value={leave}>

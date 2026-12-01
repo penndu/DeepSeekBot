@@ -30,6 +30,7 @@ import {
   tint,
 } from '@expo/ui/swift-ui/modifiers';
 import { View } from 'react-native';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { accountActionIcon, space } from '../design/tokens';
 import { useStrings } from '../strings';
@@ -43,7 +44,7 @@ export function AccountPanel(props: AccountPanelProps) {
   const row = [listRowBackground(theme.layer.raised.fill)];
   return (
     <View style={{ flex: 1 }}>
-      <Host style={{ flex: 1 }} colorScheme={theme.scheme} seedColor={theme.color.accent}>
+      <Host style={{ flex: 1 }} {...hostTheme(theme)}>
         <Form testID="account-hosts" modifiers={[scrollContentBackground('hidden')]}>
           <Section title={t.pairAccount.title} modifiers={row}>
             <HStack spacing={space.x3}>

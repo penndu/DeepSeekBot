@@ -1,9 +1,10 @@
 import { use, useState } from 'react';
-import { Pressable, useWindowDimensions, View, type ViewInstance } from 'react-native';
+import { useWindowDimensions, View, type ViewInstance } from 'react-native';
 import { Image } from 'expo-image';
 
 import type { HostClient } from '@botharness/host-client/client';
 import type { MessageAttachment } from '@botharness/host-client/conversation';
+import { Pressable } from '../primitives/press';
 import {
   imageReferenceKind,
   loadPreviewImage,
@@ -152,7 +153,7 @@ export function MemoryPreviewImage({
         </Pressable>
       ) : error ? (
         <View style={{ gap: space.x2 }}>
-          <Text selectable tone="muted">
+          <Text variant="support" selectable tone="muted">
             {t.memoryImageError(error)}
           </Text>
           {enabled ? (

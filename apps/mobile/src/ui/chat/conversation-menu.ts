@@ -36,6 +36,7 @@ export function conversationMenu(
         glyph: 'folder' as const,
         icon: 'folder' as const,
         label: `${t.deletion.move}: ${section.name}`,
+        section: { id: section.id, name: section.name },
         run: () => options.onMove(section.id),
       })),
     );
@@ -45,6 +46,7 @@ export function conversationMenu(
         glyph: 'folder',
         icon: 'folder',
         label: t.deletion.unsectioned,
+        section: { id: null, name: t.deletion.unsectioned },
         run: () => options.onMove(null),
       });
   }

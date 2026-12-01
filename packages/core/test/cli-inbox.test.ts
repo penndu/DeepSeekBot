@@ -909,6 +909,8 @@ describe('legacy Inbox CLI effect compatibility', () => {
         standingRule: 'none',
         reviewer: false,
         rememberable: true,
+        connector: false,
+        delegated: false,
       }).path,
     ).toBe('full-access');
   });

@@ -8,6 +8,7 @@ import { sheetStackHeader } from './sheet-header';
 import { useDesignTheme } from '../design/theme';
 import { SheetScreen } from './sheet-screen';
 import { profileRootHeader } from '../chat/profile-presentation';
+import { sheetFill } from '../surface/system-surface';
 
 export function SheetStack({
   children,
@@ -24,7 +25,6 @@ export function SheetStack({
   const screen = useNavigation();
   const insets = useSafeAreaInsets();
   const contentInsets = useMemo(() => ({ ...insets, top: 0 }), [insets]);
-  const system = Platform.OS === 'ios';
   const header = useMemo(() => sheetStackHeader(() => navigation.goBack()), [navigation]);
   if (fullScreen)
     return (
@@ -75,12 +75,12 @@ export function SheetStack({
         <Stack
           screenOptions={{
             header,
-            headerStyle: { backgroundColor: system ? 'transparent' : theme.overlay.fill },
+            headerStyle: { backgroundColor: sheetFill('sheet', theme) },
             headerTintColor: theme.color.fg,
             headerShadowVisible: false,
             headerBackButtonDisplayMode: 'minimal',
             headerBackTitle: t.back,
-            contentStyle: { backgroundColor: system ? 'transparent' : theme.overlay.fill },
+            contentStyle: { backgroundColor: sheetFill('sheet', theme) },
           }}
         >
           {children}

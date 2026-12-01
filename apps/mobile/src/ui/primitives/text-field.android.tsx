@@ -17,6 +17,7 @@ import {
   type TextInputSubmitEditingEvent,
   type ViewInstance,
 } from 'react-native';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { KeyboardFormNativeFocus } from './keyboard-form-context';
 import type { TextFieldProps } from './text-field';
@@ -123,12 +124,7 @@ export function TextField(props: TextFieldProps) {
         if (wrapper.current && focused.current) focus?.(wrapper.current, true);
       }}
     >
-      <Host
-        matchContents={{ vertical: true }}
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
-        ignoreSafeAreaKeyboardInsets
-      >
+      <Host matchContents={{ vertical: true }} {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
         <MaterialTextField
           ref={field}
           value={text}

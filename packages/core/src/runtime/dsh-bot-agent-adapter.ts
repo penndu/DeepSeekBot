@@ -1,8 +1,10 @@
+import type { ConnectorCapability } from '../kernel/grants.js';
 import type { RoutingGroupEngineMember } from '@botharness/host-protocol/subscription-engine';
 import type { AssignmentModeChoices } from '../features/assignments/loadout-parameter.js';
 import type { AgentFeatureContribution } from './agent-feature-context.js';
 import type { DiagnosticEvents } from '../diagnostics/diagnostic-log.js';
 import type { ModelFreeTobCliInvocation } from './tob-cli-invocation.js';
+import type { DshAgentPresetHost } from '../workspaces/orchestrator-file-tools.js';
 import type { Context } from '@deepseek-ai/cordis';
 import type {
   Agent,
@@ -78,12 +80,7 @@ export interface DshAgentHost {
   get?(id: ReturnType<typeof SessionId>): Agent | undefined;
 }
 
-export interface DshAgentPresetHost {
-  mount(agentCtx: Context, id?: string): Promise<unknown>;
-  presetForSession?(session: Agent['session']): string | null | undefined;
-  composedPreset?(agentCtx: Context): string | undefined;
-  serviceFor?(agent: Agent, name: string): unknown;
-}
+export type { DshAgentPresetHost } from '../workspaces/orchestrator-file-tools.js';
 
 export interface DshBotAgentAdapterOptions {
   tobCliInvocation?: ModelFreeTobCliInvocation;
@@ -173,6 +170,7 @@ export interface DshBotEngines {
 export interface BotAgentSetupInfo {
   readonly botSlug: string;
   readonly rootRole: 'orchestrator' | 'assignment';
+  readonly connectorCeiling?: readonly ConnectorCapability[];
 }
 
 export interface DshDefaultModelHost {

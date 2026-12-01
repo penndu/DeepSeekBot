@@ -454,7 +454,11 @@ class BotRuntimeImplementation implements BotRuntime {
   }
 
   triageOpenCount(botSlug: string): number | undefined {
-    return this.#features.triageRunning.get(botSlug);
+    return this.#features.triageRunning.get(botSlug)?.size;
+  }
+
+  isTriagePending(botSlug: string, sourceEventId: string): boolean {
+    return this.#features.activityEvents.isTriagePending(botSlug, sourceEventId);
   }
 
   getAssignment(botSlug: string, sessionId: string): AssignmentDetail | undefined {

@@ -1,14 +1,14 @@
 import type { NativeDirectToolSpec } from '../../kernel/runtime-host.js';
 import { randomUUID } from 'node:crypto';
-import { DirectBotToolError } from '../../kernel/direct-bot-tool.js';
+import { DirectBotToolError, type DirectBotToolCall } from '../../kernel/direct-bot-tool.js';
 import type { PersonaBotRecord } from '../../bots/persona-bot.js';
 import type { PersonaBotRegistry } from '../../bots/registry.js';
 import type { ChannelRecord } from '../../channels/channel.js';
 import type { ChannelStore } from '../../channels/store.js';
-import { PRIVATE_INPUT_TOOLS } from '../../credentials/tool-contract.js';
+import { PRIVATE_INPUT_TOOLS } from '../../kernel/private-input-tools.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
 import type { HumanContext } from '../../humans/context.js';
-import { requireSourceEffects } from '../../purge/fence.js';
+import { requireSourceEffects } from '../../database/source-fence.js';
 import type {
   BotAgentAdapter,
   BotRuntime,
@@ -24,16 +24,7 @@ import type { createAssignmentReporting } from '../assignments/reporting.js';
 import type { TobCliRequestLease } from '../tob/cli-runtime.js';
 
 export type DirectBotToolSpec = NativeDirectToolSpec;
-
-export interface DirectBotToolCall {
-  callId: string;
-  tool: string;
-  args: Record<string, unknown>;
-  at: string;
-  durationMs: number;
-  outcome: 'ok' | 'error';
-  result: string;
-}
+export type { DirectBotToolCall } from '../../kernel/direct-bot-tool.js';
 
 const DIRECT_TOOL_CALL_LIMIT = 50;
 

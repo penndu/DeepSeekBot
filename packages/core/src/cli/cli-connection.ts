@@ -9,7 +9,7 @@ export const CONNECTION_COMMANDS = [
   {
     command: 'connection-host',
     description:
-      '<host-id> inspect/read-operation/read-previous-operation/remove/revoke-device/stop-route/sign-out/test-route/select-route/order-routes on --client-id; plan-* previews writes; mutations require --confirm; private stop requires --expected-route-revision from plan-stop-route; self-disconnection requires --handover <origin> or --confirm-disconnect',
+      '<host-id> inspect/read-operation/read-previous-operation/remove/revoke-device/stop-route/sign-out/test-route/select-route/order-routes on --client-id; plan-* previews writes; mutations require --confirm; private stop requires --expected-route-revision from plan-stop-route; self-disconnection requires --handover <origin> or --confirm-disconnect. LAN stop closes its sockets. Private peer connections may stay open; use revoke-device to disconnect a device on every route.',
   },
   { command: 'connection-clients', description: 'list online Clients for Remote Host connection' },
   {

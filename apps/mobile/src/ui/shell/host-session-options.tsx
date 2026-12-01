@@ -1,4 +1,5 @@
-import { FlatList, Pressable } from 'react-native';
+import { FlatList } from 'react-native';
+import { Pressable } from '../primitives/press';
 import { Sheet } from '../chat/sheet';
 import { segmentCorners } from '../design/segment-corners';
 import { useDesignTheme } from '../design/theme';

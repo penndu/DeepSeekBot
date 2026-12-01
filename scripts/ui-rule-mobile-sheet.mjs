@@ -133,8 +133,9 @@ function implicitWhite(file, ast) {
 }
 
 export function mobileSheetSurface(file, ast) {
-  if (PRIMITIVES.test(file)) return implicitWhite(file, ast);
-  return [...implicitWhite(file, ast), ...sheetBody(file, ast)];
+  const pages = implicitWhite(file, ast);
+  if (PRIMITIVES.test(file)) return pages;
+  return [...pages, ...sheetBody(file, ast)];
 }
 
 function sheetBody(file, ast) {

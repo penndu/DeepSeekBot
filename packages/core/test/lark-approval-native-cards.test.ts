@@ -1,3 +1,4 @@
+import { larkCardJson } from './lark-card-json.js';
 import { createBridgeMethods } from '../src/bridge/methods.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { expect, it, vi } from 'vitest';
@@ -11,6 +12,7 @@ it('an IM-only Bot can request native approval before anyone opens its Web DM', 
   expect(f.core.channels.get('dm-ada')).toBeUndefined();
   const call = f.repeat('im-only-first-call');
   await vi.waitFor(() => expect(f.cards).toHaveBeenCalled());
+  expect(larkCardJson(f.cards.mock.calls[0]![2])).toMatchSnapshot();
   const delivery = f.core.externalMessaging.approvals.snapshot('ada').deliveries[0]!;
   expect(f.core.channels.get('dm-ada')).toMatchObject({ botSlug: 'ada', name: 'Ada', type: 'dm' });
   await f.action(delivery.id, { action: 'rejected' });
@@ -346,6 +348,12 @@ it('native Session-wide authorizations notify but remain Web-only', async () => 
 
 it('an approval raised while the turn handles a bridged Lark group message goes to that group', async () => {
   const f = await fixture(false, true);
+  await f.core.externalMessaging.setGroupInteractions({
+    botSlug: 'ada',
+    bindingId: f.binding.id,
+    expectedRevision: 1,
+    enabled: true,
+  });
   const bridged = placeGroupSource(f.core, {
     channelId: 'dm-ada',
     fingerprint,
@@ -383,6 +391,12 @@ it('an approval raised while the turn handles a bridged Lark group message goes 
 
 it('an approval whose group card the provider refuses is retried in the DM and decided there', async () => {
   const f = await fixture(false, true);
+  await f.core.externalMessaging.setGroupInteractions({
+    botSlug: 'ada',
+    bindingId: f.binding.id,
+    expectedRevision: 1,
+    enabled: true,
+  });
   const bridged = placeGroupSource(f.core, {
     channelId: 'dm-ada',
     fingerprint,
@@ -413,6 +427,12 @@ it('an approval whose group card the provider refuses is retried in the DM and d
 
 it('an approval raised from a Lark group is decided in that group by a paired person, never by an unpaired member or from another chat', async () => {
   const f = await fixture(false, true);
+  await f.core.externalMessaging.setGroupInteractions({
+    botSlug: 'ada',
+    bindingId: f.binding.id,
+    expectedRevision: 1,
+    enabled: true,
+  });
   placeGroupSource(f.core, {
     channelId: 'dm-ada',
     fingerprint,

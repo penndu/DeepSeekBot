@@ -120,34 +120,25 @@ function header(searching: boolean) {
 }
 
 describe('Android Chats header', () => {
-  it.each([1, 2])('hosts the native search app bar at its own height at font scale %s', (scale) => {
+  it.each([1, 2])('opens search from the Search half at font scale %s', (scale) => {
     device.fontScale = scale;
     const view = document.createElement('div');
     view.innerHTML = renderToStaticMarkup(
-      <HomeHeader
-        environment={{ kind: 'all', key: 'all', title: 'All environments' }}
-        actions={<HeaderGlyph icon="search" active={false} />}
-        bar={
-          <ChatsSearchBar
-            placeholder="Search All environments"
-            busy={false}
-            results={[]}
-            onQuery={() => {}}
-            onExpanded={() => {}}
-            onPick={() => {}}
-          />
-        }
-      >
-        <div>Conversations</div>
-      </HomeHeader>,
+      <ChatsSearchBar
+        open={false}
+        placeholder="Search All environments"
+        busy={false}
+        results={[]}
+        onQuery={() => {}}
+        onExpanded={() => {}}
+        onPick={() => {}}
+      />,
     );
-    const resting = view.querySelector<HTMLElement>('[data-testid="home-header"]')!;
-    const bar = resting.querySelector<HTMLElement>('[data-testid="chats-search-bar"]')!;
-    expect(resting.querySelector('[data-symbol]')).toBeNull();
-    expect(Number.parseFloat(resting.style.minHeight)).toBe(
-      24 + Number.parseFloat(bar.style.height),
-    );
-    expect(Number.parseFloat(bar.style.height)).toBe(56 + 24 * (scale - 1) + 8);
+    const anchor = view.querySelector<HTMLElement>('[data-testid="chats-search-bar"]')!;
+    expect(anchor.style.position).toBe('absolute');
+    expect(Number.parseFloat(anchor.style.width)).toBe(56);
+    expect(Number.parseFloat(anchor.style.height)).toBe(56 + 24 * (scale - 1));
+    device.fontScale = 1;
   });
 
   it('keeps the environment and actions on one row at large text sizes', () => {

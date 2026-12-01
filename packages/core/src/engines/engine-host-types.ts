@@ -5,6 +5,7 @@ import type { RoutingGroupEngineMember } from '@botharness/host-protocol/subscri
 import type { Session } from '@deepseek-ai/dsh-session';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 
+import type { BrowserAccessFacts } from '../kernel/browser-access.js';
 import type { ClaudeQueryFactory } from './claude-engine.js';
 import type { CodexProcessOptions, CodexTransport } from './codex-engine.js';
 import type {
@@ -58,6 +59,7 @@ export interface EngineHostOptions {
     mode: EngineWorkspaceMode;
     capture(callId: string): EngineCliCall | undefined;
   }): Promise<{ env: EngineCliEnvironment; close(): Promise<void> }>;
+  memberEngineBlocked?(botSlug: string): boolean;
   requireAccountGrant?(botSlug: string, accountId: string): void;
   routingGroupEffort?(botSlug: string): string | undefined;
   inheritedChoice?(botSlug: string, role: EngineRole): ModelPresetEngine | undefined;
@@ -110,6 +112,7 @@ export interface LiveEngineSession {
   turn: TurnScope | undefined;
   stop: AbortController | undefined;
   closing: boolean;
+  policyRevoked?: true;
   approvals: number;
   recover: boolean;
   accountChecked: boolean;
@@ -155,7 +158,11 @@ export interface EngineToolApproval {
   toolName: string;
   input: Record<string, unknown>;
   reason?: string;
-  device?: { kind: 'computer' | 'browser'; authorizationScope?: () => string };
+  device?: {
+    kind: 'computer' | 'browser';
+    authorizationScope?: () => string;
+    browserAccess?: BrowserAccessFacts | undefined;
+  };
 }
 
 export interface EngineToolContext {

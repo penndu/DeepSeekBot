@@ -2,14 +2,18 @@ import { createHostFolder } from '@botharness/host-client/bot-settings';
 import { CREATE_FOLDER_PERMISSION } from '@botharness/host-client/new-folder';
 import { readTeamMode } from '@botharness/host-client/people';
 import { useMemo, useSyncExternalStore } from 'react';
+import type { HostCall } from '@botharness/host-client/host-answer';
 import type { HostClient } from '@botharness/host-client/client';
 
 const BOT_CREATION = ['bots.createPrivate', 'bots.createPublic'];
 
+export type MemberEngines = 'owner' | 'allowed' | 'blocked';
+
 type CreationPermissions = { bots: boolean; channels: boolean; people: boolean; folders: boolean };
 
-const creation = new WeakMap<HostClient, CreationPermissions>();
+const creation = new WeakMap<HostCall, CreationPermissions>();
 const members = new WeakSet<HostClient>();
+const enginePolicies = new WeakMap<HostCall, MemberEngines>();
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -21,9 +25,10 @@ export function markMemberClient(client: HostClient): void {
   members.add(client);
 }
 
-export async function refreshMemberPermissions(client: HostClient): Promise<void> {
+export async function refreshMemberPermissions(client: HostCall): Promise<void> {
   const {
     enabled,
+    memberEnginePolicy,
     viewer: { permissions, owner },
   } = await readTeamMode(client);
   const next = {
@@ -32,8 +37,12 @@ export async function refreshMemberPermissions(client: HostClient): Promise<void
     people: enabled && (owner || permissions.includes('dm.humans')),
     folders: owner || permissions.includes(CREATE_FOLDER_PERMISSION),
   };
+  const engines = owner ? 'owner' : memberEnginePolicy?.blocked === true ? 'blocked' : 'allowed';
+  const enginesChanged = enginePolicies.get(client) !== engines;
+  enginePolicies.set(client, engines);
   const previous = creation.get(client);
   if (
+    !enginesChanged &&
     previous?.bots === next.bots &&
     previous.channels === next.channels &&
     previous.people === next.people &&
@@ -46,6 +55,12 @@ export async function refreshMemberPermissions(client: HostClient): Promise<void
 
 export function useMemberCreationPermissions(client: HostClient | undefined) {
   return useSyncExternalStore(subscribe, () => (client ? creation.get(client) : undefined));
+}
+
+export function useMemberEngines(client: HostCall | undefined): MemberEngines | undefined {
+  return useSyncExternalStore(subscribe, () =>
+    client === undefined ? undefined : enginePolicies.get(client),
+  );
 }
 
 export function useCreateFolder(client: HostClient | undefined) {

@@ -1,5 +1,6 @@
 import { useState, type ReactElement, type ReactNode } from 'react';
 
+import { Button } from '../ds/button.js';
 import { Icon } from '../ds/icon.js';
 import { NavItem } from '../ds/nav-item.js';
 import { Note } from '../ds/note.js';
@@ -34,6 +35,7 @@ export function MembersSection({
   toolbar,
   aside,
   onInspect,
+  onManage,
 }: {
   t: BotHarnessTranslate;
   members: readonly TeamMember[];
@@ -46,6 +48,7 @@ export function MembersSection({
   toolbar?: ReactNode;
   aside?: ReactNode;
   onInspect(member: TeamMember): void;
+  onManage?(member: TeamMember): void;
 }): ReactElement {
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<string>();
@@ -113,6 +116,19 @@ export function MembersSection({
                 </Tag>
               )}
             </>
+          }
+          action={
+            onManage === undefined ? undefined : (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={t('team.members.manageNamed', { name: member.displayName })}
+                data-team-member-manage={member.username}
+                onClick={() => onManage(member)}
+              >
+                {t('team.members.manage')}
+              </Button>
+            )
           }
           data={{ 'data-team-member-detail': member.username }}
         >

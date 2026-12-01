@@ -9,6 +9,7 @@ const fixture = vi.hoisted(() => ({
     | undefined,
   icons: undefined as { default: object; selected: object } | undefined,
   drawerOpen: false,
+  chatHidden: false,
   menus: {} as Record<string, { key: string; label: string; glyph: string; run(): void }[]>,
   specs: [] as { tab: string; name: string; recent: object[]; actions: object[] }[],
   select: undefined as ((tab: string, id: string) => void) | undefined,
@@ -100,13 +101,10 @@ vi.mock('../src/host/profile-setup-prompt', () => ({
   useProfileSetupPrompt: () => ({ load: () => {}, prompt: () => {} }),
 }));
 vi.mock('../src/features/sessions/uikit-session-drawer', () => ({ uikitSessionDrawer: false }));
+vi.mock('../src/ui/shell/use-chat-tab-bar', () => ({
+  useChatHidesTabBar: () => fixture.chatHidden,
+}));
 vi.mock('../src/ui/shell/quick-action-routing', () => ({ useQuickActionRouting: () => () => {} }));
-vi.mock('../src/ui/shell/workspace-pager', () => ({
-  WorkspacePager: ({ children }: { children: ReactNode }) => children,
-}));
-vi.mock('../src/ui/shell/chats-sheet-root', () => ({
-  ChatsSheetRoot: ({ children }: { children: ReactNode }) => children,
-}));
 vi.mock('../src/ui/shell/activity-sheet-root', () => ({
   ActivitySheetRoot: ({ children }: { children: ReactNode }) => children,
 }));
@@ -119,8 +117,23 @@ afterEach(() => {
   fixture.pinned = undefined;
   fixture.icons = undefined;
   fixture.drawerOpen = false;
+  fixture.chatHidden = false;
   fixture.menus = {};
   interfacePreferences.setSessionsTab(false);
+});
+
+it('hides the native bar while a pushed conversation asks for it', async () => {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<BottomNavigation />));
+    expect(host.querySelector('ul')?.dataset['hidden']).toBe('false');
+    fixture.chatHidden = true;
+    await act(async () => root.render(<BottomNavigation key="next" />));
+    expect(host.querySelector('ul')?.dataset['hidden']).toBe('true');
+  } finally {
+    act(() => root.unmount());
+  }
 });
 
 it('renders five icon-only native tabs with the Pinned avatar right of Chats and </> for Sessions', async () => {

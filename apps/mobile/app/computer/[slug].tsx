@@ -1,5 +1,6 @@
 import { HostScope } from '../../src/host/host-scope';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { Pressable } from '../../src/ui/primitives/press';
 import { TextInput } from '../../src/ui/primitives/system-text';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -7,7 +8,6 @@ import {
   AppState,
   Keyboard,
   Platform,
-  Pressable,
   ScrollView,
   View,
   type ViewInstance,
@@ -214,13 +214,18 @@ function LegacyComputerScreen() {
               {message === undefined ? (
                 <>
                   <LoadingIndicator color={theme.color.muted} />
-                  <Text tone="muted" style={{ marginTop: space.x4 }}>
+                  <Text variant="support" tone="muted" style={{ marginTop: space.x4 }}>
                     {t.computerLoading}
                   </Text>
                 </>
               ) : (
                 <>
-                  <Text accessibilityRole="alert" tone="muted" style={{ textAlign: 'center' }}>
+                  <Text
+                    variant="support"
+                    accessibilityRole="alert"
+                    tone="muted"
+                    style={{ textAlign: 'center' }}
+                  >
                     {explicit && desktopNotice !== undefined ? desktopNotice : message}
                   </Text>
                   {explicit && !revoked ? (
