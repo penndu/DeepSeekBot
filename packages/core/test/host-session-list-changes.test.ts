@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { createSessionListChanges } from '../src/features/sessions/session-list-changes.js';
+import { deferred } from './deferred.js';
 import { alice, bob, fixture } from './team-bot-visibility-fixtures.js';
 
 const row = (sessionId: string, extra: Record<string, unknown> = {}) => ({
@@ -242,4 +243,98 @@ it('carries the creation time on rows and each Bot identity in the source option
       ]),
     },
   });
+});
+
+it.each([
+  ['transferred', undefined],
+  ['transferred', 'work'],
+  ['private', undefined],
+] as const)(
+  'lists only the Sessions a member may still see once titles are ready: %s, search %s',
+  async (change, search) => {
+    const entered = deferred<void>();
+    const release = deferred<void>();
+    const f = fixture({
+      nativeSessions: {
+        list: async () => [
+          row('first', { updatedAt: 5 }),
+          row('second', { updatedAt: 4 }),
+          row('kept', { updatedAt: 3 }),
+        ],
+        read: vi.fn(),
+        isRoot: vi.fn(),
+        send: vi.fn(),
+        answer: vi.fn(),
+        searchHumanMessages: async () => new Set<string>(),
+      } as never,
+      readSessionTitles: async (ids: readonly string[]) => {
+        entered.resolve();
+        await release.promise;
+        return new Map(ids.map((id) => [id, `Title work ${id}`]));
+      },
+    });
+    f.registry.create({ slug: 'kept-bot', displayName: 'Kept', ownerHumanId: alice.humanId });
+    for (const [id, slug] of [
+      ['first', 'alice-bot'],
+      ['second', 'alice-bot'],
+      ['kept', 'kept-bot'],
+    ] as const)
+      f.ownership.claim({ sessionId: id, botSlug: slug, rootRole: 'orchestrator', at: '2026-12' });
+    const list = () =>
+      f.bridge(alice).sessionList({
+        queryVersion: 1,
+        limit: 2,
+        ...(search === undefined ? {} : { search }),
+      });
+    const pending = list();
+    await entered.promise;
+    if (change === 'transferred')
+      f.db.transaction((db) =>
+        db
+          .prepare(
+            "UPDATE persona_bots SET owner_human_id = 'bob', body = json_set(body, '$.ownerHumanId', 'bob') WHERE slug = 'alice-bot'",
+          )
+          .run(),
+      );
+    else f.channels.getOrCreateDm(bob, 'alice-bot', 'alice-bot');
+    release.resolve();
+    const answer = await pending;
+    expect(answer).toMatchObject({ ok: true, value: { sessions: [{ sessionId: 'kept' }] } });
+    expect(answer).toEqual(await list());
+    expect(JSON.stringify(answer)).not.toMatch(/first|second|alice-bot|nextCursor/u);
+  },
+);
+
+it('keeps every row and the page cursor when a member’s access does not change', async () => {
+  const f = fixture({
+    nativeSessions: {
+      list: async () => [row('first', { updatedAt: 5 }), row('second', { updatedAt: 4 })],
+      read: vi.fn(),
+      isRoot: vi.fn(),
+      send: vi.fn(),
+      answer: vi.fn(),
+    } as never,
+    readSessionTitles: async (ids: readonly string[]) =>
+      new Map(ids.map((id) => [id, `Title ${id}`])),
+  });
+  for (const id of ['first', 'second'])
+    f.ownership.claim({
+      sessionId: id,
+      botSlug: 'alice-bot',
+      rootRole: 'orchestrator',
+      at: '2026-12',
+    });
+  const page = await f.bridge(alice).sessionList({ queryVersion: 1, limit: 1 });
+  expect(page).toMatchObject({
+    ok: true,
+    value: {
+      sessions: [{ sessionId: 'first', title: 'Title first' }],
+      sources: [{ botSlug: 'alice-bot' }],
+      nextCursor: expect.any(String),
+    },
+  });
+  if (!page.ok) throw new Error('no page');
+  expect(
+    await f.bridge(alice).sessionList({ queryVersion: 1, limit: 1, cursor: page.value.nextCursor }),
+  ).toMatchObject({ ok: true, value: { sessions: [{ sessionId: 'second' }] } });
 });

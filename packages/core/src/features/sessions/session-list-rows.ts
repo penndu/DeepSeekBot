@@ -102,6 +102,17 @@ export function mayKnowSession(scope: SessionRowScope, sessionId: string): boole
   return bot !== undefined && visibleBotFilter(scope)(bot);
 }
 
+export function visibleSourceFilter(
+  scope: SessionRowScope,
+): (source: Pick<HostSessionSourceOption, 'kind'> & { botSlug?: string }) => boolean {
+  if (scope.owner) return () => true;
+  const visibleBot = visibleBotFilter(scope);
+  return ({ botSlug }) => {
+    const bot = botSlug === undefined ? undefined : scope.deps.registry.getHistorical(botSlug);
+    return bot !== undefined && visibleBot(bot);
+  };
+}
+
 export function sessionAccessKey(scope: SessionRowScope): string | undefined {
   if (scope.owner) return undefined;
   const slugs = scope.deps.registry

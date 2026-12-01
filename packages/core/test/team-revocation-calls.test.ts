@@ -131,6 +131,38 @@ describe('member calls pending across a revocation', { timeout: 60_000 }, () => 
       }
     });
 
+    it('lists only Sessions of Bots the member still owns when the titles are ready', async () => {
+      for (const kind of [undefined, 'transferred', 'lowered'] as const) {
+        const entered = deferred<void>();
+        const release = deferred<void>();
+        const f = await revocationFixture({
+          bridge: {
+            nativeSessions: {
+              list: async () => [
+                { sessionId: 's-bob', running: false, lastPromptAt: 1, updatedAt: 1 },
+              ],
+            } as never,
+            readSessionTitles: async () => {
+              entered.resolve();
+              await release.promise;
+              return new Map([['s-bob', MARKER]]);
+            },
+          },
+        });
+        const bob = await f.open('bob', carrier);
+        const pending = bob.call('sessionList', { queryVersion: 1 });
+        await entered.promise;
+        if (kind) await f.revocations[kind]();
+        release.resolve();
+        const { body } = await pending;
+        if (kind === 'transferred') {
+          for (const text of [MARKER, 's-bob', 'bobbot', 'Bob Bot'])
+            expect(body).not.toContain(text);
+        } else if (carrier !== 'encrypted' || kind === undefined) expect(body).toContain(MARKER);
+        await cleanup();
+      }
+    });
+
     it('refuses Channel media resolved while a revocation commits', async () => {
       for (const kind of [undefined, 'lowered', 'role-deleted', 'deactivated'] as const) {
         const entered = deferred<void>();
