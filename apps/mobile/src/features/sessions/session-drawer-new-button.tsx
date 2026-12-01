@@ -1,4 +1,4 @@
-import { Pressable } from 'react-native';
+import { Pressable } from '../../ui/primitives/press';
 import { useDesignTheme } from '../../ui/design/theme';
 import { glassPress, space } from '../../ui/design/tokens';
 import { Text } from '../../ui/primitives/text';

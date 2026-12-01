@@ -1,6 +1,7 @@
 import { Children, isValidElement, useContext, type ReactNode } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
 
+import { Pressable } from './press';
 import type { LayerName } from '../design/layers';
 import { settingsColors } from '../design/controls';
 import { androidSettings, edge, radius, space } from '../design/tokens';
@@ -64,6 +65,7 @@ function ControlView({
           }}
         >
           <Text
+            variant="support"
             tone="muted"
             style={{ fontVariant: ['tabular-nums'], flexShrink: 1 }}
             {...(oneLine ? { numberOfLines: 1 } : {})}
@@ -290,7 +292,7 @@ export function SettingsHeading({ children }: { children: string }) {
   const theme = useDesignTheme();
   return (
     <Text
-      variant={android ? 'body' : 'meta'}
+      variant={android ? 'label' : 'meta'}
       tone={android ? 'accent' : 'muted'}
       strong={android}
       accessibilityRole="header"

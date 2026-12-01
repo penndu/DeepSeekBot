@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { reactedByMe, type ConversationReaction } from '@botharness/host-client/conversation';
+import { Pressable } from '../primitives/press';
 import { edge, space } from '../design/tokens';
 import { capsuleRadius } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';

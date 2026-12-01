@@ -1,8 +1,10 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import { BotAvatar } from '../bot-avatar';
 import { useDesignTheme } from '../design/theme';
-import { edge, radius, space } from '../design/tokens';
+import { floatingFill, surfaceEdge } from '../design/surface-edge';
+import { radius, space } from '../design/tokens';
 import { useLiquidGlass } from '../primitives/drawer-material';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
@@ -35,9 +37,8 @@ export function MentionSuggestions({
         ...(glass
           ? {}
           : {
-              borderWidth: edge.hairline,
-              borderColor: theme.layer.sheet.edge,
-              backgroundColor: theme.layer.sheet.fill,
+              ...surfaceEdge(theme.layer.sheet.edge),
+              backgroundColor: floatingFill(theme, theme.layer.sheet.fill),
             }),
       }}
     >
@@ -77,7 +78,7 @@ export function MentionSuggestions({
                   backgroundColor: theme.color.surface,
                 }}
               >
-                <Text strong tone="muted">
+                <Text variant="support" strong tone="muted">
                   @
                 </Text>
               </View>

@@ -3,7 +3,8 @@ import { View } from 'react-native';
 
 import type { ChannelVoiceCallRecord } from '../../../../../packages/core/src/channels/voice-call-record';
 import { useDesignTheme } from '../design/theme';
-import { edge, radius, space } from '../design/tokens';
+import { surfaceEdge } from '../design/surface-edge';
+import { radius, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { CameraIcon, PhoneIcon, PhoneOffIcon, ScreenIcon } from '../shell/icons';
 import { useStrings } from '../strings';
@@ -18,7 +19,7 @@ export const CallRecordBubble = memo(function CallRecordBubble({
   const theme = useDesignTheme();
   const { title, detail } = callRecordLines(record, strings.call);
   const started = record.state === 'started';
-  const glyph = theme.type.body.line;
+  const glyph = theme.type.label.line;
   const Icon =
     record.state === 'frames' || 'atMs' in record
       ? record.source === 'camera'
@@ -43,8 +44,7 @@ export const CallRecordBubble = memo(function CallRecordBubble({
           paddingLeft: space.x2,
           paddingRight: space.x5,
           borderRadius: radius.lg,
-          borderWidth: edge.hairline,
-          borderColor: theme.layer.raised.edge,
+          ...surfaceEdge(theme.layer.raised.edge),
           backgroundColor: theme.layer.raised.fill,
         }}
       >
@@ -61,7 +61,7 @@ export const CallRecordBubble = memo(function CallRecordBubble({
           <Icon color={started ? theme.color.success : theme.color.muted} size={glyph} />
         </View>
         <View style={{ flexShrink: 1 }}>
-          <Text variant="body" strong numberOfLines={theme.largeText ? undefined : 1}>
+          <Text variant="label" strong numberOfLines={theme.largeText ? undefined : 1}>
             {title}
           </Text>
           <Text variant="meta" tone="muted" style={{ fontVariant: ['tabular-nums'] }}>

@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Pressable } from '../primitives/press';
 import type {
   BackgroundChoice,
   BackgroundEdit,

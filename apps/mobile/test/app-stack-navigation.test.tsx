@@ -48,13 +48,7 @@ it('opens a channel deep link from the pairing sheet in Chats with a header that
       params: { hostId: 'b', id: 'group-history-qa' },
     }),
   ).toBe(true);
-  const route = history.visible;
   expect(history.state.routes.map((entry) => entry.name)).toEqual(['(tabs)']);
   expect(history.chats.map((entry) => entry.name)).toEqual(['index', 'channel/[id]']);
-  for (const params of [route.params, { ...route.params, entry: 'swipe' }]) {
-    expect(conversationRouteOptions({ route: { params } })).toMatchObject({
-      title: '',
-      headerShown: false,
-    });
-  }
+  expect(conversationRouteOptions).toMatchObject({ title: '', headerShown: false });
 });

@@ -94,14 +94,6 @@ vi.mock('@expo/ui/jetpack-compose', () => {
       }),
     RNHostView: ({ children }: { children: ReactNode }) =>
       createElement('section', { 'data-testid': 'rn-host' }, children),
-    useMaterialColors: () => ({
-      error: 'role:error',
-      onError: 'role:onError',
-      primary: 'role:primary',
-      onPrimary: 'role:onPrimary',
-      secondaryContainer: 'role:secondaryContainer',
-      onSecondaryContainer: 'role:onSecondaryContainer',
-    }),
   };
 });
 vi.mock('@expo/ui/jetpack-compose/modifiers', () => ({
@@ -112,7 +104,19 @@ vi.mock('@expo/ui/jetpack-compose/modifiers', () => ({
   testID: (id: string) => ({ testID: id }),
 }));
 vi.mock('../src/ui/design/theme', () => ({
-  useDesignTheme: () => ({ scheme: 'light', touch: 48, color: { accent: 'seed' } }),
+  useDesignTheme: () => ({
+    scheme: 'light',
+    seed: '#3466db',
+    touch: 48,
+    color: {
+      accent: 'accent',
+      accentText: 'accent-text',
+      onAccent: 'on-accent',
+      danger: 'danger',
+      onDanger: 'on-danger',
+    },
+    tone: { selected: { fill: 'selected', ink: 'on-selected' } },
+  }),
 }));
 vi.mock('../src/ui/strings', () => ({
   useStrings: () => ({ loading: 'Loading', selectedChoice: 'Selected' }),
@@ -142,10 +146,10 @@ it.each([
   [{ tone: 'secondary' }, 'tonal', undefined, undefined],
   [{ tone: 'tonal' }, 'tonal', undefined, undefined],
   [{}, 'tonal', undefined, undefined],
-  [{ tone: 'danger' }, 'filled', 'role:error', 'role:onError'],
+  [{ tone: 'danger' }, 'filled', 'danger', 'on-danger'],
   [{ variant: 'text' }, 'text', undefined, undefined],
   [{ variant: 'text', tone: 'primary' }, 'text', undefined, undefined],
-  [{ variant: 'text', tone: 'danger' }, 'text', undefined, 'role:error'],
+  [{ variant: 'text', tone: 'danger' }, 'text', undefined, 'danger'],
 ] as const)('maps %o to the %s Compose button', async (props, kind, container, content) => {
   const press = vi.fn();
   const view = await mount(<Button label="Save" onPress={press} {...props} />);
@@ -242,9 +246,9 @@ it('is the only Android button: creation screens reuse it', () => {
 });
 
 it.each([
-  ['primary', 'role:primary', 'role:onPrimary'],
-  ['secondary', 'role:secondaryContainer', 'role:onSecondaryContainer'],
-  ['danger', 'role:error', 'role:onError'],
+  ['primary', 'accent', 'on-accent'],
+  ['secondary', 'selected', 'on-selected'],
+  ['danger', 'danger', 'on-danger'],
 ] as const)(
   'keeps a disabled selected %s outcome visible and refuses another press',
   async (tone, fill, ink) => {

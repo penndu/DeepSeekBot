@@ -20,6 +20,7 @@ import {
 import { View, useWindowDimensions } from 'react-native';
 
 import { settingsColors } from '../design/controls';
+import { hostTheme, materialType } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { InlineLoadingIndicator } from './inline-loading-indicator.android';
@@ -44,7 +45,11 @@ function TrailingControl({ control }: { control: SettingsRowControl }) {
     case 'value':
       return (
         <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: space.x2 }}>
-          <Text style={{ typography: 'bodyMedium' }} maxLines={1} overflow="ellipsis">
+          <Text
+            style={{ typography: materialType.support, letterSpacing: 0 }}
+            maxLines={1}
+            overflow="ellipsis"
+          >
             {control.text}
           </Text>
           {control.chevron === true ? <Icon source={ROW_ICON_SOURCES.chevron} size={ICON} /> : null}
@@ -76,7 +81,7 @@ export function SettingsListItem(props: SettingsRowProps) {
     expanded,
     disclosure = false,
     testID,
-    on = 'sheet',
+    on = 'raised',
     onPress,
   } = props;
   const theme = useDesignTheme();
@@ -96,7 +101,7 @@ export function SettingsListItem(props: SettingsRowProps) {
     title,
     room,
     titleSize: theme.type.title.size,
-    valueSize: theme.type.body.size,
+    valueSize: theme.type.support.size,
   })
     ? control
     : undefined;
@@ -112,18 +117,26 @@ export function SettingsListItem(props: SettingsRowProps) {
     <Text
       {...(headline === undefined ? {} : { color: headline })}
       {...(below === undefined ? lines : {})}
-      style={strong ? { fontWeight: 'bold' } : {}}
+      style={{
+        typography: materialType.body,
+        letterSpacing: 0,
+        ...(strong ? { fontWeight: 'bold' } : {}),
+      }}
     >
       {title}
     </Text>
   );
   const detailLine =
     detail === undefined ? null : detailDot === undefined ? (
-      <Text {...lines}>{detail}</Text>
+      <Text style={{ typography: materialType.support, letterSpacing: 0 }} {...lines}>
+        {detail}
+      </Text>
     ) : (
       <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: space.x3 }}>
         <Box modifiers={[size(space.x3, space.x3), clip(Shapes.Circle), background(detailDot)]} />
-        <Text {...lines}>{detail}</Text>
+        <Text style={{ typography: materialType.support, letterSpacing: 0 }} {...lines}>
+          {detail}
+        </Text>
       </Row>
     );
   const standalone = trailing === undefined && accessory === undefined;
@@ -151,11 +164,7 @@ export function SettingsListItem(props: SettingsRowProps) {
       style={standalone ? undefined : { flex: 1 }}
     >
       <View importantForAccessibility="no-hide-descendants">
-        <Host
-          matchContents={{ vertical: true }}
-          colorScheme={theme.scheme}
-          seedColor={theme.color.accent}
-        >
+        <Host matchContents={{ vertical: true }} {...hostTheme(theme)}>
           <ListItem
             colors={{ containerColor: fill }}
             modifiers={
@@ -172,7 +181,14 @@ export function SettingsListItem(props: SettingsRowProps) {
               ) : (
                 <Column>
                   {titleLine}
-                  <Text color={theme.color.muted} style={{ fontWeight: 'normal' }}>
+                  <Text
+                    color={theme.color.muted}
+                    style={{
+                      typography: materialType.support,
+                      letterSpacing: 0,
+                      fontWeight: 'normal',
+                    }}
+                  >
                     {below.text}
                   </Text>
                 </Column>

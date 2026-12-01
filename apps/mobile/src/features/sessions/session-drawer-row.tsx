@@ -1,8 +1,9 @@
 import { sessionPlaceName } from '@botharness/host-client/ui/design/folder-look';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import type { HostClient } from '@botharness/host-client/client';
 import { modelBrand } from '@botharness/host-client/shared/model-brand';
 import { hostColorInk, type HostColorId } from '@botharness/host-client/ui/design/host-look';
+import { Pressable } from '../../ui/primitives/press';
 import { BotPortrait } from '../../ui/bot-avatar';
 import { ModelBrandIcon } from '../../ui/chat/model-brand-icon';
 import { RowStatusGlyph } from '../../ui/chat/row-status-glyph';

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Pressable } from './press';
 import { useStrings } from '../strings';
 import { space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
@@ -36,7 +37,9 @@ export function ReadFailure({
             onPress={() => setExpanded((value) => !value)}
             style={{ minHeight: theme.touch, justifyContent: 'center' }}
           >
-            <Text tone="muted">{t.details}</Text>
+            <Text variant="support" tone="muted">
+              {t.details}
+            </Text>
           </Pressable>
           {expanded ? (
             <Text selectable variant="meta">
