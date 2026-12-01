@@ -60,6 +60,52 @@ it('applies another tab saved routes and preference to the existing Client witho
 });
 
 describe('remote hosts', () => {
+  it('repairs a legacy mixed-route record, persists a route choice, and reopens the same Host', async () => {
+    const lan = 'http://192.168.1.2:32451';
+    const origin = 'https://relay.example.com';
+    const host: SavedHost = {
+      hostId: 'host-b',
+      hostName: 'Studio B',
+      deviceId: 'device-1',
+      credential: 'device-1.secret',
+      encryption: {
+        protocol: 'connect-noise-xk-v1',
+        hostKey: '11'.repeat(32),
+        deviceKey: '22'.repeat(32),
+        privateRelay: { origin, token: '33'.repeat(32) },
+      },
+      routes: [lan, 'https://unapproved.example.com', origin, lan],
+    };
+    const storage = memoryStorage({ [REMOTE_HOSTS_STORAGE_KEY]: JSON.stringify([host]) });
+    const carrier = fakeCarrier().carrier;
+    const source = createRemoteHosts({ storage, carrier });
+    try {
+      expect(source.getSnapshot().hosts[0]?.host.routes).toEqual([lan, origin]);
+      await source.client(host.hostId)?.setRouteOrder?.([origin, lan]);
+      expect(JSON.parse(storage.getItem(REMOTE_HOSTS_STORAGE_KEY)!)).toMatchObject([
+        { routes: [origin], lan: { routes: [lan] }, routeOrder: [origin, lan] },
+      ]);
+    } finally {
+      source.close();
+    }
+    const restored = createRemoteHosts({ storage, carrier });
+    try {
+      expect(restored.getSnapshot().hosts[0]?.host).toMatchObject({
+        ...host,
+        routes: [lan, origin],
+        routeOrder: [origin, lan],
+      });
+      expect(
+        restored
+          .client(host.hostId)
+          ?.getSnapshot()
+          .routes?.map(({ url }) => url),
+      ).toEqual([origin, lan]);
+    } finally {
+      restored.close();
+    }
+  });
+
   it.each(['legacy-missing', 'legacy-corrupt', 'inline-corrupt'] as const)(
     'refuses a %s indexed record for current and previous grants without discarding it',
     async (failure) => {

@@ -360,14 +360,17 @@ export async function updatePairedRoutes(
     return { ok: false, code: 'channel-authentication-failed' };
   if (payload.encryption.publicKey !== host.encryption.hostKey)
     return { ok: false, code: 'host-key-changed', detail: 'link:host-key-changed' };
-  const privateRelay = payload.encryption.privateRelay ?? host.encryption.privateRelay;
-  if (
-    payload.encryption.privateRelay &&
-    (payload.routes.length !== 1 || payload.routes[0] !== payload.encryption.privateRelay.origin)
-  )
+  if (payload.encryption.loopback !== host.encryption.loopback)
     return { ok: false, code: 'no-route' };
-  if (payload.encryption.privateRelay?.protocol === PRIVATE_RELAY_V3)
+  const offeredRelay = payload.encryption.privateRelay;
+  const privateRelay = offeredRelay ?? host.encryption.privateRelay;
+  if (offeredRelay && (payload.routes.length !== 1 || payload.routes[0] !== offeredRelay.origin))
+    return { ok: false, code: 'no-route' };
+  if (offeredRelay?.protocol === PRIVATE_RELAY_V3)
     return { ok: false, code: 'reapproval-required' };
+  const candidates =
+    privateRelay && !offeredRelay ? payload.routes.filter(isLanRoute) : payload.routes;
+  if (!candidates.length) return { ok: false, code: 'no-route' };
   const encryption: HostEncryption = {
     ...host.encryption,
     ...(privateRelay ? { privateRelay } : {}),
@@ -380,15 +383,16 @@ export async function updatePairedRoutes(
     requireEncryption: true,
   });
   try {
-    for (const route of payload.routes.slice(0, 12)) {
+    for (const route of candidates.slice(0, 12)) {
       if (signal?.aborted) return { ok: false, code: 'unreachable' };
-      if (!checkRoute(route, privateRelay).ok) continue;
+      const checked = checkRoute(route, offeredRelay);
+      if (!checked.ok) continue;
       try {
         const deadline = AbortSignal.timeout(8000);
-        const response = await carrier.request(`${route}${DEVICE_PREFIX}/api/botharness/devices`, {
-          method: 'GET',
-          signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
-        });
+        const response = await carrier.request(
+          `${checked.origin}${DEVICE_PREFIX}/api/botharness/devices`,
+          { method: 'GET', signal: signal ? AbortSignal.any([signal, deadline]) : deadline },
+        );
         if (response.status !== 200) continue;
         const snapshot = record(JSON.parse(await response.text()));
         if (
@@ -396,16 +400,19 @@ export async function updatePairedRoutes(
           record(record(snapshot['connect'])['encryption'])['publicKey'] !== host.encryption.hostKey
         )
           continue;
-        if (payload.encryption.privateRelay)
+        if (offeredRelay)
           return {
             ok: true,
             host: {
               ...host,
               encryption,
-              routes: privateRouteOrigins(payload.encryption.privateRelay),
+              routes: [...host.routes.filter(isLanRoute), ...privateRouteOrigins(offeredRelay)],
             },
           };
-        const routes = learnedRoutes({ ...host, routes: [route, ...host.routes] }, snapshot);
+        const routes = learnedRoutes(
+          { ...host, routes: [...new Set([checked.origin, ...host.routes])] },
+          snapshot,
+        );
         return { ok: true, host: { ...host, routes } };
       } catch (error) {
         if (

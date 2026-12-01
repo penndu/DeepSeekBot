@@ -129,6 +129,7 @@ vi.mock('@botharness/host-client/inbox', () => ({
 vi.mock('../src/host/push-session', () => ({
   createPushSession: () => ({
     sync: syncPush,
+    enable: syncPush,
     forget: async (host: { hostId: string }) => void forgotten.push(host.hostId),
     retryFailed: async () => undefined,
     reflect() {},
@@ -298,6 +299,36 @@ it('refreshes push routes after authenticated address recovery', async () => {
     hosts: [{ ...host('old'), routes }, host('new')],
     current: 'new',
   });
+});
+
+it('restores a private Host and its pinned LAN route from secure storage after an update', async () => {
+  const { hostSession } = await session('new');
+  const lan = 'http://192.168.1.3:32451';
+  const origin = 'https://relay.example.com';
+  const encryption = {
+    protocol: 'connect-noise-xk-v1' as const,
+    hostKey: 'ab'.repeat(32),
+    deviceKey: 'cd'.repeat(32),
+    privateRelay: { origin, token: 'ef'.repeat(32) },
+  };
+  const saved = { ...host('private'), routes: [origin], encryption };
+  const { loadSavedHosts, saveHosts } = await import('../src/host/saved-host');
+  await hostSession.pair(saved);
+  await hostSession.updateRoutes(saved.hostId, saved.credential, [lan, origin]);
+  const updated = {
+    ...saved,
+    routes: [lan, origin],
+    routeOrder: [origin, lan],
+    routePreference: lan,
+  };
+  const stored = await loadSavedHosts();
+  expect(stored.hosts.find((entry) => entry.hostId === saved.hostId)).toEqual({
+    ...saved,
+    routes: [lan, origin],
+  });
+  const hosts = stored.hosts.map((entry) => (entry.hostId === saved.hostId ? updated : entry));
+  await saveHosts({ ...stored, hosts });
+  expect(await loadSavedHosts()).toEqual({ ...stored, hosts });
 });
 
 it('allocates a selection revision synchronously for both an already-selected and a queued Host', async () => {

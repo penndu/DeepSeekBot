@@ -1,6 +1,6 @@
 import {
   parseSavedHosts,
-  serializeSavedHost,
+  serializeSavedHosts,
   type SavedHosts,
 } from '@botharness/host-client/hosts';
 
@@ -25,8 +25,7 @@ export async function loadSavedHosts(): Promise<SavedHosts> {
 export async function saveHosts(state: SavedHosts): Promise<void> {
   const storage = store();
   if (!storage) throw new Error('storage-unavailable');
-  if (state.hosts.length === 0) storage.removeItem(KEY);
-  else
-    storage.setItem(KEY, JSON.stringify({ ...state, hosts: state.hosts.map(serializeSavedHost) }));
+  if (state.hosts.length === 0 && !state.pendingAccountRemoval?.length) storage.removeItem(KEY);
+  else storage.setItem(KEY, JSON.stringify(serializeSavedHosts(state)));
   storage.removeItem(SINGLE_KEY);
 }

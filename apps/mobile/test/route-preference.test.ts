@@ -170,7 +170,7 @@ it('round-trips a client preference without changing the saved Host identity or 
     routePreference: B,
   };
   expect(parseSavedHost(serializeSavedHost(saved))).toEqual(saved);
-  expect(parseSavedHost({ ...saved, routePreference: false })).toBeUndefined();
+  expect(parseSavedHost({ ...saved, routePreference: false })?.routePreference).toBeUndefined();
 });
 
 it('waits for an accepted upload before selecting another route without sending it twice', async () => {

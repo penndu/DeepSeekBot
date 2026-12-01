@@ -3,8 +3,9 @@ import { expect, it, vi } from 'vitest';
 import { ConnectChannel } from '@botharness/host-protocol/noise/channel';
 import { noisePublicKey } from '@botharness/host-protocol/noise/xk';
 import { pairHost, updatePairedRoutes } from '@botharness/host-client/pairing';
+import { encryptedCarrier } from '@botharness/host-client/encrypted-carrier';
 import type { HostCarrier } from '@botharness/host-protocol/carrier';
-import type { SavedHost } from '@botharness/host-client/hosts';
+import { parseSavedHost, serializeSavedHost, type SavedHost } from '@botharness/host-client/hosts';
 import { deviceRelayToken, PRIVATE_RELAY_V3 } from '@botharness/host-protocol/private-relay';
 
 it('updates scanned Tailscale addresses over pinned encryption with the existing device credential', async () => {
@@ -114,6 +115,7 @@ function privatePeer(
       }
       const peer = new ConnectChannel({
         role: 'responder',
+        route: url.startsWith('ws:') ? 'lan' : 'connect',
         hostId: 'host',
         staticKey: key,
         ephemeralKey: randomBytes(32),
@@ -172,6 +174,99 @@ function privatePeer(
   };
   return { raw, sockets, admitted };
 }
+
+it.each([undefined, PRIVATE_RELAY_V3])(
+  'keeps a private pairing and its scanned LAN route after reload (relay protocol %s)',
+  async (protocol) => {
+    const key = randomBytes(32);
+    const origin = 'https://relay.example.com';
+    const lan = 'http://192.168.1.2:32451';
+    const invitation = {
+      offer: 'private-offer',
+      token: 'cd'.repeat(32),
+      deviceId: 'A'.repeat(22),
+      credential: `${'A'.repeat(22)}.${'B'.repeat(43)}`,
+    };
+    const host = { id: 'host', name: 'Studio' };
+    const encryption = {
+      protocol: 'connect-noise-xk-v1' as const,
+      publicKey: Buffer.from(noisePublicKey(key)).toString('hex'),
+    };
+    const payload = {
+      v: 1,
+      host,
+      offer: invitation.offer,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      routes: [origin],
+      encryption: {
+        ...encryption,
+        privateRelay: { origin, token: invitation.token, ...(protocol ? { protocol } : {}) },
+      },
+    };
+    const link = `deepseekbot://pair?p=${Buffer.from(JSON.stringify(payload)).toString('base64url')}`;
+    const peer = privatePeer(key, payload, invitation);
+    const save = vi.fn<(host: SavedHost) => Promise<void>>();
+    expect(
+      await pairHost({
+        text: link,
+        method: 'qr',
+        deviceName: 'Phone',
+        carrier: peer.raw,
+        save,
+        telemetry: { pairing: () => ({ finish: vi.fn() }) },
+      }),
+    ).toEqual({ ok: true });
+    const paired = save.mock.calls[0]![0];
+    const direct = privatePeer(key, payload);
+    const updated = await updatePairedRoutes(
+      paired,
+      { ...payload, encryption, routes: [lan] },
+      direct.raw,
+    );
+    expect(direct.sockets).toEqual([{ url: 'ws://192.168.1.2:32451/botharness-device/channel' }]);
+    expect(direct.admitted).toEqual([paired.credential]);
+    expect(direct.raw.request).not.toHaveBeenCalled();
+    expect(updated.ok).toBe(true);
+    if (!updated.ok) throw new Error(updated.code);
+    const restored = parseSavedHost(JSON.parse(JSON.stringify(serializeSavedHost(updated.host))));
+    expect(restored).toMatchObject({
+      hostId: paired.hostId,
+      credential: paired.credential,
+      encryption: paired.encryption,
+      routes: expect.arrayContaining([origin, lan]),
+    });
+    if (!restored) throw new Error('pairing missing after reload');
+    const reopened = privatePeer(key, payload);
+    const carrier = encryptedCarrier({ ...restored, raw: reopened.raw });
+    try {
+      for (const route of restored.routes) {
+        const response = await carrier.request(
+          `${route}/botharness-device/api/botharness/devices`,
+          {
+            method: 'GET',
+            signal: AbortSignal.timeout(2000),
+          },
+        );
+        expect(response.status).toBe(200);
+      }
+      const privateToken =
+        protocol === PRIVATE_RELAY_V3
+          ? deviceRelayToken(origin, paired.credential)
+          : invitation.token;
+      expect(reopened.sockets).toEqual([
+        { url: 'ws://192.168.1.2:32451/botharness-device/channel' },
+        {
+          url: 'wss://relay.example.com/botharness-device/channel',
+          headers: expect.objectContaining({ Authorization: `Bearer ${privateToken}` }),
+        },
+      ]);
+      expect(reopened.admitted).toEqual([paired.credential, paired.credential]);
+      expect(reopened.raw.request).not.toHaveBeenCalled();
+    } finally {
+      carrier.close?.();
+    }
+  },
+);
 
 it('redeems a fresh v3 code for the same Host without probing the revoked bearer', async () => {
   const key = randomBytes(32);

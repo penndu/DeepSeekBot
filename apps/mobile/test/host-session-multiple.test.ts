@@ -118,7 +118,7 @@ it('revokes the replaced member grant on the Host after a confirmed identity swi
   session = (await import('../src/host/host-session')).hostSession;
   expect(await session.pairMember(member('alice', host.credential))).toMatchObject({ ok: true });
   expect(session.getState().saved?.member?.humanId).toBe('alice');
-  const bob = member('bob', 'member.bob');
+  const bob = member('bob', `member.${'b'.repeat(43)}`);
   expect(await session.pairMember(bob)).toEqual({ ok: false, code: 'identity-switch-required' });
   expect(host.requests.some((r) => r.endsWith('/botharness-device/unpair'))).toBe(false);
   expect(await session.pairMember(bob, { confirmedIdentitySwitch: true })).toMatchObject({
