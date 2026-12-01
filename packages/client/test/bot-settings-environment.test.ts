@@ -53,6 +53,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
   useModalLayer: () => undefined,
 }));
 
+import { chooseEnvironment, currentEnvironment } from '../src/client/current-environment.js';
 import { BOT_SETTINGS_SECTIONS, BotSettings, BotSettingsView } from '../src/client/bot-settings.js';
 import type { SettingsEnvironments } from '../src/client/settings-environment.js';
 import { hostSettingsDrafts } from '../src/client/host-settings-drafts.js';
@@ -69,6 +70,7 @@ let root: Root;
 let container: HTMLDivElement;
 
 beforeEach(() => {
+  chooseEnvironment(undefined);
   viewers.local = { owner: true, permissions: [] };
   viewers.remote = undefined;
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -361,4 +363,39 @@ it('opens the retired remote Chat page as the IM & collaboration blocks', async 
     'environment-im-defaults',
     'environment-im-collaboration',
   ]);
+});
+
+it('shares the chosen Host with the Team workbench in both directions', async () => {
+  const settings = new BotSettings();
+  mount(settings);
+  act(() => settings.open('auto-approval'));
+  await click('[data-env="studio"]');
+  expect(currentEnvironment()).toEqual({ hostId: 'studio', hostName: 'Studio' });
+  act(() => settings.close());
+  act(() => chooseEnvironment(undefined));
+  act(() => settings.open());
+  expect(shown()).toBe('auto-approval');
+  act(() => settings.close());
+  act(() => chooseEnvironment({ hostId: 'studio', hostName: 'Studio' }));
+  act(() => settings.open());
+  expect(shown()).toBe('environment-approvals');
+  act(() => settings.open('usage'));
+  expect(shown()).toBe('usage');
+  expect(currentEnvironment()).toBeUndefined();
+});
+
+it('keeps an unsaved Host draft in place until its prompt is answered', async () => {
+  const settings = new BotSettings();
+  mount(settings);
+  act(() => settings.open('auto-approval'));
+  await click('[data-env="studio"]');
+  const release = hostSettingsDrafts.register('studio', {
+    dirty: () => true,
+    save: async () => true,
+    discard: () => {},
+  } as never);
+  act(() => settings.open('models'));
+  expect(shown()).toBe('environment-approvals');
+  expect(currentEnvironment()?.hostId).toBe('studio');
+  release();
 });

@@ -254,6 +254,96 @@ describe('DM conversation', () => {
     expect(ids(target.getSnapshot()).filter((value) => value === id)).toHaveLength(1);
   });
 
+  describe.each(['remote-access/denied', 'channel-post-restricted'])('a %s answer', (code) => {
+    const refusing = (saved: boolean) => {
+      const host = new FakeHost();
+      const channel = host.channel(DM);
+      host.methods.set('channelSend', (args) => {
+        if (saved)
+          channel.append({ id: String(args['messageId']), body: String(args['body']) }, false);
+        throw Object.assign(new Error(code), { code });
+      });
+      host.methods.set('channelTimeline', ({ around }) => ({
+        revision: channel.revision,
+        page: {
+          entries: channel.messages.filter((message) => message.id === around),
+          olderCursor: null,
+          newerCursor: null,
+          hasOlder: false,
+          hasNewer: false,
+        },
+      }));
+      return { host, channel };
+    };
+    const sends = (host: FakeHost) =>
+      host.calls.filter(({ method }) => method === 'channelSend').length;
+
+    it('shows a message the Host saved as sent', async () => {
+      const { host, channel } = refusing(true);
+      const target = open(host);
+      await until(target, (s) => s.status === 'live');
+      const id = target.send('saved once');
+      const sent = await until(target, (s) => s.messages.at(-1)?.delivery === 'committed');
+      expect(sent.messages.at(-1)).toMatchObject({ id, body: 'saved once' });
+      expect(sent.messages.at(-1)?.error).toBeUndefined();
+      expect(host.calls.find(({ method }) => method === 'channelTimeline')?.args).toEqual({
+        channelId: DM,
+        direction: 'around',
+        around: id,
+        olderLimit: 0,
+        newerLimit: 0,
+      });
+      target.retry(id);
+      expect([sends(host), channel.messages.length]).toEqual([1, 1]);
+    });
+
+    it('keeps an absent message failed and retries it with the same id', async () => {
+      const { host, channel } = refusing(false);
+      const target = open(host);
+      await until(target, (s) => s.status === 'live');
+      const id = target.send('not saved');
+      const failed = await until(target, (s) => s.messages.at(-1)?.delivery === 'failed');
+      expect(failed.messages.at(-1)).toMatchObject({ id, error: code });
+      expect([sends(host), channel.messages.length]).toEqual([1, 0]);
+      host.methods.delete('channelSend');
+      target.retry(id);
+      await until(target, (s) => s.messages.at(-1)?.revision === 1);
+      expect(channel.messages.map((message) => message.id)).toEqual([id]);
+    });
+
+    it('keeps a message failed when its timeline cannot be read', async () => {
+      const { host } = refusing(true);
+      host.methods.set('channelTimeline', () => {
+        throw Object.assign(new Error(code), { code });
+      });
+      const target = open(host);
+      await until(target, (s) => s.status === 'live');
+      const id = target.send('saved, then closed');
+      const failed = await until(target, (s) => s.messages.at(-1)?.delivery === 'failed');
+      expect(failed.messages.at(-1)).toMatchObject({ id, error: code });
+      expect(sends(host)).toBe(1);
+    });
+  });
+
+  it.each(['connection lost', 'invalid-input'])(
+    'marks a send failed after %s without reading the timeline',
+    async (reason) => {
+      const host = new FakeHost();
+      host.channel(DM);
+      if (reason === 'connection lost') host.failing.add('channelSend');
+      else
+        host.methods.set('channelSend', () => {
+          throw Object.assign(new Error(reason), { code: reason });
+        });
+      const target = open(host);
+      await until(target, (s) => s.status === 'live');
+      target.send('not sent');
+      const failed = await until(target, (s) => s.messages.at(-1)?.delivery === 'failed');
+      expect(failed.messages.at(-1)?.error).toBeTruthy();
+      expect(host.calls.some(({ method }) => method === 'channelTimeline')).toBe(false);
+    },
+  );
+
   it('discards only the chosen failed send and preserves any later Host entry', async () => {
     const host = new FakeHost();
     const channel = host.channel(DM);

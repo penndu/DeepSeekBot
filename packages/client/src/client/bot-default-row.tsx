@@ -36,6 +36,7 @@ export function useHostDefaultLink(
         ? localMember
         : saved?.member !== undefined
       : !viewer.owner;
+  if (section === 'auto-approval' && member) return undefined;
   if (!settingsSectionVisible(section, { member, team: viewer })) return undefined;
   return () => {
     settings.close();

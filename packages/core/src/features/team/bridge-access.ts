@@ -1,3 +1,4 @@
+import { OperationalDatabaseError } from '../../database/owner-errors.js';
 import { botAdminActionSchema } from '../../team/private-contract.js';
 import { parseSkillOwnerKey } from '../../skills/entries.js';
 import { BOT_ADMIN_READS, botMetadata, administrativeResult } from './bot-administration.js';
@@ -17,6 +18,7 @@ import {
 import { ownsBot } from '../../team-policy/bot-access.js';
 import { TeamError } from '../../team-policy/error.js';
 import { recordAdmission } from '../../humans/call-admission.js';
+import { asSlug } from '../../kernel/method-utils.js';
 import { toRemoteError } from '../../kernel/rpc-result.js';
 
 const adminSettings = new Set([
@@ -153,6 +155,42 @@ export function guardHumanBridge(
           }
           if (deps.team.member(human.humanId)?.status !== 'active')
             return refuse('member-suspended');
+        }
+        if (
+          property === 'approvalReviewerModel' ||
+          property === 'approvalReviewerModelSet' ||
+          property === 'botApprovalReviewerModel' ||
+          property === 'botApprovalReviewerModelSet'
+        ) {
+          if (human.caller === 'bot' || (!owner && !deps.team))
+            return refuse('permission-required', { permission: 'approvals.reviewer' });
+          if (!owner) {
+            try {
+              deps.team?.roles.require(human, 'approvals.reviewer');
+            } catch (error) {
+              if (error instanceof TeamError) return refuse(error.code, error.details);
+              throw error;
+            }
+          }
+          const reviewed = property.startsWith('bot') ? asSlug(payload) : undefined;
+          if (reviewed !== undefined) {
+            const bot = deps.registry.get(reviewed);
+            if (
+              !bot ||
+              (!owner &&
+                !ownsBot(human, bot) &&
+                !deps.team?.roles.permissions(human).includes('bots.manageAll'))
+            )
+              return refuse('bot-not-found');
+          }
+          return new Admitted(() => {
+            const result: Promise<unknown> = Reflect.apply(operation, target, [payload]);
+            return result.catch((error: unknown) => {
+              const cause = error instanceof OperationalDatabaseError ? error.cause : error;
+              if (cause instanceof TeamError) return refuse(cause.code, cause.details);
+              throw error;
+            });
+          });
         }
         if (property === 'externalContacts' || property === 'externalContactBlock') {
           const permissions = deps.team?.roles.permissions(human) ?? [];

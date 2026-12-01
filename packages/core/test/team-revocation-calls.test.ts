@@ -257,6 +257,39 @@ describe('member calls pending across a revocation', { timeout: 60_000 }, () => 
     }
   });
 
+  it.each([
+    ['approvalReviewerModel', {}],
+    ['botApprovalReviewerModel', { slug: 'bobbot' }],
+  ] as const)(
+    'refuses %s when the reviewer grant is lost before the reply',
+    async (method, args) => {
+      for (const revoke of [false, true]) {
+        const f = await revocationFixture();
+        const { role } = f.team.roles.create(owner, 'Reviewer', ['approvals.reviewer']);
+        f.team.roles.set(owner, f.human.humanId, [role.roleId, 'member']);
+        const invoke = f.gateway.invoke.bind(f.gateway);
+        const bob = await f.open('bob', 'browser');
+        const entered = deferred<void>();
+        const release = deferred<void>();
+        vi.spyOn(f.gateway, 'invoke').mockImplementation(async (request) => {
+          const [outcome] = await Promise.allSettled([invoke(request)]);
+          entered.resolve();
+          await release.promise;
+          if (outcome.status === 'rejected') throw outcome.reason;
+          return outcome.value;
+        });
+        const pending = bob.call(method, args);
+        await entered.promise;
+        if (revoke) f.team.roles.update(owner, role.roleId, { permissions: [] });
+        release.resolve();
+        const { body } = await pending;
+        if (revoke) expect(body).toContain('permission-required');
+        else expect(body).not.toContain('permission-required');
+        await cleanup();
+      }
+    },
+  );
+
   it('still answers the change that ends the caller’s own access', async () => {
     const f = await revocationFixture();
     const { role } = f.team.roles.create(owner, 'Manager', ['roles.manage', 'members.manage']);

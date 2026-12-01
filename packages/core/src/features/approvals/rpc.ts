@@ -1,4 +1,8 @@
 import type {
+  WireBotApprovalReviewerModelView,
+  WireBotApprovalReviewerOverride,
+} from '@botharness/host-protocol/approval-reviewer-wire';
+import type {
   ShellPrefixApproval,
   WireImConnectAccountResult,
   WireShellApprovalSuggestions,
@@ -452,6 +456,16 @@ export const approvalReviewerRpc = {
 
   approvalReviewerModelSet(model: ModelRoute | null): Promise<ApprovalReviewerModelView> {
     return approvalReviewerModelSet(this.methods, model);
+  },
+  botApprovalReviewerModel(slug: string): Promise<WireBotApprovalReviewerModelView> {
+    return unwrapAsync(this.methods.botApprovalReviewerModel({ slug }));
+  },
+
+  botApprovalReviewerModelSet(
+    slug: string,
+    model: WireBotApprovalReviewerOverride,
+  ): Promise<WireBotApprovalReviewerModelView> {
+    return unwrapAsync(this.methods.botApprovalReviewerModelSet({ slug, model }));
   },
 } satisfies ThisType<{ readonly methods: ApprovalsBridgeMethods }>;
 

@@ -62,6 +62,8 @@ async function broker() {
 describe('Tob grant, approval policy and Browser commands', () => {
   it.each([
     ['approval-template-set', 'tob', 'full-access'],
+    ['bot-approval-reviewer-model-set', 'tob', 'bot'],
+    ['bot-approval-reviewer-model-reset', 'tob'],
     ['grant-create', 'tob', '--workspace', 'ws-1'],
     ['grant-write-set', 'tob', '--grant', 'g-1', '--enabled'],
     ['browser-access-set', 'tob', '--enabled'],

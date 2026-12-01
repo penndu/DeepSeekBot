@@ -42,7 +42,7 @@ export function BotMembersTab({
   const [attempt, setAttempt] = useState(0);
   const mount = useMountedResource<HTMLDivElement>(
     () =>
-      followRosterRead((signal) => {
+      followRosterRead(call, (signal) => {
         void readBotInternalMembers(bridgeHost(call, signal), slug)
           .then((next) => {
             if (signal.aborted) return;

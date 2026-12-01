@@ -9,6 +9,7 @@ import type {
   TeamMemberSettings,
   TeamMemberSettingsPatch,
 } from '@botharness/host-protocol/team-member-settings';
+import { MANAGE_REVIEWER } from '@botharness/host-client/approval-reviewer';
 import type { WireTeamMode } from '@botharness/host-protocol/wire';
 import { STALE_HOST_ROLE } from '@botharness/host-client/team-roles';
 import { BridgeCallError, bridgeHost, type BridgeCall } from './bridge.js';
@@ -45,6 +46,10 @@ export function canManageModelProviders(viewer: TeamViewer | undefined): boolean
 
 export function canConfigureModels(viewer: TeamViewer | undefined): boolean {
   return viewer?.owner === true || viewer?.permissions.includes('models.configure') === true;
+}
+
+export function canManageReviewer(viewer: TeamViewer | undefined): boolean {
+  return viewer?.owner === true || viewer?.permissions.includes(MANAGE_REVIEWER) === true;
 }
 
 export type TeamMemberStatus = 'active' | 'suspended' | 'deactivated';

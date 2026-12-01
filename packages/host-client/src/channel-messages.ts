@@ -160,6 +160,20 @@ export async function readChannelJournal<M>(
   );
 }
 
+export const ADMISSION_REFUSALS: ReadonlySet<string> = new Set([
+  'bot-not-found',
+  'channel-mention-restricted',
+  'channel-not-found',
+  'channel-post-restricted',
+  'credentials-invalid',
+  'gateway/cancelled',
+  'gateway/peer-disposed',
+  'member-suspended',
+  'password-change-required',
+  'permission-required',
+  'remote-access/denied',
+]);
+
 export async function sendToChannel<M>(
   host: ChannelHost,
   send: { channelId: string; body: string } & Record<string, unknown>,

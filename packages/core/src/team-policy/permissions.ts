@@ -24,6 +24,7 @@ export const PERMISSION_CATALOG = [
   { id: 'workspaces.manageShared', group: 'compute' },
   { id: 'workspaces.createFolder', group: 'compute' },
   { id: 'approvals.opaqueTools', group: 'oversight' },
+  { id: 'approvals.reviewer', group: 'oversight' },
   { id: 'usage.view', group: 'oversight' },
   { id: 'audit.view', group: 'oversight' },
   { id: 'privateContent.view', group: 'oversight' },
@@ -31,7 +32,12 @@ export const PERMISSION_CATALOG = [
 export type HostPermission = (typeof PERMISSION_CATALOG)[number]['id'];
 export const ALL_PERMISSIONS = PERMISSION_CATALOG.map(({ id }) => id);
 export function ownerGrantedPermission(id: string): boolean {
-  return id === 'privateContent.view' || id === 'modelSources.manage' || id === 'bots.manageGrants';
+  return (
+    id === 'privateContent.view' ||
+    id === 'modelSources.manage' ||
+    id === 'bots.manageGrants' ||
+    id === 'approvals.reviewer'
+  );
 }
 export const ADMIN_PERMISSIONS = ALL_PERMISSIONS.filter((id) => !ownerGrantedPermission(id));
 export const MEMBER_PERMISSIONS: HostPermission[] = ['dm.humans'];

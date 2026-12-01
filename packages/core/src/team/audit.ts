@@ -66,6 +66,30 @@ export class PrivateAudit {
     return appended;
   }
 
+  recordSetting(
+    db: DatabaseSync,
+    humanId: string,
+    setting: { id: string; name: string; reason: string; ownerHumanIds: string[] },
+    now = Date.now(),
+  ): void {
+    const actor = z
+      .object({ display_name: z.string() })
+      .parse(db.prepare('SELECT display_name FROM humans WHERE human_id = ?').get(humanId));
+    this.append(
+      {
+        at: new Date(now).toISOString(),
+        viewerHumanId: humanId,
+        viewerName: actor.display_name,
+        kind: 'host-setting',
+        objectId: setting.id,
+        objectName: setting.name,
+        ownerHumanIds: setting.ownerHumanIds,
+        reason: setting.reason,
+      },
+      db,
+    );
+  }
+
   list(input: z.infer<typeof auditListSchema>) {
     return this.db.read((db) => {
       let after = 0;

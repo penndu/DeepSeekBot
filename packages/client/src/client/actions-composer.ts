@@ -1,4 +1,4 @@
-import { retryChannelMessage } from '@botharness/host-client/channel-messages';
+import { ADMISSION_REFUSALS, retryChannelMessage } from '@botharness/host-client/channel-messages';
 import { createBrowserUuid } from '@botharness/host-protocol/browser-uuid';
 import { subscribeSkillCatalog } from './messaging-defaults-live.js';
 import type * as prompts from '@botharness/host-client/prompt-presets';
@@ -95,20 +95,6 @@ function reconcileCommittedMessage(
   if (index < 0) return [...messages, committed];
   return messages.map((message) => (message.id === localId ? committed : message));
 }
-
-const ADMISSION_REFUSALS: ReadonlySet<string> = new Set([
-  'bot-not-found',
-  'channel-mention-restricted',
-  'channel-not-found',
-  'channel-post-restricted',
-  'credentials-invalid',
-  'gateway/cancelled',
-  'gateway/peer-disposed',
-  'member-suspended',
-  'password-change-required',
-  'permission-required',
-  'remote-access/denied',
-]);
 
 export function createComposerActions(
   call: BridgeCall,
