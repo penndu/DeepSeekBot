@@ -18,8 +18,7 @@ export const zh = {
   'team.memberSettings.isolation': '执行隔离',
   'team.memberSettings.engines': '允许成员的 Bot 使用订阅账号',
   'team.memberSettings.enginesHint':
-    '这些 Bot 以运行 Host 的账号的权限运行，不受隔离：能读取和改动其他成员的数据、读取订阅账号的登录信息，也能以这个账号操作 Host。',
-  'team.memberSettings.enginesTrust': '只在你信任每个获得账号授权的成员时开启。',
+    '这些 Bot 以运行 Host 的账号的权限运行，不受隔离：能读取和改动其他成员的数据、读取订阅账号的登录信息，也能以这个账号操作 Host。只在你信任每个获得账号授权的成员时开启。',
   'team.memberSettings.turnOff': '关闭内部成员模式',
   'team.memberSettings.turnOffHint': '暂停所有成员，并吊销他们的授权。',
   'team.memberSettings.turnOffAction': '关闭',
@@ -46,9 +45,7 @@ export const en = {
   'team.memberSettings.isolation': 'Execution isolation',
   'team.memberSettings.engines': 'Allow subscription accounts for members’ Bots',
   'team.memberSettings.enginesHint':
-    'These Bots run with the Host account’s rights, outside isolation: they can read and change other members’ data, read engine sign-ins and act on the Host as that account.',
-  'team.memberSettings.enginesTrust':
-    'Turn on only if you trust every member you granted an account.',
+    'These Bots run with the Host account’s rights, outside isolation: they can read and change other members’ data, read engine sign-ins and act on the Host as that account. Turn on only if you trust every member you granted an account.',
   'team.memberSettings.turnOff': 'Turn off internal member mode',
   'team.memberSettings.turnOffHint': 'Suspends every member and revokes their grants.',
   'team.memberSettings.turnOffAction': 'Turn off',

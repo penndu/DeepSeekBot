@@ -176,7 +176,6 @@ export function MemberSettingsPage({
           <>
             <SettingsRow
               title={t('team.memberSettings.engines')}
-              description={t('team.memberSettings.enginesHint')}
               data={{ 'data-team-row': 'member-engines' }}
               control={
                 <Switch
@@ -187,7 +186,7 @@ export function MemberSettingsPage({
                 />
               }
             />
-            <Note>{t('team.memberSettings.enginesTrust')}</Note>
+            <Note>{t('team.memberSettings.enginesHint')}</Note>
           </>
         ) : null}
       </SettingsSection>
