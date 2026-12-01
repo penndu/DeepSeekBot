@@ -6,6 +6,7 @@ import { createHumansContribution } from './features/humans/contribution.js';
 import { createPromptsContribution } from './features/prompts/contribution.js';
 import { createCloudContribution } from './features/cloud/contribution.js';
 import { createDiagnosticsContribution } from './features/diagnostics/contribution.js';
+import { createBotOverridesContribution } from './features/bot-overrides/contribution.js';
 import { createHostPreferencesContribution } from './features/host-preferences/contribution.js';
 import { createUsageContribution } from './features/usage/contribution.js';
 import { createProfileStorageContribution } from './features/profile-storage/contribution.js';
@@ -54,6 +55,7 @@ export function createFeatureContributions(options?: {
     createProfileStorageContribution(),
     createDiagnosticsContribution(),
     createHostPreferencesContribution(),
+    createBotOverridesContribution(),
     createUsageContribution(),
     createChannelsContribution(),
     createAppearanceContribution(),

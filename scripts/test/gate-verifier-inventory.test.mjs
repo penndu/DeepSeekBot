@@ -6,6 +6,7 @@ import {
   readInventoryFile,
   traceCommands,
   tracedCommands,
+  tracedFiles,
   trackedFiles,
 } from '../gate/verifier-inventory.mjs';
 import { readTree, traceVerifier } from '../gate/verifier.mjs';
@@ -38,6 +39,15 @@ describe('inventory problems', () => {
     ).toEqual([]);
   });
 
+  it('accepts unlisted code that the static trace already guards', () => {
+    const trace = { exec: new Set(['packages/x/src/a.ts', 'scripts/a.mjs']) };
+    const traced = ['packages/x/src/a.ts'];
+    expect(inventoryProblems({ tracked, inventory: listed, trace, traced })).toEqual([]);
+    expect(inventoryProblems({ tracked, inventory: listed, trace })).toEqual([
+      'executed but not listed: packages/x/src/a.ts',
+    ]);
+  });
+
   it('reports unlisted code, data, programs, shells and untraced children', () => {
     expect(
       problems({
@@ -58,11 +68,89 @@ describe('inventory problems', () => {
 });
 
 it('reports an unlisted config file that a native tool opened', () => {
-  const strace = '12 openat(AT_FDCWD, "/w/repo/policy.toml", O_RDONLY) = 7';
+  const whole = '12 openat(AT_FDCWD, "/w/repo/policy.toml", O_RDONLY) = 7';
+  const split = [
+    '12 openat(AT_FDCWD, "/w/repo/policy.toml", O_RDONLY <unfinished ...>',
+    '13 access("/etc/x", F_OK) = 0',
+    '12 <... openat resumed>) = 7',
+  ].join('\n');
   const tracked = new Set(['policy.toml']);
-  expect(lookupProblems({ strace, root: '/w/repo', tracked, inventory })).toEqual([
-    'opened but not listed: policy.toml',
-  ]);
+  for (const strace of [whole, split])
+    expect(lookupProblems({ strace, root: '/w/repo', tracked, inventory })).toEqual([
+      'opened but not listed: policy.toml',
+    ]);
+});
+
+it('resolves native lookups from the working directory and directory descriptors', () => {
+  const problems = (...lines) =>
+    lookupProblems({
+      strace: lines.join('\n'),
+      root: '/w/repo',
+      tracked: new Set(['packages/x/policy.toml']),
+      inventory,
+    });
+  const listed = ['opened but not listed: packages/x/policy.toml'];
+  const unknown = ['looked up from an unknown directory: openat policy.toml'];
+  const start = '10 execve("/usr/bin/tool", ["tool"], 0x1) = 0';
+  const spawned = '10 clone(child_stack=NULL, flags=CLONE_CHILD_SETTID|SIGCHLD) = 12';
+  const thread = '10 clone(child_stack=0x1, flags=CLONE_VM|CLONE_FS) = 12';
+  const enter = (pid) => `${pid} chdir("packages/x") = 0`;
+  const open = (pid, dirfd = 'AT_FDCWD') =>
+    `${pid} openat(${dirfd}, "policy.toml", O_RDONLY) = 7</w/repo/packages/x/policy.toml>`;
+
+  expect(problems(start, open(10))).toEqual([]);
+  expect(problems(start, enter(10), open(10))).toEqual(listed);
+  expect(problems(start, '10 fchdir(5</w/repo/packages/x>) = 0', open(10))).toEqual(listed);
+  expect(problems(start, open(10, '5</w/repo/packages/x>'))).toEqual(listed);
+  expect(problems(start, enter(10), open(12), spawned)).toEqual(listed);
+  expect(problems(start, thread, enter(12), open(10))).toEqual(listed);
+  expect(problems(start, spawned, enter(12), open(10))).toEqual([]);
+  expect(problems(start, open(10, '5'))).toEqual(unknown);
+  expect(problems(start, '10 fchdir(5) = 0', open(10))).toEqual(unknown);
+  expect(problems(start, open(12))).toEqual(unknown);
+});
+
+it('tells module resolution of plain source apart from a tool looking for its config', () => {
+  const missing = (path) => `12 access("/w/repo/${path}", F_OK) = -1 ENOENT (No such file)`;
+  const problems = (strace, files) =>
+    lookupProblems({ strace, root: '/w/repo', tracked: new Set(files), inventory });
+  const probe = missing('apps/mobile/app.config.ts');
+  const unguarded = ['looked up but not guarded: apps/mobile/app.config.ts'];
+  expect(problems(probe, ['apps/mobile/app.config.js'])).toEqual([]);
+  expect(problems(probe, [])).toEqual(unguarded);
+  const executed = { ...inventory, executed: ['apps/mobile/app.config.js'] };
+  expect(
+    lookupProblems({
+      strace: probe,
+      root: '/w/repo',
+      tracked: new Set(executed.executed),
+      inventory: executed,
+    }),
+  ).toEqual(unguarded);
+  const manifest = '12 openat(AT_FDCWD, "/w/repo/deploy/x/package.json", O_RDONLY) = 7';
+  expect(problems(manifest, ['deploy/x/package.json'])).toEqual([]);
+});
+
+it('refuses a log that mixes format:check with another check', () => {
+  const strace = [
+    '11 execve("/w/repo/node_modules/.bin/oxfmt", ["oxfmt", "--check", "."], 0x1) = 0',
+    '12 openat(AT_FDCWD, "/w/repo/policy.toml", O_RDONLY) = 7',
+  ];
+  const problems = (lines) =>
+    lookupProblems({
+      strace: lines.join('\n'),
+      root: '/w/repo',
+      tracked: new Set(['policy.toml']),
+      inventory,
+    });
+  expect(problems(strace)).toEqual([]);
+  for (const other of [
+    '13 execve("/w/repo/node_modules/.bin/oxlint", ["oxlint"], 0x1) = 0',
+    '13 execve("/usr/local/bin/node", ["node", "scripts/health.mjs"], 0x1) = 0',
+  ])
+    expect(problems([...strace, other])).toEqual([
+      'one log holds format:check and another check; record each check in its own log',
+    ]);
 });
 
 it('reports a config lookup that no rule guards', () => {
@@ -84,6 +172,7 @@ it(
     const { trace, failures } = await traceCommands(tracedCommands());
     expect(failures).toEqual([]);
     expect(trace.exec.size).toBeGreaterThan(50);
-    expect(inventoryProblems({ trace, inventory, tracked: trackedFiles() })).toEqual([]);
+    const traced = tracedFiles(inventory);
+    expect(inventoryProblems({ trace, inventory, traced, tracked: trackedFiles() })).toEqual([]);
   },
 );

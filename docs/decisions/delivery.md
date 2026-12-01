@@ -142,7 +142,9 @@ Every Candidate Commit is treated as untrusted, including commits written by our
 
 Why: agents can be prompt-injected, so the boundary belongs around access and actions, not around a model's instructions. Under the stopgap, PR code ran on a developer machine next to a live model key and other lanes' Hosts. In a sample of 250 merges, guarding dependency changes added 2 PRs to the ones only Vain can land.
 
-Enforced by: `scripts/gate/verifier.mjs`, `scripts/test/gate-merge-gate.test.mjs` and `scripts/test/gate-verifier-inventory.test.mjs`.
+Limit: type escapes inside checked source, such as `any`, `@ts-expect-error` or a `declare module` augmentation in a `.ts` file, are ordinary code. Lint and code review cover them, not the inventory.
+
+Enforced by: `scripts/gate/verifier.mjs`, `scripts/test/gate-verifier.test.mjs` and `scripts/test/gate-verifier-inventory.test.mjs`.
 
 ## A dedicated GitHub App is the Gate Identity
 
@@ -277,7 +279,7 @@ CI caching has three layers:
    - **Later jobs:** lint, format and typecheck run the Candidate Commit's code, but mount no store at all.
    - **Shared store:** a Candidate Commit whose dependency inputs match its base's uses the shared store. The inputs are the lockfile, the workspace file, `patches/`, `.npmrc`, `.pnpmfile.cjs`, `.corepack.env` and the `packageManager` field.
    - **Changed dependencies:** a Candidate Commit that changes any input gets a private store for that run, deleted afterwards.
-   - **Lifecycle scripts:** dependency build scripts don't run in the Merge Gate. Post-merge Verification runs them on `main`.
+   - **Lifecycle scripts:** dependency build scripts don't run in the Merge Gate. Post-merge Verification runs the ones `allowBuilds` permits on `main`, directly and without a store. `pnpm rebuild` isn't used: without the store it reinstalls everything, which took over six minutes where the scripts take five seconds.
 3. **Task-output cache:** content-addressed and signed, and self-hosted on the CI machine. A signature mismatch counts as a miss.
 
 Only a code-free install writes the shared store, and only with `main`'s dependency set. Only Post-merge Verification on `main` writes the task-output cache. Adopting a task runner for the task-output cache, and choosing which one, is a separate change that must show measured savings. Test selection stays with the CI Plan.
@@ -361,7 +363,7 @@ When a deterministic check fails, the gate bisects between the last passing comm
 
 Why: verifying the tip in batches keeps compute proportional to the number of runs, not to the number of landings, so landing more PRs doesn't multiply CI load. Bisection restores the per-commit attribution that batching gives up.
 
-Enforced by: not yet enforced.
+Enforced by: `scripts/gate/post-merge.mjs` and `scripts/test/gate-post-merge.test.mjs`. Bisection isn't enforced yet (#5760).
 
 ## Permission changes need Pre-merge Evidence
 
@@ -407,7 +409,7 @@ Each machine's `heavy` guard and device reservation ask the coordinator for a Sl
 
 When the coordinator comes back, clients rejoin on their next request, with no manual step.
 
-While the coordinator is down, the Merge Gate stops. On restart, the coordinator re-queues any interrupted runs (ADR-0382). Until then, landing falls back to Vain's admin bypass.
+While the coordinator is down, the Merge Gate stops. On restart, the coordinator reclaims every interrupted run, including one hidden behind a newer queue entry, and re-queues the PR in the same ledger event (ADR-0382). It first removes every job container left by an earlier run, even a finished one. Until then, landing falls back to Vain's admin bypass.
 
 Why:
 
