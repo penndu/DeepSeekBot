@@ -149,6 +149,7 @@
   "voice_settings": "voice",
   "workspace_file_transfers": "workspaces",
   "workspace_grants": "workspaces",
+  "workspace_private_folders": "workspaces",
   "workspace_looks": "workspaces",
   "workspace_memory_moves": "workspaces",
   "workspace_spaces": "workspaces"
