@@ -537,7 +537,7 @@ export const en = {
   'devices.tailscale.hide': 'Hide connection steps',
   'devices.botLan.title': 'LAN Bot collaboration',
   'devices.botLan.scope':
-    'Both computers must approve each other. All active Bots can then exchange DMs with their existing tool permissions.',
+    'After both computers approve, all active Bots can exchange DMs. Tool permissions stay the same.',
   'devices.botLan.thisHost': 'This computer',
   'devices.botLan.identity': 'Show identity fingerprint',
   'devices.botLan.identityHint':
@@ -586,7 +586,7 @@ export const en = {
   'devices.lan.disable': 'Disable local access',
   'devices.pair.title': 'Connect a device',
   'devices.pair.description':
-    'Scan when any connection is ready. New routes sync without pairing again. The code works once and expires after 10 minutes.',
+    'Scan when a connection is ready. New routes sync; the code works once and expires in 10 minutes.',
   'devices.pair.open': 'Connect a device',
   'devices.pair.dialogTitle': 'Connect a device',
   'devices.pair.dialogDescription':

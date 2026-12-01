@@ -19,7 +19,8 @@ export const zh = {
   'team.externalContacts.reach.crossApp': '屏蔽只针对这个 Bot，覆盖它的所有 {platform} App。',
   'team.externalContacts.reach.app':
     '{platform} 的身份只在单个 App 里有效，所以屏蔽只作用于这个联系人用过的 App。',
-  'team.externalContacts.reach.summary':
+  'team.externalContacts.reach.summary': '屏蔽只针对单个 Bot，覆盖哪些 App 取决于平台。',
+  'team.externalContacts.reach.info':
     '屏蔽只针对单个 Bot。Discord 和 Slack 的屏蔽覆盖这个 Bot 的所有 App；飞书、微信和 QQ 的身份只在单个 App 里有效，屏蔽只作用于联系人用过的 App。',
   'team.externalContacts.roles': '角色：{roles}',
   'team.externalContacts.noRoles': '没有角色',
@@ -69,6 +70,8 @@ export const en = {
   'team.externalContacts.reach.app':
     '{platform} identities belong to one App, so a block covers only the Apps this contact used.',
   'team.externalContacts.reach.summary':
+    'A block applies to one Bot. Which Apps it covers depends on the platform.',
+  'team.externalContacts.reach.info':
     'A block applies to one Bot. Discord and Slack blocks cover all of the Bot’s Apps. Lark, Weixin and QQ identities belong to one App, so their blocks cover only the Apps the contact used.',
   'team.externalContacts.roles': 'Roles: {roles}',
   'team.externalContacts.noRoles': 'No role',

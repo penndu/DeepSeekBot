@@ -348,6 +348,7 @@ export function ChannelDock({
         return tree;
       },
     }),
+    reset,
     apply: ({ global, rail, channel: edit, gap: nextGap, members: nextMembers }) => {
       if (edit?.state) {
         const state = edit.state;
