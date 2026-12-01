@@ -430,7 +430,11 @@ function ChatConversation({
   return (
     <HistoryChromeContext value={history}>
       {screenTree}
-      {android && island ? <HideChromeWhile hidden={profileOpen || profileOpening} /> : null}
+      {android && island ? (
+        <HideChromeWhile
+          hidden={profileOpen || profileOpening || messageState.selected !== undefined}
+        />
+      ) : null}
     </HistoryChromeContext>
   );
 }

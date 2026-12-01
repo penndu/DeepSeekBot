@@ -12,7 +12,7 @@ import { useDesignTheme } from '../design/theme';
 import { materialIconButton } from '../design/tokens';
 import { expressiveView } from './expressive-view';
 
-export type MaterialIconButtonStyle = 'filled' | 'tonal' | 'field' | 'standard';
+export type MaterialIconButtonStyle = 'filled' | 'tonal' | 'field' | 'danger' | 'standard';
 
 type ExpressiveProps = PrimitiveBaseProps & {
   children?: ReactNode;
@@ -33,6 +33,7 @@ export function MaterialIconButton({
   label,
   id,
   size,
+  width = size,
   disabled = false,
   onPress,
 }: {
@@ -41,15 +42,21 @@ export function MaterialIconButton({
   label: string;
   id?: string;
   size: number;
+  width?: number;
   disabled?: boolean;
   onPress(): void;
 }) {
   const theme = useDesignTheme();
   const reduced = useReducedMotion();
-  const tone = style === 'standard' ? undefined : theme.tone[tones[style]];
+  const tone =
+    style === 'standard'
+      ? undefined
+      : style === 'danger'
+        ? { fill: theme.color.danger, ink: theme.color.onDanger }
+        : theme.tone[tones[style]];
   const contentColor = tone?.ink ?? theme.color.fg;
   const modifiers = [
-    nativeSize(size, size),
+    nativeSize(width, size),
     ...(id === undefined ? [] : [testID(id)]),
     semantics({ contentDescription: label }),
   ];
