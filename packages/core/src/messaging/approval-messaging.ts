@@ -1,13 +1,8 @@
 import { OWNER_HUMAN_CONTEXT } from '../humans/context.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { dmChannelId } from '../channels/channel.js';
-import type { ChannelStore } from '../channels/store.js';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
-import type {
-  ChannelToolApproval,
-  ToolApprovalActor,
-  ToolApprovalNotice,
-} from '../workspaces/tool-approval.js';
+import type { ToolApprovalActor, ToolApprovalNotice } from '../workspaces/tool-approval.js';
 import { pairedRoute, type BotPairing, type PairingRequest } from './pairing.js';
 import {
   approvalCardActions,
@@ -15,6 +10,7 @@ import {
   approvalStatusLabels,
   savedShellPrefixDetails,
 } from './approval-card.js';
+import type { ApprovalSettlement, RequestMessages } from './interactions/settlement.js';
 import { approvalSurface } from './interactions/surface.js';
 import { createInteractionAuthority, withoutFailedGroup } from './authority.js';
 import type { InteractionContext, InteractionDestination } from './authority.js';
@@ -91,7 +87,7 @@ export interface ApprovalMessaging {
     paired: PairingRequest;
     provider: MessagingProvider;
   };
-  attach(owner: ChannelToolApproval, channels: ChannelStore): () => void;
+  attach(owner: ApprovalSettlement, channels: RequestMessages): () => void;
   snapshot(botSlug: string): ApprovalMessagingSnapshot;
   setRoute(botSlug: string, pairingId: string | undefined, expectedRevision: number): Promise<void>;
   test(botSlug: string): Promise<ApprovalDelivery>;
@@ -133,8 +129,8 @@ export function createApprovalMessaging(options: {
 }): ApprovalMessaging {
   const { database, pairing } = options;
   const authority = createInteractionAuthority(options);
-  let owner: ChannelToolApproval | undefined;
-  let channels: ChannelStore | undefined;
+  let owner: ApprovalSettlement | undefined;
+  let channels: RequestMessages | undefined;
   let closed = false;
   let detach: (() => void) | undefined;
   const controller = new AbortController();

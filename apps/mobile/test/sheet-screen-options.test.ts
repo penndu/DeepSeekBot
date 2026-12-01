@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const platform = vi.hoisted(() => ({ OS: 'ios' as 'ios' | 'android' }));
+const platform = vi.hoisted(() => ({ OS: 'ios' as 'ios' | 'android', Version: '27.2' }));
 vi.mock('react-native', async () => ({
   ...(await import('./react-native-shim')),
   Platform: platform,
@@ -14,6 +14,7 @@ const theme = { overlay: { fill: '#fff' } } as unknown as DesignTheme;
 
 afterEach(() => {
   platform.OS = 'ios';
+  platform.Version = '27.2';
 });
 
 describe('creation sheet detents', () => {
@@ -26,5 +27,20 @@ describe('creation sheet detents', () => {
     platform.OS = 'android';
     expect(sheetScreenOptions(theme).sheetAllowedDetents).toEqual([1]);
     expect(sheetScreenOptions(theme, true).sheetAllowedDetents).toEqual([1]);
+  });
+});
+
+describe('sheet surface', () => {
+  it('paints the page and a native header with one fill below iOS 26', () => {
+    platform.Version = '18.7.12';
+    expect(sheetScreenOptions(theme)).toMatchObject({
+      contentStyle: { backgroundColor: '#fff' },
+      headerStyle: { backgroundColor: '#fff' },
+    });
+  });
+
+  it('leaves both to the system sheet on iOS 26 and later', () => {
+    expect(sheetScreenOptions(theme).contentStyle).toEqual({ backgroundColor: 'transparent' });
+    expect(sheetScreenOptions(theme)).not.toHaveProperty('headerStyle');
   });
 });

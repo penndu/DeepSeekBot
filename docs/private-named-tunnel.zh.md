@@ -15,7 +15,7 @@
 ## 配置固定地址
 
 1. 在 Cloudflare One 打开 **Networks → Connectors → Cloudflare Tunnels**（控制台名称可能变化），创建 Cloudflared Tunnel，私下保管连接器令牌。
-2. 打开 **Bot 设置 → 连接 → 添加连接 → 用手机连接这台电脑 → 已安装 App，开始连接 → 进阶方式 → 固定 Cloudflare Tunnel**。旧版本入口为**私有连接 → 固定地址**。
+2. 打开 **Bot 设置 → 连接与设备 → 添加连接 → 用手机连接这台电脑 → 已安装 App，开始连接 → 进阶方式 → 固定 Cloudflare Tunnel**。旧版本入口为**私有连接 → 固定地址**。
 3. 填写纯主机名，例如 `bot.example.com`，在受保护字段填写连接器令牌并保存，记下 Tobs 的专用设备网关端口。完成下一步前，公网检查可能失败。
 4. 在该 Tunnel 的 **Published application routes**（旧称 Public Hostname）中，将主机名指向 HTTP 服务 `http://127.0.0.1:PORT`，把 `PORT` 换成 Tobs 实际显示的端口。连接器在 Host 上运行，loopback 指的就是 Host。不要转发 DSH 网页/管理端口。
 5. 等 Tobs 公网检查通过后显示手机配对码，完成[所选连接验证](private-connect.zh.md#验证所选连接)。

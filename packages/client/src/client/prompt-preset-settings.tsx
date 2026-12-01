@@ -598,10 +598,9 @@ export function PromptPresetSettings({
         title={
           <span {...stylex.props(styles.heading)}>
             {t('prompts.title')}
-            <PromptInfo info={t('prompts.info')} t={t} />
+            <PromptInfo info={`${t('prompts.description')}\n\n${t('prompts.info')}`} t={t} />
           </span>
         }
-        description={t('prompts.description')}
       >
         {library === undefined ? (
           loadError === undefined ? (
