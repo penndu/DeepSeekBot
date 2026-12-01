@@ -95,10 +95,14 @@ export function ConnectorAccountBlock({
             borderRadius: radius.round,
             paddingHorizontal: space.x4,
             paddingVertical: space.x1,
-            backgroundColor: write ? theme.color.warningSoft : theme.layer.well.fill,
+            backgroundColor: write ? theme.tone.special.fill : theme.layer.well.fill,
           }}
         >
-          <Text variant="meta" strong tone={write ? 'warning' : 'fg'}>
+          <Text
+            variant="meta"
+            strong
+            style={{ color: write ? theme.tone.special.ink : theme.color.fg }}
+          >
             {write ? t.connector.write : t.connector.read}
           </Text>
         </View>
