@@ -4,6 +4,7 @@ import { requireNativeView } from 'expo';
 import { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { materialSearchHeight } from '../design/material-search';
@@ -57,8 +58,7 @@ export function SearchField({
       }}
     >
       <Host
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
+        {...hostTheme(theme)}
         style={{
           flex: 1,
           height: materialSearchHeight(fontScale),

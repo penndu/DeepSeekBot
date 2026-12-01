@@ -158,6 +158,14 @@ export const en = {
     presetMain: (main: string, sub: string) => `Main: ${main} · Tasks: ${sub}`,
     presetSubs: (count: number) => (count === 0 ? 'follow main' : `${count}`),
   },
+  memberEngines: {
+    blocked:
+      'This Host doesn’t allow subscription accounts for members’ Bots. Choose an API model, or ask the Owner to turn on “Allow subscription accounts for members’ Bots”.',
+    blockedOwner:
+      'This Host doesn’t allow subscription accounts for members’ Bots. You can allow it in Internal member settings in the Team workbench.',
+    unisolated:
+      'Bots using these accounts aren’t isolated: they can read and change files on this Host, including other members’ data and engine sign-ins.',
+  },
   routingGroup: {
     add: 'Add Routing Group',
     edit: 'Edit Routing Group',
@@ -363,6 +371,14 @@ export const zh: typeof en = {
     defaultTag: '默认',
     presetMain: (main: string, sub: string) => `主：${main} · 副：${sub}`,
     presetSubs: (count: number) => (count === 0 ? '跟随主模型' : `${count} 个`),
+  },
+  memberEngines: {
+    blocked:
+      '这台 Host 不允许成员的 Bot 使用订阅账号。换一个 API 模型，或找 Owner 开启「允许成员的 Bot 使用订阅账号」。',
+    blockedOwner:
+      '这台 Host 不允许成员的 Bot 使用订阅账号。可在 Team 工作台的「内部成员设置」里允许。',
+    unisolated:
+      '使用这些账号的 Bot 不受隔离：能读写这台 Host 上的文件，包括其他成员的数据和订阅账号的登录信息。',
   },
   routingGroup: {
     add: '添加路由组',

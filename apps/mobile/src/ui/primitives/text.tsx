@@ -8,6 +8,8 @@ import { useDesignTheme } from '../design/theme';
 
 export type TextVariant = 'meta' | 'body' | 'title' | 'display';
 
+export type TextTone = ColorRole | 'mine';
+
 export function InlineText(props: TextProps & RefAttributes<TextInstance>) {
   return <NativeText {...props} />;
 }
@@ -18,7 +20,7 @@ export function Text({
   strong = variant === 'title' || variant === 'display',
   style,
   ...props
-}: TextProps & { variant?: TextVariant; tone?: ColorRole; strong?: boolean }) {
+}: TextProps & { variant?: TextVariant; tone?: TextTone; strong?: boolean }) {
   const theme = useDesignTheme();
   const role = theme.type[variant];
   return (
@@ -27,7 +29,10 @@ export function Text({
       {...props}
       style={[
         {
-          color: theme.color[tone === 'accent' ? 'accentText' : tone],
+          color:
+            tone === 'mine'
+              ? theme.tone.bubbleMine.ink
+              : theme.color[tone === 'accent' ? 'accentText' : tone],
           fontSize: role.size,
           lineHeight: role.line,
           fontWeight: strong ? theme.weight.strong : theme.weight.regular,

@@ -3,7 +3,8 @@ import { View } from 'react-native';
 
 import type { ChannelVoiceCallRecord } from '../../../../../packages/core/src/channels/voice-call-record';
 import { useDesignTheme } from '../design/theme';
-import { edge, radius, space } from '../design/tokens';
+import { surfaceEdge } from '../design/surface-edge';
+import { radius, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { CameraIcon, PhoneIcon, PhoneOffIcon, ScreenIcon } from '../shell/icons';
 import { useStrings } from '../strings';
@@ -43,8 +44,7 @@ export const CallRecordBubble = memo(function CallRecordBubble({
           paddingLeft: space.x2,
           paddingRight: space.x5,
           borderRadius: radius.lg,
-          borderWidth: edge.hairline,
-          borderColor: theme.layer.raised.edge,
+          ...surfaceEdge(theme.layer.raised.edge),
           backgroundColor: theme.layer.raised.fill,
         }}
       >

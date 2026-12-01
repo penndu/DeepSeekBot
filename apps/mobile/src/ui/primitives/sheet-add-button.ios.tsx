@@ -9,6 +9,7 @@ import {
   frame,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { controlCase } from '../platform-copy';
 import { useLiquidGlass } from './drawer-material';
@@ -28,7 +29,7 @@ export function SheetAddButton({ label, actions, testID }: SheetAddButtonProps) 
   ];
   const plus = <Image systemName="plus" size={theme.type.title.line} />;
   return (
-    <Host matchContents colorScheme={theme.scheme} seedColor={theme.color.accent}>
+    <Host matchContents {...hostTheme(theme)}>
       {actions.length === 1 ? (
         <Button onPress={actions[0]!.run} modifiers={modifiers}>
           {plus}

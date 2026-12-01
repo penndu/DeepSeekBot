@@ -149,6 +149,7 @@ export const en = {
       TIMEOUT: 'Model provider timed out',
       SERVER: 'Model provider is temporarily unavailable',
     } as Record<string, string>,
+    memberEngineOwnerHint: 'You can allow it in Internal member settings in the Team workbench.',
     refused: {
       MEMORY_CWD_MISMATCH: [
         "The session's working directory is not this Bot's Memory directory",
@@ -172,6 +173,10 @@ export const en = {
       ],
       BOT_UNAVAILABLE: ['This Bot is deleted or unavailable'],
       SESSION_OWNER_MISSING: ['The session has no owner record', 'Start a new session.'],
+      'engine-member-unisolated': [
+        'This Host doesn’t allow subscription accounts for members’ Bots',
+        'Choose an API model, or ask the Owner to turn on “Allow subscription accounts for members’ Bots”.',
+      ],
       SESSION_REFUSED: ['The Host refused this turn'],
       HOST_INCOMPATIBLE: [
         "This Tobs version doesn't support this DSH version",
@@ -383,6 +388,7 @@ export const zh: typeof en = {
       TIMEOUT: '模型服务响应超时',
       SERVER: '模型服务暂时不可用',
     },
+    memberEngineOwnerHint: '可在 Team 工作台的「内部成员设置」里允许。',
     refused: {
       MEMORY_CWD_MISMATCH: [
         '会话的工作目录不是这个 Bot 的 Memory 目录',
@@ -400,6 +406,10 @@ export const zh: typeof en = {
       PERMISSION_UNAVAILABLE: ['DSH 权限服务不可用', '重启 Host 后重试。'],
       BOT_UNAVAILABLE: ['这个 Bot 已删除或不可用'],
       SESSION_OWNER_MISSING: ['会话缺少归属记录', '开启新会话即可。'],
+      'engine-member-unisolated': [
+        '这台 Host 不允许成员的 Bot 使用订阅账号',
+        '换一个 API 模型，或找 Owner 开启「允许成员的 Bot 使用订阅账号」。',
+      ],
       SESSION_REFUSED: ['Host 拒绝了这一轮'],
       HOST_INCOMPATIBLE: ['这个 Tobs 版本还不支持当前的 DSH', '更新 Tobs 后重试。'],
     },

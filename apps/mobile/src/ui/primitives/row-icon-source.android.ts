@@ -10,6 +10,8 @@ export const ROW_ICON_SOURCES: Record<
   select: require('../../../assets/row-icons/select.xml'),
   language: require('../../../assets/row-icons/language.xml'),
   appearance: require('../../../assets/row-icons/appearance.xml'),
+  colorStyle: require('../../../assets/row-icons/colorStyle.xml'),
+  themeColor: require('../../../assets/row-icons/themeColor.xml'),
   system: require('../../../assets/row-icons/system.xml'),
   light: require('../../../assets/row-icons/light.xml'),
   dark: require('../../../assets/row-icons/dark.xml'),

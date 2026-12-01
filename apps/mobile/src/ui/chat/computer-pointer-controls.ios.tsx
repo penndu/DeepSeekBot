@@ -11,6 +11,7 @@ import {
   frame,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { useLiquidGlass } from '../primitives/drawer-material';
@@ -38,8 +39,7 @@ export function ComputerPointerControls({
       <Host
         matchContents={{ vertical: true }}
         style={{ width: theme.touch * 1.75 }}
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
+        {...hostTheme(theme)}
       >
         <Button
           testID={`computer-video-${side}-click`}

@@ -34,11 +34,13 @@ vi.mock('@expo/ui/jetpack-compose/modifiers', () => ({
   padding: () => ({}),
   testID: () => ({}),
 }));
-vi.mock('../src/ui/design/material-tokens', () => ({
-  useMaterialRoles: () => ({ onSurface: 'on', onSurfaceVariant: 'variant' }),
-}));
 vi.mock('../src/ui/design/theme', () => ({
-  useDesignTheme: () => ({ scheme: 'light', fontScale: 1, color: { accent: 'seed' } }),
+  useDesignTheme: () => ({
+    scheme: 'light',
+    seed: '#3466db',
+    fontScale: 1,
+    color: { fg: 'on', muted: 'variant' },
+  }),
 }));
 vi.mock('../src/ui/strings', () => ({
   useStrings: () => ({

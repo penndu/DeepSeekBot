@@ -12,7 +12,7 @@ import {
 import type { ComponentProps } from 'react';
 
 import { typeCustom } from '@botharness/host-client/requests';
-import { materialType, useMaterialRoles } from '../design/material-tokens';
+import { materialType } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { edge, radius, space } from '../design/tokens';
 import { useStrings } from '../strings';
@@ -33,7 +33,6 @@ export function QuestionFields({
 }: ComponentProps<typeof SharedQuestionFields>) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const roles = useMaterialRoles();
   const multiple = question.multiSelect === true;
   const inputLabel = `${t.otherAnswer}: ${question.question}`;
   const placeholder = question.options?.length ? t.otherAnswer : t.typeAnswer;
@@ -43,7 +42,7 @@ export function QuestionFields({
         <Column verticalArrangement={{ spacedBy: space.x1 }}>
           {question.header === undefined ? null : (
             <Text
-              color={roles.onSurfaceVariant}
+              color={theme.color.muted}
               style={{ typography: materialType.meta, fontWeight: 'bold' }}
             >
               {question.header}
@@ -53,14 +52,14 @@ export function QuestionFields({
             {question.question}
           </Text>
           {question.detail === undefined ? null : (
-            <Text color={roles.onSurfaceVariant} style={{ typography: materialType.meta }}>
+            <Text color={theme.color.muted} style={{ typography: materialType.meta }}>
               {question.detail}
             </Text>
           )}
         </Column>
       ) : null}
       {multiple ? (
-        <Text color={roles.onSurfaceVariant} style={{ typography: materialType.meta }}>
+        <Text color={theme.color.muted} style={{ typography: materialType.meta }}>
           {t.multiSelectHint}
         </Text>
       ) : null}
@@ -76,7 +75,7 @@ export function QuestionFields({
         </RNHostView>
       ) : null}
       {answered ? null : inChat ? (
-        <Text color={roles.onSurfaceVariant} style={{ typography: materialType.meta }}>
+        <Text color={theme.color.muted} style={{ typography: materialType.meta }}>
           {t.replyInChat}
         </Text>
       ) : onExpand !== undefined ? (
@@ -85,14 +84,14 @@ export function QuestionFields({
             fillMaxWidth(),
             defaultMinSize({ minHeight: theme.touch }),
             clip(Shapes.RoundedCorner(radius.xs)),
-            border(edge.hairline, roles.outline),
+            border(edge.hairline, theme.color.borderStrong),
             ...(disabled ? [] : [clickable(onExpand)]),
             semantics({ contentDescription: inputLabel }),
             padding(space.x5, space.x4, space.x5, space.x4),
           ]}
         >
           <Text
-            {...(draft.custom === '' ? { color: roles.onSurfaceVariant } : {})}
+            {...(draft.custom === '' ? { color: theme.color.muted } : {})}
             style={{ typography: 'bodyLarge' }}
           >
             {draft.custom === '' ? placeholder : draft.custom}

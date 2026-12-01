@@ -2,6 +2,7 @@ import { Host, LoadingIndicator as ComposeLoadingIndicator } from '@expo/ui/jetp
 import { fillMaxSize } from '@expo/ui/jetpack-compose/modifiers';
 import { View, type ColorValue } from 'react-native';
 
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { loadingIndicator } from '../design/tokens';
 import { useStrings } from '../strings';
@@ -35,11 +36,7 @@ export function LoadingIndicator({
       style={{ width: box, height: box, alignSelf: 'center' }}
     >
       <View importantForAccessibility="no-hide-descendants" pointerEvents="none">
-        <Host
-          colorScheme={theme.scheme}
-          seedColor={theme.color.accent}
-          style={{ width: box, height: box }}
-        >
+        <Host {...hostTheme(theme)} style={{ width: box, height: box }}>
           <ComposeLoadingIndicator color={tint} modifiers={[fillMaxSize()]} />
         </Host>
       </View>

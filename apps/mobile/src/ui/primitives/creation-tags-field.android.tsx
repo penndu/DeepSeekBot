@@ -7,6 +7,7 @@ import {
 } from '@expo/ui/jetpack-compose/modifiers';
 import { View } from 'react-native';
 import { creationTags } from '@botharness/host-client/bot-creation-tags';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { useStrings } from '../strings';
@@ -21,8 +22,7 @@ export function CreationTagsField({ value, onChange, disabled }: CreationTagsFie
       <Host
         matchContents={{ vertical: true }}
         ignoreSafeAreaKeyboardInsets
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
+        {...hostTheme(theme)}
         style={{ width: '100%' }}
       >
         <FlowRow

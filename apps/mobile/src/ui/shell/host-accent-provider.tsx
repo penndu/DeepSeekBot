@@ -20,5 +20,9 @@ export function HostAccentProvider({ children }: { children: ReactNode }) {
     look.color !== undefined
       ? HOST_COLORS[look.color][scheme]
       : undefined;
-  return <AccentProvider accent={accent}>{children}</AccentProvider>;
+  return (
+    <AccentProvider accent={accent} surfaces>
+      {children}
+    </AccentProvider>
+  );
 }
