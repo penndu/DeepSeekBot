@@ -16,6 +16,10 @@ export interface SettingsPage {
 export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { labelKey: 'remoteHosts.settings.models', tabs: ['model-presets', 'model-providers'] },
   {
+    labelKey: 'remoteHosts.settings.models',
+    tabs: ['environment-models', 'environment-model-providers'],
+  },
+  {
     labelKey: 'botSettings.section.imApps',
     tabs: ['im-apps', 'im-defaults', 'im-collaboration'],
     stacked: true,
