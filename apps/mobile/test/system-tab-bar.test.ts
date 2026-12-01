@@ -8,7 +8,7 @@ vi.mock('react-native', () => ({
   Easing: { bezier: () => 0 },
 }));
 
-const { systemTabBarTop } = await import('../src/ui/shell/system-tab-bar');
+const { systemTabBarTop, tabIconDrop } = await import('../src/ui/shell/system-tab-bar');
 
 it.each([
   ['18.7.12', 34, 83],
@@ -19,4 +19,15 @@ it.each([
 ])('iOS %s reserves the real bar above a %s home indicator', (version, safe, top) => {
   platform.Version = version;
   expect(systemTabBarTop(safe)).toBe(top);
+});
+
+it.each([
+  ['ios', '18.7.12', 5.5],
+  ['ios', '26.0', 0],
+  ['ios', '27.2', 0],
+  ['android', '36', 0],
+])('centres the tab icons on %s %s with a drop of %s pt', (os, version, drop) => {
+  platform.OS = os;
+  platform.Version = version;
+  expect(tabIconDrop()).toBe(drop);
 });
