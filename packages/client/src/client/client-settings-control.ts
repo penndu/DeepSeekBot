@@ -1,10 +1,13 @@
-export type ClientSettingsDomainName = 'preferences' | 'layout' | 'shortcuts';
-
-export const CLIENT_SETTINGS_DOMAINS: readonly ClientSettingsDomainName[] = [
+export const CLIENT_SETTINGS_DOMAINS = [
   'preferences',
   'layout',
   'shortcuts',
-];
+  'layout-reset',
+  'companions',
+  'dm-actions',
+] as const;
+
+export type ClientSettingsDomainName = (typeof CLIENT_SETTINGS_DOMAINS)[number];
 
 export class ClientSettingsError extends Error {
   constructor(

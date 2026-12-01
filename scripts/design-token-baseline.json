@@ -384,9 +384,6 @@
     "dshImport": 1,
     "rawControl": 3
   },
-  "packages/client/src/client/host-tabs.tsx": {
-    "rawControl": 1
-  },
   "packages/client/src/client/idle-compaction-setting.tsx": {
     "dshImport": 1
   },

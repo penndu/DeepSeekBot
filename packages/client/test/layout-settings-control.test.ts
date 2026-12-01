@@ -21,6 +21,7 @@ import {
 } from '../src/client/layout-mode.js';
 import {
   applyLayoutSettings,
+  layoutResetDomain,
   layoutSettingsDomain,
   planLayoutSettings,
   readLayoutSettings,
@@ -528,4 +529,24 @@ describe('Client layout settings', () => {
     expect(reloaded.splits['group-team']).toEqual(next.splits['group-team']);
     expect(readChannelDock(storage, true)?.parked).toEqual(parked);
   });
+});
+
+it('resets through the mounted layout owner only after checking the revision and deadline', async () => {
+  let current = snapshot({ gap: 12 });
+  const reset = () => {
+    current = snapshot({ gap: 4 });
+  };
+  const control = new ClientSettings(() => 10);
+  control.register('layout-reset', layoutResetDomain({ snapshot: () => current, reset }));
+  const input = { domain: 'layout-reset', patch: {} };
+  const live = { expiresAt: 11, signal: new AbortController().signal };
+  const revision = readLayoutSettings(current).revision;
+  await expect(control.execute(input, 'stale', live)).rejects.toMatchObject({
+    code: 'client-settings-revision-conflict',
+  });
+  await expect(control.execute(input, revision, { ...live, expiresAt: 10 })).rejects.toMatchObject({
+    code: 'appearance-request-stale',
+  });
+  expect(current.gap).toBe(12);
+  await expect(control.execute(input, revision, live)).resolves.toMatchObject({ gap: 4 });
 });
