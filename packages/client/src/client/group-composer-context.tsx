@@ -358,7 +358,7 @@ export function GroupComposerContextView({
                         ) : (result?.grant ?? bot.grant)?.overridesPrivateFolder === true ? (
                           <Note tone="warning">
                             {t('privateFolders.override', {
-                              bot: bot.displayName,
+                              bot: bot.name,
                               path: (result?.grant ?? bot.grant)!.workspacePath,
                             })}
                           </Note>

@@ -36,7 +36,7 @@ import type { TeamModeView } from '../team-bridge.js';
 const COLLAPSED = 6;
 
 const styles = stylex.create({
-  hint: { display: 'inline-flex', alignItems: 'center', gap: space.x2, flexWrap: 'wrap' },
+  actions: { display: 'inline-flex', alignItems: 'center', gap: space.x2 },
   body: { display: 'flex', flexDirection: 'column', gap: space.x3, minWidth: 0 },
   more: { display: 'flex' },
 });
@@ -150,24 +150,22 @@ function PrivateFolderList({
     <SettingsSection
       rootRef={mount}
       title={t('privateFolders.title')}
-      description={
-        <span {...stylex.props(styles.hint)}>
-          {t('privateFolders.hint')}
-          <InfoTip label={t('privateFolders.title')} text={t('privateFolders.limits')} />
-        </span>
-      }
+      description={t('privateFolders.hint')}
       action={
-        <Button
-          ref={addButton}
-          variant="outline"
-          size="sm"
-          icon={<Icon name="folder-plus" />}
-          disabled={busy || load.state === 'loading'}
-          data-private-folder-add=""
-          onClick={browse}
-        >
-          {t('privateFolders.add')}
-        </Button>
+        <span {...stylex.props(styles.actions)}>
+          <InfoTip label={t('privateFolders.title')} text={t('privateFolders.limits')} />
+          <Button
+            ref={addButton}
+            variant="outline"
+            size="sm"
+            icon={<Icon name="folder-plus" />}
+            disabled={busy || load.state === 'loading'}
+            data-private-folder-add=""
+            onClick={browse}
+          >
+            {t('privateFolders.add')}
+          </Button>
+        </span>
       }
       data={{ 'data-private-folders': load.state }}
     >
