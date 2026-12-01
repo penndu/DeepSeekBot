@@ -33,7 +33,10 @@ const PIN_ALIASES: Readonly<Record<string, string>> = {
   'environment-approvals': 'auto-approval',
   'environment-prompts': 'prompts',
   'environment-voice': 'voice',
-  'environment-messaging': 'messaging',
+  'environment-im-apps': 'im-apps',
+  'environment-im-defaults': 'im-defaults',
+  'environment-im-collaboration': 'im-collaboration',
+  'environment-advanced': 'advanced',
   'environment-appearance': 'host-looks',
 };
 

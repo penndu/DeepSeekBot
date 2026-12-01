@@ -24,6 +24,11 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     tabs: ['im-apps', 'im-defaults', 'im-collaboration'],
     stacked: true,
   },
+  {
+    labelKey: 'botSettings.section.imApps',
+    tabs: ['environment-im-apps', 'environment-im-defaults', 'environment-im-collaboration'],
+    stacked: true,
+  },
 ];
 
 interface Row {
