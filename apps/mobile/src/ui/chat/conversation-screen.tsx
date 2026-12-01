@@ -426,7 +426,7 @@ function ChatConversation({
   return (
     <HistoryChromeContext value={history}>
       {screenTree}
-      {android && island ? <HideChromeWhile hidden={profileOpen || profileOpening} /> : null}
+      {android && tabScreen ? <HideChromeWhile hidden={profileOpen || profileOpening} /> : null}
     </HistoryChromeContext>
   );
 }
