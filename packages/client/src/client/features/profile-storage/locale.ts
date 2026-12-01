@@ -346,7 +346,7 @@ export const en = {
   'purge.open': 'View history',
   'dataReset.row.title': 'Clear all BotHarness data',
   'dataReset.row.description':
-    'Delete every Bot, chat, Memory and setting so the plugin is like a fresh install. Do this before you uninstall the plugin.',
+    'Delete every Bot, chat, Memory and setting, like a fresh install. Do this before uninstalling.',
   'dataReset.row.action': 'Clear…',
   'dataReset.title': 'Clear all BotHarness data',
   'dataReset.loading': 'Checking what will be deleted…',

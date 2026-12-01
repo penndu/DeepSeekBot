@@ -81,6 +81,7 @@ export interface WireAssignmentAccessPreset {
 }
 
 export interface WireWorkspaceGrant {
+  overridesPrivateFolder?: true;
   id: string;
   botSlug: string;
   workspaceId: string;

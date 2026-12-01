@@ -3,7 +3,7 @@ import { attachOperationalModule } from '../src/database/owner.js';
 import { afterEach, expect, it } from 'vitest';
 import type { MessagingInboundEvent } from '../src/messaging/provider.js';
 import { createBridgeMethods } from '../src/bridge/methods.js';
-import { parsePairingReply } from '../src/messaging/interactions/pairing-text.js';
+import { parsePairingReply } from '../src/messaging/interactions/text-pairing.js';
 import { fixture, cleanup, ordinaryRole } from './messaging-default-traffic-fixtures.js';
 import {
   channelMessage,

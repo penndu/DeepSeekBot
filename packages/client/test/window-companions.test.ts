@@ -1,4 +1,6 @@
 import { expect, it, vi } from 'vitest';
+import { ClientSettings, settingsRevision } from '../src/client/client-settings-control.js';
+import { companionSettingsDomain } from '../src/client/local-preference-settings-control.js';
 import { WindowCompanions } from '../src/client/window-companions.js';
 
 it('defaults to silent and restores only an explicit Profile-scoped speech-sound choice without changing subscriptions', async () => {
@@ -604,4 +606,48 @@ it('reconnects on request with the retained consumer and accepts decoded frame d
   }
   owner.reconnect();
   expect(sources).toHaveLength(2);
+});
+
+it('validates and persists a revision-bound Companion preference edit as one write', async () => {
+  const stored = new Map<string, string>();
+  const setItem = vi.fn((key: string, value: string) => void stored.set(key, value));
+  const owner = new WindowCompanions({
+    storage: { getItem: (key) => stored.get(key) ?? null, setItem },
+    context: async () => ({ profileId: 'cli-test' }),
+    source: () => ({ addEventListener() {}, close() {} }),
+    update: async () => {},
+  });
+  const control = new ClientSettings(() => 10);
+  control.register('companions', companionSettingsDomain(owner));
+  const live = { expiresAt: 11, signal: new AbortController().signal };
+  const get = { domain: 'companions' };
+  try {
+    await owner.start();
+    setItem.mockClear();
+    const revision = settingsRevision({ speechSound: false, retention: 20 });
+    await expect(
+      control.execute({ ...get, patch: { retention: 0 } }, revision, live),
+    ).rejects.toMatchObject({ code: 'client-settings-invalid-input' });
+    await expect(
+      control.execute({ ...get, patch: { speechSound: true } }, 'stale', live),
+    ).rejects.toMatchObject({ code: 'client-settings-revision-conflict' });
+    setItem.mockImplementationOnce(() => {
+      throw new Error('storage unavailable');
+    });
+    await expect(
+      control.execute({ ...get, patch: { retention: 10 } }, revision, live),
+    ).rejects.toMatchObject({ code: 'client-settings-storage-unavailable' });
+    expect(owner.getSnapshot().capacity.retention).toBe(20);
+    setItem.mockClear();
+    await expect(
+      control.execute({ ...get, patch: { retention: 8, speechSound: true } }, revision, live),
+    ).resolves.toMatchObject({ retention: 8, speechSound: true });
+    expect(setItem).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(stored.get('botharness/companions/v2/cli-test')!)).toMatchObject({
+      speechSound: true,
+      capacity: { layers: 3, retention: 8 },
+    });
+  } finally {
+    owner.dispose();
+  }
 });

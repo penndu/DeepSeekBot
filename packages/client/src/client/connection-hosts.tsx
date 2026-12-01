@@ -1,5 +1,5 @@
 import { Button } from './ds/button.js';
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ConnectedHost } from '../../../core/src/devices/connect-account.js';
 import type { HostClient } from '@botharness/host-client/client';
 import type { BotHarnessTranslate } from './locale.js';
@@ -11,12 +11,18 @@ import {
   type ManagedHost,
   type ConnectionPlan,
 } from './connection-management.js';
-import { parseConnectedHosts } from './connect-account-hosts.js';
+import {
+  clearConnectionHost,
+  openConnectionHost,
+  requestedConnectionHost,
+  subscribeConnectionHost,
+  type ConnectionHostRequest,
+} from './environment-settings-source.js';
 import { useMountedResource } from './mounted-resource.js';
-import { SettingsRow, SettingsSection } from './ds/settings-row.js';
+import { SettingsSection } from './ds/settings-row.js';
 import { Icon } from './ds/icon.js';
 import { ListCard, ListCardItem } from './ds/list-card.js';
-import { StatusDisclosure } from './ds/status-block.js';
+import { StatusDisclosure, StatusStack } from './ds/status-block.js';
 import { Note } from './ds/note.js';
 import { ConfirmDialog } from './ds/form-dialog.js';
 import { Select } from './ds/select.js';
@@ -37,23 +43,41 @@ function routeLabel(route: string, t: BotHarnessTranslate) {
   return t(isLoopbackRoute(route) ? 'connections.hosts.loopback' : 'connections.hosts.private');
 }
 
-export function HostDetails({ remote, t }: { remote: RemoteHost; t: BotHarnessTranslate }) {
+export function HostDetails({
+  remote,
+  onUnconfirmedRemoval,
+  t,
+}: {
+  remote: RemoteHost;
+  onUnconfirmedRemoval?: ((name: string) => void) | undefined;
+  t: BotHarnessTranslate;
+}) {
   const client = remoteHosts().client(remote.host.hostId);
   const [owner, setOwner] = useState({ client, generation: 0 });
   if (owner.client !== client) {
     setOwner({ client, generation: owner.generation + 1 });
     return null;
   }
-  return <HostDetailsSession key={owner.generation} remote={remote} client={client} t={t} />;
+  return (
+    <HostDetailsSession
+      key={owner.generation}
+      remote={remote}
+      client={client}
+      onUnconfirmedRemoval={onUnconfirmedRemoval}
+      t={t}
+    />
+  );
 }
 
 function HostDetailsSession({
   remote,
   client,
+  onUnconfirmedRemoval,
   t,
 }: {
   remote: RemoteHost;
   client: HostClient | undefined;
+  onUnconfirmedRemoval: ((name: string) => void) | undefined;
   t: BotHarnessTranslate;
 }) {
   const name = shownHostName(useHostLook(remote.host.hostId), remote.host.hostName);
@@ -87,7 +111,9 @@ function HostDetailsSession({
       },
     );
   };
+  const member = remote.host.member !== undefined;
   const load = async () => {
+    if (member) return;
     setFailed(false);
     try {
       const result = await run({ action: 'inspect-host' });
@@ -109,6 +135,20 @@ function HostDetailsSession({
     setBusy(true);
     setFailed(false);
     try {
+      if (input.action === 'forget-host') {
+        if (!client || source.client(remote.host.hostId) !== client)
+          throw new Error('connection-host-changed');
+        let outcome: Awaited<ReturnType<typeof source.remove>>;
+        try {
+          outcome = await source.remove(remote.host.hostId);
+        } catch (error) {
+          if (source.client(remote.host.hostId) === client) throw error;
+          outcome = 'unreachable';
+        }
+        if (outcome === 'unreachable') onUnconfirmedRemoval?.(name);
+        if (live.current) setConfirm(undefined);
+        return;
+      }
       const result = await run(input);
       if (live.current) {
         setUnknown('outcome' in result && result.outcome === 'unknown');
@@ -191,7 +231,10 @@ function HostDetailsSession({
           <ListCardItem
             leading={<Icon name="sliders-horizontal" />}
             title={t('connections.hosts.preference')}
-            summary={t('connections.hosts.preferenceScope')}
+            info={{
+              label: t('connections.hosts.preference'),
+              text: t('connections.hosts.preferenceScope'),
+            }}
             detail={
               observed.customRouteOrder ||
               observed.routeChangePending ||
@@ -372,61 +415,66 @@ function HostDetailsSession({
       ) : failed ? (
         <Note tone="warning">{t('connections.hosts.failed')}</Note>
       ) : null}
-      <SettingsSection
-        title={t('devices.list.title')}
-        action={
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            onClick={() =>
-              remote.host.connectionOperationUnavailable
-                ? void perform({ action: 'read-operation' })
-                : void load()
-            }
-          >
-            {t('devices.connection.retry')}
-          </Button>
-        }
-      >
-        {devices.length > 0 ? (
-          <ListCard label={t('devices.list.title')}>
-            {devices.map((device) => (
-              <ListCardItem
-                key={device.id}
-                leading={<Icon name={device.current ? 'monitor' : 'shield'} />}
-                title={device.name}
-                summary={device.current ? t('connections.hosts.thisClient') : undefined}
-                trailing={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={mutationBlocked}
-                    onClick={() =>
-                      void prepare({
-                        action: 'revoke-device',
-                        deviceId: device.id,
-                        label: device.name,
-                      })
-                    }
-                  >
-                    {t('connections.hosts.revoke')}
-                  </Button>
-                }
-              />
-            ))}
-          </ListCard>
-        ) : managed ? (
-          <Note>{t('devices.list.empty')}</Note>
-        ) : null}
-      </SettingsSection>
+      {member ? null : (
+        <SettingsSection
+          title={t('devices.list.title')}
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() =>
+                remote.host.connectionOperationUnavailable
+                  ? void perform({ action: 'read-operation' })
+                  : void load()
+              }
+            >
+              {t('devices.connection.retry')}
+            </Button>
+          }
+        >
+          {devices.length > 0 ? (
+            <ListCard label={t('devices.list.title')}>
+              {devices.map((device) => (
+                <ListCardItem
+                  key={device.id}
+                  leading={<Icon name={device.current ? 'monitor' : 'shield'} />}
+                  title={device.name}
+                  summary={device.current ? t('connections.hosts.thisClient') : undefined}
+                  trailing={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={mutationBlocked}
+                      onClick={() =>
+                        void prepare({
+                          action: 'revoke-device',
+                          deviceId: device.id,
+                          label: device.name,
+                        })
+                      }
+                    >
+                      {t('connections.hosts.revoke')}
+                    </Button>
+                  }
+                />
+              ))}
+            </ListCard>
+          ) : managed ? (
+            <Note>{t('devices.list.empty')}</Note>
+          ) : null}
+        </SettingsSection>
+      )}
       {managed?.accountState === 'signed-in' ? (
         <SettingsSection>
           <ListCard label={t('devices.connect.title')}>
             <ListCardItem
               leading={<Icon name="plug" />}
               title={t('devices.connect.title')}
-              summary={t('connections.remote.signOutScope')}
+              info={{
+                label: t('devices.connect.title'),
+                text: t('connections.remote.signOutScope'),
+              }}
               trailing={
                 <Button
                   variant="outline"
@@ -448,14 +496,16 @@ function HostDetailsSession({
           disabled={busy}
           onClick={() => void prepare({ action: 'forget-host', label: name })}
         >
-          {t('connections.hosts.remove')}
+          {t(member ? 'environment.signOut' : 'connections.hosts.remove')}
         </Button>
       </SettingsSection>
       {confirm ? (
         <ConfirmDialog
           title={t(
             confirm.action === 'forget-host'
-              ? 'connections.hosts.removeTitle'
+              ? member
+                ? 'environment.signOut.title'
+                : 'connections.hosts.removeTitle'
               : confirm.action === 'revoke-device'
                 ? 'connections.hosts.revokeTitle'
                 : confirm.action === 'sign-out'
@@ -465,7 +515,11 @@ function HostDetailsSession({
           )}
           description={t(
             confirm.action === 'forget-host'
-              ? 'connections.hosts.removeHint'
+              ? member
+                ? 'environment.signOut.description'
+                : remote.snapshot.connection.status === 'connected'
+                  ? 'connections.hosts.removeHint'
+                  : 'connections.hosts.removeOfflineHint'
               : plan?.disconnects
                 ? confirm.action === 'revoke-device'
                   ? 'connections.remote.revokeSelfHint'
@@ -476,7 +530,9 @@ function HostDetailsSession({
           labels={{ close: t('common.close'), cancel: t('common.cancel') }}
           confirmLabel={t(
             confirm.action === 'forget-host'
-              ? 'connections.hosts.remove'
+              ? member
+                ? 'environment.signOut'
+                : 'connections.hosts.remove'
               : confirm.action === 'revoke-device'
                 ? 'connections.hosts.revoke'
                 : confirm.action === 'sign-out'
@@ -528,9 +584,11 @@ function HostRow({
   t,
   open,
   onToggle,
+  onUnconfirmedRemoval,
 }: {
   remote: RemoteHost;
   t: BotHarnessTranslate;
+  onUnconfirmedRemoval(name: string): void;
   open: boolean;
   onToggle(): void;
 }) {
@@ -545,12 +603,12 @@ function HostRow({
       onToggle={onToggle}
       data={{ 'data-connection-host': remote.host.hostId }}
     >
-      <HostDetails remote={remote} t={t} />
+      <HostDetails remote={remote} onUnconfirmedRemoval={onUnconfirmedRemoval} t={t} />
     </StatusDisclosure>
   );
 }
 
-export function AccountHostConnectionDetails({
+export function AccountHostConnection({
   host,
   t,
 }: {
@@ -559,104 +617,85 @@ export function AccountHostConnectionDetails({
 }) {
   const sources = remoteHosts();
   const snapshot = useSyncExternalStore(sources.subscribe, sources.getSnapshot);
-  const [open, setOpen] = useState(false);
   const remote = connectionRows(snapshot.hosts, [host]).account[0]?.remote;
   if (!remote) return null;
   return (
-    <StatusDisclosure
-      icon="plug"
-      title={t('privateTunnel.panel.manage')}
-      open={open}
-      onToggle={() => setOpen(!open)}
-    >
-      <HostDetails remote={remote} t={t} />
-    </StatusDisclosure>
+    <Button variant="outline" size="sm" onClick={() => openConnectionHost(remote.host.hostId)}>
+      {t('privateTunnel.panel.manage')}
+    </Button>
   );
 }
 
-export function ConnectionHosts({
-  t,
-  accountLinked,
-  managedAccountHosts,
-}: {
-  t: BotHarnessTranslate;
-  accountLinked: boolean;
-  managedAccountHosts?: ConnectedHost[];
-}) {
+export function ConnectionHosts({ t }: { t: BotHarnessTranslate }) {
   const sources = remoteHosts();
-  const snapshot = useSyncExternalStore(sources.subscribe, sources.getSnapshot);
-  const [account, setAccount] = useState<ConnectedHost[]>([]);
-  const [failed, setFailed] = useState(false);
+  const { hosts } = useSyncExternalStore(sources.subscribe, sources.getSnapshot);
+  const request = useSyncExternalStore(subscribeConnectionHost, requestedConnectionHost);
+  const [handled, setHandled] = useState<ConnectionHostRequest>();
   const [expanded, setExpanded] = useState<string>();
-  const mounted = useRef(false);
-  const abort = useRef<AbortController>();
-  const load = async () => {
-    abort.current?.abort();
-    const request = new AbortController();
-    abort.current = request;
-    setFailed(false);
-    if (!accountLinked || managedAccountHosts !== undefined) {
-      setAccount([]);
-      return;
-    }
-    try {
-      const reply = await fetch('./api/botharness/devices/account-hosts', {
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(12_000)]),
-      });
-      if (!reply.ok) throw Error('account-hosts-unavailable');
-      const hosts = parseConnectedHosts(await reply.json());
-      if (mounted.current && !request.signal.aborted) setAccount(hosts);
-    } catch {
-      if (mounted.current && !request.signal.aborted) {
-        setAccount([]);
-        setFailed(true);
-      }
-    }
-  };
-  const mount = useMountedResource<HTMLDivElement>(() => {
-    mounted.current = true;
-    void load();
+  const [unconfirmed, setUnconfirmed] = useState<string>();
+  if (request !== undefined && request !== handled) {
+    setHandled(request);
+    setExpanded(request.hostId);
+  }
+  const root = useRef<HTMLDivElement | null>(null);
+  const openRow = useRef<string>();
+  const unmount = useMountedResource<HTMLDivElement>((node) => {
+    root.current = node;
     return () => {
-      mounted.current = false;
-      abort.current?.abort();
+      root.current = null;
+      clearConnectionHost();
     };
-  }, [accountLinked, managedAccountHosts]);
-  const rows = connectionRows(
-    snapshot.hosts,
-    accountLinked ? (managedAccountHosts ?? account) : [],
-  );
-  const row = (remote: RemoteHost) => (
-    <HostRow
-      key={remote.host.hostId}
-      remote={remote}
-      t={t}
-      open={expanded === remote.host.hostId}
-      onToggle={() => setExpanded(expanded === remote.host.hostId ? undefined : remote.host.hostId)}
-    />
-  );
+  }, []);
+  useLayoutEffect(() => {
+    if (request === undefined) return;
+    const frame = requestAnimationFrame(() => {
+      const row = [
+        ...(root.current?.querySelectorAll<HTMLElement>('[data-connection-host]') ?? []),
+      ].find((node) => node.dataset.connectionHost === request.hostId);
+      row?.focus({ preventScroll: true });
+      row?.scrollIntoView?.({ block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [request]);
+  useLayoutEffect(() => {
+    const removed =
+      openRow.current !== undefined && !hosts.some(({ host }) => host.hostId === openRow.current);
+    openRow.current = expanded;
+    if (!removed) return;
+    openRow.current = undefined;
+    const frame = requestAnimationFrame(() => {
+      const list = root.current;
+      const active = document.activeElement;
+      if (list === null || (active !== null && !active.contains(list))) return;
+      (list.querySelector<HTMLElement>('[data-connection-host]') ?? list).focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [hosts, expanded]);
   return (
-    <div ref={mount}>
-      {accountLinked && managedAccountHosts === undefined ? (
-        <SettingsSection title={t('connections.hosts.account')}>
-          {rows.account.map(({ remote }) => row(remote))}
-          {rows.discovered.map((host) => (
-            <SettingsRow
-              key={host.id}
-              title={host.name}
-              description={t('connections.hosts.unpaired')}
+    <div ref={unmount} tabIndex={-1} data-connection-hosts="">
+      {hosts.length === 0 ? null : (
+        <StatusStack title={t('connections.hosts.other')}>
+          {hosts.map((remote) => (
+            <HostRow
+              key={remote.host.hostId}
+              remote={remote}
+              t={t}
+              open={expanded === remote.host.hostId}
+              onUnconfirmedRemoval={setUnconfirmed}
+              onToggle={() =>
+                setExpanded(expanded === remote.host.hostId ? undefined : remote.host.hostId)
+              }
             />
           ))}
-          {failed ? <Note tone="warning">{t('connections.hosts.accountUnavailable')}</Note> : null}
-          <Button variant="outline" size="sm" onClick={() => void load()}>
-            {t('devices.connect.refreshComputers')}
-          </Button>
-        </SettingsSection>
-      ) : null}
-      {rows.other.length ? (
-        <SettingsSection title={t('connections.hosts.other')}>
-          {rows.other.map(({ remote }) => row(remote))}
-        </SettingsSection>
-      ) : null}
+        </StatusStack>
+      )}
+      <div role="status">
+        {unconfirmed === undefined ? null : (
+          <Note tone="warning">
+            {t('connections.hosts.removeUnconfirmed', { name: unconfirmed })}
+          </Note>
+        )}
+      </div>
     </div>
   );
 }

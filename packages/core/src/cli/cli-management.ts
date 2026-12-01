@@ -445,11 +445,17 @@ export async function runOnlineManagement(
       ...(create.roles === undefined ? {} : { roles: create.roles }),
       ...(create.description === undefined ? {} : { description: create.description }),
     };
-    const result =
+    const result: {
+      bot: PersonaBotDetail;
+      receipt?: BotCreationReceipt;
+      grants?: { overridesPrivateFolder?: true }[];
+      httpsFallback?: BotCreateResult['httpsFallback'];
+    } =
       create.source.kind === 'sessions'
         ? await rpc<{
             bot: PersonaBotDetail;
             receipt?: BotCreationReceipt;
+            grants?: { overridesPrivateFolder?: true }[];
             httpsFallback?: BotCreateResult['httpsFallback'];
           }>('createFromSessions', {
             ...metadata,
@@ -533,6 +539,9 @@ export async function runOnlineManagement(
       ...(result.receipt === undefined ? {} : { operation: result.receipt }),
       dm: { channelId },
       dataDir: detail.bot.memoryDir,
+      ...(result.grants?.some((grant) => grant.overridesPrivateFolder)
+        ? { overridesPrivateFolder: true }
+        : {}),
       steps,
       next: [
         ...(create.presetId === undefined

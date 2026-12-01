@@ -145,7 +145,7 @@ function expectUntouched(): void {
 const REQUESTS: readonly (readonly [string, (settings: BotSettings) => void, string[]])[] = [
   ['a local page', (settings) => settings.open('voice'), ['this-host', 'voice']],
   ['a device page', (settings) => settings.open('appearance'), ['studio', 'appearance']],
-  ['this Host from the panel', (settings) => settings.openHost(), ['this-host', 'models']],
+  ['this Host from the panel', (settings) => settings.openHost(), ['this-host', 'model-presets']],
   [
     'another Host from the panel',
     (settings) => settings.openHost(attic),
