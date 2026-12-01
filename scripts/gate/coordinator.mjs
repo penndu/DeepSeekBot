@@ -16,6 +16,8 @@ import {
 import {
   reclaimRun,
   removeRunContainers,
+  removeStrayRuns,
+  retryContainerRemoval,
   runJob,
   splitScriptJob,
   THIN_GATE_JOBS,
@@ -250,6 +252,7 @@ export function createGate({
     if (busy) return undefined;
     busy = true;
     try {
+      retryContainerRemoval();
       return await runOne();
     } finally {
       busy = false;
@@ -352,6 +355,7 @@ export function createGate({
       const { seq } = ledger.append('recovered', pr, { entrySeq, runId });
       if (entryFor(entries(pr), pr)?.queuedSeq === seq) requeued.push(pr);
     }
+    removeStrayRuns(workDir);
     pruneWorktrees(repo);
     return requeued;
   }

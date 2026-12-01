@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -7,6 +15,7 @@ import { afterEach, expect, it } from 'vitest';
 import { addWorktree, makeCandidate, tokenAuthEnv, worktreeGitMounts } from '../gate/candidate.mjs';
 import {
   containerArgs,
+  createContainerReaper,
   removeRunContainers,
   removeStrayContainers,
   runJob,
@@ -505,6 +514,37 @@ it('removes containers of any earlier run on start, finished or not', () => {
     ['ps', '-aq', '--filter', 'name=^/?gate-[0-9a-f]{8}-'],
     ['rm', '--force', 'orphan'],
   ]);
+});
+
+it('retries a container that could not be removed when its job stopped', () => {
+  const left = new Set(['c1']);
+  let down = true;
+  const calls = [];
+  const reaper = createContainerReaper((...args) => {
+    calls.push(args);
+    if (args[0] === 'ps') return [...left].join('\n');
+    if (down) throw new Error('docker is down');
+    left.clear();
+    return '';
+  });
+  reaper.remove('gate-00000000-lint');
+  expect(left.size).toBe(1);
+  down = false;
+  reaper.retry();
+  expect(left.size).toBe(0);
+  expect(calls[0]).toEqual(['ps', '-aq', '--filter', 'name=^/?gate-00000000-lint$']);
+  calls.length = 0;
+  reaper.retry();
+  expect(calls).toEqual([]);
+});
+
+it('removes directories a finished run left behind on start, and nothing else', () => {
+  const { gate, world } = setup();
+  const workDir = join(world.home, 'work');
+  const stray = ['0a1b2c3d', '0a1b2c3d-store'];
+  for (const name of [...stray, 'keep-me']) mkdirSync(join(workDir, name), { recursive: true });
+  gate.recoverInterrupted();
+  expect(readdirSync(workDir)).toEqual(['keep-me']);
 });
 
 it('never records a recovery when reclaiming fails', async () => {

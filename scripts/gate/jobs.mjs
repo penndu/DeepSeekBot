@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { createWriteStream, mkdirSync, rmSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { finished as finishedWriting } from 'node:stream/promises';
 
@@ -78,6 +78,8 @@ export const THIN_GATE_JOBS = [
   },
 ];
 
+const DOCKER_TIMEOUT_MS = 30_000;
+const RUN_DIR = /^[0-9a-f]{8}(?:-store)?$/;
 const EXCERPT_LINES = 40;
 const EXCERPT_BYTES = 8_000;
 
@@ -173,10 +175,28 @@ function command({
   throw new Error(`Unknown job runner: ${runner}`);
 }
 
-function stopContainer(name) {
-  try {
-    execFileSync('docker', ['rm', '--force', name], { stdio: 'ignore', windowsHide: true });
-  } catch {}
+export function createContainerReaper(run = docker) {
+  const left = new Set();
+  const remove = (name) => {
+    try {
+      removeContainers(`^/?${name}$`, run);
+      left.delete(name);
+    } catch {
+      left.add(name);
+    }
+  };
+  return {
+    remove,
+    retry() {
+      for (const name of left) remove(name);
+    },
+  };
+}
+
+const reaper = createContainerReaper();
+
+export function retryContainerRemoval() {
+  reaper.retry();
 }
 
 export function scrubbedEnv(source = process.env) {
@@ -230,8 +250,10 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
     };
     child.stdout.on('data', collect);
     child.stderr.on('data', collect);
+    let stopped = false;
     const stop = () => {
-      if (runner === 'docker') stopContainer(name);
+      stopped = true;
+      if (runner === 'docker') reaper.remove(name);
       child.kill('SIGKILL');
     };
     const timer = setTimeout(() => {
@@ -243,6 +265,7 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
       if (finished) return;
       finished = true;
       clearTimeout(timer);
+      if (stopped && runner === 'docker') reaper.remove(name);
       sink.end();
       void written.then((logError) => {
         const failed = logError ? `The job log can't be written: ${logError.message}` : failure;
@@ -274,6 +297,7 @@ function docker(...args) {
   return execFileSync('docker', args, {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: DOCKER_TIMEOUT_MS,
     windowsHide: true,
   });
 }
@@ -302,4 +326,10 @@ export function reclaimRun({ runner, workDir, runId, reclaimContainers = removeR
   for (const path of [join(workDir, runId), join(workDir, `${runId}-store`)]) {
     rmSync(path, { recursive: true, force: true });
   }
+}
+
+export function removeStrayRuns(workDir) {
+  if (!existsSync(workDir)) return;
+  for (const name of readdirSync(workDir).filter((entry) => RUN_DIR.test(entry)))
+    rmSync(join(workDir, name), { recursive: true, force: true });
 }
