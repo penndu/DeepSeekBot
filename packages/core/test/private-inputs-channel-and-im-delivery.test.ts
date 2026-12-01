@@ -111,7 +111,10 @@ describe('private input card in the Channel the task came from', () => {
       );
       const id = f.channels.readMessages(group).find((message) => message.privateInputRequest)!.id;
       expect(f.owner.status(group, id)).toBe('pending');
-      f.channels.removeGroupMember(group, 'ada');
+      const joined = f.channels.get(group)!;
+      vi.spyOn(f.channels, 'get').mockReturnValue(
+        joined.type === 'group' ? { ...joined, members: ['bea'] } : joined,
+      );
       expect(await f.owner.submit(true, { channelId: group, messageId: id, values })).toBe(false);
       expect(await result).toMatchObject({ status: 'expired', references: {} });
       expect(f.owner.status(group, id)).not.toBe('pending');
