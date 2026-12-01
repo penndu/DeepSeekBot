@@ -102,7 +102,25 @@ it('resolves native lookups from the working directory and directory descriptors
   expect(problems(start, enter(10), open(10))).toEqual(listed);
   expect(problems(start, '10 fchdir(5</w/repo/packages/x>) = 0', open(10))).toEqual(listed);
   expect(problems(start, open(10, '5</w/repo/packages/x>'))).toEqual(listed);
-  expect(problems(start, enter(10), open(12), spawned)).toEqual(listed);
+  expect(
+    problems(
+      start,
+      enter(10),
+      '10 clone(child_stack=NULL, flags=SIGCHLD <unfinished ...>',
+      '10 <... clone resumed>) = 12',
+      '10 chdir("/") = 0',
+      open(12),
+    ),
+  ).toEqual(listed);
+  expect(
+    problems(
+      start,
+      enter(10),
+      '10 clone(child_stack=NULL, flags=SIGCHLD <unfinished ...>',
+      open(12),
+      '10 <... clone resumed>) = 12',
+    ),
+  ).toEqual(listed);
   expect(problems(start, thread, enter(12), open(10))).toEqual(listed);
   expect(problems(start, spawned, enter(12), open(10))).toEqual([]);
   expect(problems(start, open(10, '5'))).toEqual(unknown);
@@ -127,7 +145,10 @@ it('tells module resolution of plain source apart from a tool looking for its co
       inventory: executed,
     }),
   ).toEqual(unguarded);
-  const manifest = '12 openat(AT_FDCWD, "/w/repo/deploy/x/package.json", O_RDONLY) = 7';
+  const opened = (path) => `12 openat(AT_FDCWD, "/w/repo/${path}", O_RDONLY) = 7`;
+  for (const path of ['rules:tool.toml', 'policy.js.json'])
+    expect(problems(opened(path), [path])).toEqual([`opened but not listed: ${path}`]);
+  const manifest = opened('deploy/x/package.json');
   expect(problems(manifest, ['deploy/x/package.json'])).toEqual([]);
 });
 

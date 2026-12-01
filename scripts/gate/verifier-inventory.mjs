@@ -115,6 +115,7 @@ export function inventoryProblems({ trace, inventory, tracked, traced = [] }) {
 
 const CALL_PATTERN =
   /^(?:\d+\s+)?(\w+)\((?:(AT_FDCWD|-?\d+)(?:<([^>]*)>)?, )?"((?:[^"\\]|\\.)*)".*= (-1 ENOENT|\d+)/;
+const CHILD_CALL = /^(?:\d+\s+)?(?:clone3?|v?fork)\(/;
 const CHILD_PATTERN = /^(?:\d+\s+)?(?:clone3?|v?fork)\((.*)\)\s+= (\d+)/;
 const FCHDIR_PATTERN = /^(?:\d+\s+)?fchdir\(\d+(?:<([^>]*)>)?\)\s+= 0/;
 const RESOLVED_EXTENSION = /\.[cm]?[jt]sx?$/;
@@ -152,38 +153,28 @@ function joinSplitCalls(strace) {
   for (const line of strace.split('\n')) {
     const pid = pidOf(line);
     const resumed = /<\.\.\. \w+ resumed>(.*)$/.exec(line);
-    if (line.endsWith('<unfinished ...>'))
-      started.set(pid, line.slice(0, -'<unfinished ...>'.length));
-    else if (resumed && started.has(pid)) {
-      lines.push(started.get(pid) + resumed[1]);
+    if (line.endsWith('<unfinished ...>')) {
+      const call = { text: line.slice(0, -'<unfinished ...>'.length) };
+      started.set(pid, call);
+      if (CHILD_CALL.test(call.text)) {
+        call.placed = true;
+        lines.push(call);
+      }
+    } else if (resumed && started.has(pid)) {
+      const call = started.get(pid);
+      call.text += resumed[1];
+      if (!call.placed) lines.push(call);
       started.delete(pid);
-    } else lines.push(line);
+    } else lines.push({ text: line });
   }
-  return lines;
-}
-
-function childProcesses(lines) {
-  const parents = new Map();
-  for (const line of lines) {
-    const child = CHILD_PATTERN.exec(line);
-    if (!child) continue;
-    const [, args, pid] = child;
-    const parent = { pid: pidOf(line), shared: args.includes('CLONE_FS') };
-    parents.set(pid, parents.has(pid) ? undefined : parent);
-  }
-  return parents;
+  return lines.map(({ text }) => text);
 }
 
 function trackDirectories(lines, root) {
-  const parents = childProcesses(lines);
   const first = pidOf(lines.find((line) => CALL_PATTERN.test(line)) ?? '');
   const directories = new Map([[first, { path: root }]]);
   const directory = (pid) => {
-    if (!directories.has(pid)) {
-      const parent = parents.get(pid);
-      const inherited = parent ? directory(parent.pid) : { path: undefined };
-      directories.set(pid, parent?.shared ? inherited : { ...inherited });
-    }
+    if (!directories.has(pid)) directories.set(pid, { path: undefined });
     return directories.get(pid);
   };
   return {
@@ -197,6 +188,14 @@ function trackDirectories(lines, root) {
     move(line, path) {
       directory(pidOf(line)).path = path;
     },
+    start(line) {
+      const child = CHILD_PATTERN.exec(line);
+      if (!child) return;
+      const [, args, pid] = child;
+      const parent = directory(pidOf(line));
+      const inherited = args.includes('CLONE_FS') ? parent : { ...parent };
+      directories.set(pid, directories.has(pid) ? { path: undefined } : inherited);
+    },
   };
 }
 
@@ -209,8 +208,9 @@ export function lookupProblems({ strace, root, tracked, inventory }) {
   if (formatsEveryFile && OTHER_CHECK.test(strace))
     return ['one log holds format:check and another check; record each check in its own log'];
   const lines = joinSplitCalls(strace);
-  const { resolvePath, move } = trackDirectories(lines, root);
+  const { resolvePath, move, start } = trackDirectories(lines, root);
   for (const line of lines) {
+    start(line);
     const moved = FCHDIR_PATTERN.exec(line);
     if (moved) move(line, moved[1]);
     const call = CALL_PATTERN.exec(line);
@@ -219,7 +219,8 @@ export function lookupProblems({ strace, root, tracked, inventory }) {
     if (target === '') continue;
     const absolute = resolvePath(line, call);
     if (syscall === 'chdir' && result === '0') move(line, absolute);
-    if (GIT_REVISION_PATH.test(target)) continue;
+    const missing = result === '-1 ENOENT';
+    if (missing && GIT_REVISION_PATH.test(target)) continue;
     if (!absolute) {
       problems.add(`looked up from an unknown directory: ${syscall} ${target}`);
       continue;
@@ -228,8 +229,9 @@ export function lookupProblems({ strace, root, tracked, inventory }) {
     const path = absolute.slice(root.length + 1);
     const name = posix.basename(path);
     if (path === '.git' || path.startsWith('.git/')) continue;
-    if (path.split('/').includes('node_modules') || IMPORT_PROBE.test(name)) continue;
-    if (result !== '-1 ENOENT') {
+    if (path.split('/').includes('node_modules')) continue;
+    if (missing && IMPORT_PROBE.test(name)) continue;
+    if (!missing) {
       if (!syscall.startsWith('open') || !tracked.has(path) || formatsEveryFile) continue;
       if (inventoried.has(path) || isVerifierConfig(path) || SOURCE_PATTERN.test(path)) continue;
       if (name === 'package.json' || CHECKED_DATA.some((pattern) => pattern.test(path))) continue;

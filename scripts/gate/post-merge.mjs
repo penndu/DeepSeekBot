@@ -18,7 +18,7 @@ const INFRASTRUCTURE = 'infrastructure';
 const PLANNED_FOR = {
   none: ['build'],
   affected: ['build', 'tests', 'e2e-smoke'],
-  full: ['build', 'tests', 'e2e-smoke', 'ui-visual', 'confinement', 'perf-budget'],
+  full: ['build', 'tests', 'docs-site', 'e2e-smoke', 'ui-visual', 'confinement', 'perf-budget'],
 };
 const PLAN_BYTES = 4 * 1024 * 1024;
 const INFRASTRUCTURE_EXITS = new Set([125, 137]);
@@ -198,7 +198,8 @@ export function readPlan(dir) {
   const { tests, reason, jobs } = JSON.parse(readFileSync(file, 'utf8'));
   if (!Array.isArray(jobs) || !jobs.every((name) => JOB_NAME.test(name)))
     throw new Error('The CI Plan has no valid job list');
-  if (!Object.hasOwn(PLANNED_FOR, tests)) throw new Error('The CI Plan has no valid test mode');
+  if (typeof tests !== 'string' || !Object.hasOwn(PLANNED_FOR, tests))
+    throw new Error('The CI Plan has no valid test mode');
   return { tests, reason: String(reason).slice(0, 400), jobs };
 }
 
