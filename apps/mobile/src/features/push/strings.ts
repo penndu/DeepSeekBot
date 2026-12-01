@@ -224,7 +224,7 @@ export const zh: typeof en = {
   },
   allowBackground: '允许后台运行',
   allowBackgroundHint:
-    '息屏后系统可能会暂停应用，届时收不到审批提醒。请打开应用的电池或省电策略设置，选“无限制”。会增加耗电。',
+    '息屏后系统可能会暂停应用，届时收不到审批提醒。打开应用的电池或省电策略设置，选“无限制”。会增加耗电。',
   notificationBatteryHelp: '后台与电池帮助',
   notificationBatteryHint:
     '可选：在 Android 设置中检查本应用的电池和后台权限。允许后台运行可能增加耗电。返回此页不代表后台通知已恢复，请锁屏测试。',
