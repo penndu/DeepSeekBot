@@ -1196,7 +1196,7 @@ deepseekbot host-preferences-set --show-bot-sessions on|off --show-review-sessio
 deepseekbot settings-catalog [--as <member>] [--client-id <id>]
 ```
 
-返回 `{viewer, sections}`，每个设置页一行：`environment`（`device` 或 `host`）、`readWith` 和 `writeWith`（读取和修改它的命令）、`readPermission` 和 `writePermission`，以及当前身份能否打开（`canRead`）和修改（`canWrite`）。以 `environment-` 开头的 id 是远程 Host 的设置页，`localPage` 是 Host 本机上的同一页。结果和设置页使用同一条规则。`--as` 按某个成员回答。`--client-id` 接受 `appearance-clients` 返回的 id，并写进此设备的各行；未连接的 Client 返回 `appearance-client-stale`。两者不能同时使用。一条命令可能只管理页面的一部分，也有自己的拒绝条件；Host 执行每条命令时会再次检查。插件设置页不在列表中。
+返回 `{viewer, sections}`，当前身份能打开的每个设置页一行：`environment`（`device` 或 `host`）、`readWith` 和 `writeWith`（读取和修改它的命令）、`readPermission` 和 `writePermission`，以及当前身份能否修改（`canWrite`）。以 `environment-` 开头的 id 是远程 Host 的设置页，`localPage` 是 Host 本机上的同一页。结果和设置页使用同一条规则。成员的列表只有自己能打开的页。`--as` 按某个成员回答，只有 Host Owner 的 CLI 能用，Bot 的 Shell 会拒绝。`--client-id` 接受 `appearance-clients` 返回的 id，并写进此设备的各行；未连接的 Client 返回 `appearance-client-stale`。两者不能同时使用。一条命令可能只管理页面的一部分，也有自己的拒绝条件；Host 执行每条命令时会再次检查。插件设置页不在列表中。
 
 ### 单独设置的 Bot
 

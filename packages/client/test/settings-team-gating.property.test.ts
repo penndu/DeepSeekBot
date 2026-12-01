@@ -115,16 +115,12 @@ it('lists in settings-catalog exactly the sections the UI shows and lets that me
       team.roles.update(owner, role.roleId, { permissions });
       const shown = viewer(permissions);
       const listed = (await runSettingsCatalogCommand([], { as: 'member' }, connect)) as {
-        sections: { id: string; canRead: boolean; canWrite: boolean }[];
+        sections: { id: string; canWrite: boolean }[];
       };
-      expect(
-        listed.sections.map(({ id, canRead, canWrite }) => ({ id, canRead, canWrite })),
-      ).toEqual(
-        [...SETTINGS_CATALOG.keys()].map((id) => ({
-          id,
-          canRead: settingsSectionVisible(id, shown),
-          canWrite: settingsSectionWritable(id, shown),
-        })),
+      expect(listed.sections.map(({ id, canWrite }) => ({ id, canWrite }))).toEqual(
+        [...SETTINGS_CATALOG.keys()]
+          .filter((id) => settingsSectionVisible(id, shown))
+          .map((id) => ({ id, canWrite: settingsSectionWritable(id, shown) })),
       );
     }),
   );

@@ -9,7 +9,7 @@ export const SETTINGS_CATALOG_COMMANDS = [
   {
     command: 'settings-catalog',
     description:
-      'list every Settings page with its environment, the commands that read and write it, and whether this identity can open and change it (--as <member>, --client-id)',
+      'list every Settings page with its environment, the commands that read and write it, and whether this identity can change it; a member gets only the pages they can open (--as <member>, --client-id)',
   },
 ] as const;
 
@@ -49,17 +49,20 @@ export async function runSettingsCatalogCommand(
   const { viewer: team } = await readTeamMode({
     call: (method, args = {}) => host.rpc(method, args),
   });
+  if (values.as !== undefined && team.owner)
+    throw new CliLiveError('as-command-unsupported', 'The Host did not answer as that member.');
   const viewer = { member: !team.owner, team };
   return {
     viewer: { humanId: team.humanId, owner: team.owner },
-    sections: SETTINGS_SECTIONS.map((section) => ({
+    sections: SETTINGS_SECTIONS.filter((section) =>
+      settingsAccessAllowed(section.read, viewer),
+    ).map((section) => ({
       id: section.id,
       environment: section.environment,
       ...(section.environment === 'device' && clientId !== undefined ? { clientId } : {}),
       ...(section.twin === undefined ? {} : { localPage: section.twin }),
       readPermission: section.read,
       writePermission: section.write,
-      canRead: settingsAccessAllowed(section.read, viewer),
       canWrite: settingsAccessAllowed(section.write, viewer),
       readWith: section.readWith,
       writeWith: section.writeWith,

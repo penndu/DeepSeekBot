@@ -2,6 +2,7 @@ import { SETTINGS_SECTIONS } from '@botharness/host-protocol/settings-catalog';
 import { expect, it } from 'vitest';
 import { runSettingsCatalogCommand } from '../src/cli/cli-settings-catalog.js';
 import { OWNER_HUMAN_CONTEXT as owner } from '../src/humans/context.js';
+import { classifyTobHostCli } from '../src/features/tob/cli-host-commands.js';
 import { cliEffects } from '../src/kernel/cli-effects.js';
 import { teamModelFixture } from './team-model-fixture.js';
 
@@ -11,7 +12,6 @@ type Answer = {
     id: string;
     environment: string;
     clientId?: string;
-    canRead: boolean;
     canWrite: boolean;
   }[];
 };
@@ -39,16 +39,31 @@ it('lists every section for the Owner and only the permitted ones for a member',
   expect(own.sections.map((section) => section.id)).toEqual(
     SETTINGS_SECTIONS.map((section) => section.id),
   );
-  expect(own.sections.every((section) => section.canRead && section.canWrite)).toBe(true);
+  expect(own.sections.every((section) => section.canWrite)).toBe(true);
 
   const { role } = f.team.roles.create(owner, 'IM', ['im.bind']);
   f.team.roles.set(owner, f.member.humanId, [role.roleId]);
   const member = (await runSettingsCatalogCommand([], { as: 'm' }, host(f.methods))) as Answer;
   const row = (id: string) => member.sections.find((section) => section.id === id);
   expect(member.viewer.owner).toBe(false);
-  expect(row('im-apps')).toMatchObject({ canRead: true, canWrite: true });
-  expect(row('prompts')).toMatchObject({ canRead: false, canWrite: false });
-  expect(row('general')).toMatchObject({ canRead: true, canWrite: false });
+  expect(row('im-apps')).toMatchObject({ canWrite: true });
+  expect(row('prompts')).toBeUndefined();
+  expect(row('models')).toBeUndefined();
+  expect(row('general')).toMatchObject({ canWrite: false });
+});
+
+it('refuses an answer that is not for the named member', async () => {
+  const f = teamModelFixture();
+  await expect(
+    runSettingsCatalogCommand([], { as: 'm' }, host(f.ownerMethods)),
+  ).rejects.toMatchObject({ code: 'as-command-unsupported' });
+});
+
+it('refuses --as in a Bot Shell', () => {
+  expect(() => classifyTobHostCli(['settings-catalog', '--as', 'm'])).toThrow(
+    'cli-command-refused',
+  );
+  expect(classifyTobHostCli(['settings-catalog'])).toMatchObject({ write: false });
 });
 
 it('names the selected Client on device sections only and refuses a Client that is not connected', async () => {
