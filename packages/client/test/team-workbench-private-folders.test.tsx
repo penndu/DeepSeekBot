@@ -278,6 +278,18 @@ describe('adding a private folder', () => {
     expect(call.mock.calls.filter(([method]) => method === 'privateFoldersList')).toHaveLength(2);
     expect(rows().map((row) => row.dataset['privateFolder'])).toEqual(['/home/ada']);
     expect(document.querySelector('[data-folder-browser]')).toBeNull();
+    await act(async () => flushOverlayFrames());
+    expect(document.activeElement).toBe(addButton());
+  });
+
+  it('returns focus to Add folder when the picker is cancelled', async () => {
+    const call = privateHost([]);
+    await render(call);
+    await press(addButton());
+    await press(buttonNamed(t('common.cancel')));
+    await act(async () => flushOverlayFrames());
+    expect(document.activeElement).toBe(addButton());
+    expect(call.mock.calls.some(([method]) => method === 'privateFolderAdd')).toBe(false);
   });
 
   const clashes: readonly (readonly [string, Record<string, unknown>, string, string])[] = [

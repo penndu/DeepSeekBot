@@ -107,6 +107,9 @@ function PrivateFolderList({
     return () => controller.abort();
   }, [call, revision]);
   const reload = (): void => setRevision((value) => value + 1);
+  const focusAdd = (): void => {
+    window.requestAnimationFrame(() => addButton.current?.focus());
+  };
 
   const run = (work: () => Promise<void>, fail: (cause: unknown) => Promise<string> | string) => {
     if (busy) return;
@@ -130,6 +133,7 @@ function PrivateFolderList({
         await addPrivateFolder(bridgeHost(call), path);
         setListing(undefined);
         reload();
+        focusAdd();
       },
       (cause) => refusalText(call, t, cause),
     );
@@ -139,7 +143,7 @@ function PrivateFolderList({
         await removePrivateFolder(bridgeHost(call), folder.realPath);
         setRemoving(undefined);
         reload();
-        window.requestAnimationFrame(() => addButton.current?.focus());
+        focusAdd();
       },
       () => t('privateFolders.saveFailed'),
     );
@@ -230,6 +234,7 @@ function PrivateFolderList({
           onCancel={() => {
             setError(undefined);
             setListing(undefined);
+            focusAdd();
           }}
           onChoose={add}
           t={t}
