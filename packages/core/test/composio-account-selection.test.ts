@@ -104,12 +104,15 @@ describe('Composio account selection', () => {
     expect([
       ...batch(
         { tool_slug: 'GMAIL_SEND_EMAIL', account: 'Home' },
-        { tool_slug: 'GMAIL_LIST_EMAILS', arguments: { account: 'ca_a' } },
+        { tool_slug: 'GMAIL_LIST_THREADS', arguments: { account: 'ca_a' } },
         { tool_slug: 'GOOGLECALENDAR_CREATE_EVENT' },
       ),
     ]).toEqual(['b', 'a', 'c']);
     expect(() =>
-      batch({ tool_slug: 'GMAIL_SEND_EMAIL', account: 'Home' }, { tool_slug: 'GMAIL_LIST_EMAILS' }),
+      batch(
+        { tool_slug: 'GMAIL_SEND_EMAIL', account: 'Home' },
+        { tool_slug: 'GMAIL_LIST_THREADS' },
+      ),
     ).toThrow('Select');
   });
 
@@ -233,8 +236,8 @@ describe('Composio one-time grants and write access', () => {
         ])
           await expect(call('GMAIL_SEND_EMAIL', entry)).rejects.toThrow();
         expect(f.dispatched).not.toHaveBeenCalled();
-        await call('GMAIL_LIST_EMAILS', { account: 'ca_b' });
-        await call('GMAIL_LIST_EMAILS', { account: 'A' });
+        await call('GMAIL_LIST_THREADS', { account: 'ca_b' });
+        await call('GMAIL_LIST_THREADS', { account: 'A' });
         expect(f.dispatched).toHaveBeenCalledTimes(2);
       } finally {
         f.close();
@@ -262,7 +265,7 @@ describe('Composio one-time grants and write access', () => {
             f.invoke({ tools: [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: {}, ...entry }] }),
           ).rejects.toThrow();
         expect(f.dispatched).not.toHaveBeenCalled();
-        await f.invoke({ tools: [{ tool_slug: 'GMAIL_LIST_EMAILS', account: 'ca_home' }] });
+        await f.invoke({ tools: [{ tool_slug: 'GMAIL_LIST_THREADS', account: 'ca_home' }] });
         expect(f.dispatched).toHaveBeenCalledOnce();
         expect(f.service.onceGrants('ada')).toHaveLength(1);
       } finally {
@@ -270,4 +273,102 @@ describe('Composio one-time grants and write access', () => {
       }
     },
   );
+});
+
+describe('Composio batch entry keys', () => {
+  const access = { gmail: 'write' as const, googlecalendar: 'write' as const };
+  const denial = (entry: Record<string, unknown>, granted: Record<string, ConnectorAccess>) =>
+    connectorToolDenial(BATCH, { tools: [entry] }, granted);
+
+  it.each([
+    'slug',
+    'tool',
+    'name',
+    'tool_name',
+    'action',
+    'toolSlug',
+    'TOOL_SLUG',
+    'tool_slug ',
+    'Arguments',
+    'args',
+    'input',
+    'params',
+    'user_id',
+    'userId',
+    'entity_id',
+    'auth_config_id',
+    'account_type',
+    'toolkit',
+    'version',
+    'constructor',
+    '',
+  ])('refuses an entry with %j beside a read', (key) => {
+    const entry = { tool_slug: 'GMAIL_FETCH_EMAILS', arguments: {}, [key]: 'GMAIL_SEND_EMAIL' };
+    expect(denial(entry, access)).toContain(JSON.stringify(key));
+    expect(denial(entry, { gmail: 'read' })).toContain(JSON.stringify(key));
+    expect(() => one({ account: 'ca_a', [key]: 'GMAIL_SEND_EMAIL' })).toThrow(JSON.stringify(key));
+  });
+
+  it('refuses a prototype key that JSON carries as its own', () => {
+    const entry: Record<string, unknown> = JSON.parse(
+      '{"tool_slug":"GMAIL_FETCH_EMAILS","__proto__":{"slug":"GMAIL_SEND_EMAIL"}}',
+    );
+    expect(denial(entry, access)).toContain('__proto__');
+  });
+
+  it('refuses the whole batch for one entry with an unknown key', () => {
+    const tools = [
+      { tool_slug: 'GOOGLECALENDAR_EVENTS_LIST', arguments: {} },
+      { tool_slug: 'GOOGLECALENDAR_EVENTS_LIST', arguments: {}, slug: 'GMAIL_SEND_EMAIL' },
+    ];
+    expect(connectorToolDenial(BATCH, { tools }, access)).toContain('"slug"');
+    expect(() => composioCallAccounts(BATCH, { tools }, accounts)).toThrow('"slug"');
+  });
+
+  it('shortens a long key and names the keys that are allowed', () => {
+    const refusal = denial({ tool_slug: 'GMAIL_FETCH_EMAILS', ['x'.repeat(5000)]: 1 }, access);
+    expect(refusal).toContain('tool_slug, arguments and account');
+    expect(refusal!.length).toBeLessThan(300);
+  });
+
+  it.each([
+    ['the documented entry', { arguments: { max_results: 5 } }],
+    ['the documented entry with an account', { arguments: {}, account: 'ca_a' }],
+    ['no arguments', { account: 'ca_a' }],
+    ['a connected account id', { arguments: {}, connected_account_id: 'ca_a' }],
+    ['a camel-case connected account id', { arguments: {}, connectedAccountId: 'ca_a' }],
+    ['an account id', { arguments: {}, account_id: 'ca_a' }],
+    ['an account alias', { arguments: {}, account_alias: 'Work' }],
+  ])('still accepts %s', (_name, entry) => {
+    expect(denial({ tool_slug: 'GMAIL_FETCH_EMAILS', ...entry }, access)).toBeUndefined();
+    expect([
+      ...composioCallAccounts(BATCH, { tools: [{ tool_slug: 'GMAIL_FETCH_EMAILS', ...entry }] }, [
+        accounts[0]!,
+      ]),
+    ]).toEqual(['a']);
+  });
+
+  it('accepts the documented batch settings beside the tools', () => {
+    expect(
+      connectorToolDenial(
+        BATCH,
+        {
+          tools: [{ tool_slug: 'GMAIL_FETCH_EMAILS', arguments: {}, account: 'ca_a' }],
+          thought: 'Check mail',
+          sync_response_to_workbench: false,
+          current_step: 'FETCHING_EMAILS',
+          current_step_metric: '0/1 emails',
+          session_id: 'trs_1',
+        },
+        access,
+      ),
+    ).toBeUndefined();
+  });
+
+  it('leaves a direct call’s own argument names alone', () => {
+    const direct = { slug: 'x', tool: 'y' };
+    expect(
+      connectorToolDenial('mcp__composio__GMAIL_FETCH_EMAILS', direct, access),
+    ).toBeUndefined();
+  });
 });

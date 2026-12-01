@@ -8,8 +8,13 @@ import {
   type ConnectorActionVerb,
 } from '@botharness/host-protocol/connector-action';
 
-import { composioBatchSlugs } from '../kernel/composio-tool-effects.js';
-import { composioEntryAccount, readOnlyTool, serviceFor, type ComposioAccount } from './policy.js';
+import { composioRead } from './composio-reads.js';
+import {
+  composioBatchCalls,
+  composioEntryAccount,
+  serviceFor,
+  type ComposioAccount,
+} from './policy.js';
 
 const ACTION_LIMIT = 50;
 const VALUE_LIMIT = 100;
@@ -473,11 +478,14 @@ export interface ComposioActionContext {
   accounts: readonly ComposioAccount[];
 }
 
-function writesFirst(slugs: readonly string[], services: readonly string[]) {
-  return slugs
-    .map((slug, index) => {
+function writesFirst(
+  calls: NonNullable<ReturnType<typeof composioBatchCalls>>,
+  services: readonly string[],
+) {
+  return calls
+    .map(({ slug, input }, index) => {
       const service = serviceFor(slug, services) ?? slug.split('_', 1)[0]!.toLowerCase();
-      return { slug, index, service, read: readOnlyTool(slug, service) };
+      return { slug, index, service, read: composioRead(slug, input) };
     })
     .toSorted((left, right) => Number(left.read) - Number(right.read));
 }
@@ -486,9 +494,9 @@ export function composioActionSummary(
   args: unknown,
   context: ComposioActionContext,
 ): ConnectorActionSummary | undefined {
-  const slugs = composioBatchSlugs(args);
+  const calls = composioBatchCalls(args);
   const { tools, ...beside } = record(args) ?? {};
-  if (slugs === undefined || !Array.isArray(tools)) return undefined;
+  if (calls === undefined || !Array.isArray(tools)) return undefined;
   const others = new Others();
   const metadata: string[] = [];
   for (const [name, value] of Object.entries(beside))
@@ -496,7 +504,7 @@ export function composioActionSummary(
     else others.all(value, name);
   const rest = others.list();
   return {
-    actions: writesFirst(slugs, context.services)
+    actions: writesFirst(calls, context.services)
       .slice(0, ACTION_LIMIT)
       .map(({ slug, index, service }) => {
         const entry = record(tools[index]) ?? {};
@@ -518,7 +526,7 @@ export function composioActionSummary(
           ...(account === undefined ? { accountUnclear: true } : {}),
         };
       }),
-    omitted: Math.max(0, slugs.length - ACTION_LIMIT),
+    omitted: Math.max(0, calls.length - ACTION_LIMIT),
     ...(rest.other === 0 ? {} : rest),
     ...(metadata.length === 0 ? {} : { metadata }),
   };

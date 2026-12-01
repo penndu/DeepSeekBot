@@ -341,6 +341,7 @@ export const CLI_EFFECTS = {
   'im-credentials': { effects: externalSecretManagement, brokerRead: false },
   'im-status': { effects: read, brokerRead: true },
   'im-reconnect': { effects: externalWrite, brokerRead: false },
+  'im-setup-account': { effects: externalIrreversibleManagement, brokerRead: false },
   'im-unbind': { effects: externalWrite, brokerRead: false },
   'im-verify': { effects: externalSecretManagement, brokerRead: false },
   list: { effects: read, brokerRead: true },
