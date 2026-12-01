@@ -84,6 +84,44 @@ const fillCredentials = (password: string) =>
     fill(container.querySelector('input[type="password"]'), password);
   });
 
+const pressEnter = () =>
+  act(async () => {
+    const form = container.querySelector('form');
+    const submitter = [...(form?.elements ?? [])].find(
+      (item): item is HTMLButtonElement =>
+        item instanceof HTMLButtonElement && item.type === 'submit',
+    );
+    if (!submitter) throw new Error('Missing default button');
+    submitter.click();
+  });
+
+it('submits the address on Enter without opening the image picker', async () => {
+  const picker = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+  try {
+    await act(async () =>
+      fill(container.querySelector('input:not([type="file"])'), discovery.route),
+    );
+    await pressEnter();
+    expect(picker).not.toHaveBeenCalled();
+    expect(discoverAddress).toHaveBeenCalledOnce();
+  } finally {
+    picker.mockRestore();
+  }
+});
+
+it('signs in on Enter instead of asking for a pairing code', async () => {
+  passwordSignIn.mockResolvedValueOnce({ ok: false, code: 'credentials-invalid' });
+  await enter(discovery.route);
+  await click(t('remoteHosts.address.password'));
+  await fillCredentials('wrong-password');
+  await pressEnter();
+  expect(passwordSignIn).toHaveBeenCalledOnce();
+  expect(container.textContent).not.toContain(t('remoteHosts.address.pairingHint'));
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+    t('remoteHosts.address.error.credentials'),
+  );
+});
+
 it('sends a pairing link through the relationship controller', async () => {
   await enter('deepseekbot://pair?p=test');
   expect(pairStart).toHaveBeenCalledWith(
