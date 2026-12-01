@@ -1,7 +1,6 @@
 import { platformPeople } from './permissions/index.js';
 import type { ModelCatalogEntry } from '../models/catalog.js';
 import type { ModelRoute, PersonaBotModelPlan } from '../models/presets.js';
-import type { ManualCompactionResult } from '../runtime/idle-compaction.js';
 
 export type ImCommandName =
   | 'commands'
@@ -76,6 +75,12 @@ export function imCommandAuthority(input: {
   return 'pairing-required';
 }
 
+export interface ImCompactionResult {
+  outcome: 'compacted' | 'nothing' | 'busy' | 'not-loaded';
+  tokensBefore: number | null;
+  tokensAfter: number | null;
+}
+
 export interface ImCommandServices {
   botDisplayName(botSlug: string): string | undefined;
   plan(botSlug: string): Promise<PersonaBotModelPlan | undefined>;
@@ -85,7 +90,7 @@ export interface ImCommandServices {
   stopTurn(botSlug: string): Promise<{ sessionId: string } | undefined>;
   startFreshOrchestrator(botSlug: string, assertCurrent?: () => void): Promise<'started' | 'busy'>;
   turnRunning(botSlug: string): boolean;
-  compact(botSlug: string): Promise<ManualCompactionResult>;
+  compact(botSlug: string): Promise<ImCompactionResult>;
 }
 
 export interface ImCommandDeps {
@@ -361,7 +366,7 @@ async function freshText(deps: ImCommandDeps): Promise<string> {
 async function compactText(deps: ImCommandDeps): Promise<string> {
   const zh = deps.chinese;
   deps.assertCurrent?.();
-  let result: ManualCompactionResult;
+  let result: ImCompactionResult;
   try {
     result = await deps.host.compact(deps.botSlug);
   } catch {

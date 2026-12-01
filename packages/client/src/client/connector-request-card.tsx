@@ -1,5 +1,6 @@
 import * as stylex from '@stylexjs/stylex';
 import { useState, type ReactElement } from 'react';
+import type { ConnectorRequestOrigin, ConnectorSender } from '@botharness/host-protocol/wire';
 
 import {
   connectorRequestView,
@@ -8,7 +9,7 @@ import {
 import { MaskedEmail } from './account-quota.js';
 import { hooked } from './ds/hooked.js';
 import { requestCardStyles as styles } from './ds/request-card.js';
-import { Tag } from './ds/tag.js';
+import { Tag, type TagTone } from './ds/tag.js';
 import { space } from './ds/tobs.stylex.js';
 import type { ConnectorActions } from './features/connectors/bridge.js';
 import { ConnectorLogo } from './features/connectors/logos.js';
@@ -18,6 +19,15 @@ import type { ToolApprovalRequestCard } from './store.js';
 
 const local = stylex.create({
   title: { display: 'flex', alignItems: 'center', gap: space.x2, minWidth: 0 },
+  origin: { overflowWrap: 'anywhere' },
+  sender: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: space.x2,
+    overflowWrap: 'anywhere',
+  },
+  senderName: { minWidth: 0 },
   account: {
     display: 'flex',
     flexWrap: 'wrap',
@@ -29,6 +39,14 @@ const local = stylex.create({
   tags: { display: 'flex', flexWrap: 'wrap', gap: space.x1 },
 });
 
+const senderTone: Record<Exclude<ConnectorSender['kind'], 'owner'>, TagTone> = {
+  member: 'neutral',
+  outside: 'warning',
+  bot: 'neutral',
+  several: 'warning',
+  unknown: 'warning',
+};
+
 type Account = NonNullable<ConnectorRequestView['account']>;
 
 export function connectorRequestOf(
@@ -37,14 +55,64 @@ export function connectorRequestOf(
   return connectorRequestView(request);
 }
 
+function ConnectorRequestSource({
+  origin = { kind: 'unknown' },
+  t,
+}: {
+  origin: ConnectorRequestOrigin | undefined;
+  t: BotHarnessTranslate;
+}): ReactElement {
+  const { sender } = origin;
+  return (
+    <>
+      <span {...hooked('bh-connector-request-origin', styles.caption, local.origin)}>
+        {t('approval.connector.origin.from', {
+          detail: t(`approval.connector.origin.${origin.kind}`),
+        })}
+        {!('name' in origin) ? null : (
+          <>
+            {' · '}
+            <bdi>{origin.name}</bdi>
+          </>
+        )}
+      </span>
+      {sender === undefined ? null : (
+        <span {...hooked('bh-connector-sender', styles.caption, local.sender)}>
+          {t(`approval.connector.sender.${sender.kind === 'several' ? 'from' : 'latest'}`)}
+          {sender.kind === 'owner' ? (
+            <span>{t('approval.connector.sender.owner')}</span>
+          ) : (
+            <Tag tone={senderTone[sender.kind]}>
+              {t(`approval.connector.sender.${sender.kind}`)}
+            </Tag>
+          )}
+          {sender.kind !== 'member' ? null : (
+            <>
+              {sender.username === undefined ? null : <span>@{sender.username}</span>}
+              {sender.name === undefined ? null : (
+                <bdi {...stylex.props(local.senderName)}>{sender.name}</bdi>
+              )}
+            </>
+          )}
+        </span>
+      )}
+      <span {...hooked('bh-connector-caveat', styles.caption)}>
+        {t('approval.connector.caveat')}
+      </span>
+    </>
+  );
+}
+
 export function ConnectorRequestSubject({
   request,
+  origin,
   live,
   actions,
   onReady,
   t,
 }: {
   request: ConnectorRequestView;
+  origin?: ConnectorRequestOrigin | undefined;
   live: boolean;
   actions: Pick<ConnectorActions, 'connectors' | 'connectorLogos'>;
   onReady: (ready: boolean) => void;
@@ -96,6 +164,7 @@ export function ConnectorRequestSubject({
           name,
         })}
       </span>
+      <ConnectorRequestSource origin={origin} t={t} />
       {account === undefined || account.label === '' ? null : (
         <div {...hooked('bh-connector-request-account', styles.well, local.account)}>
           <span {...stylex.props(local.who)}>

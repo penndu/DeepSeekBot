@@ -11,6 +11,7 @@ const native = vi.hoisted(() => ({
 vi.mock('react-native', async () => ({
   ...(await import('./react-native-shim')),
   Platform: {
+    OS: 'ios',
     get Version() {
       return native.version;
     },
@@ -23,6 +24,7 @@ vi.mock('react-native', async () => ({
     },
   },
 }));
+vi.mock('../src/ui/surface/liquid-glass', () => import('../src/ui/surface/liquid-glass.ios'));
 vi.mock('@expo/ui/swift-ui/modifiers', () => ({
   foregroundStyle: () => ({}),
   accessibilityHidden: () => ({}),
@@ -34,7 +36,8 @@ vi.mock('@expo/ui/swift-ui', () => ({
   Capsule: () => createElement('div', { 'data-material': 'capsule' }),
   RoundedRectangle: () => createElement('div', { 'data-material': 'panel' }),
 }));
-import { DrawerMaterial, useLiquidGlass } from '../src/ui/primitives/drawer-material.ios';
+import { DrawerMaterial } from '../src/ui/primitives/drawer-material.ios';
+import { useLiquidGlass } from '../src/ui/surface/liquid-glass.ios';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 it('uses panel glass only when supported and keeps live transparency and drawer-title fallbacks', async () => {

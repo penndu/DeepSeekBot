@@ -3,18 +3,18 @@ import {
   accessibilityAddTraits,
   accessibilityLabel,
   buttonBorderShape,
-  buttonStyle,
   dynamicTypeSize,
   font,
   foregroundStyle,
   frame,
 } from '@expo/ui/swift-ui/modifiers';
-import { Platform } from 'react-native';
 
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import type { HeaderActionProps } from './header-glyph';
 import { HeaderIconButton } from './header-icon-button';
+import { systemGlass } from '../surface/system-surface';
+import { glassButton } from '../surface/glass-modifiers.ios';
 
 const symbols = {
   archive: 'archivebox',
@@ -28,7 +28,7 @@ const symbols = {
 
 export function HeaderAction({ icon, label, testID, active = false, onPress }: HeaderActionProps) {
   const theme = useDesignTheme();
-  if (Number.parseInt(String(Platform.Version), 10) < 26)
+  if (!systemGlass())
     return (
       <HeaderIconButton
         icon={icon}
@@ -48,7 +48,7 @@ export function HeaderAction({ icon, label, testID, active = false, onPress }: H
       <Button
         onPress={onPress}
         modifiers={[
-          buttonStyle('glass'),
+          glassButton(true, 'plain'),
           buttonBorderShape('circle'),
           accessibilityLabel(label),
           accessibilityAddTraits(active ? ['isSelected'] : []),

@@ -35,6 +35,7 @@ describe('the tab bar in pushed Conversations and Sessions', () => {
     ['(home)', ['index', 'session/[id]']],
     ['(home)', ['index', 'channel/[id]', 'dm/[slug]']],
     ['(sessions)', ['sessions', 'session/[id]']],
+    ['(activity)', ['activity', 'activity/session/[id]']],
   ])('hides in %s %j only with the setting off', (tab, names) => {
     expect(chatHidesTabBar(root(tab, names), false)).toBe(true);
     expect(chatHidesTabBar(root(tab, names), true)).toBe(false);

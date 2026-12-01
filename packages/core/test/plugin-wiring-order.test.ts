@@ -170,6 +170,7 @@ it('preserves the startup order and Fiber ownership of feature wiring', async ()
       "root | botharness: engine Memory tools",
       "root | botharness: engine Memory tool names",
       "root | botharness: approval review logs",
+      "root | botharness: cancel connector approvals after Owner transfer",
       "root | botharness: companion approval observation",
       "root | botharness: Channel user questions",
       "root | botharness: companion question observation",

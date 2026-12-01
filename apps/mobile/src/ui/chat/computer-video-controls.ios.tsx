@@ -3,7 +3,6 @@ import { Button, HStack, Image, Menu, Text } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   buttonBorderShape,
-  buttonStyle,
   controlSize,
   disabled,
   font,
@@ -15,8 +14,9 @@ import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { haptic } from '../haptics';
-import { useLiquidGlass } from '../primitives/drawer-material';
 import { useStrings } from '../strings';
+import { useLiquidGlass } from '../surface/liquid-glass';
+import { glassButton } from '../surface/glass-modifiers.ios';
 
 type Action = { label: string; disabled: boolean; onPress(): void };
 
@@ -42,15 +42,7 @@ function Control({
         action.onPress();
       }}
       modifiers={[
-        buttonStyle(
-          glass
-            ? prominent
-              ? 'glassProminent'
-              : 'glass'
-            : prominent
-              ? 'borderedProminent'
-              : 'bordered',
-        ),
+        glassButton(glass, prominent ? 'prominent' : 'regular'),
         buttonBorderShape(symbol ? 'circle' : 'capsule'),
         controlSize('regular'),
         tint(prominent ? theme.color.accent : theme.color.fg),
@@ -126,7 +118,7 @@ export function ComputerVideoControls({
             />
           }
           modifiers={[
-            buttonStyle(glass ? 'glass' : 'bordered'),
+            glassButton(glass, 'regular'),
             buttonBorderShape('circle'),
             tint(theme.color.fg),
             accessibilityLabel(t.computerVideoMore),

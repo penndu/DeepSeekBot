@@ -1,8 +1,7 @@
 import { questionAnswerHash, type QuestionAnswerReceipts } from './question-answer-receipts.js';
 import { z } from 'zod';
 import type { Context } from '@deepseek-ai/cordis';
-import type { TimedQuestionPort } from './user-questions.js';
-import type { BotRuntime } from '../runtime/bot-runtime.js';
+import type { NativeDelivery, TimedQuestionPort } from './user-questions.js';
 import type { DshSessionStore } from '../sessions/source.js';
 
 const submissionType = 'plugin:botharness/question-answer';
@@ -13,6 +12,20 @@ const submissionSchema = z.object({
 });
 type Submission = z.infer<typeof submissionSchema>;
 
+interface NativeQuestionRuntime {
+  bindNativeQuestionInput?(
+    sessionId: string,
+    channelId: string,
+    question?: { messageId: string; callId: string },
+  ): NativeDelivery | undefined;
+  recoverNativeQuestionInput?(
+    sessionId: string,
+    channelId: string,
+    requestMessageId: string,
+  ): NativeDelivery | undefined;
+  nativeQuestionAvailable?(sessionId: string, channelId: string): boolean;
+}
+
 function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null
     ? (value as Record<string, unknown>)
@@ -21,7 +34,7 @@ function record(value: unknown): Record<string, unknown> | undefined {
 
 export function nativeTimedQuestions(
   ctx: Context,
-  runtime: BotRuntime,
+  runtime: NativeQuestionRuntime,
   sessions: DshSessionStore,
   receipts?: QuestionAnswerReceipts,
 ): TimedQuestionPort {

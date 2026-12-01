@@ -303,6 +303,15 @@ export const actionAttentionCte = (hasApprovalAuthority: boolean) => `WITH all_a
             EXISTS (SELECT 1 FROM channel_human_members m JOIN humans h USING(human_id)
               WHERE m.channel_id = candidate.channel_id AND m.human_id = $humanId AND m.left_at IS NULL AND h.status = 'active'
                 AND EXISTS (SELECT 1 FROM channel_records ac WHERE ac.channel_id = candidate.channel_id AND ${approvalAudience('ac', '$humanId')}))
+            OR (candidate.kind = 'tool-approval'
+              AND $humanId = (SELECT owner_human_id FROM team_settings)
+              AND EXISTS (
+                SELECT 1 FROM channel_records dm JOIN source_events e ON e.source_event_id = candidate.source_event_id
+                 WHERE dm.channel_id = candidate.channel_id
+                   AND json_extract(dm.record_json, '$.type') = 'dm'
+                   AND json_extract(dm.record_json, '$.dmHumanId') = $humanId
+                   AND json_extract(e.payload_json, '$.toolApprovalRequest.toolName') = 'connector_request'
+              ))
             OR (${attentionBotOwner('candidate.bot_slug')} AND NOT EXISTS (
               SELECT 1 FROM channel_human_members m JOIN humans h USING(human_id)
               WHERE m.channel_id = candidate.channel_id AND m.left_at IS NULL AND h.status = 'active'

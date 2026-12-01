@@ -7,6 +7,12 @@ import {
   readUserQuestionStatus,
 } from '@botharness/host-client/approval-readers';
 import type { QuestionAnswer } from '@botharness/host-protocol/wire';
+import {
+  connectorCaveatText,
+  connectorRequestOriginText,
+  connectorSenderText,
+  parseConnectorRequestOrigin,
+} from '@botharness/host-protocol/connector-request-origin';
 import { parseQuotesInput, type ChannelQuote } from '../channels/quotes.js';
 import { toolEffectLabels } from '../workspaces/tool-effect-labels.js';
 import type { ChannelMessage } from '../channels/channel.js';
@@ -811,16 +817,38 @@ export async function runLiveCli(
     return {
       ...result,
       messages: result.messages.map((message) => {
-        const effects = message.toolApprovalRequest?.effects;
-        return effects === undefined
-          ? message
-          : {
-              ...message,
-              effectLabels: {
-                en: toolEffectLabels(effects, 'en'),
-                zh: toolEffectLabels(effects, 'zh'),
-              },
-            };
+        const request = message.toolApprovalRequest;
+        const effects = request?.effects;
+        const connector = request?.toolName === 'connector_request';
+        const origin = connector && parseConnectorRequestOrigin(request.connectorRequestOrigin);
+        return {
+          ...message,
+          ...(effects === undefined
+            ? {}
+            : {
+                effectLabels: {
+                  en: toolEffectLabels(effects, 'en'),
+                  zh: toolEffectLabels(effects, 'zh'),
+                },
+              }),
+          ...(connector && {
+            connectorCaveatLabels: { en: connectorCaveatText('en'), zh: connectorCaveatText('zh') },
+          }),
+          ...(origin
+            ? {
+                connectorRequestOriginLabels: {
+                  en: connectorRequestOriginText(origin, 'en'),
+                  zh: connectorRequestOriginText(origin, 'zh'),
+                },
+                ...(origin.sender && {
+                  connectorSenderLabels: {
+                    en: connectorSenderText(origin, 'en'),
+                    zh: connectorSenderText(origin, 'zh'),
+                  },
+                }),
+              }
+            : {}),
+        };
       }),
     };
   }

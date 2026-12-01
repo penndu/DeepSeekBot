@@ -2,7 +2,6 @@ import { Button, Host, Image } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   buttonBorderShape,
-  buttonStyle,
   contentShape,
   dynamicTypeSize,
   font,
@@ -11,14 +10,14 @@ import {
   frame,
   shapes,
 } from '@expo/ui/swift-ui/modifiers';
-import { Platform } from 'react-native';
 import { space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
 import {
   NavigationActionPressable,
   type NavigationActionProps,
 } from './navigation-action-pressable';
-import { navigationSurface } from './navigation-surface';
+import { floatingControl, systemGlass } from '../surface/system-surface';
+import { glassButton } from '../surface/glass-modifiers.ios';
 
 export function NavigationAction(props: NavigationActionProps) {
   return props.close || props.search ? (
@@ -30,14 +29,14 @@ export function NavigationAction(props: NavigationActionProps) {
 
 function NavigationGlassAction({ size, label, search, disabled, onPress }: NavigationActionProps) {
   const theme = useDesignTheme();
-  const glass = Number.parseInt(String(Platform.Version), 10) >= 26;
+  const glass = systemGlass();
   return (
     <Host
       key={theme.scheme}
       style={{
         width: size,
         height: size,
-        ...navigationSurface(theme),
+        ...floatingControl(theme),
       }}
       colorScheme={theme.scheme}
     >
@@ -45,7 +44,7 @@ function NavigationGlassAction({ size, label, search, disabled, onPress }: Navig
         onPress={onPress}
         modifiers={[
           ...(disabled ? [disabledModifier(true)] : []),
-          buttonStyle(glass ? 'glass' : 'plain'),
+          glassButton(glass, 'plain'),
           buttonBorderShape('circle'),
           accessibilityLabel(label),
           foregroundStyle(theme.color.fg),
