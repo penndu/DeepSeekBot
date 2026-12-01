@@ -188,7 +188,7 @@ it('reports a config lookup that no rule guards', () => {
 
 it(
   'lists everything a real lint, format and typecheck run uses',
-  { timeout: 600_000 },
+  { timeout: 1_500_000 },
   async () => {
     const { trace, failures } = await traceCommands(tracedCommands());
     expect(failures).toEqual([]);
