@@ -295,6 +295,14 @@ The Bot Runtime delegates Assignment creation and requests to [intake](../../pac
 - **UI and readers.** [`packages/client/src/client/host-preferences-scope.ts`](../../packages/client/src/client/host-preferences-scope.ts), [`packages/client/src/client/host-collaboration-settings.tsx`](../../packages/client/src/client/host-collaboration-settings.tsx)
 - **CLI.** [`packages/core/src/cli/cli-host-preferences.ts`](../../packages/core/src/cli/cli-host-preferences.ts)
 
+### Bots with their own setting
+
+- **Runtime.** A read-only list of the viewer's own Bots that do not follow a Host default. The owning features keep the values. [`packages/core/src/features/bot-overrides/methods.ts`](../../packages/core/src/features/bot-overrides/methods.ts)
+- **Host and registration.** The [Bot overrides contribution](../../packages/core/src/features/bot-overrides/contribution.ts) registers `botOverrides`. It answers the Owner, plus members with `models.configure` for Loadouts, and refuses Bot callers.
+- **Storage.** None. It reads PersonaBot records and connector grants.
+- **UI and readers.** [`packages/client/src/client/bot-overrides.tsx`](../../packages/client/src/client/bot-overrides.tsx), [`packages/client/src/client/bot-default-row.tsx`](../../packages/client/src/client/bot-default-row.tsx)
+- **CLI.** [`packages/core/src/cli/cli-bot-overrides.ts`](../../packages/core/src/cli/cli-bot-overrides.ts)
+
 ### Diagnostics, feedback and telemetry
 
 - **Runtime.** Host diagnostics and feedback collect bounded evidence. Telemetry uses a separate consent, configuration and delivery path from usage accounting. [`packages/core/src/diagnostics/diagnostic-log.ts`](../../packages/core/src/diagnostics/diagnostic-log.ts), [`packages/core/src/diagnostics/bug-report.ts`](../../packages/core/src/diagnostics/bug-report.ts), [`packages/core/src/diagnostics/message-feedback-http.ts`](../../packages/core/src/diagnostics/message-feedback-http.ts), [`packages/core/src/telemetry/service.ts`](../../packages/core/src/telemetry/service.ts)

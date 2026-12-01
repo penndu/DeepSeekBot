@@ -107,6 +107,7 @@ export const CLI_EFFECTS = {
   'loadout-template-set': { effects: management, brokerRead: false },
   loadouts: { effects: read, brokerRead: true },
   'bot-new-session': { effects: write, brokerRead: false },
+  'bot-overrides': { effects: read, brokerRead: true },
   'bot-primary-color-set': { effects: write, brokerRead: false },
   'bot-connectors': { effects: read, brokerRead: true },
   'bot-prompt': { effects: read, brokerRead: true },

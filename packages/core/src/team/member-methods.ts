@@ -13,6 +13,7 @@ export const MEMBER_BOT_IMPORT_METHODS = [
 
 export const BOT_RUNTIME_SETTINGS_METHODS: ReadonlySet<string> = new Set([
   'botModes',
+  'botOverrides',
   'botModeDefaultSet',
   'botModeTemplateSave',
   'botModeTemplateDelete',

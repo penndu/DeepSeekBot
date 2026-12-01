@@ -79,6 +79,7 @@ export const bridgeMethodInventory = [
   'messagingDefaultsSet',
   'hostPreferences',
   'hostPreferencesSet',
+  'botOverrides',
   'channelBridges',
   'channelBridge',
   'channelIngests',
