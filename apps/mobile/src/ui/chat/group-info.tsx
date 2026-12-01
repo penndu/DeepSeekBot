@@ -37,12 +37,12 @@ import { GroupMark } from './group-mark';
 import { AvatarSettings, EditableAvatar, useAvatarEditor } from './avatar-editor';
 import {
   assignmentRows,
-  profileTabOptions,
   useRememberedProfileTab,
   workingGap,
   workingRows,
   WorkListRow,
 } from './bot-profile';
+import { profileTabOptions } from './profile-tab-options';
 import type { SessionStopper } from '../../host/session-stop';
 import { useSessionStops } from './session-stops';
 import { InviteSheet } from './invite-sheet';
