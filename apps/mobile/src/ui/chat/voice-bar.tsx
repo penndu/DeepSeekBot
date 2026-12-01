@@ -5,6 +5,7 @@ import { Pressable, View } from 'react-native';
 import type { MessageVoice } from '@botharness/host-client/conversation';
 import { tint } from '../design/layers';
 import { radius, space, voiceRow } from '../design/tokens';
+import { bubbleTone } from '../design/resolve-theme';
 import { useDesignTheme } from '../design/theme';
 import { LoadingIndicator } from '../primitives/loading-indicator';
 import { Text } from '../primitives/text';
@@ -86,15 +87,12 @@ export function VoiceBar({ voice, human = false }: { voice: MessageVoice; human?
   const progress = duration === undefined ? 0 : Math.min(1, status.currentTime / duration);
   const bars = voiceBars(audio.key);
   const label = status.playing ? t.pauseVoice : t.playVoice;
-  const ink = human ? theme.color.onAccent : theme.color.accent;
-  const glyph = human ? theme.color.accent : theme.color.onAccent;
-  const background = human ? theme.color.accent : theme.color.surface;
-  const played = human ? theme.color.onAccent : theme.color.accent;
-  const unplayed = tint(
-    background,
-    human ? theme.color.onAccent : theme.color.fg,
-    voiceRow.unplayed,
-  );
+  const bubble = bubbleTone(theme, human);
+  const ink = human ? bubble.ink : theme.color.accent;
+  const glyph = human ? bubble.fill : theme.color.onAccent;
+  const background = bubble.fill;
+  const played = ink;
+  const unplayed = tint(background, bubble.ink, voiceRow.unplayed);
   const elapsed = voiceTime(status.currentTime);
   return (
     <Pressable
@@ -160,7 +158,7 @@ export function VoiceBar({ voice, human = false }: { voice: MessageVoice; human?
         <Text
           testID="voice-time"
           variant="meta"
-          tone={failed ? 'danger' : human ? 'onAccent' : 'muted'}
+          tone={failed ? 'danger' : human ? 'mine' : 'muted'}
           numberOfLines={1}
           style={{ fontVariant: ['tabular-nums'] }}
         >

@@ -41,7 +41,8 @@ export interface AuditRecord {
   readonly auditId: string;
   readonly at: string;
   readonly viewerName: string;
-  readonly kind: PrivateKind;
+  readonly kind: PrivateKind | 'host-setting';
+  readonly memberEnginesAllowed?: boolean;
   readonly objectName: string;
   readonly reason?: string;
   readonly action?: string;
@@ -88,19 +89,38 @@ export function parsePrivateMessage(value: unknown): PrivateMessage | undefined 
   };
 }
 
+function settingValue(reason: unknown): boolean | undefined {
+  try {
+    const allowed = record(JSON.parse(String(reason)))?.['allowed'];
+    return typeof allowed === 'boolean' ? allowed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function parseAuditRecord(value: unknown): AuditRecord | undefined {
   const row = record(value);
   const auditId = text(row?.['auditId']);
   const kind = row?.['kind'];
-  if (row === undefined || auditId === undefined || !KINDS.includes(kind as PrivateKind))
+  if (
+    row === undefined ||
+    auditId === undefined ||
+    (kind !== 'host-setting' && !KINDS.includes(kind as PrivateKind))
+  )
     return undefined;
-  const reason = text(row['reason']);
+  const setting = kind === 'host-setting';
+  const memberEnginesAllowed =
+    setting && row['objectId'] === 'allow-unisolated-member-engines'
+      ? settingValue(row['reason'])
+      : undefined;
+  const reason = setting ? undefined : text(row['reason']);
   const action = text(row['action']);
   return {
     auditId,
     at: text(row['at']) ?? '',
     viewerName: text(row['viewerName']) ?? text(row['viewerHumanId']) ?? '',
-    kind: kind as PrivateKind,
+    kind: kind as PrivateKind | 'host-setting',
+    ...(memberEnginesAllowed === undefined ? {} : { memberEnginesAllowed }),
     objectName: text(row['objectName']) ?? text(row['objectId']) ?? '',
     ...(reason === undefined ? {} : { reason }),
     ...(action === undefined ? {} : { action }),

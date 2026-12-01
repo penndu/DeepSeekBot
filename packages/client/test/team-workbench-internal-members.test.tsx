@@ -163,3 +163,54 @@ it('turns internal member mode off from the settings page after confirming', asy
   expect(sent(call, 'teamModeSet')).toContainEqual({ enabled: false });
   expect(host.querySelector('[data-team-members-off]')).not.toBeNull();
 });
+
+it('lets only the Owner on an enforcing Host switch member subscription accounts', async () => {
+  const call = teamHost({
+    enabled: true,
+    memberSettings: { inviteLifetimeMinutes: 10, defaultRoleId: 'member' },
+  });
+  const row = () => host.querySelector('[data-team-row="member-engines"]');
+  let view: Record<string, unknown> = {};
+  let policy = { allowed: false, applies: true, blocked: true };
+  const wrapped: BridgeCall = async (method, args) => {
+    if (method === 'teamMemberEnginePolicySet') {
+      const allowed = args['allowed'] === true;
+      policy = { allowed, applies: true, blocked: !allowed };
+      void call(method, args).catch(() => undefined);
+      return { ok: true, value: policy };
+    }
+    const answer = await call(method, args);
+    return method === 'teamMode' && answer.ok
+      ? {
+          ok: true,
+          value: {
+            ...(answer.value as object),
+            isolation: 'enforced',
+            memberEnginePolicy: policy,
+            ...view,
+          },
+        }
+      : answer;
+  };
+  await openMembers(wrapped);
+  const open = () => host.querySelector<HTMLButtonElement>('[data-team-member-settings-open]');
+  await act(async () => open()!.click());
+  expect(host.textContent).toContain('不能使用订阅账号');
+  const toggle = row()!.querySelector<HTMLElement>('[role="switch"]')!;
+  expect(toggle.getAttribute('aria-checked')).toBe('false');
+  await act(async () => toggle.click());
+  expect(host.textContent).toContain('只在你信任每个获得账号授权的成员时开启。');
+  expect(sent(call, 'teamMemberEnginePolicySet')).toEqual([{ allowed: true }]);
+  expect(host.textContent).toContain('使用订阅账号（Claude Code、Codex）的 Bot 除外');
+  expect(host.querySelector('[role="alertdialog"]')).toBeNull();
+
+  policy = { allowed: false, applies: false, blocked: false };
+  view = { isolation: 'trial' };
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  const trial: BridgeCall = async (method, args) => wrapped(method, args);
+  await openMembers(trial);
+  await act(async () => open()!.click());
+  expect(host.textContent).toContain('还能改动这些数据');
+  expect(row()).toBeNull();
+});

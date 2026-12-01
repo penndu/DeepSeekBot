@@ -21,7 +21,7 @@ import {
 } from '@expo/ui/jetpack-compose/modifiers';
 import { StyleSheet, View } from 'react-native';
 
-import { useMaterialRoles } from '../design/material-tokens';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { InlineLoadingIndicator } from './inline-loading-indicator.android';
@@ -39,9 +39,8 @@ export function SystemListSheet({
   onClose,
 }: SystemListSheetProps) {
   const theme = useDesignTheme();
-  const roles = useMaterialRoles();
   if (!visible) return null;
-  const busy = <InlineLoadingIndicator color={roles.primary} />;
+  const busy = <InlineLoadingIndicator />;
   const row = (item: SystemListRow) => {
     if (item.kind === 'note')
       return (
@@ -49,10 +48,10 @@ export function SystemListSheet({
           key={item.key}
           color={
             item.tone === 'danger'
-              ? roles.error
+              ? theme.color.danger
               : item.tone === 'label'
-                ? roles.onSurface
-                : roles.onSurfaceVariant
+                ? theme.color.fg
+                : theme.color.muted
           }
           style={{ typography: item.tone === 'label' ? 'bodyLarge' : 'bodyMedium' }}
           modifiers={[padding(space.x6, space.x3, space.x6, space.x3)]}
@@ -97,17 +96,17 @@ export function SystemListSheet({
           modifiers={[clickable(item.onPress), semantics({ contentDescription: item.label })]}
         >
           <ListItem.HeadlineContent>
-            <Text color={roles.primary}>{item.label}</Text>
+            <Text color={theme.color.accentText}>{item.label}</Text>
           </ListItem.HeadlineContent>
         </ListItem>
       );
     const off = item.disabled === true;
     const ink =
       off || item.muted === true
-        ? roles.onSurfaceVariant
+        ? theme.color.muted
         : item.destructive === true
-          ? roles.error
-          : roles.onSurface;
+          ? theme.color.danger
+          : theme.color.fg;
     return (
       <ListItem
         key={`${item.key}:${item.selected === true ? 'on' : 'off'}:${item.busy === true ? 'busy' : 'idle'}`}
@@ -123,7 +122,7 @@ export function SystemListSheet({
         </ListItem.HeadlineContent>
         {item.detail === undefined ? null : (
           <ListItem.SupportingContent>
-            <Text color={roles.onSurfaceVariant}>{item.detail}</Text>
+            <Text color={theme.color.muted}>{item.detail}</Text>
           </ListItem.SupportingContent>
         )}
         {item.leading === undefined ? null : (
@@ -142,18 +141,18 @@ export function SystemListSheet({
           <ListItem.TrailingContent>
             <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: space.x2 }}>
               {item.value === undefined ? null : (
-                <Text color={roles.onSurfaceVariant} style={{ typography: 'bodyMedium' }}>
+                <Text color={theme.color.muted} style={{ typography: 'bodyMedium' }}>
                   {item.value}
                 </Text>
               )}
               {item.busy === true ? (
                 busy
               ) : item.selected === true ? (
-                <Icon source={ROW_ICON_SOURCES.check} tint={roles.primary} size={ICON} />
+                <Icon source={ROW_ICON_SOURCES.check} tint={theme.color.accentText} size={ICON} />
               ) : item.accessory === 'add' ? (
-                <Icon source={ROW_ICON_SOURCES.add} tint={roles.primary} size={ICON} />
+                <Icon source={ROW_ICON_SOURCES.add} tint={theme.color.accentText} size={ICON} />
               ) : item.accessory === 'chevron' ? (
-                <Icon source={ROW_ICON_SOURCES.chevron} tint={roles.onSurfaceVariant} size={ICON} />
+                <Icon source={ROW_ICON_SOURCES.chevron} tint={theme.color.muted} size={ICON} />
               ) : null}
             </Row>
           </ListItem.TrailingContent>
@@ -162,12 +161,7 @@ export function SystemListSheet({
     );
   };
   return (
-    <Host
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
-      pointerEvents="box-none"
-      style={StyleSheet.absoluteFill}
-    >
+    <Host {...hostTheme(theme)} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       <ModalBottomSheet onDismissRequest={onClose}>
         <LazyColumn contentPadding={{ bottom: space.x6 }}>
           <Row
@@ -175,7 +169,7 @@ export function SystemListSheet({
             modifiers={[fillMaxWidth(), padding(space.x6, 0, space.x4, space.x3)]}
           >
             <Text
-              color={roles.onSurface}
+              color={theme.color.fg}
               style={{ typography: 'titleLarge' }}
               modifiers={[weight(1)]}
             >
@@ -197,7 +191,7 @@ export function SystemListSheet({
               : [
                   <Text
                     key={`${section.key}:title`}
-                    color={roles.primary}
+                    color={theme.color.accentText}
                     style={{ typography: 'labelLarge' }}
                     modifiers={[padding(space.x6, space.x5, space.x6, space.x2)]}
                   >
@@ -210,7 +204,7 @@ export function SystemListSheet({
               : [
                   <Text
                     key={`${section.key}:footer`}
-                    color={roles.onSurfaceVariant}
+                    color={theme.color.muted}
                     style={{ typography: 'bodySmall' }}
                     modifiers={[padding(space.x6, space.x2, space.x6, space.x3)]}
                   >

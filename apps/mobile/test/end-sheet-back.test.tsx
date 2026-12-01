@@ -14,10 +14,7 @@ vi.mock('expo', async () => {
   return { requireNativeView: () => View };
 });
 vi.mock('../src/ui/design/theme', () => ({
-  useDesignTheme: () => ({ overlay: { fill: '#ffffff' } }),
-}));
-vi.mock('../src/ui/design/material-tokens', () => ({
-  useMaterialRoles: () => ({ surfaceContainerLow: '#f7f2fa' }),
+  useDesignTheme: () => ({ color: { sheet: '#f7f2fa' }, overlay: { fill: '#ffffff' } }),
 }));
 vi.mock('../src/ui/shell/back-owner', () => ({
   holdBack: (handler: () => boolean) => {

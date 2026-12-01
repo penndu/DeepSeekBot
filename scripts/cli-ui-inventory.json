@@ -31,11 +31,35 @@
     },
     {
       "id": "client-preferences-selected",
-      "description": "Selected-Client locale (Host-scoped in DSH) and Device Notification Preference through the Client's owners, with theme read-only (appearance-set writes it); never opens the permission prompt.",
+      "description": "Selected-Client locale (Host-scoped in DSH), Device Notification Preference and display preferences through the Client's owners, with theme read-only (appearance-set writes it); never opens the permission prompt.",
       "scope": "Client",
       "surfaces": [
         "setting:packages/client/src/client/bot-settings-sections.tsx:{t('settings.language')}",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:autoCollapseMessages",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:botIcon",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:motionPreference",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:sendKey",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:showDeliveryReceipts",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:showDmAvatar",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:showOwnAvatar",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:streamReplies",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:sessionDetailLevel",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:sessionCollapse",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:sessionFoldedReplies",
+        "field:packages/host-client/src/shared/bot-mode-settings.ts:settingsPins",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('icon.row.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('motion.row.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sendKey.row.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('messageFold.row.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('message.delivery.row.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('message.avatar.dm.row.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('message.avatar.own.row.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('message.stream.row.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sessions.settings.level.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sessions.settings.collapse.title')}",
+        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sessions.settings.replies.title')}",
         "setting:packages/client/src/client/notification-settings.tsx:{t('desktopNotify.row.title')}",
+        "storage:packages/client/src/client/device-preferences.ts:setItem(DEVICE_PREFERENCES_KEY)",
         "storage:packages/client/src/client/desktop-notifications.ts:setItem(DESKTOP_NOTIFICATIONS_KEY)"
       ],
       "commands": ["client-preferences-get", "client-preferences-set"]
@@ -297,31 +321,8 @@
       "description": "Remaining native preferences reuse Human settings/settings-set; these fields are outside scoped Tob #2088 access (follow-ups #2094/#2095).",
       "scope": "Host",
       "surfaces": [
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:autoCollapseMessages",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:botIcon",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:motionPreference",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:sendKey",
         "field:packages/host-client/src/shared/bot-mode-settings.ts:sortMode",
         "field:packages/host-client/src/shared/bot-mode-settings.ts:sortModes",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:showDeliveryReceipts",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:showDmAvatar",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:showOwnAvatar",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:streamReplies",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:sessionDetailLevel",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:sessionCollapse",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:sessionFoldedReplies",
-        "field:packages/host-client/src/shared/bot-mode-settings.ts:settingsPins",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('icon.row.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('motion.row.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sendKey.row.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('messageFold.row.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('message.delivery.row.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('message.avatar.dm.row.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('message.avatar.own.row.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('message.stream.row.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sessions.settings.level.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sessions.settings.collapse.title')}",
-        "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sessions.settings.replies.title')}",
         "setting:packages/client/src/client/bot-mode-setting-rows.tsx:{t('sort.row.title')}"
       ],
       "commands": ["settings", "settings-set"]
@@ -663,9 +664,11 @@
     },
     {
       "id": "host-private-folders",
-      "description": "Host Owner private folders and member Shell isolation status. The settings surface is tracked in #5786.",
+      "description": "Host Owner private folders and member Shell isolation status. The Team workbench Internal member settings page lists, adds and removes them.",
       "scope": "Host Owner",
-      "surfaces": [],
+      "surfaces": [
+        "setting:packages/client/src/client/team-workbench/private-folders-section.tsx:{folder.path}"
+      ],
       "commands": ["private-folders", "private-folder-add", "private-folder-remove"]
     },
     {
@@ -673,7 +676,7 @@
       "description": "Workspace access and grant controls.",
       "scope": "Host",
       "surfaces": [
-        "setting:packages/client/src/client/workspace-grants-entry.tsx:{t('grant.browseLocation')}",
+        "setting:packages/client/src/client/folder-browser.tsx:{t('grant.browseLocation')}",
         "setting:packages/client/src/client/workspace-grants-entry.tsx:{t('access.scopeTitle')}",
         "setting:packages/client/src/client/workspace-grants-entry.tsx:{t('access.title')}"
       ],
@@ -1416,6 +1419,7 @@
         "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.insecureHttp.title')}",
         "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.memberSettings.defaultRole')}",
         "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.memberSettings.lifetime')}",
+        "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.memberSettings.engines')}",
         "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.memberSettings.turnOff')}",
         "setting:packages/client/src/client/team-workbench/member-settings-page.tsx:{t('team.ownerPassword.title')}",
         "setting:packages/client/src/client/team-settings.tsx:{t('team.ownerPassword.title')}",
@@ -1453,6 +1457,7 @@
       ],
       "commands": [
         "team-mode",
+        "member-engine-policy-set",
         "members",
         "channels",
         "roles",

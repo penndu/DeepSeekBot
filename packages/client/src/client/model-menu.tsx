@@ -54,6 +54,7 @@ export interface ModelMenuItem extends ComboboxOption {
   readonly hintBrand?: ModelBrand | undefined;
   readonly hintExternal?: true;
   readonly hintLabel?: string | undefined;
+  readonly engineNote?: string;
 }
 
 export interface ModelMenuEffort {
@@ -644,6 +645,7 @@ export function ModelMenu({
           : undefined
       }
       notice={favoriteError}
+      note={items.find((item) => item.engineNote !== undefined)?.engineNote}
       anchorRef={anchorRef}
       portalContainer={anchorRef.current?.closest('[aria-modal="true"]') ?? null}
       onClose={onClose}

@@ -18,6 +18,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { creationHeader, materialIconButton, space } from '../design/tokens';
 import { useStrings } from '../strings';
@@ -69,12 +70,7 @@ export function CreationHeader({
         paddingRight: insets.right,
       }}
     >
-      <Host
-        matchContents={{ vertical: true }}
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
-        ignoreSafeAreaKeyboardInsets
-      >
+      <Host matchContents={{ vertical: true }} {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
         <TopAppBar
           windowInsets={{}}
           colors={{
@@ -136,12 +132,7 @@ export function CreationHeader({
           progress === undefined ? undefined : { min: 0, max: 100, now: Math.round(progress * 100) }
         }
       >
-        <Host
-          matchContents={{ vertical: true }}
-          colorScheme={theme.scheme}
-          seedColor={theme.color.accent}
-          ignoreSafeAreaKeyboardInsets
-        >
+        <Host matchContents={{ vertical: true }} {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
           <AnimatedProgress
             animatedProps={progressProps}
             color={theme.color.accent}

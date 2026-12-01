@@ -96,6 +96,20 @@ function reconcileCommittedMessage(
   return messages.map((message) => (message.id === localId ? committed : message));
 }
 
+const ADMISSION_REFUSALS: ReadonlySet<string> = new Set([
+  'bot-not-found',
+  'channel-mention-restricted',
+  'channel-not-found',
+  'channel-post-restricted',
+  'credentials-invalid',
+  'gateway/cancelled',
+  'gateway/peer-disposed',
+  'member-suspended',
+  'password-change-required',
+  'permission-required',
+  'remote-access/denied',
+]);
+
 export function createComposerActions(
   call: BridgeCall,
   clientStore: ClientStore,
@@ -447,7 +461,11 @@ export function createComposerActions(
             throw error;
           return false;
         }
-        const unconfirmed = !(error instanceof BridgeCallError);
+        const recheck =
+          scope !== undefined &&
+          error instanceof BridgeCallError &&
+          ADMISSION_REFUSALS.has(error.code);
+        const unconfirmed = recheck || !(error instanceof BridgeCallError);
         settleSubmission(
           channel.id,
           localId,
@@ -481,6 +499,12 @@ export function createComposerActions(
               ? cached.messages.map((message) => (message.id === localId ? failedEcho : message))
               : [...cached.messages, failedEcho],
           }));
+        }
+        if (recheck) {
+          await actions.submissions.reconcile(channel.id);
+          return submissions
+            .read(scope)
+            .attempts.some((attempt) => attempt.id === localId && attempt.state === 'sent');
         }
         return false;
       }

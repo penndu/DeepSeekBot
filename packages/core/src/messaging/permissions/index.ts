@@ -89,3 +89,4 @@ export {
   readExternalRoleForBot,
 } from './roles.js';
 export { coversBot } from '../../team-policy/external-contact.js';
+export { registerTobAdmission, type TobAdmission } from './tob-admission.js';

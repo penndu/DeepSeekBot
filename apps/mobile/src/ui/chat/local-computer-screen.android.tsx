@@ -36,6 +36,7 @@ import type { StageZoom } from '@botharness/host-client/browser-viewer';
 import { useHostSession, useHostSnapshot } from '../../host/host-session';
 import { localVideoActions, watchLocalVideoForeground } from '../../host/local-video-actions';
 import { computerCanvas, space } from '../design/tokens';
+import { hostTheme } from '../design/material-tokens';
 import { DesignThemeProvider, useDesignTheme, type Appearance } from '../design/theme';
 import { LoadingIndicator } from '../primitives/loading-indicator';
 import { Text } from '../primitives/text';
@@ -59,9 +60,9 @@ const idle: LocalVideoClientState = {
 
 export function LocalComputerScreen({ Legacy }: { Legacy: ComponentType }) {
   const theme = useDesignTheme();
-  const fallbackAppearance = { scheme: theme.scheme, accent: theme.color.accent };
+  const fallbackAppearance = { scheme: theme.scheme, accent: theme.seed };
   return (
-    <DesignThemeProvider appearance={{ scheme: 'dark', accent: theme.color.accent }}>
+    <DesignThemeProvider appearance={{ scheme: 'dark', accent: theme.seed }}>
       <ComputerScreen Legacy={Legacy} fallbackAppearance={fallbackAppearance} />
     </DesignThemeProvider>
   );
@@ -387,12 +388,7 @@ function ComputerScreen({
             keyboardShouldPersistTaps="always"
             contentContainerStyle={{ flexGrow: 1 }}
           >
-            <Host
-              matchContents
-              colorScheme={theme.scheme}
-              seedColor={theme.color.accent}
-              ignoreSafeAreaKeyboardInsets
-            >
+            <Host matchContents {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
               <HorizontalFloatingToolbar
                 colors={{
                   toolbarContainerColor: theme.layer.raised.fill,

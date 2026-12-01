@@ -14,7 +14,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => {
 
 import type { BridgeActions } from '../src/client/actions.js';
 import { zhTranslate } from '../src/client/locale.js';
-import { FolderBrowser } from '../src/client/workspace-grants-entry.js';
+import { FolderBrowser } from '../src/client/folder-browser.js';
 import { createActions } from '../src/client/actions.js';
 import { createStore } from '../src/client/store.js';
 import { BridgeCallError } from '../src/client/bridge.js';

@@ -1,7 +1,8 @@
 import { Pressable, View } from 'react-native';
 
 import type { ModelBrand } from '@botharness/host-client/shared/model-brand';
-import { edge, radius, space } from '../design/tokens';
+import { surfaceEdge } from '../design/surface-edge';
+import { radius, space } from '../design/tokens';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { SettingsGroupItem, SettingsRow } from '../primitives/settings-row';
 import { SystemSymbol, type SystemSymbolProps } from '../primitives/system-symbol';
@@ -51,8 +52,7 @@ export function ModelFilterGlyph({
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: theme.color.accent,
-            borderWidth: edge.hairline,
-            borderColor: theme.layer[SHEET_GROUP].fill,
+            ...surfaceEdge(theme.layer[SHEET_GROUP].fill),
           }}
         >
           <SystemSymbol name={badgeSymbol} color={theme.color.onAccent} size={badge * 0.62} />
@@ -105,8 +105,7 @@ export function ModelFilterStrip({
               alignItems: 'center',
               justifyContent: 'center',
               backgroundColor: picked ? layer.chosen : pressed ? layer.pressed : layer.fill,
-              borderWidth: edge.hairline,
-              borderColor: picked ? theme.color.accent : 'transparent',
+              ...surfaceEdge(picked ? theme.color.accent : 'transparent'),
             })}
           >
             <ModelFilterGlyph

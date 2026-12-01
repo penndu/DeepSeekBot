@@ -6,6 +6,7 @@ import type { ConversationMessage } from '@botharness/host-client/conversation';
 import type { WireMention, WireSkillInvocation } from '@botharness/host-protocol/wire';
 import { BotAvatar } from '../bot-avatar';
 import { botColor } from '../bot-color';
+import { bubbleTone } from '../design/resolve-theme';
 import { useDesignTheme } from '../design/theme';
 import { renderMarkdownInline } from '../markdown-inline';
 import { MarkdownView } from '../markdown-view';
@@ -112,8 +113,7 @@ export function MessageBody({
 }) {
   const theme = useDesignTheme();
   const human = message.author === 'human';
-  const ink = human ? 'onAccent' : 'fg';
-  const background = human ? theme.color.accent : theme.color.surface;
+  const { fill: background, ink } = bubbleTone(theme, human);
   const leading = leadingMessageMentions(message.body, message.mentions);
   const text = leading?.text ?? message.body;
   const markdown = useMemo(() => {
@@ -122,14 +122,14 @@ export function MessageBody({
   }, [human, leading === undefined, text, streaming]);
   if (human)
     return (
-      <Text testID="message-text" tone={ink}>
+      <Text testID="message-text" tone="mine">
         {humanRuns(message).map((run, index) =>
           run.token === undefined ? (
             run.text
           ) : 'mention' in run.token ? (
             <Mention key={index} mention={run.token.mention} background={background} />
           ) : (
-            <Skill key={index} skill={run.token.skill} color={theme.color[ink]} />
+            <Skill key={index} skill={run.token.skill} color={ink} />
           ),
         )}
       </Text>
@@ -140,27 +140,22 @@ export function MessageBody({
         <Text tone="muted">…</Text>
       ) : null
     ) : (
-      <MarkdownView
-        source={text}
-        color={theme.color[ink]}
-        selectable={false}
-        streaming={streaming}
-      />
+      <MarkdownView source={text} color={ink} selectable={false} streaming={streaming} />
     );
   return (
     <>
-      <Text tone={ink}>
+      <Text style={{ color: ink }}>
         {leading.mentions.map((mention) => (
           <Mention key={mention.start} mention={mention} background={background} />
         ))}
         {markdown === undefined
           ? null
-          : renderMarkdownInline(markdown.first.tokens ?? [], theme, false, theme.color[ink])}
+          : renderMarkdownInline(markdown.first.tokens ?? [], theme, false, ink)}
       </Text>
       {(markdown?.rest ?? (markdown === undefined ? text : '')).trim() === '' ? null : (
         <MarkdownView
           source={markdown?.rest ?? text}
-          color={theme.color[ink]}
+          color={ink}
           selectable={false}
           streaming={streaming}
         />

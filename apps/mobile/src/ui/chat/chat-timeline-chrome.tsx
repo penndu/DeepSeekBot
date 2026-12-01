@@ -6,7 +6,7 @@ import { useBottomFadeDrop, useComposerDrop } from '../primitives/composer-drop'
 import { Button } from '../primitives/button';
 import { ListSkeleton } from '../primitives/list-skeleton';
 import { useStrings } from '../strings';
-import { edge, edgeFade, island, space } from '../design/tokens';
+import { edge, edgeFade, edgeFadeShape, space } from '../design/tokens';
 import {
   KeyboardChatFrame,
   useListBottomSafeArea,
@@ -205,7 +205,7 @@ export function ChatTimelineOverlays({
       cover={cover}
       solid={android ? 0 : cover}
       color={color}
-      {...(android ? { shape: island.fade } : {})}
+      {...(android ? { shape: edgeFadeShape } : {})}
     />
   );
   return (

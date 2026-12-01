@@ -5,6 +5,11 @@ import {
   type ClientSettingsDomain,
 } from './client-settings-control.js';
 import type { DesktopNotificationPrefs } from './desktop-notifications.js';
+import {
+  devicePreferenceValid,
+  isDevicePreferenceField,
+  type DevicePreferenceValues,
+} from './device-preferences.js';
 
 export interface PreferenceLocale {
   getSnapshot(): {
@@ -14,7 +19,12 @@ export interface PreferenceLocale {
   setLocale(id: string): void;
 }
 
-const PATCH_KEYS = new Set(['locale', 'notifications']);
+const PATCH_KEYS = new Set(['locale', 'notifications', 'display']);
+
+export interface PreferenceDisplay {
+  read(): DevicePreferenceValues;
+  write(patch: Partial<DevicePreferenceValues>): void;
+}
 
 function object(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -26,6 +36,7 @@ export function preferenceSettingsDomain(
   appearance: Appearance,
   locale: PreferenceLocale,
   notifications: DesktopNotificationPrefs,
+  display: PreferenceDisplay,
 ): ClientSettingsDomain {
   const read = () => {
     appearance.refresh();
@@ -55,6 +66,7 @@ export function preferenceSettingsDomain(
         active: alerts.enabled && alerts.permission === 'granted',
         scope: 'client',
       },
+      display: { ...display.read(), scope: 'client' },
     };
     return {
       revision: settingsRevision({
@@ -62,6 +74,7 @@ export function preferenceSettingsDomain(
         locale: state.locale.active,
         notifications: state.notifications.enabled,
         permission: state.notifications.permission,
+        display: state.display,
       }),
       ...state,
     };
@@ -78,7 +91,7 @@ export function preferenceSettingsDomain(
         throw new ClientSettingsError(
           'client-settings-invalid-input',
           patch && 'theme' in patch
-            ? 'client-settings-invalid-input: theme is written by appearance-set {"preference":"system|light|dark"}; this command takes {"locale":"<id>","notifications":{"enabled":true|false}}'
+            ? 'client-settings-invalid-input: theme is written by appearance-set {"preference":"system|light|dark"}; this command takes {"locale":"<id>","notifications":{"enabled":true|false},"display":{...}}'
             : undefined,
         );
       const language = patch.locale;
@@ -92,6 +105,16 @@ export function preferenceSettingsDomain(
       if (
         patch.notifications !== undefined &&
         (!alerts || Object.keys(alerts).length !== 1 || typeof alerts.enabled !== 'boolean')
+      )
+        throw new ClientSettingsError('client-settings-invalid-input');
+      const shown = patch.display === undefined ? undefined : object(patch.display);
+      if (
+        patch.display !== undefined &&
+        (!shown ||
+          !Object.keys(shown).length ||
+          Object.entries(shown).some(
+            ([key, value]) => !isDevicePreferenceField(key) || !devicePreferenceValid(key, value),
+          ))
       )
         throw new ClientSettingsError('client-settings-invalid-input');
       const current = read();
@@ -112,6 +135,7 @@ export function preferenceSettingsDomain(
           );
       }
       request.assertLive();
+      if (shown !== undefined) display.write(shown as Partial<DevicePreferenceValues>);
       if (language !== undefined) locale.setLocale(language as string);
       if (alerts !== undefined && alerts.enabled !== current.notifications.enabled)
         await notifications.setEnabled(alerts.enabled as boolean);

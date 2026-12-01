@@ -1,7 +1,7 @@
 import { Host, Icon, IconButton, IconToggleButton } from '@expo/ui/jetpack-compose';
 import { semantics, testID as composeTestID } from '@expo/ui/jetpack-compose/modifiers';
 
-import { useMaterialRoles } from '../design/material-tokens';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { materialIconButton } from '../design/tokens';
 import type { HeaderIcon, HeaderIconButtonProps } from './header-icon-button';
@@ -34,8 +34,7 @@ export function HeaderIconButton({
   onPress,
 }: HeaderIconButtonProps) {
   const theme = useDesignTheme();
-  const roles = useMaterialRoles();
-  const content = navigation.has(icon) ? roles.onSurface : roles.onSurfaceVariant;
+  const content = navigation.has(icon) ? theme.color.fg : theme.color.muted;
   const modifiers = [
     semantics({ contentDescription: label }),
     ...(testID === undefined ? [] : [composeTestID(testID)]),
@@ -43,8 +42,7 @@ export function HeaderIconButton({
   const glyph = <Icon source={icons[icon]} size={materialIconButton.iconSize} />;
   return (
     <Host
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
+      {...hostTheme(theme)}
       style={{ width: materialIconButton.target, height: materialIconButton.target }}
     >
       {selected === undefined ? (
@@ -55,7 +53,7 @@ export function HeaderIconButton({
         <IconToggleButton
           checked={selected}
           onCheckedChange={() => onPress()}
-          colors={{ contentColor: content, checkedContentColor: roles.primary }}
+          colors={{ contentColor: content, checkedContentColor: theme.color.accentText }}
           modifiers={modifiers}
         >
           {glyph}

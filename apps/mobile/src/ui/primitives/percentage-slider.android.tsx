@@ -1,6 +1,7 @@
 import { Host, Slider } from '@expo/ui/jetpack-compose';
 import { View } from 'react-native';
 
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import type { PercentageSliderProps } from './percentage-slider';
 import { percentageStep } from './percentage-step';
@@ -32,12 +33,7 @@ export function PercentageSlider({
       style={{ minHeight: theme.touch, justifyContent: 'center' }}
     >
       <View importantForAccessibility="no-hide-descendants">
-        <Host
-          colorScheme={theme.scheme}
-          seedColor={theme.color.accent}
-          matchContents={{ vertical: true }}
-          style={{ width: '100%' }}
-        >
+        <Host {...hostTheme(theme)} matchContents={{ vertical: true }} style={{ width: '100%' }}>
           <Slider
             value={value}
             min={0}

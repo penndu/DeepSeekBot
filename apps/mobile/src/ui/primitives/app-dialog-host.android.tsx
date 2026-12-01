@@ -2,7 +2,6 @@ import {
   AlertDialog,
   Box,
   Column,
-  DropdownMenu,
   Host,
   ListItem,
   RNHostView,
@@ -21,11 +20,12 @@ import {
 import { useSyncExternalStore } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { useStrings } from '../strings';
 import { appDialogs, type DialogAction } from './dialog-state';
 import { materialMenu, space } from '../design/tokens';
-import { MaterialMenuGroup } from './material-menu.android';
+import { MaterialMenu, MaterialMenuGroup } from './material-menu.android';
 import { MenuIcon } from './menu-icon';
 
 export function menuGroups<T extends { action: DialogAction }>(choices: readonly T[]): T[][] {
@@ -63,7 +63,9 @@ export function AppDialogHost() {
         void appDialogs.choose(index, shown.id);
       }}
     >
-      <Text>{shown.busy === index ? `${action.text}…` : action.text}</Text>
+      <Text style={{ typography: 'labelLarge' }}>
+        {shown.busy === index ? `${action.text}…` : action.text}
+      </Text>
     </TextButton>
   );
   const groups = menuGroups(choices).map((group) => {
@@ -102,8 +104,7 @@ export function AppDialogHost() {
     return (
       <Host
         key={shown.id}
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
+        {...hostTheme(theme)}
         pointerEvents="none"
         style={{
           position: 'absolute',
@@ -113,34 +114,31 @@ export function AppDialogHost() {
           height: 1,
         }}
       >
-        <DropdownMenu
+        <MaterialMenu
           expanded
           onDismissRequest={dismiss}
-          color="transparent"
-          shadowElevation={0}
           properties={{ dismissOnBackPress: idle, dismissOnClickOutside: idle }}
+          trigger={
+            <>
+              <Box modifiers={[fillMaxSize()]} />
+            </>
+          }
         >
-          <DropdownMenu.Trigger>
-            <Box modifiers={[fillMaxSize()]} />
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Items>
-            <Column
-              verticalArrangement={{ spacedBy: materialMenu.groupGap }}
-              modifiers={[width(materialMenu.width), testID('action-menu-anchored')]}
-            >
-              {groups}
-              {failure}
-            </Column>
-          </DropdownMenu.Items>
-        </DropdownMenu>
+          <Column
+            verticalArrangement={{ spacedBy: materialMenu.groupGap }}
+            modifiers={[width(materialMenu.width), testID('action-menu-anchored')]}
+          >
+            {groups}
+            {failure}
+          </Column>
+        </MaterialMenu>
       </Host>
     );
   if (menu)
     return (
       <Host
         key={shown.id}
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
+        {...hostTheme(theme)}
         pointerEvents="box-none"
         style={StyleSheet.absoluteFill}
       >
@@ -187,8 +185,7 @@ export function AppDialogHost() {
   return (
     <Host
       key={shown.id}
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
+      {...hostTheme(theme)}
       pointerEvents="box-none"
       style={StyleSheet.absoluteFill}
     >
@@ -197,14 +194,21 @@ export function AppDialogHost() {
         properties={{ dismissOnBackPress: idle, dismissOnClickOutside: idle }}
       >
         <AlertDialog.Title>
-          <Text>{shown.title}</Text>
+          <Text style={{ typography: 'headlineSmall' }}>{shown.title}</Text>
         </AlertDialog.Title>
         {shown.message === undefined && shown.error === undefined ? null : (
           <AlertDialog.Text>
             <Column>
-              {shown.message === undefined ? null : <Text>{shown.message}</Text>}
+              {shown.message === undefined ? null : (
+                <Text color={theme.color.muted} style={{ typography: 'bodyMedium' }}>
+                  {shown.message}
+                </Text>
+              )}
               {shown.error === undefined ? null : (
-                <Text color={theme.color.danger}>{`${t.dialogFailed} ${shown.error}`}</Text>
+                <Text
+                  color={theme.color.danger}
+                  style={{ typography: 'bodyMedium' }}
+                >{`${t.dialogFailed} ${shown.error}`}</Text>
               )}
             </Column>
           </AlertDialog.Text>
@@ -215,7 +219,7 @@ export function AppDialogHost() {
         {cancel === undefined ? null : (
           <AlertDialog.DismissButton>
             <TextButton enabled={idle} onClick={dismiss}>
-              <Text>{cancel.text}</Text>
+              <Text style={{ typography: 'labelLarge' }}>{cancel.text}</Text>
             </TextButton>
           </AlertDialog.DismissButton>
         )}

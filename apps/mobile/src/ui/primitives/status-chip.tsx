@@ -38,7 +38,9 @@ export function StatusChip({
         gap: space.x3,
       }}
     >
-      <DrawerMaterial />
+      <DrawerMaterial
+        rounded={Platform.OS === 'android' && capsuleRadius(theme.fontScale) !== radius.round}
+      />
       {busy ? (
         <LoadingIndicator
           size="control"
