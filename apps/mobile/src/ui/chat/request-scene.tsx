@@ -151,7 +151,9 @@ function BrowserScene({ view }: { view: BrowserSiteView }) {
             backgroundColor: theme.tone.canvas.fill,
           }}
         >
-          <GlobeIcon size={theme.type.body.line * theme.fontScale} color={theme.color.muted} />
+          <View>
+            <GlobeIcon size={theme.type.body.line * theme.fontScale} color={theme.color.muted} />
+          </View>
           <Text
             testID="scene-address"
             selectable
