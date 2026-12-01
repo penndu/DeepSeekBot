@@ -31,7 +31,6 @@ import {
 import { zhTranslate as t } from '../src/client/locale.js';
 
 const SOURCE = resolve(import.meta.dirname, '../src/client');
-const REMOTE_PAGE = 'settings-environment.tsx';
 const hosts: RemoteHost[] = [
   {
     host: {
@@ -118,7 +117,7 @@ it('renders Host details and removes a Host in Connections & devices only', () =
   const details = uses.flatMap(({ file, text }) =>
     [...text.matchAll(/<HostDetails\b/g)].map(() => file),
   );
-  expect(details.filter((file) => file !== REMOTE_PAGE)).toEqual(['connection-hosts.tsx']);
+  expect(details).toEqual(['connection-hosts.tsx']);
   const removal =
     /\b(?:remoteHosts\(\)\s*\.(?:remove|forgetLocal)|source\.remove\(remote\.host|\.forgetLocal)\(?/;
   expect(uses.filter(({ text }) => removal.test(text)).map(({ file }) => file)).toEqual([

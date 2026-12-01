@@ -297,7 +297,6 @@
     "client:zh.remoteHosts.look.unsupported",
     "client:zh.remoteHosts.notifications.failed",
     "client:zh.remoteHosts.refused",
-    "client:zh.remoteHosts.settings.error",
     "client:zh.remoteViewer.actionUnconfirmed",
     "client:zh.remoteViewer.browserStopped",
     "client:zh.remoteViewer.computerStopped",

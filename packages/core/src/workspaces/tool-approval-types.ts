@@ -3,6 +3,7 @@ import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval';
 
 import type { ChannelMessage } from '../channels/channel.js';
+import type { ChannelStore } from '../channels/store.js';
 import type { ApprovalDecider } from '../team/approval-contract.js';
 import type {
   ApprovalExcerptLimits,
@@ -18,6 +19,11 @@ import type { ConnectorCallActions } from '../kernel/connector-call-action.js';
 import type { ConnectorRequestPreview } from '../connectors/service.js';
 
 export type { ConnectorRequestPreview };
+
+export type ApprovalChannels = Pick<
+  ChannelStore,
+  'appendMessage' | 'appendMessageOnce' | 'get' | 'getOrCreateDm' | 'message'
+>;
 
 export type ToolApprovalOriginQuery = {
   sessionId: Agent['session']['id'];

@@ -6,12 +6,11 @@ import {
   type ConnectorRuleOffer,
 } from '@botharness/host-protocol/connector-rule';
 
-import type { ChannelStore } from '../channels/store.js';
 import type { HumanContext } from '../humans/context.js';
 import type { ConnectorCallAction } from '../kernel/connector-call-action.js';
 import type { ApprovalAuthority } from '../team/approval-contract.js';
 import type { ToolApprovalRule, ToolApprovalRuleStore } from './tool-approval-rules.js';
-import type { Pending, TrackedCall } from './tool-approval-types.js';
+import type { ApprovalChannels, Pending, TrackedCall } from './tool-approval-types.js';
 
 export const CONNECTOR_RULE_TOOL = 'connector:';
 const CONNECTOR_RULE_SCOPE = 'connector-action';
@@ -167,7 +166,7 @@ export class ConnectorCallRules {
     human: HumanContext;
     pending: Pending;
     tracked: TrackedCall;
-    channels: Pick<ChannelStore, 'appendMessageOnce'>;
+    channels: Pick<ApprovalChannels, 'appendMessageOnce'>;
     stillPending(): boolean;
   }): Promise<boolean> {
     const { human, pending, tracked, channels, stillPending } = options;

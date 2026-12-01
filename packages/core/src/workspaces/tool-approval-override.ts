@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
 import type { ChannelMessage } from '../channels/channel.js';
-import type { ChannelStore } from '../channels/store.js';
 import type { HumanContext } from '../humans/context.js';
 import { approvalOverrideKey } from './tool-approval-review.js';
-import type { AutoRejectionOverrideResult } from './tool-approval-types.js';
+import type { ApprovalChannels, AutoRejectionOverrideResult } from './tool-approval-types.js';
 
 function bounded(set: Set<string>, limit: number): void {
   while (set.size > limit) set.delete(set.values().next().value!);
@@ -15,7 +14,7 @@ export async function overrideAutoRejection(
   channelId: string,
   recordMessageId: string,
   state: {
-    channels: Pick<ChannelStore, 'message' | 'appendMessage'>;
+    channels: Pick<ApprovalChannels, 'message' | 'appendMessage'>;
     overrides: Set<string>;
     overridden: Set<string>;
   },

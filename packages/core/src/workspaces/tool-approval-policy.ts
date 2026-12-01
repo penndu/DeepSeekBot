@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import type { ShellPrefixApproval } from '@botharness/host-protocol/wire';
-import type { ChannelStore } from '../channels/store.js';
 import type { HumanContext } from '../humans/context.js';
 import type { ApprovalAuthority } from '../team/approval-contract.js';
 import { requiresHumanDecision } from './approval-templates.js';
@@ -12,7 +11,12 @@ import {
   shellPrefixScope,
 } from './shell-approval-prefix.js';
 import type { ToolApprovalRuleStore, ToolRuleKind } from './tool-approval-rules.js';
-import type { Pending, ToolApprovalDecision, TrackedCall } from './tool-approval-types.js';
+import type {
+  ApprovalChannels,
+  Pending,
+  ToolApprovalDecision,
+  TrackedCall,
+} from './tool-approval-types.js';
 
 export type ToolApprovalPolicyOptions = {
   fullAccess?: boolean;
@@ -59,7 +63,7 @@ export async function commitShellPrefixDecision({
   tracked: TrackedCall;
   action: ShellPrefixApproval;
   rules: Pick<ToolApprovalRuleStore, 'preparePrefixes'>;
-  channels: Pick<ChannelStore, 'appendMessageOnce'>;
+  channels: Pick<ApprovalChannels, 'appendMessageOnce'>;
   approvals: ApprovalAuthority | undefined;
   stillPending(): boolean;
 }): Promise<boolean> {
