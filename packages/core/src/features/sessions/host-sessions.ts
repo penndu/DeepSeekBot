@@ -48,7 +48,13 @@ import {
   sessionPage,
   sessionPageLimit,
 } from './session-list-page.js';
-import { fillSessionTitles, mayKnowSession, readVisibleSessionRows } from './session-list-rows.js';
+import {
+  fillSessionTitles,
+  mayKnowSession,
+  readVisibleSessionRows,
+  sessionAccessKey,
+  visibleSourceFilter,
+} from './session-list-rows.js';
 import type { SessionListChangeSet } from './session-list-changes.js';
 
 export interface DshSessionListRow {
@@ -250,10 +256,12 @@ export function createHostSessionsMethods(
       const query = search === undefined ? '' : normalizeSessionSearch(search);
       const service = deps.nativeSessions;
       if (service === undefined) return unavailable;
-      const read = await readVisibleSessionRows(
-        { human, deps, globalRegistry, owner: nativeAllowed() },
-        { source, includeArchived, withSources: queryVersion === 1 },
-      );
+      const scope = { human, deps, globalRegistry, owner: nativeAllowed() };
+      const read = await readVisibleSessionRows(scope, {
+        source,
+        includeArchived,
+        withSources: queryVersion === 1,
+      });
       if (read === undefined) return unavailable;
       let sessions = read.sessions;
       const fillTitles = (rows: readonly HostSessionRow[]) => fillSessionTitles(deps, rows);
@@ -302,15 +310,27 @@ export function createHostSessionsMethods(
         sessionId: row.sessionId,
       });
       sessions.sort((a, b) => compareSessionKeys(key(a), key(b)));
-      const page = sessionPage(sessions, key, after, limit);
+      const visible = () => {
+        const shown = visibleSourceFilter(scope);
+        return sessions.filter((row) => shown(row.source));
+      };
+      let page = sessionPage(visible(), key, after, limit);
       if (!query) await fillTitles(page.rows);
+      for (;;) {
+        if (scope.owner && !nativeAllowed()) return denied;
+        const shown = visibleSourceFilter(scope);
+        if (page.rows.every((row) => shown(row.source))) break;
+        page = sessionPage(visible(), key, after, limit);
+        if (!query) await fillTitles(page.rows);
+      }
+      const shownSources = read.sources.filter(visibleSourceFilter(scope));
       if (queryVersion === 1) for (const row of page.rows) row.sortedAt = clock(row);
       return {
         ok: true,
         value: {
           sessions: page.rows,
           ...(includeArchived ? { includeArchived: true as const } : {}),
-          ...(queryVersion === 1 ? { queryVersion, sources: read.sources } : {}),
+          ...(queryVersion === 1 ? { queryVersion, sources: shownSources } : {}),
           ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
         },
       };
@@ -323,12 +343,22 @@ export function createHostSessionsMethods(
         return invalidInput('epoch must be a string');
       const service = deps.nativeSessions;
       if (service?.listChanges === undefined) return unavailable;
-      const changes = service.listChanges({
-        ...(sinceSeq === undefined ? {} : { sinceSeq: sinceSeq as number }),
-        ...(epoch === undefined ? {} : { epoch }),
-      });
-      if (changes.reset === true) return { ok: true, value: changes };
       const scope = { human, deps, globalRegistry, owner: nativeAllowed() };
+      const access = sessionAccessKey(scope);
+      const suffix = access === undefined ? '' : `.${access}`;
+      const journalEpoch =
+        epoch === undefined || !epoch.endsWith(suffix)
+          ? undefined
+          : epoch.slice(0, epoch.length - suffix.length);
+      const listed = service.listChanges({
+        ...(sinceSeq === undefined ? {} : { sinceSeq: sinceSeq as number }),
+        ...(journalEpoch === undefined ? {} : { epoch: journalEpoch }),
+      });
+      const changes = {
+        ...listed,
+        cursor: { epoch: `${listed.cursor.epoch}${suffix}`, seq: listed.cursor.seq },
+      };
+      if (changes.reset === true) return { ok: true, value: changes };
       const read = await readVisibleSessionRows(scope, {
         source: 'all',
         includeArchived: true,
@@ -348,6 +378,9 @@ export function createHostSessionsMethods(
         } else if (mayKnowSession(scope, id)) removed.push(id);
       }
       await fillSessionTitles(deps, sessions, { wait: false });
+      if (scope.owner && !nativeAllowed()) return denied;
+      if (sessionAccessKey(scope) !== access)
+        return { ok: true, value: { reset: true, cursor: changes.cursor } };
       return {
         ok: true,
         value: { sessions, removed, sources: read.sources, cursor: changes.cursor },
