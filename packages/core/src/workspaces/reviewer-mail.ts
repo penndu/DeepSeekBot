@@ -6,7 +6,8 @@ import type {
   ConnectorMailList,
 } from '@botharness/host-protocol/connector-action';
 
-const SELECTOR = /^(?:tools\[\]\.)?(?:connected_)?account(?:_id)?$/u;
+import { reviewerMailSelectors } from './reviewer-mail-input.js';
+
 const REPLACED = '�';
 
 const whole = (texts: readonly string[]): boolean =>
@@ -43,16 +44,19 @@ function wholeBody(body: ConnectorMailBody): boolean {
   );
 }
 
-function onlySelectors({ other, otherKeys, otherMore }: ConnectorMail): boolean {
+function onlySelectors(
+  { other, otherKeys, otherMore }: ConnectorMail,
+  selectors: ReadonlySet<string>,
+): boolean {
   if (other === 0) return otherKeys === undefined;
   return (
     otherKeys !== undefined &&
     (otherMore ?? 0) === 0 &&
-    otherKeys.every((name) => SELECTOR.test(name))
+    otherKeys.every((name) => selectors.has(name))
   );
 }
 
-function wholeMail(action: ConnectorAction): boolean {
+function wholeMail(action: ConnectorAction, selectors: ReadonlySet<string>): boolean {
   const { fields, mail } = action;
   if (mail === undefined || action.incomplete === true || action.accountUnclear === true)
     return false;
@@ -60,7 +64,7 @@ function wholeMail(action: ConnectorAction): boolean {
   return (
     mail.reply !== true &&
     mail.attachments === undefined &&
-    onlySelectors(mail) &&
+    onlySelectors(mail, selectors) &&
     (mail.from === undefined || wholeList(mail.from)) &&
     mail.bodies.length > 0 &&
     mail.bodies.length === bodies.length &&
@@ -75,12 +79,24 @@ function wholeMail(action: ConnectorAction): boolean {
   );
 }
 
-export function reviewerSeesMail(summary: ConnectorActionSummary): boolean {
+export function shortenedMail(summary: ConnectorActionSummary): boolean {
+  return summary.actions.some(({ fields }) =>
+    fields.some(({ key, truncated }) => key === 'body' && truncated === true),
+  );
+}
+
+export function reviewerSeesMail(
+  toolName: string,
+  input: string,
+  summary: ConnectorActionSummary,
+): boolean {
+  const selectors = reviewerMailSelectors(toolName, input, summary.actions.length);
   return (
+    selectors !== undefined &&
     summary.unavailable !== true &&
     summary.omitted === 0 &&
     (summary.other ?? 0) === 0 &&
     summary.actions.length > 0 &&
-    summary.actions.every(wholeMail)
+    summary.actions.every((action) => wholeMail(action, selectors))
   );
 }
