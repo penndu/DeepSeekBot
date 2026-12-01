@@ -144,7 +144,7 @@ Why: agents can be prompt-injected, so the boundary belongs around access and ac
 
 Limit: type escapes inside checked source, such as `any`, `@ts-expect-error` or a `declare module` augmentation in a `.ts` file, are ordinary code. Lint and code review cover them, not the inventory.
 
-Enforced by: `scripts/gate/verifier.mjs`, `scripts/test/gate-merge-gate.test.mjs` and `scripts/test/gate-verifier-inventory.test.mjs`.
+Enforced by: `scripts/gate/verifier.mjs`, `scripts/test/gate-verifier.test.mjs` and `scripts/test/gate-verifier-inventory.test.mjs`.
 
 ## A dedicated GitHub App is the Gate Identity
 
@@ -409,7 +409,7 @@ Each machine's `heavy` guard and device reservation ask the coordinator for a Sl
 
 When the coordinator comes back, clients rejoin on their next request, with no manual step.
 
-While the coordinator is down, the Merge Gate stops. On restart, the coordinator re-queues any interrupted runs (ADR-0382). Until then, landing falls back to Vain's admin bypass.
+While the coordinator is down, the Merge Gate stops. On restart, the coordinator reclaims every interrupted run, including one hidden behind a newer queue entry, and re-queues the PR in the same ledger event (ADR-0382). It first removes every job container left by an earlier run, even a finished one. Until then, landing falls back to Vain's admin bypass.
 
 Why:
 

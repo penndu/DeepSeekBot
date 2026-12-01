@@ -13,8 +13,22 @@ import {
   removeWorktree,
   worktreeGitMounts,
 } from './candidate.mjs';
-import { runJob, splitScriptJob, THIN_GATE_JOBS } from './jobs.mjs';
-import { entryFor, foldEntries, latestRun, nextEntry, validLane } from './queue.mjs';
+import {
+  removeRunContainers,
+  removeStrayRuns,
+  retryContainerRemoval,
+  runJob,
+  splitScriptJob,
+  THIN_GATE_JOBS,
+} from './jobs.mjs';
+import {
+  entryFor,
+  foldEntries,
+  latestRun,
+  nextEntry,
+  unfinishedRuns,
+  validLane,
+} from './queue.mjs';
 import { lockInputsKey, storePlan } from './store.mjs';
 import { verifierChanges } from './verifier.mjs';
 
@@ -106,6 +120,7 @@ export function createGate({
   fetchToken,
   storeDir,
   humanArea = () => undefined,
+  reclaimContainers = removeRunContainers,
   now = () => new Date(),
 }) {
   const entries = (pr) => foldEntries(ledger.events(pr));
@@ -241,6 +256,7 @@ export function createGate({
     if (busy) return undefined;
     busy = true;
     try {
+      retryContainerRemoval();
       return await runOne();
     } finally {
       busy = false;
@@ -337,38 +353,22 @@ export function createGate({
   }
 
   function reclaimRun(runId) {
-    if (runner === 'docker') {
-      try {
-        const ids = execFileSync('docker', ['ps', '-aq', '--filter', `name=gate-${runId}-`], {
-          encoding: 'utf8',
-          windowsHide: true,
-        })
-          .split('\n')
-          .filter(Boolean);
-        if (ids.length > 0) {
-          execFileSync('docker', ['rm', '--force', ...ids], { stdio: 'ignore', windowsHide: true });
-        }
-      } catch {}
-    }
+    if (runner === 'docker') reclaimContainers(runId);
     for (const path of [join(workDir, runId), join(workDir, `${runId}-store`)]) {
       rmSync(path, { recursive: true, force: true });
     }
   }
 
   function recoverInterrupted() {
-    const stranded = foldEntries(ledger.events()).filter((entry) => entry.status === 'running');
-    for (const entry of stranded) {
-      reclaimRun(latestRun(entry).runId);
-      ledger.append('run-finished', entry.pr, {
-        entrySeq: entry.queuedSeq,
-        runId: latestRun(entry).runId,
-        verdict: 'fail',
-        reason: 'interrupted',
-      });
-      ledger.append('queued', entry.pr, { sha: entry.sha, lane: entry.lane, by: 'recovered' });
+    const requeued = [];
+    for (const { pr, entrySeq, runId } of unfinishedRuns(ledger.events())) {
+      reclaimRun(runId);
+      const { seq } = ledger.append('recovered', pr, { entrySeq, runId });
+      if (entryFor(entries(pr), pr)?.queuedSeq === seq) requeued.push(pr);
     }
+    removeStrayRuns(workDir);
     pruneWorktrees(repo);
-    return stranded.map((entry) => entry.pr);
+    return requeued;
   }
 
   return {
