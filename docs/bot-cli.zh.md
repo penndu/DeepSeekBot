@@ -2267,6 +2267,8 @@ printf '%s' '{"preference":"dark","mode":"dark","preset":"mist-purple","primary"
 
 成功输出一份 JSON，代表目标 Client 已确认本地保存；再读取并检查 UI。Web 按浏览器/站点保存；Desktop 按应用保存，不含 Host 键。其他浏览器配置与 Desktop 不会收到该命令；同站点标签页按设计共享本地存储。
 
+Host 更新后，请先刷新旧标签页，再向该标签页发送命令。新版标签页连接旧 Host 时会使用旧 Host 的长轮询。使用 DSH 0.2.2-rc.1 时，每个已加载的标签页仍为插件事件占用一条 HTTP 连接。实测 Chrome 通过普通 HTTP 连接时，四个标签页在启动或恢复会话完成后均能及时响应。五个标签页同时冷启动时可能卡住。加载五个标签页后，插件事件连接最多只给其他请求留出一条连接。加载六个时会占满连接。
+
 拒绝码包括 `appearance-client-required`、`appearance-client-stale`、`appearance-client-unavailable`、`appearance-client-busy`、`appearance-client-timeout`、`appearance-revision-required`、`appearance-revision-conflict`、`appearance-invalid-input`、`appearance-storage-invalid`、`appearance-storage-unavailable`。已投递后的超时结果不确定，应先重读再重试。不提供离线队列、广播、Host 偏好副本，也不调用模型。
 
 全局材质（T2）：四套预设为 `classic-blue`、`mist-purple`、`forest-green`、`warm-amber`。模式补丁可含 `materials.header` 和/或 `materials.body`，各自接受可选 `color`（六位十六进制）、`opacity`（0–100，不透明度百分比）、`blur`（0–40 CSS 像素）。各属性独立合并。选择预设仅清除该模式的已知全局调整。使用相同的 Client 回执、版本检查与存储拒绝语义。

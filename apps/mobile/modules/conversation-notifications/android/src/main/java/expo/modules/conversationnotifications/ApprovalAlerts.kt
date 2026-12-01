@@ -185,7 +185,7 @@ class ApprovalAlerts internal constructor(
         .setTitle(alert.getString("title"))
         .setText(alert.getString("body"))
         .setBody(data)
-        .setCategoryId(if (data.optString("kind") == "tool-approval") "tool-approval-once" else null)
+        .setCategoryId("tool-approval-once".takeIf { data.optString("kind") == "tool-approval" && alert.optString("categoryId") == it })
         .setAutoDismiss(true)
         .apply { useDefaultSound(); useDefaultVibrationPattern() }
         .build()

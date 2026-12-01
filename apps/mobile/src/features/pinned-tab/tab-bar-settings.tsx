@@ -107,6 +107,20 @@ export function TabBarSettings() {
           />
         </SettingsSection>
       )}
+      <SettingsSection title={copy.chats} on={SHEET_GROUP} footer={copy.chatTabBarFooter}>
+        <SettingsRow
+          on={SHEET_GROUP}
+          title={copy.chatTabBar}
+          icon="tabBar"
+          control={{
+            kind: 'switch',
+            value: state.chatTabBar,
+            onChange: interfacePreferences.setChatTabBar,
+            disabled: !state.loaded,
+            testID: 'chat-tab-bar-toggle',
+          }}
+        />
+      </SettingsSection>
       <SettingsSection
         title={copy.pinned}
         on={SHEET_GROUP}
