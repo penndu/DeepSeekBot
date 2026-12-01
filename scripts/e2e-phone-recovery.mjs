@@ -159,7 +159,7 @@ try {
   await click('Bot settings');
   await pause(500);
   await dismiss();
-  await click(before ? 'Devices' : 'Connections');
+  await click(before ? 'Devices' : 'Connections & devices');
   if (!before) await click('Manage');
   await page.waitForFunction(() => document.querySelector('[data-device-lan="listening"]'), {
     timeout: 30_000,

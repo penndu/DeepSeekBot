@@ -20,10 +20,14 @@ afterEach(async () => {
     core.operationalDatabase.close();
   }
 });
-export function fixture(home = realpathSync(createTempRoot('m6-spaces-'))) {
+export function fixture(
+  home = realpathSync(createTempRoot('m6-spaces-')),
+  liveSessionFolders?: () => readonly { sessionId: string; cwd: string }[],
+) {
   const extra: { id: string; path: string; title: string; status(): Promise<'ok'> }[] = [];
   const core = createCore({
     dshHome: home,
+    ...(liveSessionFolders ? { liveSessionFolders } : {}),
     agents: createDshBotAgentAdapter({
       agents: new FakeAgentHost({ kind: 'completed' }),
       defaultModel: { currentSelection: () => ({ provider: 'test', model: 'test' }) },

@@ -1,12 +1,5 @@
 {
-  "upward": {
-    "packages/core/src/messaging/defaults.ts": {
-      "messaging -> runtime": 1
-    },
-    "packages/core/src/messaging/outbound.ts": {
-      "messaging -> runtime": 1
-    }
-  },
+  "upward": {},
   "feedbackEdges": {
     "packages/core/src/messaging/permissions/senders.ts": {
       "messaging -> cloud": 1

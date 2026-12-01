@@ -123,7 +123,7 @@ export const zh = {
   'plugins.manual': '也可以在终端运行这条命令，完成后重启 DSH：',
   'plugins.restart.title': '重启 DSH 让插件更新生效',
   'plugins.restart.manual':
-    '请手动重启 DSH：在运行 dsh web 的终端按 Ctrl+C 停止再运行一次；桌面版请完全退出后重新打开。',
+    '请手动重启 DSH：在终端按 Ctrl+C 停止 dsh web 再运行；桌面版请完全退出后重开。',
   'release.panel.checking': '正在检查更新',
   'release.panel.development': '开发版本',
   'release.panel.problem': '检查不到更新',
@@ -268,7 +268,7 @@ export const en = {
   'plugins.manual': 'Or run this in a terminal, then restart DSH:',
   'plugins.restart.title': 'Restart DSH to finish the plugin update',
   'plugins.restart.manual':
-    'Restart DSH by hand: press Ctrl+C in the terminal running dsh web and run it again, or fully quit and reopen the desktop app.',
+    'Stop dsh web with Ctrl+C and run it again, or fully quit and reopen the desktop app.',
   'release.panel.checking': 'Checking for updates',
   'release.panel.development': 'Development build',
   'release.panel.problem': 'Could not check for updates',

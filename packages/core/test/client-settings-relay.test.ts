@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { createAppearanceControl } from '../src/appearance/control.js';
 import { CLIENT_SETTINGS_COMMANDS, runClientSettings } from '../src/cli/cli-client-settings.js';
 import { CliLiveError } from '../src/cli/cli-live-error.js';
-import { CLI_EFFECTS } from '../src/kernel/cli-effects.js';
+import { CLI_EFFECTS, cliEffects } from '../src/kernel/cli-effects.js';
 
 const request = (body: unknown) =>
   new Request('http://localhost/api/botharness/appearance-control', {
@@ -212,4 +212,47 @@ it('tells a caller the patch shape before any write is attempted', () => {
   expect(described['client-layout-set']).toContain('"direction":"left|right|above|below"');
   expect(described['client-layout-set']).toContain('"move":{"panel","target","direction"}');
   expect(described['client-layout-set']).toContain('{"gap":0-16}');
+});
+
+it.each([
+  ['client-companions-get', 'none', true],
+  ['client-companions-set', 'irreversible', false],
+  ['client-dm-actions-get', 'none', true],
+  ['client-dm-actions-set', 'reversible', false],
+  ['client-layout-reset', 'irreversible', false],
+] as const)('declares the effects and broker read status of %s', (command, changes, brokerRead) => {
+  expect(CLI_EFFECTS[command].brokerRead).toBe(brokerRead);
+  expect(cliEffects([command])).toMatchObject({
+    changes,
+    reach: 'local',
+    ...(brokerRead ? {} : { authority: 'management' }),
+  });
+});
+
+it('requires explicit layout confirmation and sends only the reviewed reset to the selected Client', async () => {
+  const http = vi.fn(async () => ({ bytes: new TextEncoder().encode('{"revision":"new"}') }));
+  const connect = async () => ({ http });
+  const target = { 'client-id': 'c1', 'expected-revision': 'old' };
+  const expiresAt = Date.now() + 5000;
+  await expect(
+    runClientSettings('client-layout-reset', [], target, {}, connect, expiresAt),
+  ).rejects.toMatchObject({ code: 'usage' });
+  expect(http).not.toHaveBeenCalled();
+  await expect(
+    runClientSettings(
+      'client-layout-reset',
+      [],
+      { ...target, confirm: true },
+      {},
+      connect,
+      expiresAt,
+    ),
+  ).resolves.toEqual({ revision: 'new' });
+  expect(http).toHaveBeenCalledWith('/api/botharness/appearance-control', {
+    action: 'request',
+    clientId: 'c1',
+    expiresAt,
+    settings: { domain: 'layout-reset', patch: {} },
+    expectedRevision: 'old',
+  });
 });

@@ -1,3 +1,4 @@
+import type { TobCliExecutionGuard } from '../../kernel/tob-cli-operations.js';
 import { randomUUID } from 'node:crypto';
 import { ToolCallId } from '@deepseek-ai/dsh-llm';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
@@ -10,6 +11,8 @@ import { canonicalCliCommandName } from '../../kernel/cli-command-names.js';
 import { brokerCliEffects } from '../../kernel/cli-effects.js';
 
 export const ALWAYS_ASK_CLI_COMMANDS: ReadonlySet<string> = new Set([
+  'private-folder-add',
+  'private-folder-remove',
   'release-install',
   'release-restart',
   'pause',
@@ -68,7 +71,7 @@ export async function approveTobCliOperation(options: {
   engine?: boolean;
   channelApproval: ChannelToolApproval | undefined;
   fullAccess: () => boolean;
-}): Promise<() => void> {
+}): Promise<TobCliExecutionGuard> {
   const { execution, operation, signal, channelApproval, approval, authorize } = options;
   const actor = execution.agent;
   const command = 'command' in operation ? operation.command : 'settings-set';
@@ -115,12 +118,22 @@ export async function approveTobCliOperation(options: {
     }),
     signal,
   };
-  const untrack = channelApproval?.track(call, 'operation', false, undefined, undefined, {
-    requireExplicitApproval,
-    ...(options.approvalChannelId === undefined
-      ? {}
-      : { origin: { kind: 'turn', channelId: options.approvalChannelId } }),
-  });
+  const eachUse =
+    ['private-folder-add', 'private-folder-remove'].includes(command) ||
+    (generic && 'explicitApproval' in operation && operation.explicitApproval === true);
+  const untrack = channelApproval?.track(
+    call,
+    eachUse ? 'each-use' : 'operation',
+    false,
+    undefined,
+    undefined,
+    {
+      requireExplicitApproval,
+      ...(options.approvalChannelId === undefined
+        ? {}
+        : { origin: { kind: 'turn', channelId: options.approvalChannelId } }),
+    },
+  );
   if (!untrack || (!approval && !options.engine) || !channelApproval) {
     untrack?.();
     throw new TobError('approval-unavailable');
@@ -157,7 +170,10 @@ export async function approveTobCliOperation(options: {
         throw new TobError('approval-authority-changed');
     };
     check();
-    return check;
+    const reviewed: { reviewed?: true } = channelApproval.wasHumanReviewed?.(actor, call.callId)
+      ? { reviewed: true }
+      : {};
+    return Object.assign(check, reviewed);
   } finally {
     untrack();
   }
