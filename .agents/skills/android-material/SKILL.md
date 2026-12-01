@@ -58,3 +58,4 @@ For inline peer choices, use Material 3 button groups instead of legacy segmente
 ## Keeping current
 
 Material ships guidance updates around Google I/O and Android releases (I/O 2026 refreshed menus, lists, search and the expressive layout system; Android 16 brought Material 3 Expressive to the system UI). When a rule here looks stale, check [m3.material.io](https://m3.material.io) and the Android release notes for the current target SDK, then update this file. Verify `@expo/ui` Compose component names against the SDK 58 docs, not memory.
+- Visual change: run the Android capture set ([device QA](../../../docs/agents/device-qa.md#android-capture-set)), look at each difference and update the baselines in the same pull request.
