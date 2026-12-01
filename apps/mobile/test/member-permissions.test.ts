@@ -6,7 +6,10 @@ import type { HostClient } from '@botharness/host-client/client';
 import {
   refreshMemberPermissions,
   useMemberCreationPermissions,
+  useMemberEngines,
+  type MemberEngines,
 } from '../src/host/member-permissions';
+import { modelErrorText, useMemberEngineNote } from '../src/ui/chat/member-engine-text';
 
 function host(enabled: boolean, owner: boolean, permissions: string[]) {
   return {
@@ -89,3 +92,36 @@ it.each([
     expect(await permissionsOf(host(enabled, owner, permissions))).toEqual(expected);
   },
 );
+
+it.each([
+  { owner: true, blocked: true, engines: 'owner', note: undefined },
+  { owner: false, blocked: true, engines: 'blocked', note: 'This Host doesn’t allow' },
+  { owner: false, blocked: false, engines: 'allowed', note: 'aren’t isolated' },
+])('reads the member engine policy ($engines)', async ({ owner, blocked, engines, note }) => {
+  const base = host(true, owner, []);
+  const client = {
+    call: async () => ({
+      ...((await base.call('teamMode', {})) as object),
+      memberEnginePolicy: { allowed: !blocked, applies: true, blocked },
+    }),
+  } as unknown as HostClient;
+  await refreshMemberPermissions(client);
+  let seen: unknown;
+  let text: string | undefined;
+  function Probe() {
+    seen = useMemberEngines(client);
+    text = useMemberEngineNote(client);
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  act(() => root.render(createElement(Probe)));
+  act(() => root.unmount());
+  expect(seen).toBe(engines);
+  if (note === undefined) expect(text).toBeUndefined();
+  else expect(text).toContain(note);
+  const refusal = Object.assign(new Error('raw'), { code: 'engine-member-unisolated' });
+  expect(modelErrorText(refusal, engines as MemberEngines)).toContain(
+    owner ? 'Team workbench' : 'ask the Owner',
+  );
+  expect(modelErrorText(new Error('raw'), engines as MemberEngines)).toBe('raw');
+});

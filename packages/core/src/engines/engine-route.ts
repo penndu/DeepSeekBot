@@ -35,7 +35,7 @@ export async function engineRouteFetch(request: Request, deps: EngineRouteDeps):
     if (!result.ok) {
       const { code, message } = result.error;
       if (code === 'bot-not-found') return refusal('unknown-bot', 'Unknown PersonaBot', 404);
-      if (code === 'model-not-allowed' || code === 'permission-required')
+      if (['model-not-allowed', 'permission-required', 'engine-member-unisolated'].includes(code))
         return refusal(code, message, 403);
       return refusal(
         code,

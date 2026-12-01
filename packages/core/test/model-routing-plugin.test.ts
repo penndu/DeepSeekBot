@@ -75,6 +75,7 @@ it('returns unavailable for an Assignment Routing Group after an engine grant is
       models: { kind: 'all', engineAccounts },
     });
 
+  core.team.setMemberEnginePolicy(OWNER_HUMAN_CONTEXT, true);
   grant([account.id]);
   await expect(groupFallback.pickMixedAssignment('ada', group.id)).resolves.toMatchObject({
     kind: 'target',

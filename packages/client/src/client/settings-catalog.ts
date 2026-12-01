@@ -42,6 +42,9 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
   entry(HOST_LOOKS_SECTION, 'paintbrush', 'environment.settings.hostLooks', 'device', OWNER, [
     'host-look',
   ]),
+  entry('messaging', 'message-square', 'botSettings.section.messaging', 'device', ANYONE, [
+    'client-preferences-set',
+  ]),
   entry('notifications', 'bell', 'botSettings.section.notifications', 'device', ANYONE, [
     'client-preferences-set',
   ]),
@@ -58,7 +61,7 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'botSettings.section.general',
     'host',
     ['any', 'owner'],
-    ['client-preferences-set', 'settings-set', 'window-zoom-setup-enable', 'onboarding'],
+    ['client-preferences-set', 'window-zoom-setup-enable', 'onboarding'],
   ),
   entry(
     'model-providers',
@@ -100,9 +103,6 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'connectors',
     'connector-key-set',
   ]),
-  entry('messaging', 'message-square', 'botSettings.section.messaging', 'host', OWNER, [
-    'settings-set',
-  ]),
   entry(
     'im-apps',
     'message-square-share',
@@ -120,6 +120,7 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     ['messaging-defaults-set'],
   ),
   entry('im-collaboration', 'message-square-share', 'messaging.section.bots', 'host', OWNER, [
+    'host-preferences-set',
     'settings-set',
   ]),
   entry('computer', 'monitor', 'botSettings.section.computer', 'host', OWNER, [
@@ -158,12 +159,38 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
   ]),
   entry(
     'environment-models',
-    'cpu',
-    'remoteHosts.settings.models',
+    'list',
+    'botSettings.section.modelPresets',
     'host',
     ['any', 'models.configure'],
-    ['model-catalog', 'home-model-set', 'model-presets'],
+    ['model-presets', 'model-preset-update', 'model-group-update'],
   ),
+  entry(
+    'environment-model-providers',
+    'server',
+    'botSettings.section.modelProviders',
+    'host',
+    ['modelSources.manage', 'modelSources.manage'],
+    ['model-providers', 'model-provider-remove', 'engine-account-add'],
+  ),
+  entry(
+    'environment-bot-run',
+    'cpu',
+    'botSettings.section.models',
+    'host',
+    ['models.configure', 'models.configure'],
+    [
+      'loadout-default-set',
+      'idle-compaction-set',
+      'compaction-threshold-set',
+      'host-preferences-set',
+    ],
+  ),
+  entry('environment-team', 'users', 'botSettings.section.team', 'host', ANYONE, ['team-mode']),
+  entry('environment-account', 'user', 'botSettings.section.account', 'host', ANYONE, [
+    'human-name-set',
+    'human-avatar-set',
+  ]),
   entry(
     'environment-approvals',
     'shield-check',
@@ -180,11 +207,38 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
     'voice-providers',
     'voice-default-set',
   ]),
-  entry('environment-messaging', 'message-square', 'botSettings.section.messaging', 'host', OWNER, [
-    'human-name-set',
-    'settings-set',
-    'messaging-defaults-set',
-  ]),
+  entry(
+    'environment-im-apps',
+    'message-square-share',
+    'botSettings.section.imApps',
+    'host',
+    ['im.bind', 'im.bind'],
+    ['im-apps', 'im-bind'],
+  ),
+  entry(
+    'environment-im-defaults',
+    'message-square-share',
+    'defaults.title',
+    'host',
+    ['team.settings', 'team.settings'],
+    ['messaging-defaults-set'],
+  ),
+  entry(
+    'environment-im-collaboration',
+    'message-square-share',
+    'messaging.section.bots',
+    'host',
+    OWNER,
+    ['host-preferences-set'],
+  ),
+  entry(
+    'environment-advanced',
+    'sliders-horizontal',
+    'botSettings.section.advanced',
+    'host',
+    OWNER,
+    ['host-preferences-set', 'git-status'],
+  ),
   entry('environment-usage', 'gauge', 'botSettings.section.usage', 'host', OWNER, [
     'overview-usage',
     'overview-memory',
@@ -208,11 +262,18 @@ const ENTRIES: readonly SettingsCatalogEntry[] = [
 ];
 
 const TWINS: Readonly<Record<string, string>> = {
-  'environment-models': 'models',
+  'environment-models': 'model-presets',
+  'environment-model-providers': 'model-providers',
+  'environment-bot-run': 'models',
+  'environment-team': 'team',
+  'environment-account': 'account',
   'environment-approvals': 'auto-approval',
   'environment-prompts': 'prompts',
   'environment-voice': 'voice',
-  'environment-messaging': 'messaging',
+  'environment-im-apps': 'im-apps',
+  'environment-im-defaults': 'im-defaults',
+  'environment-im-collaboration': 'im-collaboration',
+  'environment-advanced': 'advanced',
   'environment-usage': 'usage',
   'environment-storage': 'data-privacy',
   'environment-connections': 'devices',

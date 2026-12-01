@@ -243,7 +243,7 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
   ctx.effect(() => () => turnRefusals.clear(), 'botharness: refused Turn reasons');
   const tobCliInvocation = tobFeature.createCliInvocation();
   const sessionLive = new SessionLiveStreams();
-  const { engineHost, localEngines, followPresetEngines } = requireHostFeatureHook(
+  const { engineHost, localEngines, bindEngineHost } = requireHostFeatureHook(
     featureContributions,
     'subscriptionEngines',
   )(
@@ -358,7 +358,7 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
       { nativeSessions: () => hostNativeSessions, externalSessions },
     ),
   );
-  followPresetEngines();
+  bindEngineHost();
   const modelProviders = requireHostFeatureHook(featureContributions, 'modelProviders')(
     ctx,
     core,
