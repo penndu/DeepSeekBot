@@ -11,6 +11,7 @@ import {
   mountHostSettingsOpener,
   requestedConnectionHost,
 } from '../src/client/environment-settings-source.js';
+import { currentTeamMode, refreshTeamMode } from '../src/client/team-state.js';
 import { zhTranslate as t } from '../src/client/locale.js';
 import { REMOTE_SETTINGS_SECTIONS } from '../src/client/remote-settings-rows.js';
 import { RemoteEnvironmentSection } from '../src/client/settings-environment.js';
@@ -22,7 +23,14 @@ const answers: Record<string, unknown> = {
   modelProviders: { revision: 1, providers: [] },
   engineAccounts: { revision: 1, engines: [], selections: [] },
   humanIdentity: { humanId: 'owner', defaultDisplayName: 'Ada' },
-  hostPreferences: { revision: 1, values: { assignmentConcurrencyLimit: 5 } },
+  hostPreferences: {
+    revision: 1,
+    values: { assignmentConcurrencyLimit: 5, showBotSessions: true, developerMode: false },
+  },
+  messagingApps: { apps: [], setups: [] },
+  messagingDefaults: {},
+  list: { bots: [] },
+  gitStatus: { available: true, source: 'system', version: '2.50.0' },
 };
 
 async function open(section: string, blocked: boolean) {
@@ -69,6 +77,10 @@ it.each([
   [REMOTE_SETTINGS_SECTIONS.hostBotRun, t('models.section.run'), 'hostPreferences'],
   [REMOTE_SETTINGS_SECTIONS.hostTeam, t('team.mode.title'), 'teamMode'],
   [REMOTE_SETTINGS_SECTIONS.hostAccount, t('profile.section.chat'), 'humanIdentity'],
+  [REMOTE_SETTINGS_SECTIONS.hostImApps, t('imApps.allApps'), 'messagingApps'],
+  [REMOTE_SETTINGS_SECTIONS.hostImDefaults, t('defaults.title'), 'messagingDefaults'],
+  [REMOTE_SETTINGS_SECTIONS.hostImCollaboration, t('botHopLimit.title'), 'hostPreferences'],
+  [REMOTE_SETTINGS_SECTIONS.hostAdvanced, t('developer.row.title'), 'gitStatus'],
   [REMOTE_SETTINGS_SECTIONS.hostModelProviders, t('modelProviders.apiKey'), 'modelProviders'],
 ])('%s reads the chosen Host', async (section, title, method) => {
   const page = await open(section, false);
@@ -103,4 +115,26 @@ it('sends the connection row to its one home instead of drawing Host details', a
   expect(requestedConnectionHost()).toEqual({ hostId: 'studio' });
   page.close();
   release();
+});
+
+it('follows the viewer on the chosen Host, offers no local app setup, and leaves this Host alone', async () => {
+  const owner = answers['teamMode'];
+  const page = async () => {
+    const shown = await open(REMOTE_SETTINGS_SECTIONS.hostImApps, false);
+    const labels = [...document.querySelectorAll('button')].map((entry) => entry.textContent);
+    expect(labels).not.toContain(t('imApps.manage'));
+    expect(labels).not.toContain(t('imApps.create'));
+    expect(shown.text).not.toContain(t('team.imConnections.title'));
+    shown.close();
+    document.body.replaceChildren();
+    return shown.text;
+  };
+  expect(await page()).toContain(t('imApps.description'));
+  answers['teamMode'] = fakeTeamMode({ kind: 'member' });
+  const local = vi.fn(async () => ({ ok: true as const, value: owner }));
+  await refreshTeamMode(local);
+  const text = await page();
+  answers['teamMode'] = owner;
+  expect(text).toContain(t('imApps.memberDescription'));
+  expect(currentTeamMode(local)?.viewer.kind).toBe('owner');
 });

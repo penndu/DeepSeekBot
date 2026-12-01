@@ -650,12 +650,13 @@ it('switches the Host group to a remote Host from the top-right switcher and kee
     '自动审批',
     '提示词',
     '语音',
-    '聊天',
+    'IM 与协作',
     '连接与设备',
     '团队',
     '用量',
     '存储空间',
     '我在这台 Host',
+    '高级',
     'appearance',
     'notifications',
     'shortcuts',
@@ -807,6 +808,20 @@ it('drops an open unsaved-changes prompt when Settings closes from elsewhere', a
   } finally {
     release();
   }
+});
+
+it('opens the retired remote Chat page as IM & collaboration', async () => {
+  const settings = new BotSettings();
+  mount(settings, fullRows(), remoteEnvironments());
+  act(() => settings.openHost({ hostId: 'studio', hostName: 'Studio' }));
+  act(() => settings.open('environment-messaging'));
+  expect(document.querySelector('[data-switcher]')?.getAttribute('data-switcher')).toBe('studio');
+  expect(current()).toBe('IM 与协作');
+  expect(
+    [...document.querySelectorAll('[data-remote-section]')].map((node) =>
+      node.getAttribute('data-remote-section'),
+    ),
+  ).toEqual(['environment-im-apps', 'environment-im-defaults', 'environment-im-collaboration']);
 });
 
 it('opens a chosen Host from outside the dialog and returns to this Host when asked', () => {
