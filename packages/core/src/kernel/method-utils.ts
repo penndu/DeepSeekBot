@@ -12,6 +12,7 @@ export interface BridgeError {
     route?: string;
     references?: string[];
     sessionId?: string;
+    botSlug?: string;
   };
   code: string;
   message: string;

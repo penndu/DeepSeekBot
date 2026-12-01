@@ -148,6 +148,51 @@ describe('Tob CLI operations use existing Channel approval', () => {
     expect(() => result.guard()).toThrow('approval-authority-changed');
   });
 
+  it.each([
+    [{ ns: 'botharness-client', patch: { developerMode: true } }],
+    [{ ns: 'botharness-client', patch: { showBotSessions: false } }],
+    [
+      {
+        ns: 'botharness-client',
+        patch: { assignmentConcurrencyLimit: 3, showApprovalReviewSessions: true },
+      },
+    ],
+    [{ command: 'developer-mode-set', patch: { argv: ['developer-mode-set', '--enabled'] } }],
+    [{ patch: { argv: ['settings-set', 'botharness-client', '--patch-stdin'] } }],
+    [{ patch: { argv: ['settings-set', '--patch-stdin', ' botharness-client'] } }],
+  ])('asks the Human for %j even with Full Access and a Reviewer', async (change) => {
+    const review = vi.fn(async () => ({ outcome: 'allow' as const, reason: 'Allowed' }));
+    const f = fixture({
+      autoApproval: {
+        template: () => ({ name: 'routine', text: 'Allow ordinary settings' }),
+        review,
+        log: vi.fn(),
+      },
+    });
+    f.setFullAccess(true);
+    const operation = {
+      command: 'settings-set',
+      target: 'botharness-client',
+      previousValue: null,
+      ...change,
+    } as unknown as TobCliWriteProposal;
+    const pending = writeAfterApproval({ ...f.options, operation });
+    const card = await f.card();
+    expect(pending.write).not.toHaveBeenCalled();
+    expect(review).not.toHaveBeenCalled();
+    await f.channelApproval.decide(OWNER_HUMAN_CONTEXT, 'tob', card.id, 'allowed-once');
+    expect(await pending.result).toMatchObject({ ok: true });
+    expect(pending.write).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an Assignment limit write ordinary under Full Access', async () => {
+    const f = fixture();
+    f.setFullAccess(true);
+    const pending = writeAfterApproval(f.options);
+    expect(await pending.result).toMatchObject({ ok: true });
+    expect(f.messages).toEqual([]);
+  });
+
   it('accepts a committed Human override for an ordinary settings write', async () => {
     const f = fixture();
     f.messages.push({
@@ -553,6 +598,23 @@ describe('typed native Shell CLI effects under Full Access', () => {
       ['skills', 'replace', 'listing', 'tidy-notes', '--bot', 'helper', '--confirm'],
       ['skills-delete', 'listing', '--confirm'],
       ['skills', 'delete', 'listing', '--confirm'],
+      ['client-layout-reset', '--client-id', 'demo', '--expected-revision', 'r1', '--confirm'],
+      [
+        'client-companions-set',
+        '--client-id',
+        'demo',
+        '--expected-revision',
+        'r1',
+        '--patch-stdin',
+      ],
+      [
+        'client-dm-actions-set',
+        '--client-id',
+        'demo',
+        '--expected-revision',
+        'r1',
+        '--patch-stdin',
+      ],
     ].map((argv) => ({ argv })),
   )('blocks the Bot CLI write $argv after Human rejection under Full Access', async ({ argv }) => {
     const f = fixture();

@@ -8,11 +8,9 @@ import { RequestCard, RequestHeading, requestCardStyles } from '../../ds/request
 import type { BotHarnessTranslate } from '../../locale.js';
 import { useMountedResource } from '../../mounted-resource.js';
 import type { ChannelMessage } from '../../store.js';
-import {
-  FolderBrowser,
-  folderBrowseError,
-  type FolderBrowserActions,
-} from '../../workspace-grants-entry.js';
+import { FolderBrowser, type FolderBrowserActions } from '../../folder-browser.js';
+import { grantErrorText } from '../../private-folder-text.js';
+import { folderBrowseError } from '../../use-workspace-grants.js';
 
 export function GrantRequestCard({
   message,
@@ -86,7 +84,7 @@ export function GrantRequestCard({
         setCompleted(true);
         setListing(undefined);
       } catch (cause) {
-        setError(errorMessage(cause));
+        setError(grantErrorText(t, cause));
       } finally {
         setBusy(false);
       }
@@ -131,6 +129,7 @@ export function GrantRequestCard({
           onCancel={() => setListing(undefined)}
           onChoose={approve}
           busy={busy}
+          refusal={error}
           t={t}
         />
       )}

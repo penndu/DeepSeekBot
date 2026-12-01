@@ -1,6 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { createWriteStream, mkdirSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { finished as finishedWriting } from 'node:stream/promises';
 
 export const STORE_PATH = '/pnpm-store';
 
@@ -77,6 +78,8 @@ export const THIN_GATE_JOBS = [
   },
 ];
 
+const DOCKER_TIMEOUT_MS = 30_000;
+const RUN_DIR = /^[0-9a-f]{8}(?:-store)?$/;
 const EXCERPT_LINES = 40;
 const EXCERPT_BYTES = 8_000;
 
@@ -98,6 +101,7 @@ export function containerArgs({
   network,
   readOnly = false,
   gitReadOnly = false,
+  limits = {},
 }) {
   if (store && !storeDir) throw new Error(`Job ${name} needs a pnpm store directory`);
   const volumes = [
@@ -117,6 +121,7 @@ export function containerArgs({
     ...volumes.flatMap((volume) => ['--volume', volume]),
     ...(user ? ['--user', user, '--env', 'HOME=/tmp'] : []),
     ...(network ? ['--network', network] : []),
+    ...Object.entries(limits).flatMap(([name, value]) => [`--${name}`, String(value)]),
     ...Object.entries(env).flatMap(([key, value]) => ['--env', `${key}=${value}`]),
     '--workdir',
     dir,
@@ -141,6 +146,7 @@ function command({
   network,
   readOnly,
   gitReadOnly,
+  limits,
 }) {
   if (runner === 'host') {
     return { file: argv[0], args: argv.slice(1), cwd: dir, env };
@@ -161,6 +167,7 @@ function command({
         network,
         readOnly,
         gitReadOnly,
+        limits,
       }),
       cwd: dir,
     };
@@ -168,10 +175,28 @@ function command({
   throw new Error(`Unknown job runner: ${runner}`);
 }
 
-function stopContainer(name) {
-  try {
-    execFileSync('docker', ['rm', '--force', name], { stdio: 'ignore', windowsHide: true });
-  } catch {}
+export function createContainerReaper(run = docker) {
+  const left = new Set();
+  const remove = (name) => {
+    try {
+      removeContainers(`^/?${name}$`, run);
+      left.delete(name);
+    } catch {
+      left.add(name);
+    }
+  };
+  return {
+    remove,
+    retry() {
+      for (const name of left) remove(name);
+    },
+  };
+}
+
+const reaper = createContainerReaper();
+
+export function retryContainerRemoval() {
+  reaper.retry();
 }
 
 export function scrubbedEnv(source = process.env) {
@@ -204,6 +229,7 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
     network: job.network,
     readOnly: job.readOnly,
     gitReadOnly: job.gitReadOnly,
+    limits: job.limits,
   });
   mkdirSync(logDir, { recursive: true });
   const log = join(logDir, `${runId}-${job.name}.log`);
@@ -224,28 +250,86 @@ export function runJob({ job, dir, runId, runner, image, logDir, gitMounts, stor
     };
     child.stdout.on('data', collect);
     child.stderr.on('data', collect);
+    let stopped = false;
+    const stop = () => {
+      stopped = true;
+      if (runner === 'docker') reaper.remove(name);
+      child.kill('SIGKILL');
+    };
     const timer = setTimeout(() => {
       timedOut = true;
-      if (runner === 'docker') stopContainer(name);
-      child.kill('SIGKILL');
+      stop();
     }, job.timeoutMs);
     let finished = false;
     const finish = (exit, failure) => {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
+      if (stopped && runner === 'docker') reaper.remove(name);
       sink.end();
-      const text = failure ? `${output}\n${failure}` : output;
-      resolve({
-        name: job.name,
-        exit: timedOut ? 124 : exit,
-        ms: Date.now() - started,
-        timedOut,
-        excerpt: excerpt(timedOut ? `${text}\nJob timed out after ${job.timeoutMs} ms` : text),
-        log,
+      void written.then((logError) => {
+        const failed = logError ? `The job log can't be written: ${logError.message}` : failure;
+        const text = failed ? `${output}\n${failed}` : output;
+        resolve({
+          name: job.name,
+          exit: timedOut ? 124 : logError ? 125 : exit,
+          ms: Date.now() - started,
+          timedOut,
+          excerpt: excerpt(timedOut ? `${text}\nJob timed out after ${job.timeoutMs} ms` : text),
+          log,
+        });
       });
     };
+    const written = finishedWriting(sink).then(
+      () => undefined,
+      (error) => error,
+    );
+    sink.once('error', () => {
+      stop();
+      finish(125);
+    });
     child.once('error', (error) => finish(127, error.message));
     child.once('close', (code, signal) => finish(code ?? (signal ? 137 : 1)));
   });
+}
+
+function docker(...args) {
+  return execFileSync('docker', args, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: DOCKER_TIMEOUT_MS,
+    windowsHide: true,
+  });
+}
+
+export function removeRunContainers(runId, run = docker) {
+  removeContainers(`^/?gate-${runId}-`, run);
+}
+
+export function removeStrayContainers(run = docker) {
+  removeContainers('^/?gate-[0-9a-f]{8}-', run);
+}
+
+function removeContainers(name, run) {
+  const list = () => run('ps', '-aq', '--filter', `name=${name}`).split('\n').filter(Boolean);
+  const found = list();
+  if (found.length === 0) return;
+  try {
+    run('rm', '--force', ...found);
+  } catch (error) {
+    if (list().length > 0) throw error;
+  }
+}
+
+export function reclaimRun({ runner, workDir, runId, reclaimContainers = removeRunContainers }) {
+  if (runner === 'docker') reclaimContainers(runId);
+  for (const path of [join(workDir, runId), join(workDir, `${runId}-store`)]) {
+    rmSync(path, { recursive: true, force: true });
+  }
+}
+
+export function removeStrayRuns(workDir) {
+  if (!existsSync(workDir)) return;
+  for (const name of readdirSync(workDir).filter((entry) => RUN_DIR.test(entry)))
+    rmSync(join(workDir, name), { recursive: true, force: true });
 }

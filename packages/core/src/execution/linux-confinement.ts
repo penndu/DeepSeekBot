@@ -82,7 +82,7 @@ printf 'go\n' > "$dir/go"
 wait "$child"
 `;
 
-export const ENV_SCRUB = String.raw`for name in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' | grep -Ei "$1"); do unset "$name" 2>/dev/null; done
+export const ENV_SCRUB = String.raw`for name in $(env | LC_ALL=C sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' | LC_ALL=C grep -Ei "$1"); do unset "$name" 2>/dev/null; done
 shift
 exec "$@"
 `;
@@ -144,7 +144,20 @@ export function confinedArgv(
     plan.env.secretPattern,
     ...argv,
   ];
-  return network ? ['/bin/sh', '-c', NETWORK_RUNNER, 'bh-confine', NETWORK_RULES, ...inner] : inner;
+  const launcher = network
+    ? ['/bin/sh', '-c', NETWORK_RUNNER, 'bh-confine', NETWORK_RULES, ...inner]
+    : inner;
+  const secretName = new RegExp(plan.env.secretPattern, 'iu');
+  return [
+    '/usr/bin/env',
+    ...plan.env.unset.filter((name) => secretName.test(name)).flatMap((name) => ['-u', name]),
+    '/bin/sh',
+    '-c',
+    ENV_SCRUB,
+    'bh-scrub',
+    plan.env.secretPattern,
+    ...launcher,
+  ];
 }
 
 type Spawn = typeof spawnSync;

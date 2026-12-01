@@ -45,6 +45,44 @@ async function host(run: TobHostCliRunner, approve = vi.fn(async (_proposal: unk
 }
 
 describe('Tob runs any Human CLI command on the Host', () => {
+  it('attaches scoped Bot authority even for commands with no Workspace approval mapping', async () => {
+    const run = vi.fn<TobHostCliRunner>(async () => ({ exitCode: 0, stdout: '{}' }));
+    const prepare = createTobHostCliOperations({
+      run,
+      withWorkspaceTicket(reviewed, guard, execute) {
+        expect(reviewed).toBe(false);
+        guard();
+        return execute('synthetic-scoped-test-ticket');
+      },
+    });
+    const operation = await prepare('cli', { argv: ['channels'] });
+    expect(operation).toBeDefined();
+    await operation?.run(() => {});
+    expect(run).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspaceTicket: 'synthetic-scoped-test-ticket',
+      }),
+    );
+  });
+
+  it('carries a Human decision independently of advance approval classification', async () => {
+    const run = vi.fn<TobHostCliRunner>(async () => ({ exitCode: 0, stdout: '{}' }));
+    const approvals: boolean[] = [];
+    const prepare = createTobHostCliOperations({
+      run,
+      requiresExplicitApproval: () => true,
+      withWorkspaceTicket(reviewed, _guard, execute) {
+        approvals.push(reviewed);
+        return execute('synthetic-scoped-test-ticket');
+      },
+    });
+    const planned = await prepare('cli', { argv: ['private-folder-remove', '/data/private'] });
+    await planned?.run(() => {});
+    const review: { reviewed: true } = { reviewed: true };
+    await planned?.run(Object.assign(() => {}, review));
+    expect(approvals).toEqual([false, true]);
+  });
+
   it('treats only known reads as reads, and anything else or any --out as a write', () => {
     expect(classifyTobHostCli(['channels'])).toEqual({ command: 'channels', write: false });
     expect(classifyTobHostCli(['memory-save', 'tob'])).toEqual({

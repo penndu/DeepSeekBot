@@ -3,6 +3,7 @@ import type {
   TeamMemberSettings,
   TeamMemberSettingsPatch,
 } from '@botharness/host-protocol/team-member-settings';
+import type { WireTeamMode } from '@botharness/host-protocol/wire';
 import { STALE_HOST_ROLE } from '@botharness/host-client/team-roles';
 import { BridgeCallError, bridgeHost, type BridgeCall } from './bridge.js';
 
@@ -25,6 +26,7 @@ export interface TeamModeView {
   readonly memberUrls: readonly string[];
   readonly isolation: 'trial' | 'enforced';
   readonly memberSettings?: TeamMemberSettings | undefined;
+  readonly confinement?: WireTeamMode['confinement'] | undefined;
   readonly viewer: TeamViewer;
 }
 
@@ -95,6 +97,8 @@ export const TEAM_REFUSALS = [
   'grant-foreign-space',
   'grant-protected-path',
   'grant-outside-audience',
+  'private-folder-owner-required',
+  'private-folder-approval-required',
   'role-in-use',
   'model-not-allowed',
   'bot-principal-inactive',
@@ -225,6 +229,7 @@ export async function loadTeamMode(call: BridgeCall, signal?: AbortSignal): Prom
     memberUrls,
     isolation,
     memberSettings,
+    confinement,
     viewer,
   } = await readTeamMode(bridgeHost(call, signal));
   const { humanId, kind, displayName, mustChangePassword, owner, permissions, roleIds } = viewer;
@@ -235,6 +240,7 @@ export async function loadTeamMode(call: BridgeCall, signal?: AbortSignal): Prom
     memberUrls,
     isolation,
     memberSettings,
+    ...(confinement === undefined ? {} : { confinement }),
     viewer: { humanId, kind, displayName, mustChangePassword, owner, permissions, roleIds },
   };
 }

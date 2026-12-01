@@ -26,7 +26,7 @@ import { channelActivityToday, type ChannelActivityToday } from '../../channels/
 import { isValidSlug } from '../../bots/slug.js';
 import type { SessionRootRole } from '../../sessions/ownership.js';
 import type { BotAttentionPage, BotAttentionState } from '../../runtime/attention.js';
-import type { BotSourcePolicy } from '../../runtime/source-policy.js';
+import type { BotSourcePolicy } from '../../channels/source-policy.js';
 import { HUMAN_INBOX_SNOOZE_MAX_MS } from './human-attention-decisions.js';
 import type {
   HumanAttentionStatus,

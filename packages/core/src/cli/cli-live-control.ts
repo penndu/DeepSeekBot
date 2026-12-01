@@ -19,6 +19,9 @@ export const CONTROL_COMMANDS = [
   'settings-set',
   'computer-target',
   'workspace-create',
+  'private-folders',
+  'private-folder-add',
+  'private-folder-remove',
   'group-create',
 ] as const;
 
@@ -29,13 +32,18 @@ export async function runControlCommand(
   io: BotCreateCliIo,
 ): Promise<unknown> {
   const computerTarget = command === 'computer-target';
-  if (computerTarget ? rest.length !== 0 : rest.length !== 1 || !rest[0]?.trim())
+  const noTarget = computerTarget || command === 'private-folders';
+  if (noTarget ? rest.length !== 0 : rest.length !== 1 || !rest[0]?.trim())
     usage(
-      computerTarget
-        ? 'computer-target takes no positional arguments.'
+      noTarget
+        ? `${command} takes no positional arguments.`
         : `${command} needs exactly one target.`,
     );
-  const target = computerTarget ? COMPUTER_SETTINGS_NAMESPACE : rest[0]!.trim();
+  const target = computerTarget
+    ? COMPUTER_SETTINGS_NAMESPACE
+    : command === 'private-folder-add' || command === 'private-folder-remove'
+      ? (rest[0] ?? '')
+      : (rest[0]?.trim() ?? '');
   let patch: Record<string, unknown> | undefined;
   let reviewed: ReviewedSettings | undefined;
   if (command === 'browser-access-set' || command === 'computer-access-set') {
@@ -86,6 +94,11 @@ export async function runControlCommand(
       : undefined;
   const signal = AbortSignal.timeout(timeoutMs(values.timeout));
   const { rpc } = await connectLiveHost(values, io, signal);
+  if (command === 'private-folders') return rpc('privateFoldersList', {});
+  if (command === 'private-folder-add' || command === 'private-folder-remove')
+    return rpc(command === 'private-folder-add' ? 'privateFolderAdd' : 'privateFolderRemove', {
+      path: target,
+    });
   if (command === 'browser-access-set' || command === 'computer-access-set')
     return rpc(command === 'browser-access-set' ? 'browserAccessSet' : 'computerAccessSet', {
       slug: target,
