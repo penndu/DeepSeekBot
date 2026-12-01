@@ -199,6 +199,7 @@ it('lets only the Owner on an enforcing Host switch member subscription accounts
   const toggle = row()!.querySelector<HTMLElement>('[role="switch"]')!;
   expect(toggle.getAttribute('aria-checked')).toBe('false');
   await act(async () => toggle.click());
+  expect(host.textContent).toContain('只在你信任每个获得账号授权的成员时开启。');
   expect(sent(call, 'teamMemberEnginePolicySet')).toEqual([{ allowed: true }]);
   expect(host.textContent).toContain('使用订阅账号（Claude Code、Codex）的 Bot 除外');
   expect(host.querySelector('[role="alertdialog"]')).toBeNull();

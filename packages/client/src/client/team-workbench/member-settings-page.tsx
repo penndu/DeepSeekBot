@@ -173,19 +173,22 @@ export function MemberSettingsPage({
       <SettingsSection title={t('team.memberSettings.isolation')}>
         <IsolationNotes view={view} t={t} />
         {owner && enginePolicy?.applies === true ? (
-          <SettingsRow
-            title={t('team.memberSettings.engines')}
-            description={t('team.memberSettings.enginesHint')}
-            data={{ 'data-team-row': 'member-engines' }}
-            control={
-              <Switch
-                checked={enginePolicy.allowed}
-                onChange={onMemberEngines}
-                disabled={busy}
-                label={t('team.memberSettings.engines')}
-              />
-            }
-          />
+          <>
+            <SettingsRow
+              title={t('team.memberSettings.engines')}
+              description={t('team.memberSettings.enginesHint')}
+              data={{ 'data-team-row': 'member-engines' }}
+              control={
+                <Switch
+                  checked={enginePolicy.allowed}
+                  onChange={onMemberEngines}
+                  disabled={busy}
+                  label={t('team.memberSettings.engines')}
+                />
+              }
+            />
+            <Note>{t('team.memberSettings.enginesTrust')}</Note>
+          </>
         ) : null}
       </SettingsSection>
       <SettingsSection title={t('team.mode.title')}>
