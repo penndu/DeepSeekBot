@@ -5,7 +5,8 @@ import { radius, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { titleChipFill } from './header-chrome';
 import { HeaderTitleButton, type HeaderTitleControl } from './header-title-button';
-import { barLabelProps, barLabelStyle, glassHeader, headerControlHeight } from './native-header';
+import { barLabelProps, barLabelStyle, headerControlHeight } from './native-header';
+import { systemGlass } from '../surface/system-surface';
 
 export function ChatTitleCapsule({
   title,
@@ -38,7 +39,7 @@ export function ChatTitleCapsule({
         paddingLeft:
           leadingSize === undefined
             ? theme.touch / 2
-            : ((glassHeader ? height : theme.touch) - leadingSize) / 2,
+            : ((systemGlass() ? height : theme.touch) - leadingSize) / 2,
         paddingRight: theme.touch / 2,
         borderRadius: radius.round,
         ...titleChipFill(theme, pressed),

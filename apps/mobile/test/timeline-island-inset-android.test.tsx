@@ -35,7 +35,6 @@ vi.mock('../src/ui/chat/jump-to-latest', () => ({ JumpToLatest: () => null }));
 vi.mock('../src/ui/chat/latest-anchor', () => ({ LatestAnchor: undefined }));
 vi.mock('../src/ui/chat/native-header', () => ({
   floatingHeader: false,
-  glassHeader: false,
   useHeaderOverlap: () => 0,
   useHeaderPadding: () => 0,
 }));

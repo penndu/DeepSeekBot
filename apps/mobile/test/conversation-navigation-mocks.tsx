@@ -137,9 +137,6 @@ export function mockNativeHeader() {
   return {
     headerContentScale: () => 1,
     headerControlHeight: (theme: { touch: number }) => theme.touch,
-    get glassHeader() {
-      return state.glassHeader;
-    },
     get headerIslands() {
       return !state.glassHeader;
     },

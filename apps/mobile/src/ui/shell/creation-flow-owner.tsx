@@ -9,11 +9,11 @@ import { botRecordStarted } from '../../host/creation-drafts';
 import { botCreation } from '../../host/native-bot-creation';
 import { KeyboardFormFrame } from '../primitives/keyboard-form-frame';
 import { useSheetContent } from '../primitives/sheet-content';
-import { sheetFill } from '../primitives/sheet-backdrop';
 import { SheetScreen } from '../primitives/sheet-screen';
 import { StepBar } from '../primitives/step-bar';
 import { CreationContext, CreationLeaveContext, useCreationModel } from './create-bot-screen';
 import { useCreationDraftGuard } from './creation-draft-guard';
+import { sheetFill } from '../surface/system-surface';
 
 export type CreationModel = ReturnType<typeof useCreationModel>;
 
@@ -61,7 +61,7 @@ function CreationFlowOwner({
   );
   const reducedMotion = useReducedMotion();
   const { theme, bar, exit, mounted, pairedMount, slowMount } = model;
-  const page = sheetFill(theme);
+  const page = sheetFill('sheet', theme);
   return (
     <CreationContext.Provider value={model}>
       <CreationLeaveContext.Provider value={leave}>

@@ -25,7 +25,6 @@ import {
   accessibilityLabel,
   accessibilityValue,
   buttonBorderShape,
-  buttonStyle,
   disabled,
   font,
   foregroundStyle,
@@ -54,7 +53,8 @@ import { useDesignTheme } from '../design/theme';
 import { ModelBrandIcon } from './model-brand-icon';
 import { FILTER_SKELETON_CHIPS, ModelFilterGlyph } from './session-model-filter-strip';
 import type { SessionModelSheetProps } from './session-model-native';
-import { iosMajor } from '../platform-version';
+import { systemGlass } from '../surface/system-surface';
+import { glassButton } from '../surface/glass-modifiers.ios';
 
 function RowContent({
   name,
@@ -137,7 +137,7 @@ function FilterStrip({
   }[];
 }) {
   const theme = useDesignTheme();
-  const glass = iosMajor() >= 26;
+  const glass = systemGlass();
   const size = theme.touch - space.x4;
   const placeholder = chips.every((chip) => chip.onPress === undefined);
   return (
@@ -159,15 +159,7 @@ function FilterStrip({
             key={chip.key}
             onPress={chip.onPress ?? (() => {})}
             modifiers={[
-              buttonStyle(
-                glass
-                  ? chip.picked
-                    ? 'glassProminent'
-                    : 'glass'
-                  : chip.picked
-                    ? 'borderedProminent'
-                    : 'bordered',
-              ),
+              glassButton(glass, chip.picked ? 'prominent' : 'regular'),
               buttonBorderShape('circle'),
               disabled(chip.onPress === undefined),
               ...(chip.accessible === undefined
@@ -413,7 +405,7 @@ export function NativeSessionModelSheet({
               </List>
               <Toolbar.Content>
                 <ToolbarItem placement="cancellationAction">
-                  {iosMajor() >= 26 ? (
+                  {systemGlass() ? (
                     <Button
                       role="close"
                       systemImage="xmark"
@@ -436,7 +428,7 @@ export function NativeSessionModelSheet({
                       onPress={confirm.onPress}
                       modifiers={[
                         disabled(confirm.disabled || saving !== undefined),
-                        ...(iosMajor() >= 26 ? [buttonStyle('glassProminent')] : []),
+                        ...(systemGlass() ? [glassButton(true, 'prominent')] : []),
                       ]}
                     />
                   </ToolbarItem>

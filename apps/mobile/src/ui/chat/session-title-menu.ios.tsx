@@ -16,7 +16,6 @@ import {
   font,
   foregroundStyle,
   frame,
-  glassEffect,
   lineLimit,
   padding,
   tint,
@@ -26,13 +25,14 @@ import { useReducedMotion } from 'react-native-reanimated';
 import { useDesignTheme } from '../design/theme';
 import { MENU_SYMBOL } from '../primitives/menu-symbols';
 import { controlCase } from '../platform-copy';
-import { glassHeader } from './header-kind';
 import { headerControlHeight } from './native-header';
 import { titleMorphKey } from './session-header-title';
 import { sessionMenuHeader, sessionPlaceLabel, type SessionPlace } from './session-place';
 import { radius, space } from '../design/tokens';
 import { titleChipFill } from './header-chrome';
 import type { SessionTitleMenuProps } from './session-title-menu';
+import { systemGlass } from '../surface/system-surface';
+import { glassShape } from '../surface/glass-modifiers.ios';
 
 export function SessionTitleMenu({
   title,
@@ -44,9 +44,7 @@ export function SessionTitleMenu({
   const theme = useDesignTheme();
   const reducedMotion = useReducedMotion();
   const height = headerControlHeight(theme);
-  const capsule = glassHeader
-    ? [glassEffect({ glass: { variant: 'regular', interactive: true }, shape: 'capsule' })]
-    : [];
+  const capsule = glassShape(systemGlass(), { shape: 'capsule', interactive: true });
   const hostStyle = {
     width: '100%' as const,
     height,
