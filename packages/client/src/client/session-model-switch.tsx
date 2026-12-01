@@ -28,6 +28,7 @@ const styles = stylex.create({
     minWidth: 0,
     flex: '0 1 auto',
   },
+  external: { gap: space.x2 },
   name: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' },
   fixed: { flex: 'none' },
   wrap: { flexWrap: 'wrap', whiteSpace: 'normal' },
@@ -53,7 +54,7 @@ export function SessionModelSwitch({
       ? label.short
       : `${label.short} ${t(label.external ? 'sessions.model.sub' : 'sessions.model.api')}`;
   const model = (label: ReturnType<typeof turnTargetLabel>) => (
-    <span title={label.short} {...stylex.props(styles.model)}>
+    <span title={label.short} {...stylex.props(styles.model, label.external && styles.external)}>
       <span {...stylex.props(styles.fixed)}>
         <TargetBrandIcon brand={label.brand} external={label.external} size={14} />
       </span>

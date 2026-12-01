@@ -216,6 +216,8 @@ function GroupWorkPanel({
     const bot = bots.find((candidate) => candidate.slug === assignment.botSlug);
     const name = bot?.displayName ?? assignment.botSlug;
     const subagents = assignment.subagentCount;
+    const engineTarget =
+      assignment.currentTarget?.kind === 'engine' ? assignment.currentTarget : undefined;
     const subagentsExpanded = subagents !== undefined && subagentsOpen.has(assignment.sessionId);
     return (
       <SidebarCardRow
@@ -248,6 +250,11 @@ function GroupWorkPanel({
             />
           </>
         }
+        {...(engineTarget === undefined
+          ? {}
+          : {
+              chips: <SessionTargetChip target={engineTarget} catalog={{ engines }} t={t} />,
+            })}
         {...(subagents === undefined
           ? {}
           : {
@@ -284,9 +291,7 @@ function GroupWorkPanel({
               </span>
             )}
             <span>{name}</span>
-            {assignment.currentTarget?.kind === 'engine' ? (
-              <SessionTargetChip target={assignment.currentTarget} catalog={{ engines }} t={t} />
-            ) : assignment.modelRoute === undefined ? null : (
+            {assignment.modelRoute === undefined || engineTarget !== undefined ? null : (
               <span>{modelRouteText(assignment.modelRoute)}</span>
             )}
             {nativeSessions && !native.byId[assignment.sessionId] ? (
