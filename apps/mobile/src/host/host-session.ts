@@ -52,6 +52,7 @@ import { createPushSession, type PushStatus } from './push-session';
 import { notificationPreferences } from './native-notification-preferences';
 import { connectionMode } from './native-connection-mode';
 import { createDeviceAlerts } from './device-alerts';
+import { readQuickApproval, type RequestRef } from '@botharness/host-client/requests';
 import { alertBanners } from './alert-banners';
 import { attentionFocus, dmChannel } from './attention-focus';
 import { createConnectionLifetime } from './connection-lifetime';
@@ -155,6 +156,16 @@ const deviceAlerts = createDeviceAlerts(connectionMode, {
           botName: (slug: string) =>
             host.snapshot.roster?.bots.find((bot) => bot.slug === slug)?.displayName,
           approvalText: t.localApprovalText,
+          approvalAppsText: t.localApprovalAppsText,
+          ...(connectionMode.supported && connectionMode.getSnapshot().running
+            ? {
+                readApproval: (ref: RequestRef, signal: AbortSignal) =>
+                  readQuickApproval(
+                    { call: (method, args) => host.client.call(method, args, { signal }) },
+                    ref,
+                  ),
+              }
+            : {}),
           untitledSession: t.hostSessions.untitled,
           ...(preferences ? { preferences } : {}),
           quietChannelIds: quietChannels.get(host.saved.hostId),

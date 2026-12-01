@@ -28,6 +28,7 @@ public final class NativeTabMenusModule: Module {
       Prop("pillFade") { (view: NativeTabMenusView, ms: Double) in view.pillFade = ms / 1000 }
       Prop("pillHold") { (view: NativeTabMenusView, ms: Double) in view.pillHold = ms / 1000 }
     }
+    View(TabBarSwipeBackView.self) {}
   }
 }
 
