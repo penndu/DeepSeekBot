@@ -1,8 +1,11 @@
 import { useMemo, useSyncExternalStore, type ReactElement } from 'react';
 
 import {
+  ApprovalReviewSessionsVisibilitySetting,
   AssignmentConcurrencyRow,
   BotHopLimitRow,
+  BotSessionsVisibilitySetting,
+  DeveloperModeSetting,
   GroupAutoAcceptSetting,
 } from './bot-mode-setting-rows.js';
 import { BotModePrefs, botModePrefsFace, type BotModePrefsSnapshot } from './bot-mode-prefs.js';
@@ -55,6 +58,17 @@ export function HostAssignmentSettings(props: Props): ReactElement {
   return (
     <SettingsSection title={props.t('models.section.run')} rootRef={mount}>
       <AssignmentConcurrencyRow {...rows} />
+    </SettingsSection>
+  );
+}
+
+export function HostAdvancedSettings(props: Props): ReactElement {
+  const { mount, rows } = useHostPreferences(props);
+  return (
+    <SettingsSection title={props.t('advanced.section.developer')} rootRef={mount}>
+      <DeveloperModeSetting {...rows} />
+      <BotSessionsVisibilitySetting {...rows} />
+      <ApprovalReviewSessionsVisibilitySetting {...rows} />
     </SettingsSection>
   );
 }

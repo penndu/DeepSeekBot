@@ -71,6 +71,13 @@ describe('Workspace Grants', () => {
     await expect(
       revokeGrant(host({ grant: revoked }), { slug: 'tea', grantId: 'grant' }),
     ).resolves.toEqual({ grant: revoked });
+    const overridden = { ...grant, overridesPrivateFolder: true as const };
+    await expect(
+      readWorkspaceGrants(host({ grants: [grant, overridden] }), { slug: 'tea' }),
+    ).resolves.toEqual({ grants: [grant, overridden] });
+    await expect(createGrant(host({ grant: overridden }), args)).resolves.toEqual({
+      grant: overridden,
+    });
   });
 
   it.each([
@@ -79,6 +86,9 @@ describe('Workspace Grants', () => {
     { revokedAt: null },
     { orchestratorWrite: 'true' },
     { writeRevision: -1 },
+    { overridesPrivateFolder: false },
+    { overridesPrivateFolder: 'true' },
+    { overridesPrivateFolder: null },
   ])('rejects malformed rows across all grant methods %j', async (change) => {
     const malformed = { ...grant, orchestratorWrite: true, ...change };
     await expect(

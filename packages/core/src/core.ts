@@ -4,6 +4,8 @@ import * as personabotsFeature from './features/personabots/plugin.js';
 import * as tobFeature from './features/tob/plugin.js';
 import * as approvalsFeature from './features/approvals/plugin.js';
 import * as memoryFeature from './features/memory/plugin.js';
+import { memberShellToolPaths } from './execution/shell-reach.js';
+import { PrivateFolders } from './workspaces/private-folders.js';
 import * as workspacesFeature from './features/workspaces/plugin.js';
 import { currentRoots } from './workspaces/grant-native-tools.js';
 import { createChannelManagement } from './channels/management.js';
@@ -349,6 +351,24 @@ function initializeCore(
   startup.enter('usage', 'initialize');
   usage = createHostUsage({ operationalDatabase, ownership, team, registry });
   startup.enter('workspace-grants', 'initialize');
+  const isMemberBot = (slug: string) => {
+    const owner = registry.get(slug)?.ownerHumanId;
+    return owner !== undefined && owner !== team.ownerContext().humanId;
+  };
+  const privateFolders = new PrivateFolders(
+    attachOperationalModule(operationalDatabase, 'workspace-spaces'),
+    (human) => team.isOwner(human),
+    dshHome,
+    () =>
+      (options.liveSessionFolders?.() ?? []).flatMap(({ sessionId, cwd }) => {
+        const session = ownership.resolve(sessionId);
+        return session && isMemberBot(session.botSlug) ? [{ sessionId, cwd }] : [];
+      }),
+    () => team.mode(team.ownerContext()).confinement?.filesystem === true,
+    memberShellToolPaths,
+    isMemberBot,
+  );
+  spaces.privateFolders = privateFolders;
   const grants = workspacesFeature.createGrants(operationalDatabase, spaces, options);
   startup.enter('tool-rules', 'initialize');
   const { toolRules, reconcileCreators } = approvalsFeature.createRules(
@@ -567,6 +587,7 @@ function initializeCore(
     memory,
     ...(usage === undefined ? {} : { usage }),
     messagePerf,
+    privateFolders,
     grants,
     toolRules,
     assignmentAccess,
