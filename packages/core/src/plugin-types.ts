@@ -124,6 +124,7 @@ export interface BotHarnessCore {
   humanAttention: HumanAttentionQuery;
   humanAttentionDecisions: HumanAttentionDecisions;
   grants: WorkspaceGrantStore;
+  privateFolders: import('./workspaces/private-folders.js').PrivateFolders;
   externalMessaging: OutboundMessaging;
   cloudConnections?: CloudConnections;
   voiceProviders: VoiceProviders;
@@ -143,6 +144,7 @@ export type BotAgentSetup = (
 ) => void;
 
 export interface CoreOptions {
+  liveSessionFolders?: () => readonly { sessionId: string; cwd: string }[];
   nativeSessions?: () => import('./features/sessions/host-sessions.js').NativeSessions | undefined;
   externalSessions?: import('./features/sessions/external-sessions.js').ExternalSessionReader;
   botNetwork?: import('./runtime/bot-network.js').BotNetworkPort;

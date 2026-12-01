@@ -633,6 +633,13 @@
       ]
     },
     {
+      "id": "host-private-folders",
+      "description": "Host Owner private folders and member Shell isolation status. The settings surface is tracked in #5786.",
+      "scope": "Host Owner",
+      "surfaces": [],
+      "commands": ["private-folders", "private-folder-add", "private-folder-remove"]
+    },
+    {
       "id": "workspace-grants",
       "description": "Workspace access and grant controls.",
       "scope": "Host",

@@ -77,6 +77,7 @@ export interface BotModel {
 }
 
 export interface WorkspaceGrant {
+  overridesPrivateFolder?: true;
   id: string;
   workspaceId: string;
   workspacePath: string;
@@ -281,6 +282,7 @@ function grantView(row: WireWorkspaceGrant): WorkspaceGrant {
     workspaceId: row.workspaceId,
     workspacePath: row.workspacePath,
     workspaceTitle: row.workspaceTitle,
+    ...(row.overridesPrivateFolder ? { overridesPrivateFolder: true } : {}),
     orchestratorWrite: row.orchestratorWrite === true,
     ...(row.revokedAt === undefined ? {} : { revokedAt: row.revokedAt }),
   };

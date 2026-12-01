@@ -197,6 +197,22 @@ describe('member Bot execution plan', () => {
   });
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
+  it('uses the legacy plan with an empty list and masks added private folders', () => {
+    const f = fixture(root);
+    const base = memberExecutionPlan(f.core, f.dsh, 'ada-sub');
+    const privatePath = join(root, 'owner-private');
+    mkdirSync(privatePath, { recursive: true });
+    let paths: string[] = [];
+    const core = { ...f.core, privateFolders: { planPaths: () => paths } };
+    expect(memberExecutionPlan(core, f.dsh, 'ada-sub')).toEqual(base);
+    paths = [privatePath, f.work.alpha];
+    const result = memberExecutionPlan(core, f.dsh, 'ada-sub');
+    if (result.kind !== 'plan') throw new Error(result.kind);
+    expect(result.plan.hidden.some((root) => within(root, privatePath))).toBe(true);
+    expect(result.plan.readable).toContain(f.work.alpha);
+    expect(result.plan.hidden).not.toContain(f.work.alpha);
+  });
+
   it('refuses a command without a calling Session while Team mode is on', () => {
     expect(memberExecutionPlan(fixture(root).core, join(root, 'dsh'), undefined)).toEqual({
       kind: 'refused',

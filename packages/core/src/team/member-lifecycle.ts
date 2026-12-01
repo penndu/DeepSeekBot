@@ -268,6 +268,8 @@ export async function transfer(
         ownerHumanIds: privateChannelRecipients(db, id, owner),
       }));
   if (this.spaceProvider) {
+    this.spaces.privateFolders?.assertWorkspace(this.spaces.path('spaces/' + humanId), human);
+    this.spaces.privateFolders?.assertWorkspace(this.spaces.path('spaces/' + toHumanId), human);
     this.spaces.ensureAccount(humanId);
     this.spaces.ensureAccount(toHumanId);
   }
