@@ -22,6 +22,7 @@ import {
 import { FlatList, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BotPickerSheetProps } from './bot-picker-sheet';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { InlineLoadingIndicator } from '../primitives/inline-loading-indicator.android';
@@ -34,23 +35,14 @@ export function BotPickerSheet<T extends BotPickerCandidate>(props: BotPickerShe
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   return (
-    <Host
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
-      pointerEvents="box-none"
-      style={StyleSheet.absoluteFill}
-    >
+    <Host {...hostTheme(theme)} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       <ModalBottomSheet onDismissRequest={props.onClose} skipPartiallyExpanded>
         <RNHostView>
           <View
             ref={props.mount}
             style={{ height: height - insets.top - insets.bottom - theme.touch * 2 }}
           >
-            <Host
-              matchContents={{ vertical: true }}
-              colorScheme={theme.scheme}
-              seedColor={theme.color.accent}
-            >
+            <Host matchContents={{ vertical: true }} {...hostTheme(theme)}>
               <Row
                 verticalAlignment="center"
                 modifiers={[fillMaxWidth(), padding(space.x3, 0, space.x3, space.x3)]}
@@ -112,8 +104,7 @@ export function BotPickerSheet<T extends BotPickerCandidate>(props: BotPickerShe
                   <Host
                     style={{ width: '100%', minHeight: theme.touch + space.x3 * 2 }}
                     matchContents={{ vertical: true }}
-                    colorScheme={theme.scheme}
-                    seedColor={theme.color.accent}
+                    {...hostTheme(theme)}
                   >
                     <Row
                       verticalAlignment="center"

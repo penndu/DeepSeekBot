@@ -23,6 +23,7 @@
     "@botharness/pixel-banner": "0.1.0",
     "@expo/metro-runtime": "~58.0.17",
     "@expo/ui": "~58.0.29",
+    "@material/material-color-utilities": "0.3.0",
     "@stablelib/x25519": "2.0.1",
     "@tanstack/react-query": "^5.104.3",
     "entities": "^8.1.0",

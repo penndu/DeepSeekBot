@@ -1,6 +1,7 @@
 import { Button as NativeButton, Column, Host } from '@expo/ui';
 import { useState } from 'react';
 
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 
@@ -17,8 +18,7 @@ export function PairingActions({ primary, secondary, details }: PairingActionsPr
   return (
     <Host
       matchContents={{ vertical: true }}
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
+      {...hostTheme(theme)}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
     >
       <Column spacing={space.x3} alignment="center" style={width === undefined ? {} : { width }}>

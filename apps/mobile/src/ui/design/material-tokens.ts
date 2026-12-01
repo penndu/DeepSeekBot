@@ -1,8 +1,5 @@
-import { useMaterialColors, type MaterialColors } from '@expo/ui/jetpack-compose';
-
-import { useDesignTheme } from './theme';
-
-export type MaterialRoles = MaterialColors;
+import { materialScheme } from './material-scheme';
+import type { DesignTheme } from './theme';
 
 export const materialType = {
   meta: 'bodySmall',
@@ -11,7 +8,14 @@ export const materialType = {
   display: 'headlineSmall',
 } as const;
 
-export function useMaterialRoles(): MaterialRoles {
-  const theme = useDesignTheme();
-  return useMaterialColors({ colorScheme: theme.scheme, seedColor: theme.color.accent });
+export function hostTheme({
+  scheme,
+  seed,
+  surfaceSeed,
+}: Pick<DesignTheme, 'scheme' | 'seed' | 'surfaceSeed'>) {
+  return {
+    colorScheme: scheme,
+    seedColor: seed,
+    colorOverrides: materialScheme(seed, scheme, surfaceSeed),
+  };
 }

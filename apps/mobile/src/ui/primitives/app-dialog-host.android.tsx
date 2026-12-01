@@ -21,6 +21,7 @@ import {
 import { useSyncExternalStore } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { useStrings } from '../strings';
 import { appDialogs, type DialogAction } from './dialog-state';
@@ -102,8 +103,7 @@ export function AppDialogHost() {
     return (
       <Host
         key={shown.id}
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
+        {...hostTheme(theme)}
         pointerEvents="none"
         style={{
           position: 'absolute',
@@ -139,8 +139,7 @@ export function AppDialogHost() {
     return (
       <Host
         key={shown.id}
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
+        {...hostTheme(theme)}
         pointerEvents="box-none"
         style={StyleSheet.absoluteFill}
       >
@@ -187,8 +186,7 @@ export function AppDialogHost() {
   return (
     <Host
       key={shown.id}
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
+      {...hostTheme(theme)}
       pointerEvents="box-none"
       style={StyleSheet.absoluteFill}
     >

@@ -2,6 +2,7 @@ import { Box, Column, DropdownMenu, Host } from '@expo/ui/jetpack-compose';
 import { fillMaxSize, width } from '@expo/ui/jetpack-compose/modifiers';
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { hostTheme } from '../design/material-tokens';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { materialMenu, radius } from '../design/tokens';
 import { haptic } from '../haptics';
@@ -27,12 +28,7 @@ export function PlusMenuButton({
   };
   return (
     <View style={{ width: size, height: size }}>
-      <Host
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
-        pointerEvents="none"
-        style={StyleSheet.absoluteFill}
-      >
+      <Host {...hostTheme(theme)} pointerEvents="none" style={StyleSheet.absoluteFill}>
         <DropdownMenu
           expanded={open}
           onDismissRequest={close}

@@ -8,6 +8,7 @@ import {
   weight,
 } from '@expo/ui/jetpack-compose/modifiers';
 import { View } from 'react-native';
+import { hostTheme } from '../../ui/design/material-tokens';
 import { useDesignTheme } from '../../ui/design/theme';
 import { materialButton, materialIconButton, space } from '../../ui/design/tokens';
 import type { SessionDrawerFooterActionsProps } from './session-drawer-footer-actions';
@@ -25,12 +26,7 @@ export function SessionDrawerFooterActions({
   const theme = useDesignTheme();
   return (
     <View style={{ flex: 1 }}>
-      <Host
-        matchContents={{ vertical: true }}
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
-        ignoreSafeAreaKeyboardInsets
-      >
+      <Host matchContents={{ vertical: true }} {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
         <Row
           horizontalArrangement={{ spacedBy: space.x3 }}
           verticalAlignment="center"

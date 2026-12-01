@@ -1,5 +1,5 @@
-import { useMaterialRoles } from '../design/material-tokens';
+import { useDesignTheme } from '../design/theme';
 
 export function useComposerOutline(): string | undefined {
-  return useMaterialRoles().outlineVariant;
+  return useDesignTheme().layer.raised.divider;
 }

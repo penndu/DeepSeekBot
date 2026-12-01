@@ -10,7 +10,14 @@ import {
   messageColors,
 } from '../src/ui/design/controls';
 import { distance, LAYER_PARENT, LAYERS, SEPARATION } from '../src/ui/design/layers';
-import { contrast, headerBand, resolveTheme, withAccent } from '../src/ui/design/resolve-theme';
+import { materialScheme } from '../src/ui/design/material-scheme';
+import {
+  contrast,
+  headerBand,
+  resolveTheme,
+  TONES,
+  withAccent,
+} from '../src/ui/design/resolve-theme';
 import { botColor } from '../src/ui/bot-color';
 import { edge, space } from '../src/ui/design/tokens';
 
@@ -166,6 +173,70 @@ describe.each(schemes)('Tobs mobile contrast in %s mode', (scheme) => {
         ...palette[scheme],
         ...roles,
       });
+  });
+});
+
+describe.each(schemes)('Android vibrant scheme in %s mode', (scheme) => {
+  const seeds = [undefined, ...presets, '#8a5a34', '#b84124', '#ffd60a', '#000000', '#ffffff'];
+
+  it.each(seeds)('keeps text and symbols legible on every surface for %s', (accent) => {
+    const theme = resolveTheme(scheme, accent === undefined ? {} : { accent }, 'android');
+    const surfaces = [
+      ...LAYERS.map((name) => theme.layer[name].fill),
+      theme.color.elevated,
+      ...TONES.filter((name) => ['canvas', 'chrome', 'bubbleBot', 'field'].includes(name)).map(
+        (name) => theme.tone[name].fill,
+      ),
+    ];
+    for (const background of surfaces) {
+      for (const role of [
+        'fg',
+        'muted',
+        'subtle',
+        'accentText',
+        'danger',
+        'warning',
+        'success',
+      ] as const)
+        expect(contrastOf(theme.color[role], background), role).toBeGreaterThanOrEqual(4.5);
+      for (const role of ['borderStrong', 'borderField', 'dangerEdge', 'warningEdge'] as const)
+        expect(contrastOf(theme.color[role], background), role).toBeGreaterThanOrEqual(3);
+    }
+    for (const name of TONES)
+      expect(contrastOf(theme.tone[name].ink, theme.tone[name].fill), name).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    for (const [ink, fill] of [
+      [theme.color.onAccent, theme.color.accent],
+      [theme.color.onDanger, theme.color.danger],
+      [theme.color.onWarning, theme.color.warning],
+      [theme.color.accentText, theme.color.accentTint],
+    ] as const)
+      expect(contrastOf(ink, fill), ink + ' on ' + fill).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('tints accents but not surfaces inside a Bot scope', () => {
+    const app = resolveTheme(scheme, {}, 'android');
+    const bot = resolveTheme(scheme, { accent: '#8a5a34', surface: 'brand' }, 'android');
+    expect(bot.tone.canvas).toEqual(app.tone.canvas);
+    expect(bot.tone.field).toEqual(app.tone.field);
+    expect(bot.color.fg).toBe(app.color.fg);
+    expect(bot.tone.action.fill).not.toBe(app.tone.action.fill);
+    for (const background of [bot.tone.canvas.fill, bot.tone.field.fill])
+      expect(contrastOf(bot.color.accentText, background)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('keeps a grey seed grey and a vivid seed vivid', () => {
+    const spread = (hex: string) => {
+      const channels = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+      return Math.max(...channels) - Math.min(...channels);
+    };
+    expect(spread(materialScheme('#808080', scheme).primary)).toBeLessThan(6);
+    expect(spread(materialScheme('#3466db', scheme).primary)).toBeGreaterThan(70);
+  });
+
+  it('never changes iOS', () => {
+    expect(resolveTheme(scheme, {}, 'ios').color).toEqual(palette[scheme]);
   });
 });
 

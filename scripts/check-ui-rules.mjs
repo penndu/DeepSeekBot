@@ -18,6 +18,7 @@ import { mobileWrappingCapsule } from './ui-rule-mobile-capsule.mjs';
 import { mobileActionScale, mobileIconScale } from './ui-rule-mobile-icon-scale.mjs';
 import { mobileLabelIcon } from './ui-rule-mobile-label-icon.mjs';
 import { mobileLoadingIndicator } from './ui-rule-mobile-loading.mjs';
+import { mobileHostTheme, mobileMaterialRole } from './ui-rule-mobile-material.mjs';
 import { mobileSheetChoice, mobileSheetSurface } from './ui-rule-mobile-sheet.mjs';
 import { desktopStyles, fixDesktopStyles } from './ui-rule-styles.mjs';
 import { desktopXstyleShorthand } from './ui-rule-xstyle.mjs';
@@ -149,6 +150,14 @@ export const RULES = {
   sheetHeader: {
     help: 'use SheetHeader for a sheet title row: close or back on the left, one action or nothing on the right',
     section: 'apps/mobile/DESIGN.md § Bottom sheets',
+  },
+  hostTheme: {
+    help: 'spread hostTheme(theme) on every Compose Host and set no colours on it, so Compose and React Native read the same vibrant scheme',
+    section: 'apps/mobile/DESIGN.md § Android colour',
+  },
+  materialRole: {
+    help: 'read a semantic token (theme.tone, theme.color or theme.layer) instead of a raw Material role; map a new role in src/ui/design',
+    section: 'apps/mobile/DESIGN.md § Android colour',
   },
   loadingIndicator: {
     help: 'show waiting with LoadingIndicator from primitives/loading-indicator (InlineLoadingIndicator inside a Compose tree), so every wait is the Material 3 Expressive indicator on Android; a circular indicator is only for measured progress',
@@ -323,6 +332,8 @@ export function scan(fix = false) {
             ? [...mobileSheetSurface(file, ast), ...mobileSheetChoice(file, ast)]
             : []),
           ...(/jetpack-compose/u.test(source) ? mobileFixedButtonHeight(file, ast) : []),
+          ...(/@expo\/ui/u.test(source) ? mobileHostTheme(file, ast) : []),
+          ...(/useMaterial|materialScheme/u.test(source) ? mobileMaterialRole(file, ast) : []),
           ...(/Circular\w*ProgressIndicator|ActivityIndicator|RefreshControl/u.test(source)
             ? mobileLoadingIndicator(file, ast)
             : []),
@@ -389,6 +400,7 @@ export const ZERO_BASELINE = new Set([
   'sheetSurface',
   'sheetHeader',
   'sheetChoice',
+  'hostTheme',
   'loadingIndicator',
 ]);
 

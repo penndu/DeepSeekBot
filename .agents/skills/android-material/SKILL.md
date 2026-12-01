@@ -38,7 +38,7 @@ For inline peer choices, use Material 3 button groups instead of legacy segmente
 
 - **Edge-to-edge.** Apps targeting Android 15+ draw behind the status and navigation bars, and Android 16 removes the opt-out. Pad content with safe-area insets, keep the IME from covering the focused field (`DESIGN.md` → Keyboard and text entry), and do not paint opaque bars behind the system bars.
 - **Predictive back.** Back gestures preview the destination; every sheet, dialog, menu and drawer closes on Back, and custom back handling goes through the router or the platform callback, not a hardware-key listener.
-- **Dynamic colour** is the Material default, but this app maps its own design tokens onto Material roles (ADR-0201); use the token roles, never raw hex, and keep contrast at every Material contrast level.
+- **Colour.** The brand seed gives one vibrant scheme; the app does not follow the wallpaper (ADR-0201, #5840). Read `theme.tone` (`canvas`, `chrome`, `bubbleBot`, `bubbleMine`, `field`, `selected`, `action`, `special`), `theme.color` or `theme.layer`, never a raw Material role or hex. Spread `hostTheme(theme)` on every Compose `Host`. Separate surfaces by tone. Lint (`hostTheme`, `materialRole`) checks both.
 - **Text and targets.** Native nonlinear font scaling up to 200%; touch targets ≥ 48 × 48 dp; ripple on every pressable.
 - **Motion.** Material 3 Expressive uses spring motion; Compose components bring it themselves. Respect Remove animations (Reduce Motion).
 

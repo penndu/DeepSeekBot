@@ -60,15 +60,24 @@ export function DesignThemeProvider({
 
 export function AccentProvider({
   accent,
+  surfaces = false,
   children,
 }: {
   accent: string | undefined;
+  surfaces?: boolean;
   children: ReactNode;
 }) {
   const appearance = useContext(AppearanceContext);
   const tinted = useMemo(
-    () => (accent === undefined ? appearance : { ...appearance, accent }),
-    [appearance, accent],
+    () =>
+      accent === undefined
+        ? appearance
+        : {
+            ...appearance,
+            accent,
+            surface: surfaces ? accent : (appearance.surface ?? appearance.accent ?? 'brand'),
+          },
+    [appearance, accent, surfaces],
   );
   return <AppearanceContext.Provider value={tinted}>{children}</AppearanceContext.Provider>;
 }

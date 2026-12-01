@@ -26,6 +26,7 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BotAvatar } from '../bot-avatar';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { clampScaledIconSize } from '../design/scaled-icon-size';
 import { cappedTextSize, headerLabelScaleCeiling } from '../design/capped-text';
@@ -271,12 +272,7 @@ export function ConversationTopBar({
         pointerEvents={history?.hiddenNow ? 'none' : 'box-none'}
         importantForAccessibility={history?.hiddenNow ? 'no-hide-descendants' : 'auto'}
       >
-        <Host
-          matchContents={{ vertical: true }}
-          colorScheme={theme.scheme}
-          seedColor={theme.color.accent}
-          ignoreSafeAreaKeyboardInsets
-        >
+        <Host matchContents={{ vertical: true }} {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
           {selection !== undefined ? (
             <Row
               verticalAlignment="center"

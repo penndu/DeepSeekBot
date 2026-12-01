@@ -3,6 +3,7 @@ import { fillMaxSize, width } from '@expo/ui/jetpack-compose/modifiers';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { materialMenu, radius } from '../design/tokens';
 import { MaterialMenuGroup } from '../primitives/material-menu.android';
@@ -45,8 +46,7 @@ export function CallAudioMenu({
   return (
     <View style={{ width: size, height: size }}>
       <Host
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
+        {...hostTheme(theme)}
         ignoreSafeAreaKeyboardInsets
         pointerEvents="none"
         style={StyleSheet.absoluteFill}

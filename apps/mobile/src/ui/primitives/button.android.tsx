@@ -15,7 +15,7 @@ import {
   semantics,
   testID,
 } from '@expo/ui/jetpack-compose/modifiers';
-import { useMaterialRoles } from '../design/material-tokens';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { materialButton } from '../design/tokens';
 import { controlCase } from '../platform-copy';
@@ -76,7 +76,6 @@ function NativeButton({
 }: ComponentProps<typeof SharedButton>) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const roles = useMaterialRoles();
   const tree = useComposeTree();
   const [height, setHeight] = useState<number>();
   const danger = tone === 'danger';
@@ -87,23 +86,25 @@ function NativeButton({
       ? FilledButton
       : FilledTonalButton;
   const chosenFill = danger
-    ? roles.error
+    ? theme.color.danger
     : tone === 'primary'
-      ? roles.primary
-      : roles.secondaryContainer;
+      ? theme.color.accent
+      : theme.tone.selected.fill;
   const chosenInk = danger
-    ? roles.onError
+    ? theme.color.onDanger
     : tone === 'primary'
-      ? roles.onPrimary
-      : roles.onSecondaryContainer;
-  const contentColor = danger ? roles.error : roles.primary;
+      ? theme.color.onAccent
+      : theme.tone.selected.ink;
+  const contentColor = danger ? theme.color.danger : theme.color.accentText;
   const colors = text
     ? danger || selected
       ? { contentColor, ...(selected ? { disabledContentColor: contentColor } : {}) }
       : undefined
     : danger || selected
       ? {
-          ...(danger ? { containerColor: roles.error, contentColor: roles.onError } : {}),
+          ...(danger
+            ? { containerColor: theme.color.danger, contentColor: theme.color.onDanger }
+            : {}),
           ...(selected
             ? { disabledContainerColor: chosenFill, disabledContentColor: chosenInk }
             : {}),
@@ -136,20 +137,14 @@ function NativeButton({
   if (tree !== undefined) return control;
   if (fit)
     return (
-      <Host
-        matchContents
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
-        ignoreSafeAreaKeyboardInsets
-      >
+      <Host matchContents {...hostTheme(theme)} ignoreSafeAreaKeyboardInsets>
         {control}
       </Host>
     );
   return (
     <Host
       matchContents={{ vertical: true }}
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
+      {...hostTheme(theme)}
       ignoreSafeAreaKeyboardInsets
       style={{ alignSelf: 'stretch', flexGrow: 1, maxHeight: height }}
       onLayoutContent={(event) => setHeight(event.nativeEvent.height)}
