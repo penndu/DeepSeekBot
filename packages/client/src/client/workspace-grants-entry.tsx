@@ -623,6 +623,7 @@ export function WorkspaceGrantsEntry({
           <SettingsRow
             title={t('access.title')}
             description={t('access.description')}
+            info={{ label: t('access.title'), text: t('access.info') }}
             data={{ 'data-assignment-access': access?.mode }}
             control={
               <Switch

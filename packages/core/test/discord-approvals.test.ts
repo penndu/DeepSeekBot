@@ -6,6 +6,7 @@ import { createCore, type BotHarnessCore } from '../src/plugin.js';
 import { createDshImProvider, type DshImOutboundService } from '../src/messaging/dsh-im.js';
 import type { MessagingInboundEvent } from '../src/messaging/provider.js';
 import { ChannelToolApproval } from '../src/workspaces/tool-approval.js';
+import { googleActionSummary } from '../src/connectors/action-summary.js';
 import { createTempRoot } from './helpers.js';
 
 const fingerprint = 'b'.repeat(64);
@@ -144,4 +145,61 @@ it('pairs a Discord DM for management and decides an approval by text', async ()
   expect(prompt[3]).toMatchObject({ standalone: true });
   await vi.waitFor(() => expect(f.replies.mock.calls.length).toBeGreaterThan(1));
   expect(f.replies.mock.calls.at(-1)![3]).toMatchObject({ standalone: true });
+});
+
+it.each([
+  ['the app name', googleActionSummary],
+  ['no details', () => undefined],
+] as const)('sends only %s of a connector action to an external chat', async (shown, summarize) => {
+  const f = await fixture();
+  await f.text('/pair');
+  const pairing = f.core.externalMessaging.pairing.list('ada')[0]!;
+  f.core.externalMessaging.pairing.review('ada', {
+    id: pairing.id,
+    expectedRevision: 1,
+    kind: 'approve',
+    capabilities: ['approve', 'reject'],
+  });
+  await f.core.externalMessaging.approvals.setRoute('ada', pairing.id, 0);
+  const sessionId = 'bh-discord-connector';
+  f.core.ownership.claim({
+    sessionId,
+    botSlug: 'ada',
+    rootRole: 'orchestrator',
+    at: new Date().toISOString(),
+  });
+  const agent = { session: { id: sessionId, header: { cwd: '/tmp/discord-qa' } } } as Agent;
+  const owner = new ChannelToolApproval(f.core.channels, f.core.ownership, f.core.toolRules);
+  owners.push(owner);
+  f.core.externalMessaging.approvals.attach(owner, f.core.channels);
+  const args = { to: 'ann@example.com', subject: 'Renewal', body: 'Private body' };
+  owner.track(
+    {
+      agent,
+      name: 'google_gmail_send',
+      arguments: args,
+      callId: 'call-1',
+      token: Symbol('call'),
+    } as ToolExecution,
+    'each-use',
+    false,
+    undefined,
+    undefined,
+    {
+      requireExplicitApproval: true,
+      connectorAction: (approved) => summarize('google_gmail_send', approved),
+    },
+  );
+  const answer = owner.ask({ agent, toolName: 'google_gmail_send', callId: 'call-1' });
+  await vi.waitFor(() =>
+    expect(
+      f.replies.mock.calls.some((call) =>
+        String(call[2]).includes(shown === 'the app name' ? 'Gmail' : 'google_gmail_send'),
+      ),
+    ).toBe(true),
+  );
+  for (const call of f.replies.mock.calls)
+    for (const value of Object.values(args)) expect(JSON.stringify(call)).not.toContain(value);
+  owner.close();
+  expect(await answer).toBe('cancelled');
 });

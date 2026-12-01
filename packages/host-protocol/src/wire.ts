@@ -709,6 +709,7 @@ export interface ToolApprovalRequestCard {
   input: string;
   allowAlways?: boolean;
   connectorRequest?: unknown;
+  connectorAction?: unknown;
 }
 
 export type ToolApprovalOutcome =
