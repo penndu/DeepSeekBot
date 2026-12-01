@@ -98,9 +98,16 @@ export function useDesignTheme(): DesignTheme {
       scheme: preferences.appearance,
       style: preferences.colorStyle,
       themeColor: preferences.themeColor,
+      depth: preferences.accentDepth,
       ...appearance,
     }),
-    [preferences.appearance, preferences.colorStyle, preferences.themeColor, appearance],
+    [
+      preferences.appearance,
+      preferences.colorStyle,
+      preferences.themeColor,
+      preferences.accentDepth,
+      appearance,
+    ],
   );
   const system: ColorScheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const fontScale = useSyncExternalStore(subscribeFontScale, fontScaleSnapshot, fontScaleSnapshot);

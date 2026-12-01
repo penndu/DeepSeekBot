@@ -1,5 +1,6 @@
+import { emphasisTone } from './resolve-theme';
 import { materialScheme } from './material-scheme';
-import type { ColorStyle } from './theme-options';
+import type { AccentDepth, ColorStyle } from './theme-options';
 import type { DesignTheme } from './theme';
 
 export const materialType = {
@@ -23,6 +24,13 @@ export function hostTheme({
     seedColor: seed,
     colorOverrides: materialScheme(seed, scheme, surfaceSeed, style),
   };
+}
+
+export function depthSwatch(
+  { scheme, seed, surfaceSeed, style }: DesignTheme,
+  depth: AccentDepth,
+): readonly [string] {
+  return [emphasisTone(materialScheme(seed, scheme, surfaceSeed, style), depth).fill];
 }
 
 export function styleSwatch(

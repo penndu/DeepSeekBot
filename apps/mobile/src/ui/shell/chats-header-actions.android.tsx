@@ -40,8 +40,8 @@ export function ChatsHeaderActions({ search, create }: ChatsHeaderActionsProps) 
       </View>
     );
   const colors = {
-    containerColor: theme.tone.selected.fill,
-    contentColor: theme.tone.selected.ink,
+    containerColor: theme.tone.header.fill,
+    contentColor: theme.tone.header.ink,
   };
   const close = () => {
     opened.current = false;

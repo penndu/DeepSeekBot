@@ -3,6 +3,14 @@ import { palette } from '@botharness/host-client/ui/design/palette.generated';
 export const COLOR_STYLES = ['vibrant', 'soft', 'plain', 'trueColor', 'monochrome'] as const;
 export type ColorStyle = (typeof COLOR_STYLES)[number];
 
+export const ACCENT_DEPTHS = ['light', 'medium', 'deep'] as const;
+export type AccentDepth = (typeof ACCENT_DEPTHS)[number];
+export const DEFAULT_ACCENT_DEPTH: AccentDepth = 'medium';
+
+export function isAccentDepth(value: unknown): value is AccentDepth {
+  return ACCENT_DEPTHS.some((depth) => depth === value);
+}
+
 export const THEME_COLORS = {
   brand: palette.light.accent,
   indigo: '#3949ab',

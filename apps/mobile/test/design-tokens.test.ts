@@ -12,7 +12,12 @@ import {
 } from '../src/ui/design/controls';
 import { distance, LAYER_PARENT, LAYERS, SEPARATION } from '../src/ui/design/layers';
 import { materialScheme } from '../src/ui/design/material-scheme';
-import { COLOR_STYLES, THEME_COLORS, type ThemeColor } from '../src/ui/design/theme-options';
+import {
+  ACCENT_DEPTHS,
+  COLOR_STYLES,
+  THEME_COLORS,
+  type ThemeColor,
+} from '../src/ui/design/theme-options';
 import {
   contrast,
   headerBand,
@@ -506,5 +511,20 @@ describe('message text across custom themes', () => {
 describe('the retired island look', () => {
   it('has no rim, highlight or shadow tokens to bring back', () => {
     expect(Object.keys(tokenModule)).not.toContain('island');
+  });
+});
+
+describe('accent depth', () => {
+  it('keeps the selected tab visible on its bar and readable at every depth', () => {
+    for (const scheme of ['light', 'dark'] as const)
+      for (const style of COLOR_STYLES)
+        for (const themeColor of Object.keys(THEME_COLORS) as ThemeColor[])
+          for (const depth of ACCENT_DEPTHS) {
+            const { tone } = resolveTheme(scheme, { style, themeColor, depth }, 'android');
+            const visible = { light: 1.2, medium: 1.5, deep: 3 }[depth];
+            expect(contrast(tone.emphasis.fill, tone.field.fill)).toBeGreaterThanOrEqual(visible);
+            expect(contrast(tone.emphasis.ink, tone.emphasis.fill)).toBeGreaterThanOrEqual(4.5);
+            expect(tone.header).toEqual(depth === 'deep' ? tone.selected : tone.emphasis);
+          }
   });
 });

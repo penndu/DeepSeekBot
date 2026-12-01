@@ -1,9 +1,12 @@
 import { useSyncExternalStore } from 'react';
 import { isHostSessionSort, type HostSessionSort } from '@botharness/host-protocol/host-sessions';
 import {
+  DEFAULT_ACCENT_DEPTH,
   DEFAULT_THEME_COLOR,
+  isAccentDepth,
   isColorStyle,
   isThemeColor,
+  type AccentDepth,
   type ColorStyle,
   type ThemeColor,
 } from './design/theme-options';
@@ -20,6 +23,7 @@ export type InterfacePreferences = {
   appearance: AppearancePreference;
   colorStyle: ColorStyle;
   themeColor: ThemeColor;
+  accentDepth: AccentDepth;
   sessionsTab: boolean;
   hideBarsOnScroll: boolean;
   tabOrder: readonly TabSlot[];
@@ -51,6 +55,7 @@ export function createInterfacePreferences() {
     appearance: 'system',
     colorStyle: 'vibrant',
     themeColor: DEFAULT_THEME_COLOR,
+    accentDepth: DEFAULT_ACCENT_DEPTH,
     sessionsTab: false,
     hideBarsOnScroll: false,
     tabOrder: defaultTabOrder,
@@ -179,6 +184,12 @@ export function createInterfacePreferences() {
             value.colorStyle = saved.colorStyle;
           if (!touched.has('themeColor') && 'themeColor' in saved && isThemeColor(saved.themeColor))
             value.themeColor = saved.themeColor;
+          if (
+            !touched.has('accentDepth') &&
+            'accentDepth' in saved &&
+            isAccentDepth(saved.accentDepth)
+          )
+            value.accentDepth = saved.accentDepth;
         }
       } catch {
         snapshot = { ...snapshot, storageError: true };
@@ -196,6 +207,9 @@ export function createInterfacePreferences() {
     },
     setColorStyle(colorStyle: ColorStyle) {
       change('colorStyle', colorStyle);
+    },
+    setAccentDepth(accentDepth: AccentDepth) {
+      change('accentDepth', accentDepth);
     },
     setThemeColor(themeColor: ThemeColor) {
       change('themeColor', themeColor);

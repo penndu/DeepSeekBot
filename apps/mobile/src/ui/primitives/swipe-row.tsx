@@ -42,8 +42,9 @@ function colors(theme: DesignTheme, tone: SwipeTone): { fill: string; ink: strin
     return { fill: theme.color.accent, ink: theme.color.onAccent };
   if (tone === 'danger') return { fill: theme.color.danger, ink: theme.color.onDanger };
   if (Platform.OS === 'android') {
-    if (tone === 'pin') return theme.tone.selected;
-    if (tone === 'read') return theme.tone.field;
+    if (tone === 'pin') return theme.tone.emphasis;
+    if (tone === 'read') return theme.tone.selected;
+    if (tone === 'neutral') return theme.tone.field;
   }
   if (tone === 'warning' || tone === 'pin') {
     const fill = theme.color.warning;
