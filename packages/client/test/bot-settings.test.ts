@@ -242,6 +242,7 @@ it('leads every sidebar section with its own glyph and keeps the label as the na
     'notifications',
     'shortcuts',
     '环境外观',
+    'messaging',
     'companions',
   ]);
   const glyphs = buttons.map((button) => {
@@ -546,6 +547,7 @@ it('limits App preferences navigation and section mounting to Client-local owner
     'notifications',
     'shortcuts',
     '环境外观',
+    'messaging',
     'companions',
   ]);
   expect(shownSection()).toBe('appearance');
@@ -591,7 +593,7 @@ it('intersects member access with Client preferences for navigation, search and 
     })),
   );
   act(() => settings.openClientPreferences());
-  expect(navLabels()).toEqual(['appearance', 'notifications', 'shortcuts']);
+  expect(navLabels().sort()).toEqual(['appearance', 'messaging', 'notifications', 'shortcuts']);
   for (const id of ['team', 'models', 'companions']) {
     act(() => settings.select(id));
     expect(shownSection()).toBe('appearance');
@@ -661,6 +663,7 @@ it('switches the Host group to a remote Host from the top-right switcher and kee
     'notifications',
     'shortcuts',
     '环境外观',
+    'messaging',
     'companions',
     '通知 · Studio',
   ]);

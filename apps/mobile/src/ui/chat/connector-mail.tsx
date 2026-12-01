@@ -366,7 +366,7 @@ function Notes({
 
 function Fade() {
   const id = useId();
-  const fill = useDesignTheme().layer.raised.fill;
+  const { fill } = useDesignTheme().tone.bubbleBot;
   return (
     <View
       pointerEvents="none"

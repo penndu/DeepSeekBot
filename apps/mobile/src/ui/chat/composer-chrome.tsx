@@ -3,8 +3,7 @@ import type { ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { pressTint, useDesignTheme, type DesignTheme } from '../design/theme';
-import { useComposerOutline } from './composer-outline';
-import { edge, radius, space } from '../design/tokens';
+import { radius, space } from '../design/tokens';
 
 export function composerPillShadow(_theme: DesignTheme): string | undefined {
   return undefined;
@@ -57,7 +56,7 @@ export function ComposerCircleButton({
         overflow: 'hidden',
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: embedded ? theme.layer.raised.inset : theme.layer.raised.fill,
+        backgroundColor: embedded ? theme.tone.selected.fill : theme.layer.raised.fill,
       }}
     >
       {children}
@@ -67,7 +66,6 @@ export function ComposerCircleButton({
 
 export function ComposerFieldMaterial({ cornerRadius }: { cornerRadius: number }) {
   const theme = useDesignTheme();
-  const outline = useComposerOutline();
   return (
     <View
       pointerEvents="none"
@@ -75,8 +73,7 @@ export function ComposerFieldMaterial({ cornerRadius }: { cornerRadius: number }
       importantForAccessibility="no-hide-descendants"
       style={[
         StyleSheet.absoluteFill,
-        { borderRadius: cornerRadius, backgroundColor: theme.layer.raised.fill },
-        outline === undefined ? null : { borderWidth: edge.hairline, borderColor: outline },
+        { borderRadius: cornerRadius, backgroundColor: theme.tone.field.fill },
       ]}
     />
   );

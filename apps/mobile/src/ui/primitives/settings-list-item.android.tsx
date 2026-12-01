@@ -20,6 +20,7 @@ import {
 import { View, useWindowDimensions } from 'react-native';
 
 import { settingsColors } from '../design/controls';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { InlineLoadingIndicator } from './inline-loading-indicator.android';
@@ -76,7 +77,7 @@ export function SettingsListItem(props: SettingsRowProps) {
     expanded,
     disclosure = false,
     testID,
-    on = 'sheet',
+    on = 'raised',
     onPress,
   } = props;
   const theme = useDesignTheme();
@@ -151,11 +152,7 @@ export function SettingsListItem(props: SettingsRowProps) {
       style={standalone ? undefined : { flex: 1 }}
     >
       <View importantForAccessibility="no-hide-descendants">
-        <Host
-          matchContents={{ vertical: true }}
-          colorScheme={theme.scheme}
-          seedColor={theme.color.accent}
-        >
+        <Host matchContents={{ vertical: true }} {...hostTheme(theme)}>
           <ListItem
             colors={{ containerColor: fill }}
             modifiers={

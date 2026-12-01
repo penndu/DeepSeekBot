@@ -152,14 +152,14 @@ describe('ActionCard on Android', () => {
     const card = all(view, 'Card')[0]!;
     expect(card.getAttribute('data-border')).toBeNull();
     expect(JSON.parse(card.getAttribute('data-colors')!)).toEqual({
-      containerColor: theme.layer.raised.fill,
-      contentColor: theme.color.fg,
+      containerColor: theme.tone.bubbleBot.fill,
+      contentColor: theme.tone.bubbleBot.ink,
     });
     expect(
       all(card, 'Text')
         .find((text) => text.textContent === 'Needs you')
         ?.getAttribute('data-color'),
-    ).toBe(theme.color.warning);
+    ).toBe(theme.tone.special.ink);
     expect(modifiers(card)).toContainEqual({ testID: 'action-card' });
     expect(texts(card)).toEqual(
       expect.arrayContaining(['Terminal', 'Needs you', 'Run this command', 'git status']),
@@ -173,8 +173,8 @@ describe('ActionCard on Android', () => {
     expect(primary.textContent).toBe('Allow once');
     expect(modifiers(primary)).toContainEqual({ fillMaxWidth: true });
     expect(JSON.parse(deny.getAttribute('data-colors')!)).toEqual({
-      containerColor: 'role:error',
-      contentColor: 'role:onError',
+      containerColor: theme.color.danger,
+      contentColor: theme.color.onDanger,
     });
     await act(async () => (primary as HTMLElement).click());
     expect(allow).toHaveBeenCalledOnce();
@@ -244,7 +244,7 @@ describe('ActionCard on Android', () => {
     expect(all(view, 'LoadingIndicator')).toHaveLength(1);
     expect(all(view, 'FilledTonalButton')).toHaveLength(0);
     const error = all(view, 'Text').find((text) => text.textContent === 'Could not load')!;
-    expect(error.getAttribute('data-color')).toBe('role:error');
+    expect(error.getAttribute('data-color')).toBe(theme.color.danger);
   });
 
   it('types into a native filled field with a floating label', async () => {

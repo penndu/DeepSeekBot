@@ -1,13 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { errorText } from '@botharness/host-client/bot-settings';
 import { Keyboard } from 'react-native';
 import type { HostCall } from '@botharness/host-client/host-answer';
 import type { SessionModelChoice } from '@botharness/host-protocol/session-model';
 import type { ModelBrand } from '@botharness/host-client/shared/model-brand';
 
 import { modelCatalogCache, sessionModelQueries } from '../../host/session-model-query';
+import { useMemberEngines } from '../../host/member-permissions';
 import { useStrings } from '../strings';
+import { modelErrorText, useMemberEngineNote } from './member-engine-text';
 import { ModelPickerSheet } from './model-picker-sheet';
 import { slotEffortOptions, withEffort } from './model-slots';
 import { filterAccessibleName } from './session-model-filter-strip';
@@ -55,6 +56,8 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
   const t = useStrings();
   const copy = t.sessionModel;
   const slots = t.modelSlots;
+  const memberEngines = useMemberEngines(host);
+  const engineNote = useMemberEngineNote(host);
   const [request, setRequest] = useState<SlotPickerRequest>();
   const [visible, setVisible] = useState(false);
   const [filter, setFilter] = useState<string>();
@@ -157,7 +160,7 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
       setCurrent(choice);
       if (!stay) setVisible(false);
     } catch (cause) {
-      setRefused(errorText(cause));
+      setRefused(modelErrorText(cause, memberEngines));
     } finally {
       setSaving(undefined);
     }
@@ -171,7 +174,7 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
       await request.onAdd(picked);
       setVisible(false);
     } catch (cause) {
-      setRefused(errorText(cause));
+      setRefused(modelErrorText(cause, memberEngines));
     } finally {
       setSaving(undefined);
     }
@@ -197,7 +200,7 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
       setCurrent(null);
       setVisible(false);
     } catch (cause) {
-      setRefused(errorText(cause));
+      setRefused(modelErrorText(cause, memberEngines));
     } finally {
       setSaving(undefined);
     }
@@ -237,6 +240,11 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
         visible={visible}
         title={request.title}
         closeLabel={t.close}
+        note={
+          all.some((section) => section.rows.some((row) => row.choice?.kind === 'engine'))
+            ? engineNote
+            : undefined
+        }
         alert={refused === undefined ? undefined : `${t.settingFailed} ${refused}`}
         failure={failed ? copy.loadFailed : undefined}
         retryLabel={t.retry}

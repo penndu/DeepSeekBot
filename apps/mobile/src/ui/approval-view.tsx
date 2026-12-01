@@ -32,6 +32,7 @@ import { REVEAL_TOP, RevealContext, type RevealTarget } from './chat/reveal-cont
 import { useMounted } from './mounted';
 import { haptic } from './haptics';
 import { useStrings, t } from './strings';
+import { surfaceEdge } from './design/surface-edge';
 import { useTheme } from './theme';
 
 const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
@@ -234,8 +235,7 @@ export function ApprovalView({
                 key={`${row.label}-${index}`}
                 style={{
                   backgroundColor: theme.surface,
-                  borderColor: theme.border,
-                  borderWidth: 1,
+                  ...surfaceEdge(theme.border),
                   borderRadius: 10,
                   padding: 12,
                   gap: 4,

@@ -30,7 +30,9 @@ Material 3 (with its Expressive update) decides **which** control an Android sur
 | one primary creation action on a screen                       | **FAB** (or extended FAB); several related ones → **FAB menu**      | more than one FAB                                     |
 | a short, non-blocking result                                  | **snackbar**                                                        | a dialog                                              |
 
-The Human revisited ADR-0235: Android now uses native Compose NavigationBar/NavigationBarItem with vertically stacked native Icon/Label slots and a creation FAB above it. Activity keeps its label and changes its icon to the pending count. iOS retains its floating tab island. Follow `DESIGN.md` for the pinned Expo bridge adaptation.
+The app replaces the navigation bar with a floating tonal pill of icons only (ADR-0235, amended by #5842): `theme.tone.field`, the selected tab on `theme.tone.action`, no strip, border, shadow or name tooltip. Follow `DESIGN.md`; do not bring back `NavigationBar` or `HorizontalFloatingToolbar` there.
+
+The chat header is tonal (#5843): `chrome` band with rounded message-area corners, `field` icon buttons, `selected` identity, no rim, highlight or shadow. Use `tonalPill(theme, height, tone)` for a Compose pill. Bubbles use `bubbleTone(theme, human)` (#5844). Icon buttons use `MaterialIconButton` (filled, tonal or standard); the composer is `field` without an outline (#5846). Draw no hairline around a surface: use `surfaceEdge` and `floatingFill` (#5841).
 
 For inline peer choices, use Material 3 button groups instead of legacy segmented buttons. SDK 58 exposes `ToggleButton` and `Row`, but no connected button-group API: use a standard group with 12dp spacing, controlled single selection and the existing large-text radio-list fallback. Marketplace topic tags use borderless `FilterChip`s with inset/chosen fills for unselected/selected states. See [Material button groups](https://m3.material.io/components/button-groups/overview).
 
@@ -38,7 +40,7 @@ For inline peer choices, use Material 3 button groups instead of legacy segmente
 
 - **Edge-to-edge.** Apps targeting Android 15+ draw behind the status and navigation bars, and Android 16 removes the opt-out. Pad content with safe-area insets, keep the IME from covering the focused field (`DESIGN.md` → Keyboard and text entry), and do not paint opaque bars behind the system bars.
 - **Predictive back.** Back gestures preview the destination; every sheet, dialog, menu and drawer closes on Back, and custom back handling goes through the router or the platform callback, not a hardware-key listener.
-- **Dynamic colour** is the Material default, but this app maps its own design tokens onto Material roles (ADR-0201); use the token roles, never raw hex, and keep contrast at every Material contrast level.
+- **Colour.** The brand seed gives one vibrant scheme; the app does not follow the wallpaper (ADR-0201, #5840). Read `theme.tone` (`canvas`, `chrome`, `bubbleBot`, `bubbleMine`, `field`, `selected`, `action`, `special`), `theme.color` or `theme.layer`, never a raw Material role or hex. Spread `hostTheme(theme)` on every Compose `Host`. Separate surfaces by tone. Lint (`hostTheme`, `materialRole`) checks both.
 - **Text and targets.** Native nonlinear font scaling up to 200%; touch targets ≥ 48 × 48 dp; ripple on every pressable.
 - **Motion.** Material 3 Expressive uses spring motion; Compose components bring it themselves. Respect Remove animations (Reduce Motion).
 

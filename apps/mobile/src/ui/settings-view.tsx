@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { useState, type ReactNode } from 'react';
 
 import type { OverviewUsage } from '@botharness/host-client/usage';
@@ -7,6 +8,8 @@ import { SettingsRow, SettingsSection } from './primitives/settings-row';
 import { UsageCard } from './shell/usage-card';
 import {
   AppearanceSetting,
+  ColorStyleSetting,
+  ThemeColorSetting,
   HideBarsSetting,
   InterfaceSaveNotice,
   LanguageSetting,
@@ -146,6 +149,8 @@ export function SettingsView({
         />
         <LanguageSetting on={SHEET_GROUP} />
         <AppearanceSetting on={SHEET_GROUP} />
+        {Platform.OS === 'android' ? <ColorStyleSetting on={SHEET_GROUP} /> : null}
+        {Platform.OS === 'android' ? <ThemeColorSetting on={SHEET_GROUP} /> : null}
         <SessionsTabSetting on={SHEET_GROUP} />
         {tabBar}
         <HideBarsSetting on={SHEET_GROUP} />
