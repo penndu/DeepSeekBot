@@ -1,6 +1,7 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import type { ModelBrand } from '@botharness/host-client/shared/model-brand';
+import { Pressable } from '../primitives/press';
 import { surfaceEdge } from '../design/surface-edge';
 import { radius, space } from '../design/tokens';
 import { pressTint, useDesignTheme } from '../design/theme';

@@ -1,14 +1,4 @@
-import {
-  Column,
-  Host,
-  Icon,
-  IconButton,
-  RNHostView,
-  Row,
-  Spacer,
-  Surface,
-  Text,
-} from '@expo/ui/jetpack-compose';
+import { Column, Host, RNHostView, Row, Surface, Text } from '@expo/ui/jetpack-compose';
 import {
   fillMaxWidth,
   height as nativeHeight,
@@ -33,6 +23,7 @@ import { tonalPill } from '../design/tonal-pill.android';
 import { materialIconButton, materialMenu, radius, space } from '../design/tokens';
 import { InlineLoadingIndicator } from '../primitives/inline-loading-indicator.android';
 import { MaterialMenu, MaterialMenuGroup } from '../primitives/material-menu.android';
+import { MaterialIconButton } from '../primitives/material-icon-button.android';
 import { MenuIcon } from '../primitives/menu-icon';
 import { MorphTitle } from './morph-title.android';
 import { sessionMenuHeader, sessionPlaceLabel } from './session-place';
@@ -150,21 +141,17 @@ export function ConversationTopBar({
     onClick: () => void,
     enabled = true,
   ) => (
-    <IconButton
-      onClick={onClick}
-      enabled={enabled}
-      colors={{ contentColor: theme.tone.field.ink }}
-      modifiers={[
-        size(actionSize, actionSize),
-        testID(id),
-        semantics({ contentDescription: label }),
-      ]}
-    >
-      <Icon source={source} size={materialIconButton.iconSize} />
-    </IconButton>
+    <MaterialIconButton
+      style="field"
+      source={source}
+      label={label}
+      id={id}
+      size={actionSize}
+      disabled={!enabled}
+      onPress={onClick}
+    />
   );
   const { surface: island, modifiers: islandLook } = tonalPill(theme, islandHeight, 'selected');
-  const { surface: actionIsland, modifiers: actionLook } = tonalPill(theme, actionSize);
   const identity = (widthModifier: ReturnType<typeof weight>, onClick?: () => void) => (
     <Surface
       {...island}
@@ -279,14 +266,14 @@ export function ConversationTopBar({
               horizontalArrangement={{ spacedBy: space.x2 }}
               modifiers={[fillMaxWidth(), padding(space.x3, space.x2, space.x3, space.x2)]}
             >
-              <Surface {...actionIsland} modifiers={actionLook}>
+              <>
                 {action(
                   'chat-selection-close',
                   t.messageSelection.close,
                   require('../../../assets/header/close.xml'),
                   selection.onCancel,
                 )}
-              </Surface>
+              </>
               <Surface {...island} modifiers={[...islandLook, testID('chat-selection-count')]}>
                 <Row
                   verticalAlignment="center"
@@ -297,28 +284,6 @@ export function ConversationTopBar({
                   </Text>
                 </Row>
               </Surface>
-              <Spacer modifiers={[weight(1)]} />
-              <Surface
-                {...actionIsland}
-                modifiers={[...actionLook, testID('chat-selection-actions')]}
-              >
-                <Row verticalAlignment="center">
-                  {action(
-                    'chat-selection-copy',
-                    t.copy,
-                    require('../../../assets/row-icons/copy.xml'),
-                    selection.onCopy,
-                    selection.count > 0,
-                  )}
-                  {action(
-                    'chat-selection-screenshot',
-                    t.feedback.screenshot,
-                    require('../../../assets/row-icons/share.xml'),
-                    selection.onScreenshot,
-                    selection.count > 0,
-                  )}
-                </Row>
-              </Surface>
             </Row>
           ) : (
             <Row
@@ -327,7 +292,7 @@ export function ConversationTopBar({
               modifiers={[fillMaxWidth(), padding(space.x3, space.x2, space.x3, space.x2)]}
             >
               {leading === 'none' ? null : (
-                <Surface {...actionIsland} modifiers={actionLook}>
+                <>
                   {leading === 'drawer'
                     ? action(
                         'session-drawer-button',
@@ -341,7 +306,7 @@ export function ConversationTopBar({
                         require('../../../assets/header/arrow-back.xml'),
                         onBack,
                       )}
-                </Surface>
+                </>
               )}
               {titleMenu === undefined ? (
                 identity(weight(1), onProfile)
@@ -378,14 +343,14 @@ export function ConversationTopBar({
                 </MaterialMenu>
               )}
               {onCompose === undefined ? null : (
-                <Surface {...actionIsland} modifiers={actionLook}>
+                <>
                   {action(
                     'session-new',
                     t.hostSessions.create,
                     require('../../../assets/header/edit.xml'),
                     onCompose,
                   )}
-                </Surface>
+                </>
               )}
               {menu !== undefined ? (
                 <MaterialMenu
@@ -393,14 +358,14 @@ export function ConversationTopBar({
                   onDismissRequest={() => setMenuOpen(false)}
                   trigger={
                     <>
-                      <Surface {...actionIsland} modifiers={actionLook}>
+                      <>
                         {action(
                           menu.testID,
                           menu.label,
                           require('../../../assets/header/more-vert.xml'),
                           () => setMenuOpen(true),
                         )}
-                      </Surface>
+                      </>
                     </>
                   }
                 >
@@ -428,29 +393,28 @@ export function ConversationTopBar({
                   </Column>
                 </MaterialMenu>
               ) : onCall === undefined && onProfile === undefined ? null : (
-                <Surface
-                  {...actionIsland}
-                  modifiers={[...actionLook, testID('chat-action-island')]}
+                <Row
+                  verticalAlignment="center"
+                  horizontalArrangement={{ spacedBy: space.x2 }}
+                  modifiers={[testID('chat-action-island')]}
                 >
-                  <Row verticalAlignment="center">
-                    {onCall === undefined
-                      ? null
-                      : action(
-                          'chat-call-button',
-                          t.call.button,
-                          require('../../../assets/header/call.xml'),
-                          onCall,
-                        )}
-                    {onProfile === undefined
-                      ? null
-                      : action(
-                          'chat-profile-button',
-                          t.openProfile,
-                          require('../../../assets/header/more-vert.xml'),
-                          onProfile,
-                        )}
-                  </Row>
-                </Surface>
+                  {onCall === undefined
+                    ? null
+                    : action(
+                        'chat-call-button',
+                        t.call.button,
+                        require('../../../assets/header/call.xml'),
+                        onCall,
+                      )}
+                  {onProfile === undefined
+                    ? null
+                    : action(
+                        'chat-profile-button',
+                        t.openProfile,
+                        require('../../../assets/header/more-vert.xml'),
+                        onProfile,
+                      )}
+                </Row>
               )}
             </Row>
           )}

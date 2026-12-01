@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import {
   DEFAULT_HOST_LOOK,
@@ -18,6 +18,7 @@ import {
   type HostIcon,
   type HostLook,
 } from '@botharness/host-client/ui/design/host-look';
+import { Pressable } from '../primitives/press';
 import { contrast } from '../design/resolve-theme';
 import { useDesignTheme } from '../design/theme';
 import { surfaceEdge } from '../design/surface-edge';

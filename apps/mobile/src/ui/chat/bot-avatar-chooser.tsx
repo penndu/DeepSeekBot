@@ -1,10 +1,11 @@
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { FlatList, Pressable, View, type ViewInstance } from 'react-native';
+import { FlatList, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MethodRefused } from '@botharness/host-client/client';
 import { TILTIES_PORTRAITS } from '@botharness/host-client/tilties-avatars';
+import { Pressable } from '../primitives/press';
 import {
   avatarSvg,
   type AvatarRecipe,

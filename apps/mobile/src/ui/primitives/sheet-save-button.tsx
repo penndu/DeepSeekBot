@@ -1,4 +1,4 @@
-import { Pressable } from 'react-native';
+import { Pressable } from './press';
 import { useDesignTheme } from '../design/theme';
 import { radius } from '../design/tokens';
 import { CheckIcon } from '../shell/icons';

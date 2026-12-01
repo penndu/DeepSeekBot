@@ -1,9 +1,10 @@
-import { Platform, PlatformColor, Pressable, View } from 'react-native';
+import { Platform, PlatformColor, View } from 'react-native';
 import {
   creationTags,
   type CreationTagDraft,
   type CreationTagEdit,
 } from '@botharness/host-client/bot-creation-tags';
+import { Pressable } from './press';
 import { capsuleRadius } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';

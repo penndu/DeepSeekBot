@@ -8,7 +8,10 @@ vi.mock('../src/ui/shell/icons', () => import('./shell-icons-shim'));
 vi.mock('../src/ui/primitives/drawer-material', () => ({ useLiquidGlass: () => false }));
 vi.mock('../src/ui/design/theme', async () => {
   const { resolveTheme } = await import('../src/ui/design/resolve-theme');
-  return { useDesignTheme: () => ({ ...resolveTheme('light'), largeText: true, fontScale: 3 }) };
+  return {
+    pressTint: (ink: string) => ink,
+    useDesignTheme: () => ({ ...resolveTheme('light'), largeText: true, fontScale: 3 }),
+  };
 });
 vi.mock('../src/ui/primitives/text', () => ({
   Text: (props: { children: ReactNode; numberOfLines?: number; ellipsizeMode?: string }) => (

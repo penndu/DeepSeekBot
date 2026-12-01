@@ -137,7 +137,9 @@ export function MessageBody({
   if (leading === undefined)
     return text.trim() === '' ? (
       streaming ? (
-        <Text tone="muted">…</Text>
+        <Text variant="support" tone="muted">
+          …
+        </Text>
       ) : null
     ) : (
       <MarkdownView source={text} color={ink} selectable={false} streaming={streaming} />

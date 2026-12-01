@@ -54,7 +54,7 @@ export default function MemberPairingScreen() {
       >
         <SettingsFormItem>
           <View style={{ alignItems: 'center', gap: space.x4, paddingHorizontal: space.x5 }}>
-            <Text tone="muted" style={{ textAlign: 'center' }}>
+            <Text variant="support" tone="muted" style={{ textAlign: 'center' }}>
               {copy.hint}
             </Text>
             {offer ? (

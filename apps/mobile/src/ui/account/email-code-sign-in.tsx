@@ -61,7 +61,7 @@ function Heading({
       <Text variant="display" accessibilityRole="header" style={{ textAlign: 'center' }}>
         {title}
       </Text>
-      <Text tone="muted" style={{ textAlign: 'center' }}>
+      <Text variant="support" tone="muted" style={{ textAlign: 'center' }}>
         {detail}
       </Text>
     </View>
