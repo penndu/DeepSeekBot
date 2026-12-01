@@ -76,7 +76,7 @@ it('lists only connected Computers under All and says so when none is connected'
   expect(fixture.panel.mock.lastCall?.[0].hosts.map((h: { hostId: string }) => h.hostId)).toEqual([
     'studio',
   ]);
-  fixture.hosts = [host('laptop', 'offline')];
+  fixture.hosts = [host('studio', 'offline'), host('laptop', 'offline')];
   await render();
   expect(view.querySelector('[data-testid="session-drawer-notice"]')?.textContent).toContain(
     'Connect to a Host to see its sessions.',
