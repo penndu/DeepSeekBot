@@ -40,6 +40,7 @@ function sharedTheme(
     effective.surface,
     effective.style,
     effective.themeColor,
+    effective.depth,
   ].join('|');
   if (previous?.key === key) return previous.theme;
   const theme = resolveTheme(system, effective, os);
