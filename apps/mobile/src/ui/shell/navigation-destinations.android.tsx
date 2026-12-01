@@ -81,7 +81,7 @@ export function NavigationDestinations({ items }: { items: NavigationDestination
       <Icon
         source={glyphFor(entry.slot, entry.focused)}
         size={floatingToolbar.icon}
-        tint={entry.focused ? theme.tone.action.ink : theme.color.muted}
+        tint={entry.focused ? theme.tone.emphasis.ink : theme.color.muted}
       />
     );
   return (
@@ -104,7 +104,7 @@ export function NavigationDestinations({ items }: { items: NavigationDestination
                 modifiers={[
                   size(item, height),
                   clip(Shapes.RoundedCorner(height / 2)),
-                  background(entry.focused ? theme.tone.action.fill : 'transparent'),
+                  background(entry.focused ? theme.tone.emphasis.fill : 'transparent'),
                   combinedClickable({ onClick: entry.onPress, onLongClick: entry.onLongPress }),
                   testID(tabTestID(entry.slot)),
                 ]}

@@ -21,6 +21,7 @@ Material 3 (with its Expressive update) decides **which** control an Android sur
 | The user needs to…                                            | Use                                                                 | Not                                                   |
 | ------------------------------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------- |
 | run one of several commands from a ⋯ button or a long press   | **menu** (dropdown menu anchored to the trigger)                    | a dialog or panel of tonal buttons                    |
+| switch several options on and off                             | **menu** with checkbox items (`MaterialMenuItem.checked`), stays open | a menu that closes after each tap                     |
 | pick one value from a short set, shown in place               | **exposed dropdown menu** (or a menu with a checked item)           | a full-screen page for 3–7 options                    |
 | switch between 2–5 peer options, all visible                  | **button groups** or **filter / choice chips**                  | a dropdown that hides them                            |
 | choose from many options, or options that need explanation    | **modal bottom sheet** (radio list inside)                          | a menu                                                |
@@ -57,3 +58,4 @@ For inline peer choices, use Material 3 button groups instead of legacy segmente
 ## Keeping current
 
 Material ships guidance updates around Google I/O and Android releases (I/O 2026 refreshed menus, lists, search and the expressive layout system; Android 16 brought Material 3 Expressive to the system UI). When a rule here looks stale, check [m3.material.io](https://m3.material.io) and the Android release notes for the current target SDK, then update this file. Verify `@expo/ui` Compose component names against the SDK 58 docs, not memory.
+- Visual change: run the Android capture set ([device QA](../../../docs/agents/device-qa.md#android-capture-set)), look at each difference and update the baselines in the same pull request.

@@ -8,6 +8,7 @@ import { SettingsRow, SettingsSection } from './primitives/settings-row';
 import { UsageCard } from './shell/usage-card';
 import {
   AppearanceSetting,
+  AccentDepthSetting,
   ColorStyleSetting,
   ThemeColorSetting,
   HideBarsSetting,
@@ -151,6 +152,7 @@ export function SettingsView({
         <AppearanceSetting on={SHEET_GROUP} />
         {Platform.OS === 'android' ? <ColorStyleSetting on={SHEET_GROUP} /> : null}
         {Platform.OS === 'android' ? <ThemeColorSetting on={SHEET_GROUP} /> : null}
+        {Platform.OS === 'android' ? <AccentDepthSetting on={SHEET_GROUP} /> : null}
         <SessionsTabSetting on={SHEET_GROUP} />
         {tabBar}
         <HideBarsSetting on={SHEET_GROUP} />

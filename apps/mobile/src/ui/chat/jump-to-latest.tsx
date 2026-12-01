@@ -1,5 +1,6 @@
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import { useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
 import { badgeCount } from '../primitives/badge-count';

@@ -1,7 +1,8 @@
-import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Pressable } from '../primitives/press';
 import { useDesignTheme } from '../design/theme';
 import { floatingFill, surfaceEdge } from '../design/surface-edge';
 import { radius, space } from '../design/tokens';

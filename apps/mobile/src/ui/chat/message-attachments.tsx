@@ -1,6 +1,7 @@
 import { use, useState, type ReactNode } from 'react';
+import { Pressable } from '../primitives/press';
 import { ResourceImage as Image } from '../primitives/resource-image';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import {
   albumLayout,

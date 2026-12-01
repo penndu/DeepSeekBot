@@ -313,7 +313,7 @@ deepseekbot workspace-create /srv/bots/workspace
 deepseekbot group-create "Skill Lab" --member <bot-id> --member <bot-id>
 ```
 
-完全访问开启时，`access` 和 `access-set` 的 JSON 响应包含 `warning` 字段。Claude Code 和 Codex 可以运行命令，直接修改或删除工作区外的文件。`access-set` 设置 `danger-full-access` 时必须带 `--acknowledge-risk`：完全访问下普通工具请求不再逐次弹卡；识别出的权限／策略变更仍需 Human 本次决定，浏览器和 Computer 保留各自能力检查。`--scope chat` 同时作用于 Bot 自己的对话；`assignments` 只作用于新的 Assignment。`settings` 返回一个命名空间的 `{ns, revision, value}`；`settings-set` 从标准输入读取一个字段 JSON 对象，并基于该版本号应用，所以并发修改会失败而不是被覆盖。只有 Host 标记为可在线修改的字段才能这样改。 `botHopLimit`（1–1000 的整数，默认 128，「设置 → 消息」）是由一条 Human 消息开始的 Bot 接力链的最大层数。会唤醒其他 Bot 的发送（@ 提及或 Bot 私信）超限时以 `collaboration-hop-limit` 被拒，且不会写入任何消息；不 @ 任何 Bot 的群消息仍会发出，只是不唤醒任何 Bot。Tob 的受限 CLI 不能修改它。`settingsPins` 是「设置 → 常用」里固定的设置页 id 列表，按顺序显示，保存在 Host 上，连接同一 Host 的所有客户端看到同一组固定项。`workspace-create` 接受绝对路径并返回 Host 工作区，其 id 供 `grant-create` 使用。
+完全访问开启时，`access` 和 `access-set` 的 JSON 响应包含 `warning` 字段。Claude Code 和 Codex 可以运行命令，直接修改或删除工作区外的文件。`access-set` 设置 `danger-full-access` 时必须带 `--acknowledge-risk`：完全访问下普通工具请求不再逐次弹卡；识别出的权限／策略变更仍需 Human 本次决定，浏览器和 Computer 保留各自能力检查。`--scope chat` 同时作用于 Bot 自己的对话；`assignments` 只作用于新的 Assignment。`settings` 返回一个命名空间的 `{ns, revision, value}`；`settings-set` 从标准输入读取一个字段 JSON 对象，并基于该版本号应用，所以并发修改会失败而不是被覆盖。只有 Host 标记为可在线修改的字段才能这样改。 `botHopLimit`（1–1000 的整数，默认 128，「设置 → IM 与协作」）是由一条 Human 消息开始的 Bot 接力链的最大层数。会唤醒其他 Bot 的发送（@ 提及或 Bot 私信）超限时以 `collaboration-hop-limit` 被拒，且不会写入任何消息；不 @ 任何 Bot 的群消息仍会发出，只是不唤醒任何 Bot。Tob 的受限 CLI 不能修改它。发送键、Bot 图标、`settingsPins`（「设置 → 常用」里固定的设置页 id，按顺序显示）等显示偏好由每个 Client 各自保存，用 `client-preferences-set` 设置。`workspace-create` 接受绝对路径并返回 Host 工作区，其 id 供 `grant-create` 使用。
 
 ### Host 私有文件夹
 
@@ -1189,6 +1189,14 @@ deepseekbot host-preferences-set --show-bot-sessions on|off --show-review-sessio
 ```
 
 `host-preferences` 只供 Host Owner 使用，返回 `{revision, values}`：自动接受群邀请、Bot 间协作跳数上限、事项并发上限、开发者模式和两个会话可见性开关。`host-preferences-set` 一次保存所有参数，要么全部生效，要么都不生效。传入读到的 `--expected-revision`，期间有人改过就会被拒绝；不传时，命令先读取当前版本。Bot 运行带 `--developer-mode`、`--show-bot-sessions` 或 `--show-review-sessions` 的 `host-preferences-set` 时，必须由 Human 明确回答；其他参数遵循普通审批策略。`settings-set botharness-client` 的补丁修改开发者模式或会话可见性时，同样要由 Human 明确回答。拒绝码：`usage`、`invalid-input`（未知偏好或值超出范围）、`permission-required`、`stale-revision`、`settings-unavailable` 和 `settings-write-failed`（偏好可能没有保存，请重新读取）。
+
+### 按环境列出设置
+
+```bash
+deepseekbot settings-catalog [--as <member>] [--client-id <id>]
+```
+
+返回 `{viewer, sections}`，当前身份能打开的每个设置页一行：`environment`（`device` 或 `host`）、`readWith` 和 `writeWith`（读取和修改它的命令）、`readPermission` 和 `writePermission`，以及当前身份能否修改（`canWrite`）。以 `environment-` 开头的 id 是远程 Host 的设置页，`localPage` 是 Host 本机上的同一页。结果和设置页使用同一条规则。成员的列表只有自己能打开的页。`--as` 按某个成员回答，只有 Host Owner 的 CLI 能用，Bot 的 Shell 会拒绝。`--client-id` 接受 `appearance-clients` 返回的 id，并写进此设备的各行；未连接的 Client 返回 `appearance-client-stale`。两者不能同时使用。一条命令可能只管理页面的一部分，也有自己的拒绝条件；Host 执行每条命令时会再次检查。插件设置页不在列表中。
 
 ### 单独设置的 Bot
 

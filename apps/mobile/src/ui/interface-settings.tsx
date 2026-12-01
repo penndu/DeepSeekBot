@@ -6,9 +6,9 @@ import { PreferenceRow } from './primitives/preference-row';
 import { Button } from './primitives/button';
 import { SettingsFormItem } from './primitives/settings-form';
 import { Text } from './primitives/text';
-import { styleSwatch } from './design/material-tokens';
+import { depthSwatch, styleSwatch } from './design/material-tokens';
 import { useDesignTheme } from './design/theme';
-import { COLOR_STYLES, THEME_COLORS, type ThemeColor } from './design/theme-options';
+import { ACCENT_DEPTHS, COLOR_STYLES, THEME_COLORS, type ThemeColor } from './design/theme-options';
 import { space } from './design/tokens';
 import type { LayerName } from './design/layers';
 import { useStrings } from './strings';
@@ -78,6 +78,27 @@ export function ColorStyleSetting({ on = 'sheet' }: { on?: LayerName }) {
         swatch: styleSwatch(theme, style),
       }))}
       onChange={interfacePreferences.setColorStyle}
+    />
+  );
+}
+
+export function AccentDepthSetting({ on = 'sheet' }: { on?: LayerName }) {
+  const t = useStrings().interfacePreferences;
+  const theme = useDesignTheme();
+  const state = usePreferences();
+  return (
+    <PreferenceRow
+      on={on}
+      title={t.accentDepth}
+      icon="colorStyle"
+      testID="settings-accent-depth"
+      value={state.accentDepth}
+      options={ACCENT_DEPTHS.map((depth) => ({
+        value: depth,
+        label: t.accentDepths[depth],
+        swatch: depthSwatch(theme, depth),
+      }))}
+      onChange={interfacePreferences.setAccentDepth}
     />
   );
 }

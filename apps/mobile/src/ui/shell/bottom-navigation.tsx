@@ -1,5 +1,3 @@
-import { ChatsSheetRoot } from './chats-sheet-root';
-import { WorkspacePager } from './workspace-pager';
 import { ActivitySheetRoot } from './activity-sheet-root';
 import { BottomTabBar, Tabs } from 'expo-router/js-tabs';
 import { useMemo, useState, type ComponentProps } from 'react';
@@ -40,9 +38,7 @@ type TabBarProps = ComponentProps<typeof BottomTabBar>;
 export function BottomNavigation() {
   return (
     <ActivitySheetRoot>
-      <ChatsSheetRoot>
-        <NavigationLayout />
-      </ChatsSheetRoot>
+      <NavigationLayout />
     </ActivitySheetRoot>
   );
 }
@@ -80,37 +76,35 @@ function NavigationLayout() {
       <TabChromeContext value={chrome}>
         <View ref={profileSetup.load} collapsable={false} />
         <View ref={profileSetup.prompt} collapsable={false} />
-        <WorkspacePager>
-          <View ref={quickActions} collapsable={false} style={{ flex: 1 }}>
-            <Tabs
-              safeAreaInsets={{ bottom: 0 }}
-              tabBar={(props) => (
-                <NavigationBar
-                  {...props}
-                  size={size}
-                  bottom={bottom}
-                  onNativeHeight={setNativeHeight}
-                  pinned={pinned}
-                  shown={shown}
-                  sessionsTab={sessionsTab}
-                />
-              )}
-              screenOptions={{
-                headerShown: false,
-                sceneStyle: { backgroundColor: theme.color.base },
-                animation: 'none',
-              }}
-            >
-              {order.map((slot) => (
-                <Tabs.Screen
-                  key={slot}
-                  name={tabRoute(slot)}
-                  options={shown.includes(slot) ? { title: titles[slot] } : { href: null }}
-                />
-              ))}
-            </Tabs>
-          </View>
-        </WorkspacePager>
+        <View ref={quickActions} collapsable={false} style={{ flex: 1 }}>
+          <Tabs
+            safeAreaInsets={{ bottom: 0 }}
+            tabBar={(props) => (
+              <NavigationBar
+                {...props}
+                size={size}
+                bottom={bottom}
+                onNativeHeight={setNativeHeight}
+                pinned={pinned}
+                shown={shown}
+                sessionsTab={sessionsTab}
+              />
+            )}
+            screenOptions={{
+              headerShown: false,
+              sceneStyle: { backgroundColor: theme.color.base },
+              animation: 'none',
+            }}
+          >
+            {order.map((slot) => (
+              <Tabs.Screen
+                key={slot}
+                name={tabRoute(slot)}
+                options={shown.includes(slot) ? { title: titles[slot] } : { href: null }}
+              />
+            ))}
+          </Tabs>
+        </View>
       </TabChromeContext>
     </FloatingTabInset.Provider>
   );

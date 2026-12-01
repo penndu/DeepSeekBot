@@ -96,6 +96,7 @@ it('restores before showing content, updates native appearance and refreshes sys
       appearance: 'system',
       colorStyle: 'vibrant',
       themeColor: 'brand',
+      accentDepth: 'medium',
       sessionsTab: false,
       hideBarsOnScroll: false,
       tabOrder: ['chats', 'pinned', 'activity', 'sessions', 'settings'],

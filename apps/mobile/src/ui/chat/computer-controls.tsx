@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   runOnJS,
@@ -13,6 +13,7 @@ import {
   WHEEL_STEP,
   type ComputerModifier,
 } from '@botharness/host-client/computer-viewer';
+import { Pressable } from '../primitives/press';
 import { buttonColors } from '../design/controls';
 import { useDesignTheme } from '../design/theme';
 import { spring } from '../design/motion';

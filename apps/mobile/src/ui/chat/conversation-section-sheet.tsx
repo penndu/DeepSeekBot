@@ -222,7 +222,9 @@ export function ConversationSectionSheet({
                     {sections === undefined ? (
                       <LoadingIndicator accessibilityLabel={t.loading} />
                     ) : (
-                      <Text tone="muted">{t.conversationSection.empty}</Text>
+                      <Text variant="support" tone="muted">
+                        {t.conversationSection.empty}
+                      </Text>
                     )}
                   </View>
                 )

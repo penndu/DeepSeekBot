@@ -44,7 +44,7 @@ export function CardLine({
             backgroundColor: theme.color[dot],
           }}
         />
-        <Text tone="muted" style={{ flexShrink: 1 }}>
+        <Text variant="support" tone="muted" style={{ flexShrink: 1 }}>
           {text}
         </Text>
       </View>

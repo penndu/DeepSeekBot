@@ -19,7 +19,7 @@ export const CallRecordBubble = memo(function CallRecordBubble({
   const theme = useDesignTheme();
   const { title, detail } = callRecordLines(record, strings.call);
   const started = record.state === 'started';
-  const glyph = theme.type.body.line;
+  const glyph = theme.type.label.line;
   const Icon =
     record.state === 'frames' || 'atMs' in record
       ? record.source === 'camera'
@@ -61,7 +61,7 @@ export const CallRecordBubble = memo(function CallRecordBubble({
           <Icon color={started ? theme.color.success : theme.color.muted} size={glyph} />
         </View>
         <View style={{ flexShrink: 1 }}>
-          <Text variant="body" strong numberOfLines={theme.largeText ? undefined : 1}>
+          <Text variant="label" strong numberOfLines={theme.largeText ? undefined : 1}>
             {title}
           </Text>
           <Text variant="meta" tone="muted" style={{ fontVariant: ['tabular-nums'] }}>

@@ -1,7 +1,8 @@
 import { ReadFailure } from '../primitives/read-failure';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { ScrollView, View, type ScrollViewInstance } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import {
   ACTIVITY_WINDOWS,
   activityDetail,
@@ -264,7 +265,9 @@ function EventsCard({ detail, range }: { detail: ActivityDetail; range: string }
           accessibilityLabel={t.activityChart(t.activityEvents, range, total)}
         />
         {detail.reasons.length === 0 ? (
-          <Text tone="muted">{t.activityEmpty}</Text>
+          <Text variant="support" tone="muted">
+            {t.activityEmpty}
+          </Text>
         ) : (
           <View style={{ gap: space.x3 }}>
             {detail.reasons.map((entry) => (
@@ -307,7 +310,11 @@ function MemoryCard({ detail, range }: { detail: ActivityDetail; range: string }
           tones={heatTones(theme, theme.layer.raised.fill, theme.layer.raised.inset)}
           accessibilityLabel={t.activityChart(t.activityMemory, range, total)}
         />
-        {detail.commits === 0 ? <Text tone="muted">{t.activityEmpty}</Text> : null}
+        {detail.commits === 0 ? (
+          <Text variant="support" tone="muted">
+            {t.activityEmpty}
+          </Text>
+        ) : null}
       </Card>
     </>
   );

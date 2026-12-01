@@ -1,7 +1,8 @@
 import type { ComposerSymbol } from './composer-symbol';
 import type { ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import { pressTint, useDesignTheme, type DesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
 
