@@ -129,7 +129,10 @@ it('follows the viewer on the chosen Host, offers no local app setup, and leaves
     document.body.replaceChildren();
     return shown.text;
   };
-  expect(await page()).toContain(t('imApps.description'));
+  const ownerText = await page();
+  expect(ownerText).toContain(t('imApps.description'));
+  expect(ownerText).toContain(t('imApps.remoteEmptyHint'));
+  expect(ownerText).not.toContain(t('imApps.emptyHint'));
   answers['teamMode'] = fakeTeamMode({ kind: 'member' });
   const local = vi.fn(async () => ({ ok: true as const, value: owner }));
   await refreshTeamMode(local);

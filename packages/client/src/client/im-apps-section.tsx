@@ -286,7 +286,13 @@ export function ImAppsSection({
         ) : loaded.apps.length === 0 ? (
           <SettingsRow
             title={t('imApps.empty')}
-            description={t(member ? 'imApps.memberEmptyHint' : 'imApps.emptyHint')}
+            description={t(
+              member
+                ? 'imApps.memberEmptyHint'
+                : imApps.manage === undefined
+                  ? 'imApps.remoteEmptyHint'
+                  : 'imApps.emptyHint',
+            )}
             control={
               canCreate ? (
                 <Button
