@@ -264,6 +264,12 @@ export class BotModePrefs {
 
   private readonly storage: ConfigStorage | undefined;
   private readonly stored: DevicePreferences;
+  readonly pins = {
+    getSnapshot: (): readonly string[] =>
+      this.source.getSnapshot().settingsPins ?? DEFAULT_SETTINGS_PINS,
+    subscribe: (listener: () => void): (() => void) => this.source.subscribe(listener),
+    set: (pins: readonly string[]): void => this.setSettingsPins(pins),
+  };
   readonly device = {
     read: (): DevicePreferenceValues => this.stored.read(this.host?.getSnapshot().value),
     write: (patch: Partial<DevicePreferenceValues>): void => {

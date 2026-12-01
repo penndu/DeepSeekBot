@@ -81,6 +81,10 @@ export function registerClientSettings(
     openTeamMembers?: (() => void) | undefined;
   },
 ): void {
+  ctx.effect(
+    () => (typeof window === 'undefined' ? () => {} : prefs.watchDevice(window)),
+    'botharness: device preferences from other tabs',
+  );
   ctx.inject(['configForms'], (settingsCtx) => {
     const scope = settingsCtx.configForms.get<BotModeSettings>(BOT_MODE_NAMESPACE);
     prefs.attach({
