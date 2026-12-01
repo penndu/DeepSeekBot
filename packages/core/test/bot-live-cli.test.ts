@@ -2,6 +2,7 @@ import { rmSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runBotCreateCli } from '../src/cli/bot-create-cli.js';
+import { googleActionSummary } from '../src/connectors/action-summary.js';
 import { requestListener } from './async-listener.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { modelOwners, roots, setup } from './support/bridge-methods.js';
@@ -883,6 +884,49 @@ describe('live CLI over the authenticated DSH carrier', () => {
       expect(search.text).toContain(command);
     },
   );
+
+  it('prints the whole email of an approval request, even one larger than a page', async () => {
+    const fixture = setup();
+    const dm = fixture.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada')!;
+    const args = {
+      to: 'ann@example.com',
+      subject: 'Agenda',
+      body: `${'邮件'.repeat(16_000 - 3)} 末尾END`,
+    };
+    const connectorAction = googleActionSummary('google_gmail_send', args, {
+      label: 'Work',
+      identity: 'work@northwind.example',
+    })!;
+    await fixture.channels.appendMessage(OWNER_HUMAN_CONTEXT, dm.id, {
+      id: 'email-card',
+      at: '2026-11-01T00:00:00.000Z',
+      author: { kind: 'bot', slug: 'ada' },
+      body: 'Approval',
+      toolApprovalRequest: {
+        sessionId: 'session',
+        callId: 'call',
+        toolName: 'google_gmail_send',
+        role: 'orchestrator',
+        cwd: '/qa',
+        input: JSON.stringify(args),
+        connectorAction,
+      },
+    });
+    const live = await host((method, given) =>
+      method === 'channelMessages'
+        ? fixture.methods.channelMessages(given)
+        : { ok: true, value: {} },
+    );
+    for (const flags of [[], ['--limit', '1']]) {
+      const { code, json } = await invoke(['channel-messages', dm.id, ...flags], live.url);
+      expect(code).toBe(0);
+      expect(json.messages[0].toolApprovalRequest.connectorAction).toEqual(connectorAction);
+      expect(json.messages[0].toolApprovalRequest.connectorAction.actions[0].mail).toMatchObject({
+        identity: 'work@northwind.example',
+        bodies: [{ parts: [{ text: args.body }] }],
+      });
+    }
+  });
 
   it('pages channel-messages with a Host-bound cursor and passes coded refusals through', async () => {
     const fixture = setup();

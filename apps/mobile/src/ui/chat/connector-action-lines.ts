@@ -12,6 +12,8 @@ import {
   connectorActionRows,
   connectorActionShortened,
   connectorActionUnread,
+  connectorMailView,
+  type ConnectorMailView,
 } from '@botharness/host-client/shared/connector-action';
 
 import { locale, t } from '../strings';
@@ -22,6 +24,7 @@ export interface ConnectorActionLine {
   key: string;
   label?: string;
   value: string;
+  mail?: ConnectorMailView;
 }
 
 function actionTitle(action: ConnectorAction): string {
@@ -51,6 +54,32 @@ export function connectorActionSentence(summary: ConnectorActionSummary): string
   return count === 1 && only !== undefined ? actionTitle(only) : t.action.several(count);
 }
 
+function actionLines(action: ConnectorAction, index: number): ConnectorActionLine[] {
+  const mail = connectorMailView(action, locale);
+  if (mail !== undefined) return [{ key: `${index}-mail`, value: '', mail }];
+  return connectorActionRows(action, locale).map((row) => ({
+    key: `${index}-${row.key}`,
+    label: t.action.field[row.key],
+    value: [
+      ...row.values.map((value, at) => {
+        const label = row.labels?.[at];
+        const shown = label === undefined ? value : `${label}: ${value}`;
+        return row.marked.includes(at) ? `${shown} (${t.action.unusual})` : shown;
+      }),
+      ...(row.hidden ? [t.action.hidden] : []),
+      ...(row.omitted === 0 ? [] : [t.action.inFullCall(row.omitted)]),
+    ].join('\n'),
+  }));
+}
+
+export function connectorActionMail(summary: ConnectorActionSummary): boolean {
+  return summary.actions.some((action) => connectorMailView(action, locale) !== undefined);
+}
+
+export function connectorActionFolded(summary: ConnectorActionSummary): boolean {
+  return summary.actions.length > ACTIONS_SHOWN;
+}
+
 export function connectorActionLines(
   summary: ConnectorActionSummary,
   full: boolean,
@@ -65,19 +94,7 @@ export function connectorActionLines(
       ...(action.accountUnclear === true
         ? [{ key: `${index}-account-unclear`, value: t.action.accountUnclear }]
         : []),
-      ...connectorActionRows(action, locale).map((row) => ({
-        key: `${index}-${row.key}`,
-        label: t.action.field[row.key],
-        value: [
-          ...row.values.map((value, at) => {
-            const label = row.labels?.[at];
-            const shown = label === undefined ? value : `${label}: ${value}`;
-            return row.marked.includes(at) ? `${shown} (${t.action.unusual})` : shown;
-          }),
-          ...(row.hidden ? [t.action.hidden] : []),
-          ...(row.omitted === 0 ? [] : [t.action.inFullCall(row.omitted)]),
-        ].join('\n'),
-      })),
+      ...actionLines(action, index),
       ...(othersText(action) === ''
         ? []
         : [{ key: `${index}-other`, value: t.action.other(othersText(action)) }]),

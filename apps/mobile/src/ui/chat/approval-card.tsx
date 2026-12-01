@@ -34,7 +34,11 @@ import {
   visibleInput,
 } from '@botharness/host-client/shared/connector-action';
 import { ConnectorActionDetails } from './connector-action-details';
-import { connectorActionSentence } from './connector-action-lines';
+import {
+  connectorActionFolded,
+  connectorActionMail,
+  connectorActionSentence,
+} from './connector-action-lines';
 import {
   ActionCard,
   CardButtons,
@@ -178,6 +182,7 @@ function ApprovalCardContent({
   const [phase, setPhase] = useState<Phase>(
     known.current ? { kind: 'known' } : { kind: 'loading' },
   );
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [customScope, setCustomScope] = useState<CustomShellScope>();
   const [connectorChoice, setConnectorChoice] = useState<ConnectorRequestChoice>();
   const [pendingChoice, setPendingChoice] = useState<ConnectorRequestChoice>();
@@ -500,6 +505,15 @@ function ApprovalCardContent({
       : shown !== undefined
         ? { label: '', value: shown }
         : previewInput(request.input);
+  const mailed = action !== undefined && connectorActionMail(action);
+  const raw =
+    (action !== undefined && !connectorActionUnread(action)) ||
+    first === undefined ||
+    first.value === ''
+      ? undefined
+      : action === undefined
+        ? first.value
+        : visibleInput(first.value);
   const running = actionable && live !== undefined ? executionNote(live) : undefined;
   const effects =
     request.effects === undefined
@@ -519,22 +533,28 @@ function ApprovalCardContent({
             ? { error: phase.error }
             : {})}
         busy={phase.kind === 'loading' && resolution === undefined}
-        {...((action !== undefined && !connectorActionUnread(action)) ||
-        first === undefined ||
-        first.value === ''
-          ? {}
-          : {
+        {...(mailed || raw !== undefined
+          ? {
               preview: (
-                <CardPreview
-                  text={action === undefined ? first.value : visibleInput(first.value)}
-                  mono
-                  maxLines={2}
-                />
+                <>
+                  {mailed ? (
+                    <ConnectorActionDetails
+                      summary={action}
+                      onShowCall={() => setDetailsOpen(true)}
+                    />
+                  ) : null}
+                  {raw === undefined ? null : <CardPreview text={raw} mono maxLines={2} />}
+                </>
               ),
-            })}
+            }
+          : {})}
+        detailsOpen={detailsOpen}
+        onDetails={setDetailsOpen}
         details={
           <>
-            {action === undefined ? null : <ConnectorActionDetails summary={action} full />}
+            {action === undefined || (mailed && !connectorActionFolded(action)) ? null : (
+              <ConnectorActionDetails summary={action} full />
+            )}
             <DetailRow label={t.tool} value={request.toolName} />
             {request.cwd === '' ? null : <DetailRow label={t.workingFolder} value={request.cwd} />}
             {change !== undefined ? (
@@ -560,7 +580,7 @@ function ApprovalCardContent({
           </>
         }
       >
-        {action === undefined ? null : <ConnectorActionDetails summary={action} />}
+        {action === undefined || mailed ? null : <ConnectorActionDetails summary={action} />}
         {request.effects?.changes !== 'irreversible' || effects === undefined ? null : (
           <CardNote testID="approval-effects">{effects}</CardNote>
         )}

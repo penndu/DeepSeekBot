@@ -112,6 +112,7 @@ describe('connector action approvals', () => {
               { key: 'subject', values: ['Renewal'] },
               { key: 'body', values: ['Hi'] },
             ],
+            mail: { other: 0, bodies: [{ parts: [{ text: 'Hi' }] }] },
           },
           {
             service: 'gmail',
