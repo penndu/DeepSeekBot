@@ -835,7 +835,7 @@ export const en = {
   'channelApprovals.unhandledValue': 'Goes to the Bot Owner’s Activity',
   'channelApprovals.preview': 'What members without access see',
   'channelApprovals.legacy':
-    'Once enabled, channel rules apply: {see} can see the content and {decide} can decide; you can adjust them later.',
+    'Channel rules then apply: {see} can see the content and {decide} can decide. Adjustable later.',
   'channelApprovals.legacyState': 'This channel follows the original approval behavior.',
   'channelApprovals.legacySee': 'Only people who can decide',
   'channelApprovals.legacyDecide':

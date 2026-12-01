@@ -850,7 +850,6 @@
       "width: 6px"
     ],
     "packages/client/src/client/host-look-settings.tsx": ["width: 200px"],
-    "packages/client/src/client/host-tabs.tsx": ["outlineOffset: -2px"],
     "packages/client/src/client/human-name-settings.tsx": ["width: 200px"],
     "packages/client/src/client/human-profile-setup.tsx": ["height: 64px", "width: 64px"],
     "packages/client/src/client/internal-tour-styles.ts": [

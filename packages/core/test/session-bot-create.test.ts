@@ -139,7 +139,7 @@ function setup(
       ? {}
       : {
           registerWorkspace: async (path: string) => {
-            const added = await extra.registerWorkspace!(path);
+            const added = await extra.registerWorkspace!(path, human);
             registered.push(added);
             return added;
           },
@@ -154,6 +154,21 @@ function setup(
   );
   return { methods, create: creations.create, lookup: creations.lookup, send, store, grants };
 }
+
+it('previews only the Workspaces used by the requested Sessions', async () => {
+  const { methods, create, store, send } = setup();
+  expect(await methods.sessionWorkspacePaths({ sessionIds: ['a1'] })).toEqual({
+    ok: true,
+    value: { paths: ['/work/app'] },
+  });
+  expect(await methods.sessionWorkspacePaths({ sessionIds: ['b1'] })).toEqual({
+    ok: true,
+    value: { paths: ['/work/docs'] },
+  });
+  expect(create).not.toHaveBeenCalled();
+  expect(store.create).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
 
 it('creates a blank Bot, grants each Session Workspace once and sends one seed message', async () => {
   const { methods, create, send, store } = setup();
@@ -308,7 +323,7 @@ it('creates from Claude Code sessions, adds their folder as a Workspace only whe
   });
   expect(result.ok).toBe(true);
   expect(registerWorkspace).toHaveBeenCalledTimes(1);
-  expect(registerWorkspace).toHaveBeenCalledWith(folder);
+  expect(registerWorkspace).toHaveBeenCalledWith(folder, OWNER_HUMAN_CONTEXT);
   expect(grants.map((grant) => grant.workspaceId).sort()).toEqual(['ws-app', 'ws-new']);
   const body = send.mock.calls[0]![0].body;
   expect(body).toContain('DeepSeek, Claude Code, Codex sessions of mine');
@@ -593,6 +608,6 @@ it('anchors a worktree Session on its main checkout and lists projects with othe
     workspacePaths: [main],
   });
   expect(result.ok).toBe(true);
-  expect(registerWorkspace).toHaveBeenCalledExactlyOnceWith(main);
+  expect(registerWorkspace).toHaveBeenCalledExactlyOnceWith(main, OWNER_HUMAN_CONTEXT);
   expect(grants.map((grant) => grant.workspacePath)).toEqual([main]);
 });

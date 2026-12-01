@@ -7,7 +7,7 @@ import type { ProfileActivity } from '../../bridge/methods.js';
 import type { ChannelActivityToday } from '../../channels/activity-today.js';
 import type { GroupProfileActivity } from '../../channels/profile-activity.js';
 import type { BotAttentionPage, BotAttentionState } from '../../runtime/attention.js';
-import type { BotSourcePolicy } from '../../runtime/source-policy.js';
+import type { BotSourcePolicy } from '../../channels/source-policy.js';
 import type {
   HumanAttentionCategory,
   HumanAttentionPage,
