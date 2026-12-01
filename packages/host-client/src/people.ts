@@ -382,7 +382,7 @@ function isTeamMemberSettings(value: unknown): value is TeamMemberSettings {
   );
 }
 
-function isMemberEnginePolicy(value: unknown): value is WireMemberEnginePolicy {
+export function isMemberEnginePolicy(value: unknown): value is WireMemberEnginePolicy {
   const policy = record(value);
   return (
     policy !== undefined && ['allowed', 'applies', 'blocked'].every((key) => isBoolean(policy[key]))

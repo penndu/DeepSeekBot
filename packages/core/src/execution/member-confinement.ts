@@ -1,6 +1,7 @@
 import { addAbortListener } from 'node:events';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 import type { Context } from '@deepseek-ai/cordis';
 import { SandboxUnavailableError } from '@deepseek-ai/dsh-sandbox';
@@ -142,7 +143,9 @@ export function confineMemberCommand(
   };
 }
 
+const CONFINEMENT_STATUS_WAIT_MS = 10_000;
 const CONFINEMENT_REFRESH_MS = 30_000;
+const CONFINEMENT_MAX_REFRESH_MS = 300_000;
 
 function confinementRank(status: ConfinementStatus): number {
   if (status.enforcement === 'full') return 2;
@@ -168,7 +171,10 @@ export class MemberConfinement {
 
   refresh(signal?: AbortSignal): Promise<void> {
     this.#refreshing ??= Promise.resolve()
-      .then(() => this.probe(signal))
+      .then(() => {
+        signal?.throwIfAborted();
+        return this.probe(signal);
+      })
       .catch((): ConfinementStatus => ({
         enforcement: 'unavailable',
         filesystem: false,
@@ -191,14 +197,62 @@ export class MemberConfinement {
     return this.#refreshing;
   }
 
-  start(): () => void {
-    const controller = new AbortController();
-    const refresh = () => void this.refresh(controller.signal);
-    refresh();
-    const timer = setInterval(refresh, CONFINEMENT_REFRESH_MS).unref();
+  async #refreshInitialStatus(signal?: AbortSignal): Promise<void> {
+    await this.refresh();
+    if (this.#status === undefined && !signal?.aborted) await this.refresh();
+  }
+
+  async waitForStatus(): Promise<void> {
+    if (this.#status !== undefined) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, CONFINEMENT_STATUS_WAIT_MS).unref();
+    });
+    try {
+      await Promise.race([this.#refreshInitialStatus(), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  start(subscribe: (onModeChange: () => void) => () => void): () => void {
+    let active: AbortController | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => {
+      clearTimeout(timer);
+      active?.abort();
+      active = undefined;
+    };
+    const update = () => {
+      if (!this.core.team?.enabled()) {
+        stop();
+        return;
+      }
+      if (active !== undefined || this.#status?.enforcement === 'full') return;
+      const controller = new AbortController();
+      active = controller;
+      const { signal } = controller;
+      let delay = CONFINEMENT_REFRESH_MS;
+      const tick = async () => {
+        const before = this.#status;
+        await this.refresh(signal);
+        if (signal.aborted || this.status()?.enforcement === 'full') return;
+        if (!isDeepStrictEqual(before, this.#status)) delay = CONFINEMENT_REFRESH_MS;
+        timer = setTimeout(() => void tick(), delay).unref();
+        delay = Math.min(delay * 2, CONFINEMENT_MAX_REFRESH_MS);
+      };
+      const pending = this.#refreshing;
+      if (pending === undefined) void tick();
+      else
+        void pending.then(() => {
+          if (!signal.aborted && this.status()?.enforcement !== 'full') return tick();
+        });
+    };
+    const unsubscribe = subscribe(update);
+    update();
     return () => {
-      clearInterval(timer);
-      controller.abort();
+      unsubscribe();
+      stop();
     };
   }
 
@@ -215,7 +269,7 @@ export class MemberConfinement {
     if (result.kind === 'unconfined') return confined;
     signal?.throwIfAborted();
     if (this.#status === undefined) {
-      const refreshing = this.refresh();
+      const refreshing = this.#refreshInitialStatus(signal);
       if (signal === undefined) await refreshing;
       else {
         let listener: ReturnType<typeof addAbortListener> | undefined;

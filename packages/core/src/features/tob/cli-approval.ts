@@ -120,7 +120,7 @@ export async function approveTobCliOperation(options: {
     signal,
   };
   const eachUse =
-    ['member-engine-policy-set', 'private-folder-add', 'private-folder-remove'].includes(command) ||
+    ['private-folder-add', 'private-folder-remove', 'member-engine-policy-set'].includes(command) ||
     (generic && 'explicitApproval' in operation && operation.explicitApproval === true);
   const untrack = channelApproval?.track(
     call,

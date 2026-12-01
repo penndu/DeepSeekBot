@@ -14,6 +14,18 @@ const settingsSchema = z.object({
   default_member_role_id: z.string().nullable(),
 });
 
+export function readActiveMemberCount(database: OperationalDatabaseModulePort): number {
+  return database.read((db) =>
+    Number(
+      db
+        .prepare(
+          "SELECT COUNT(*) AS n FROM humans WHERE status = 'active' AND human_id <> (SELECT owner_human_id FROM team_settings)",
+        )
+        .get()?.n ?? 0,
+    ),
+  );
+}
+
 export function readTeamSettings(database: OperationalDatabaseModulePort) {
   const settings = settingsSchema.parse(
     database.read((db) =>

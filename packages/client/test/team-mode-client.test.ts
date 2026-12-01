@@ -214,6 +214,20 @@ describe('member view of Bot settings', () => {
         isolation: 'enforced',
       }),
     ).not.toContain('data-team-isolation');
+    const render = (isolation: 'trial' | 'enforced', memberEngines: 'allowed' | 'blocked') =>
+      renderTeamSignInPage({
+        language: 'zh',
+        hostName: 'Office',
+        nonce: 'x',
+        isolation,
+        memberEngines,
+      });
+    expect(render('enforced', 'allowed')).toContain(
+      '使用订阅账号（Claude Code、Codex）的 Bot 除外',
+    );
+    expect(render('enforced', 'blocked')).not.toContain('data-team-isolation');
+    expect(render('trial', 'allowed')).toContain('使用订阅账号的 Bot 还能改动这些数据');
+    expect(render('trial', 'blocked')).toBe(render('trial', 'allowed'));
   });
 
   it('reads isolation from teamMode and defaults to trial', () => {

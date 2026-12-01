@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { memoryDsh } from './fixtures/engine-dsh.js';
 import type { CodexTransport } from '../src/engines/codex-engine.js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { engineRouteFetch } from '../src/engines/engine-route.js';
 import { createEngineGateway } from '../src/engines/engine-gateway.js';
@@ -9,6 +9,10 @@ import { EngineHost } from '../src/engines/engine-host.js';
 import { createEngineStore, engineStorePath } from '../src/engines/engine-store.js';
 import { ownerEngineSelection } from './engine-route-fixture.js';
 import { createTempRoot } from './helpers.js';
+import { memberEngineBlockedForBot } from '../src/team/models.js';
+import { cleanup, enabledFixture } from './team-mode-fixtures.js';
+
+afterEach(cleanup);
 
 describe('Orchestrator runner summaries', () => {
   it('reads legacy Session accounts only for the selected engine and the owning Bot', async () => {
@@ -110,6 +114,9 @@ it('updates runner notifications and emits only one title through fake engine tu
   const root = createTempRoot('runner-turn-');
   const dsh = memoryDsh();
   const snapshots: unknown[] = [];
+  const teamFixture = process.platform === 'linux' ? await enabledFixture() : undefined;
+  if (teamFixture)
+    expect(teamFixture.registry.create({ slug: 'ada', displayName: 'Ada' }).ok).toBe(true);
   let plan = 'plus';
   let memberEngineBlocked = false;
   let pauseTurn = false;
@@ -128,7 +135,10 @@ it('updates runner notifications and emits only one title through fake engine tu
       }),
       close: async () => undefined,
     },
-    memberEngineBlocked: () => memberEngineBlocked,
+    memberEngineBlocked: (slug) =>
+      memberEngineBlocked ||
+      (teamFixture !== undefined &&
+        memberEngineBlockedForBot(teamFixture.team, teamFixture.registry.get(slug))),
     changed: () => snapshots.push(host.orchestratorRunner('ada')),
     openCodex: () => {
       const listeners: Array<(message: unknown) => void> = [];
@@ -226,6 +236,16 @@ it('updates runner notifications and emits only one title through fake engine tu
       events.filter((event) => event.type === 'turn/start').map((event) => event.data.turn),
     ).toEqual([1, 2, 3, 4, 5]);
     expect(createEngineStore(engineStorePath(root)).account('ada', 'codex')).toBe('ChatGPT pro');
+    if (teamFixture) {
+      vi.spyOn(teamFixture.registry, 'get').mockReturnValue(undefined);
+      expect(host.describe(request.sessionId)?.state).toBe('idle');
+      await expect(host.runTurn(request)).rejects.toMatchObject({
+        code: 'engine-member-unisolated',
+      });
+      const fresh = { ...request, sessionId: 'unregistered-runner' };
+      await expect(host.runTurn(fresh)).rejects.toMatchObject({ code: 'engine-member-unisolated' });
+      expect(host.describe(fresh.sessionId)).toBeUndefined();
+    }
     host.use('ada', 'orchestrator', undefined);
     expect(snapshots.at(-1)).toBeUndefined();
   } finally {

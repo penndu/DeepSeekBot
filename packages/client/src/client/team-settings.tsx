@@ -7,6 +7,7 @@ import type { BridgeCall } from './bridge.js';
 import { FieldStack, TextField } from './ds/field.js';
 import { FormDialog } from './ds/form-dialog.js';
 import { Note } from './ds/note.js';
+import { IsolationNotes, isolationTexts } from './member-engine-policy.js';
 import { SettingsRow, SettingsRows, SettingsSection } from './ds/settings-row.js';
 import { ink, layer, space, style } from './ds/tobs.stylex.js';
 import type { BotHarnessKey, BotHarnessTranslate } from './locale.js';
@@ -107,6 +108,7 @@ const REFUSAL_COPY: Record<TeamRefusal, BotHarnessKey> = {
   'grant-outside-audience': 'team.error.grantOutsideAudience',
   'role-in-use': 'team.error.roleInUse',
   'model-not-allowed': 'team.error.modelNotAllowed',
+  'engine-member-unisolated': 'engine.memberBlocked',
   'bot-principal-inactive': 'team.error.botPrincipalInactive',
   'bot-principal-required': 'team.error.botPrincipalRequired',
   'bot-principal-channel-denied': 'team.error.botPrincipalChannelDenied',
@@ -182,9 +184,7 @@ export function TeamSection({ call, t, openTeamWorkbench }: TeamSectionProps): R
       <SettingsRows rootRef={mount}>
         <SettingsSection title={t('team.account.title')}>
           <SettingsRow title={view.viewer.displayName} description={t('team.account.memberOf')} />
-          <Note tone={view.isolation === 'trial' ? 'warning' : 'muted'}>
-            {t(view.isolation === 'trial' ? 'team.isolation.trial' : 'team.isolation.enforced')}
-          </Note>
+          <IsolationNotes view={view} t={t} />
           {view.enabled ? <Note>{t('team.private.memberNotice')}</Note> : null}
           {view.enabled && workbench !== undefined ? (
             <SettingsRow
@@ -264,11 +264,7 @@ export function TeamSection({ call, t, openTeamWorkbench }: TeamSectionProps): R
           data={{ 'data-team-row': 'mode' }}
           control={workbench}
         />
-        {view.enabled ? (
-          <Note tone={view.isolation === 'trial' ? 'warning' : 'muted'}>
-            {t(view.isolation === 'trial' ? 'team.isolation.trial' : 'team.isolation.enforced')}
-          </Note>
-        ) : null}
+        {view.enabled ? <IsolationNotes view={view} t={t} /> : null}
         <SettingsRow
           title={t('team.ownerPassword.title')}
           description={t(
@@ -416,14 +412,14 @@ export function InitialPasswordDialog({
   t,
   created,
   urls,
-  isolation,
+  view,
   onDone,
 }: {
   call: BridgeCall;
   t: BotHarnessTranslate;
   created: CreatedMember;
   urls: readonly string[];
-  isolation: 'trial' | 'enforced';
+  view: Pick<TeamModeView, 'isolation' | 'memberEnginePolicy'>;
   onDone(): void;
 }): ReactElement {
   const [copied, setCopied] = useState(false);
@@ -472,7 +468,9 @@ export function InitialPasswordDialog({
         password={created.initialPassword}
         urls={urls}
       />
-      {isolation === 'trial' ? <Note>{t('team.isolation.trial')}</Note> : null}
+      {view.isolation === 'trial' || view.memberEnginePolicy?.blocked !== true ? (
+        <Note>{isolationTexts(view, t)[0]}</Note>
+      ) : null}
     </FormDialog>
   );
 }
