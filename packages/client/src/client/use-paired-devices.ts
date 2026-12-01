@@ -385,18 +385,33 @@ export function usePairedDevices({
     }
   };
 
-  const setLan = async (action: 'enable' | 'disable', proceed = false): Promise<void> => {
+  const setLan = async (
+    action: 'enable' | 'disable',
+    { proceed = false, allowNewPort = false }: { proceed?: boolean; allowNewPort?: boolean } = {},
+  ): Promise<void> => {
     const version = setupVersion.current;
     setBusy('lan');
     setError(false);
     try {
-      await json(
-        await fetch(`${PATH}/lan`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ action, confirm: true }),
-        }),
-      );
+      const response = await fetch(`${PATH}/lan`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action, confirm: true, ...(allowNewPort ? { allowNewPort } : {}) }),
+      });
+      if (response.status === 409) {
+        const failure: unknown = await response.json();
+        if (
+          failure &&
+          typeof failure === 'object' &&
+          'code' in failure &&
+          failure.code === 'lan-port-in-use'
+        ) {
+          await reading.current;
+          await load();
+          return;
+        }
+      }
+      await json(response);
       await reading.current;
       const current = await load();
       if (

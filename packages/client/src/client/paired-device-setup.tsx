@@ -88,6 +88,7 @@ export function renderPairedDeviceSetup({
     setError,
   } = state;
   const quick = quickRoute(snapshot);
+  const lanPortInUse = freshSnapshot && snapshot?.lan?.issue === 'lan-port-in-use';
   const configuredQuick = snapshot?.privateRoutes?.find((route) => route.id === 'quick');
   const readyQuick = snapshot !== undefined && freshSnapshot && quickReady(snapshot);
   const readyConnect =
@@ -274,9 +275,9 @@ export function renderPairedDeviceSetup({
             />
             <StatusBlock
               icon="house"
-              tone="accent"
+              tone={lanPortInUse ? 'warning' : 'accent'}
               title={t(lanReady ? 'connections.methodStatus.ready' : 'devices.lan.panel.offTitle')}
-              body={t('devices.lan.notice')}
+              body={t(lanPortInUse ? 'devices.lan.portInUse' : 'devices.lan.notice')}
               action={
                 <>
                   {lanReady ? (
@@ -294,7 +295,9 @@ export function renderPairedDeviceSetup({
                     size="sm"
                     disabled={!freshSnapshot || busy !== undefined}
                     onClick={() =>
-                      void setLan(snapshot?.lan?.state === 'listening' ? 'disable' : 'enable', true)
+                      void setLan(snapshot?.lan?.state === 'listening' ? 'disable' : 'enable', {
+                        proceed: true,
+                      })
                     }
                   >
                     {t(
@@ -308,6 +311,17 @@ export function renderPairedDeviceSetup({
               data={{ 'data-lan-setup': snapshot?.lan?.state ?? 'off' }}
             >
               <p {...metaProps}>{t('devices.lan.network')}</p>
+              {lanPortInUse ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy !== undefined}
+                  aria-description={t('devices.lan.portInUse')}
+                  onClick={() => void setLan('enable', { proceed: true, allowNewPort: true })}
+                >
+                  {t('devices.lan.useNewPort')}
+                </Button>
+              ) : null}
             </StatusBlock>
             {error ? (
               <StatusBlock

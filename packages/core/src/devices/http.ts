@@ -519,8 +519,26 @@ export function createDevicesHttp(options: {
         return json({ code: 'lan-action-invalid' }, 400);
       if (input['action'] === 'enable' && input['confirm'] !== true)
         return json({ code: 'confirm-required' }, 400);
-      const result = await options.lan[input['action']]();
-      return result.ok ? json(result.status) : json({ code: result.code }, 503);
+      if (
+        input['allowNewPort'] !== undefined &&
+        (input['action'] !== 'enable' || typeof input['allowNewPort'] !== 'boolean')
+      )
+        return json({ code: 'lan-action-invalid' }, 400);
+      const result =
+        input['action'] === 'enable'
+          ? await options.lan.enable({ allowNewPort: input['allowNewPort'] === true })
+          : await options.lan.disable();
+      if (result.ok) return json(result.status);
+      if (result.code === 'lan-port-in-use')
+        return json(
+          {
+            code: result.code,
+            error:
+              'The saved LAN port is in use. Free it and retry, or pass --allow-new-port with --confirm. Phones will need a route update if the port changes.',
+          },
+          409,
+        );
+      return json({ code: result.code }, 503);
     }
     if (request.method === 'POST' && path === `${DEVICES_PATH}/connect` && connect !== undefined) {
       const input = await body(request);
