@@ -391,36 +391,46 @@ describe('Host core internal layers', () => {
     });
   });
 
-  it('initializes from base source, rejects hand-edited growth, and lets --update resync stale local baselines', () => {
-    withCoreFixture(
-      { [database]: upward, [runtime]: '' },
-      (root, write) => {
-        write(database, `${upward}\n${upward}`);
-        expect(checkPackageBoundaries(root, { update: true })).toEqual([
-          expect.stringContaining('database -> runtime total grew from 1 to 2'),
-        ]);
+  it.each([
+    ['English', undefined],
+    ['Chinese', 'zh_CN.UTF-8'],
+  ])(
+    'initializes from base source, rejects hand-edited growth, and lets --update resync stale local baselines (%s git)',
+    (_name, locale) => {
+      if (locale) {
+        vi.stubEnv('LC_ALL', locale);
+        vi.stubEnv('LANGUAGE', 'zh_CN');
+      }
+      withCoreFixture(
+        { [database]: upward, [runtime]: '' },
+        (root, write) => {
+          write(database, `${upward}\n${upward}`);
+          expect(checkPackageBoundaries(root, { update: true })).toEqual([
+            expect.stringContaining('database -> runtime total grew from 1 to 2'),
+          ]);
 
-        const baseline = {
-          ...emptyCoreLayerBaseline,
-          upward: { [database]: { 'database -> runtime': 2 } },
-        };
-        write(coreLayerBaseline, JSON.stringify(baseline));
-        expect(checkPackageBoundaries(root)).toEqual([
-          expect.stringContaining(`${coreLayerBaseline}: Host core upward import`),
-        ]);
+          const baseline = {
+            ...emptyCoreLayerBaseline,
+            upward: { [database]: { 'database -> runtime': 2 } },
+          };
+          write(coreLayerBaseline, JSON.stringify(baseline));
+          expect(checkPackageBoundaries(root)).toEqual([
+            expect.stringContaining(`${coreLayerBaseline}: Host core upward import`),
+          ]);
 
-        write(database, upward);
-        expect(checkPackageBoundaries(root, { update: true })).toEqual([]);
-        expect(JSON.parse(readFileSync(join(root, coreLayerBaseline), 'utf8'))).toEqual({
-          upward: { [database]: { 'database -> runtime': 1 } },
-          feedbackEdges: {},
-          cyclicImports: {},
-        });
-        expect(checkPackageBoundaries(root)).toEqual([]);
-      },
-      null,
-    );
-  });
+          write(database, upward);
+          expect(checkPackageBoundaries(root, { update: true })).toEqual([]);
+          expect(JSON.parse(readFileSync(join(root, coreLayerBaseline), 'utf8'))).toEqual({
+            upward: { [database]: { 'database -> runtime': 1 } },
+            feedbackEdges: {},
+            cyclicImports: {},
+          });
+          expect(checkPackageBoundaries(root)).toEqual([]);
+        },
+        null,
+      );
+    },
+  );
 
   it('ratchets each direction and drops a cycle after one direction disappears', () => {
     const baseline = {
