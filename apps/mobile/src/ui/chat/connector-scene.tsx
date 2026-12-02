@@ -8,7 +8,7 @@ import type {
 } from '@botharness/host-client/shared/connector-scene';
 
 import { useDesignTheme } from '../design/theme';
-import { mailSubject, radius, space } from '../design/tokens';
+import { mailSubject, radius, rowFill, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import { Fact, isolated, Message, Named, type MailFactRow } from './connector-mail';
@@ -46,7 +46,7 @@ export function SceneHead({ mark, children }: { mark: ReactNode; children: React
       }}
     >
       {mark}
-      <View style={theme.largeText ? { gap: space.x1 } : { flex: 1, gap: space.x1 }}>
+      <View style={theme.largeText ? { gap: space.x1 } : { ...rowFill, gap: space.x1 }}>
         {children}
       </View>
     </View>

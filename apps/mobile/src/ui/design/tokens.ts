@@ -211,6 +211,8 @@ export const conversationType = {
 
 export const mailSubject = { fontSize: 20, lineHeight: 26 } as const;
 
+export const rowFill = { flexGrow: 1, flexShrink: 1, flexBasis: 0 } as const;
+
 export const TYPE_ROLES = [
   'meta',
   'label',

@@ -94,3 +94,5 @@ Effect declarations label cards; they do not require approval. With Full Access,
 ## Request scenes (#5902)
 
 Ask for `skills add <url> --bot <slug> --review <id> --confirm`: the card names the Skill, its source, files, scripts, findings and who gets it, with **View the full call**. With Browser Access on and no Session authority, ask for `browser_open`: the card shows an address bar with the real host, the Browser Target and profile, and that Allow once covers the Session. `browser_click` shows the general card with the browser.
+
+On Android, at the default and the largest font size, a long host and path in the address bar and a long sender line on an email card wrap inside the card in chat, Activity and the approval screen; none is cut off at the card's right edge (#6067).
