@@ -538,6 +538,9 @@ it.each(['phone-entry', 'control-rail', 'existing-route'] as const)(
     );
     expect(host.querySelector('[data-pair-qr]')).toBeNull();
     expect(posts).toEqual([]);
+    const ready = host.querySelector('[data-phone-app-guide] > [data-phone-app-ready]');
+    expect(ready?.textContent).toBe(t('connections.phoneApp.ready'));
+    expect(ready?.lastElementChild?.tagName.toLowerCase()).toBe('svg');
     await click(t('connections.phoneApp.ready'));
     expect(host.querySelector('[data-phone-app-guide]')).toBeNull();
     if (entry === 'existing-route') {
