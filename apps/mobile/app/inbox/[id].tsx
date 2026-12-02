@@ -125,7 +125,11 @@ export default function InboxItemScreen() {
     () => ({ id: params.id, botSlug: params.botSlug }),
     [params.id, params.botSlug],
   );
-  const title = t.kind[params.kind] ?? t.otherKind;
+  const [asked, setAsked] = useState<string>();
+  const title =
+    params.kind === 'tool-approval' && asked !== undefined
+      ? asked
+      : (t.kind[params.kind] ?? t.otherKind);
   const fallback = (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
       <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '700' }}>{botName}</Text>
@@ -159,6 +163,7 @@ export default function InboxItemScreen() {
         {...(preset === undefined ? {} : { preset })}
         listed={listed}
         handled={handled}
+        onTitle={setAsked}
       />
     );
   else if (params.kind === 'user-question' && questionPort !== undefined)

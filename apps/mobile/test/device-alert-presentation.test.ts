@@ -165,3 +165,16 @@ describe('device alert presentation', () => {
     expect(banners.getSnapshot()).toBeUndefined();
   });
 });
+
+it('says what an approval asks for instead of a bare approval line', async () => {
+  const { owner, snapshots } = fixture();
+  await owner.update({
+    ...input,
+    approvalAsk: (summary) => (summary === 'Approve: bash' ? 'Run this command' : undefined),
+    items: [
+      { ...item('tool-approval', 'shell'), summary: 'Approve: bash' },
+      { ...item('tool-approval', 'unknown'), summary: 'something else' },
+    ],
+  });
+  expect(snapshots[0]!.alerts.map((alert) => alert.body)).toEqual(['Run this command', 'Approval']);
+});

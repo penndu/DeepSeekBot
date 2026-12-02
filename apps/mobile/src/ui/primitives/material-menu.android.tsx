@@ -18,6 +18,7 @@ import {
   width,
 } from '@expo/ui/jetpack-compose/modifiers';
 import { useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import { View } from 'react-native';
 
 import { useDesignTheme } from '../design/theme';
 import { materialMenu } from '../design/tokens';
@@ -54,6 +55,20 @@ type CheckableProps = PrimitiveBaseProps & {
 
 const Checkable = expressiveView<CheckableProps>('ExpressiveCheckableMenuItemView');
 
+function Glyph({ children }: { children: ReactElement }) {
+  return (
+    <RNHostView matchContents>
+      <View
+        testID="menu-glyph"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        {children}
+      </View>
+    </RNHostView>
+  );
+}
+
 function SubmenuItem({
   item,
   submenu,
@@ -82,17 +97,17 @@ function SubmenuItem({
         </DropdownMenuItem.Text>
         {item.icon === undefined ? null : (
           <DropdownMenuItem.LeadingIcon>
-            <RNHostView matchContents>{item.icon}</RNHostView>
+            <Glyph>{item.icon}</Glyph>
           </DropdownMenuItem.LeadingIcon>
         )}
         <DropdownMenuItem.TrailingIcon>
-          <RNHostView matchContents>
+          <Glyph>
             <SystemSymbol
               name={{ ios: 'chevron.right', android: 'chevron_right' }}
               color={theme.color.muted}
               size={materialMenu.iconSize}
             />
-          </RNHostView>
+          </Glyph>
         </DropdownMenuItem.TrailingIcon>
       </DropdownMenuItem>
       <DropdownMenuPopup
@@ -189,20 +204,19 @@ export function MaterialMenuGroup({
           semantics({ contentDescription: item.accessibilityLabel ?? item.label }),
         ];
         const label = <Text style={{ typography: 'labelLarge' }}>{item.label}</Text>;
-        const icon =
-          item.icon === undefined ? null : <RNHostView matchContents>{item.icon}</RNHostView>;
+        const icon = item.icon === undefined ? null : <Glyph>{item.icon}</Glyph>;
         if (item.submenu !== undefined)
           return (
             <SubmenuItem key={item.key} item={item} submenu={item.submenu} position={position} />
           );
         const mark = (
-          <RNHostView matchContents>
+          <Glyph>
             <SystemSymbol
               name={{ ios: 'checkmark', android: 'check' }}
               color={theme.tone.special.ink}
               size={materialMenu.iconSize}
             />
-          </RNHostView>
+          </Glyph>
         );
         if (item.checked !== undefined && Checkable !== undefined)
           return (

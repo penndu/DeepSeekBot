@@ -75,7 +75,7 @@ export function ApprovalPresetPicker({
             >
               <ComposeText
                 color={theme.color.muted}
-                style={{ typography: 'bodySmall' }}
+                style={{ typography: 'bodySmall', lineBreak: 'heading' }}
                 modifiers={[
                   fillMaxWidth(),
                   testID('approval-preset-note'),
@@ -140,7 +140,7 @@ export function ApprovalPresetPicker({
       >
         <Text
           variant="meta"
-          numberOfLines={1}
+          numberOfLines={theme.largeText ? undefined : 1}
           style={{
             flexShrink: 1,
             color: theme.tone.selected.ink,

@@ -51,15 +51,23 @@ export function createAlertBanners(hidden: (alert: LocalApprovalAlert) => boolea
   let store: SeenBannerStore | undefined;
   const key = (alert: LocalApprovalAlert) => JSON.stringify([alert.data.hostId, alert.data.itemId]);
   const note = (alert: LocalApprovalAlert) => {
-    const id = key(alert);
-    if (seen.includes(id)) return;
-    seen = [...seen, id].slice(-SEEN_LIMIT);
+    const ids = [
+      key(alert),
+      ...(alert.members ?? []).map((item) => JSON.stringify([alert.data.hostId, item])),
+    ].filter((id) => !seen.includes(id));
+    if (ids.length === 0) return;
+    seen = [...seen, ...ids].slice(-SEEN_LIMIT);
     try {
       store?.write(seen);
     } catch {}
   };
+  const seenBefore = (alert: LocalApprovalAlert) =>
+    earlier.has(key(alert)) ||
+    (alert.members !== undefined &&
+      alert.members.length > 0 &&
+      alert.members.every((item) => earlier.has(JSON.stringify([alert.data.hostId, item]))));
   const blocked = (alert: LocalApprovalAlert) => {
-    if (dismissed.has(key(alert)) || earlier.has(key(alert))) return true;
+    if (dismissed.has(key(alert)) || seenBefore(alert)) return true;
     if (!hidden(alert)) return false;
     note(alert);
     return true;
@@ -167,4 +175,7 @@ export function createAlertBanners(hidden: (alert: LocalApprovalAlert) => boolea
   };
 }
 
-export const alertBanners = createAlertBanners((alert) => attentionFocus.shows(alert.data));
+export const focusedAlert = (alert: LocalApprovalAlert): boolean =>
+  attentionFocus.shows(alert.data) || attentionFocus.showsAll(alert.data.hostId, alert.members);
+
+export const alertBanners = createAlertBanners(focusedAlert);

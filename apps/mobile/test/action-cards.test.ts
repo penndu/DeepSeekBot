@@ -244,6 +244,22 @@ describe('Tool approval card in the DM', () => {
     },
   );
 
+  it('shows the effect line of an irreversible request once with Details open', async () => {
+    const fake = host();
+    const timeline = approvalTimeline(true) as {
+      value: { page: { entries: Array<{ toolApprovalRequest: Record<string, unknown> }> } };
+    };
+    timeline.value.page.entries[0]!.toolApprovalRequest['effects'] = {
+      changes: 'irreversible',
+      reach: 'external',
+      personalData: true,
+    };
+    fake.answers.set('channelTimeline', () => timeline);
+    const view = await render(card(connect(fake)));
+    await press(button(view, t.details));
+    expect(view.textContent?.split('Irreversible')).toHaveLength(2);
+  });
+
   it.each(['allowed-once', 'allowed-always-tool', 'rejected'] as const)(
     'keeps the opened full card and selected disabled choice after %s',
     async (outcome) => {

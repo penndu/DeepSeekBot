@@ -36,6 +36,7 @@ function Toggle({ open, onPress }: { open: boolean; onPress(): void }) {
   const node = useRef<ViewInstance>(null);
   const target = useContext(RevealContext);
   const label = open ? t.action.mail.collapse : t.action.mail.expand;
+  const slop = Math.max(0, (theme.touch - theme.type.meta.line * theme.fontScale) / 2);
   const press = () => {
     onPress();
     if (!open || target === undefined) return;
@@ -55,12 +56,12 @@ function Toggle({ open, onPress }: { open: boolean; onPress(): void }) {
       accessibilityLabel={label}
       accessibilityState={{ expanded: open }}
       onPress={press}
+      hitSlop={{ top: slop, bottom: slop }}
       style={({ pressed }) => ({
         alignSelf: 'flex-start',
         flexDirection: 'row',
         alignItems: 'center',
         gap: space.x2,
-        minHeight: theme.touch,
         opacity: pressed ? 0.6 : 1,
       })}
     >

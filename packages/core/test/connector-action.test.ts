@@ -157,6 +157,35 @@ describe('Composio action summaries', () => {
     expect(JSON.stringify(summary)).not.toContain('only reads mail');
   });
 
+  it('shows a document’s title and text and a sheet’s range and rows', () => {
+    const rows = Array.from({ length: 22 }, (_, index) => [
+      `Task ${index}`,
+      index,
+      index % 2 === 0,
+    ]);
+    const summary = composio([
+      {
+        tool_slug: 'GOOGLEDOCS_CREATE_DOCUMENT',
+        arguments: { title: 'QA launch notes', text: 'Launch on Friday.\nShip the phone build.' },
+      },
+      {
+        tool_slug: 'GOOGLESHEETS_VALUES_UPDATE',
+        arguments: { spreadsheet_id: 'sheet-1', range: 'Plan!A1:C22', values: rows },
+      },
+    ]);
+    expect(values(summary, 'title')?.values).toEqual(['QA launch notes']);
+    expect(values(summary, 'text')?.values).toEqual(['Launch on Friday.\nShip the phone build.']);
+    expect(summary?.actions[0]?.otherKeys).toBeUndefined();
+    expect(values(summary, 'range', 1)?.values).toEqual(['Plan!A1:C22']);
+    expect(values(summary, 'values', 1)?.values.slice(0, 2)).toEqual([
+      'Task 0 | 0 | true',
+      'Task 1 | 1 | false',
+    ]);
+    expect(values(summary, 'values', 1)?.values).toHaveLength(20);
+    expect(values(summary, 'values', 1)?.omitted).toBe(2);
+    expect(summary?.actions[1]?.otherKeys).toEqual(['spreadsheet_id']);
+  });
+
   it('shows an account only when every selector agrees on one granted account', () => {
     const pick = (
       args: Record<string, unknown>,

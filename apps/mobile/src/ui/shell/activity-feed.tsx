@@ -44,6 +44,7 @@ import {
   clearAllAttention,
   markAllAttentionRead,
 } from '@botharness/host-client/attention-actions';
+import { attentionFocus } from '../../host/attention-focus';
 import { useFocusedSnapshot } from '../../host/use-focused-snapshot';
 import { AvatarSlot, CONVERSATION_AVATAR, CONVERSATION_RING } from '../chat/avatar-slot';
 import { shortTime } from '../chat/conversations';
@@ -375,7 +376,13 @@ function Post({
         ) : item.kind === 'tool-approval' ? (
           <ApprovalCard {...askedBy(client, botSlug, localName, ports)} wide onSettled={settled} />
         ) : (
-          <QuestionCard port={ports.question} botName={name} wide onSettled={settled} />
+          <QuestionCard
+            port={ports.question}
+            botName={localName}
+            wide
+            expandInput
+            onSettled={settled}
+          />
         )}
       </View>
     </SwipeRow>
@@ -400,6 +407,7 @@ type ActivityFeedProps = {
 
 export const ActivityFeed = memo(function ActivityFeed(props: ActivityFeedProps) {
   const focused = useIsFocused();
+  useLayoutEffect(() => (focused ? attentionFocus.holdRequests() : undefined), [focused]);
   const { botSlugs, channels = [], bot } = props;
   const theme = useDesignTheme();
   const toolbar = useRef<ActivityToolbarHandle>(null);
