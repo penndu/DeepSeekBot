@@ -4,6 +4,8 @@
 
 - `packages/core/src/features/models/plugin.ts`
 - `packages/core/src/engines/{engine-context,engine-host,engine-store}.ts`
+- `packages/core/src/cli/cli-agent-file.ts`
+- `packages/core/src/features/tob/cli-file-transport.ts`
 - `packages/core/src/runtime/{session-model-choices,session-transcript,turn-targets}.ts`
 - `packages/client/src/client/session-model-*.tsx`
 - `apps/mobile/src/ui/chat/turn-model-switch.tsx`
@@ -57,6 +59,8 @@ On an isolated, signed-in Host running the change, create a disposable Bot with 
 ## Managed CLI from the engine shell
 
 On a local isolated Host with a signed-in subscription, give the Tob Orchestrator a Windows PowerShell or POSIX Shell command such as `deepseekbot group-create "CLI probe" --operation-key engine-cli-probe-001` in its Human DM. Approve the engine's Shell request if it asks. Confirm that the DM then has a `deepseekbot group-create` operation approval and that the Group is absent before the decision. Allow it once, check the Group's canonical record via CLI and correlate it to the original Shell call in the Session transcript. Run with a fresh key for each engine. Without a subscription, run `pnpm exec vitest run --maxWorkers=1 packages/core/test/engine-cli-shell.test.ts` for the engine launch and broker boundary.
+
+On Linux with Codex, set the Tob chat mode to `workspace-write`. In the same Shell call, run `deepseekbot settings botharness-client` before the group write. Check that the read returns settings, the write waits for the Tobs card, and the Group appears after **Allow once**. Save the read and write results and the native Codex rollout's applied policy with `network_access: false`.
 
 With the same engine Session open, revoke the management grant and run `deepseekbot capabilities` in the Bot's Human DM. Restore the grant and repeat the command in that Session. Expect a refusal before the grant is restored and success afterward. The retired Claude subagent regression is in `packages/core/test/engine-subagents.test.ts`.
 - Phone Session header (#4559): open an engine Session on iOS and Android. The line under the title shows the computer, the folder and `session-header-engine` with the engine and plan ("Codex · Pro"), never an email or account id; a DSH Session shows no engine text. The title's accessibility label and the title menu header end with the same text.

@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { Context } from '@deepseek-ai/cordis';
 import { Session, SessionId } from '@deepseek-ai/dsh-session';
 import { expect, it, vi } from 'vitest';
+import { runAgentCli } from '../src/cli/cli-agent.js';
 import { claudeQueryOptions } from '../src/engines/claude-engine.js';
 import { codexProcessSpec } from '../src/engines/codex-engine.js';
 import { EngineCliScope, redactEngineCliOutput } from '../src/engines/engine-cli-scope.js';
@@ -183,6 +184,25 @@ it('redacts the broker lease and endpoint from approval reasons while keeping th
   expect(event).toMatchObject({ summary: 'Check [redacted] or [redacted] at [scoped-cli]', input });
 });
 
+it('uses the actual multiline Shell command to bind a Linux Codex broker request', () => {
+  const session = Session.create(SessionId('codex-multiline'));
+  const scope = new EngineCliScope(session, new AbortController().signal, true);
+  const call = {
+    kind: 'tool-call' as const,
+    callId: 'multiline',
+    name: 'shell',
+    arguments: JSON.stringify({ command: 'printf "read"\ndeepseekbot settings botharness-client' }),
+  };
+  scope.observe({ kind: 'subagent-step', subagentId: 'child', step: call });
+  expect(scope.capture(call.callId)).toBeUndefined();
+  scope.observe(call);
+  const captured = scope.capture(call.callId);
+  expect(captured).toMatchObject({ callId: call.callId, session });
+  scope.observe({ kind: 'tool-result', callId: call.callId, text: '', isError: false });
+  expect(captured?.signal.aborted).toBe(true);
+  expect(scope.capture(call.callId)).toBeUndefined();
+});
+
 it('redacts the broker lease and endpoint from subagent titles and prompts', () => {
   const broker = { token: 'lease-fixture', endpoint: 'http://127.0.0.1:1234' };
   const start = (prompt?: string) =>
@@ -254,33 +274,42 @@ it('applies management grant changes to a broker that is already open', async ()
       sessionId: session.id,
       role: 'orchestrator',
       mode: 'workspace-write',
+      cwd: createTempRoot('engine-cli-workspace-'),
       capture: (id) => (id === callId ? { session, callId, signal } : undefined),
     });
     try {
       const broker = live.env.broker;
       expect(broker).toBeDefined();
       if (!broker) throw new Error('Expected an engine CLI broker');
-      const invoke = async () =>
-        (
-          await fetch(broker.endpoint + '/invoke', {
-            method: 'POST',
-            headers: {
-              authorization: 'Bearer ' + broker.token,
-              'content-type': 'application/json',
-              [TOB_CLI_SHELL_CALL_HEADER]: callId,
+      expect(new URL(broker.endpoint).protocol).toBe(
+        process.platform === 'linux' ? 'file:' : 'http:',
+      );
+      const invoke = () =>
+        runAgentCli(
+          'capabilities',
+          [],
+          { timeout: '5' },
+          {
+            env: {
+              DEEPSEEKBOT_AGENT_ENDPOINT: broker.endpoint,
+              DEEPSEEKBOT_AGENT_TOKEN: broker.token,
+              DEEPSEEKBOT_AGENT_CALL_ID: callId,
             },
-            body: JSON.stringify({ command: 'capabilities', args: {} }),
-          })
-        ).json();
-      const denied = { ok: false, error: { code: 'tob-authority-required' } };
-      expect(await invoke()).toMatchObject(denied);
+            stdout: vi.fn(),
+            stderr: vi.fn(),
+          },
+          [],
+        );
+      const denied = { code: 'tob-authority-required' };
+      const capabilities = { scope: 'global', ns: 'botharness-client' };
+      await expect(invoke()).rejects.toMatchObject(denied);
       core.tob.setManagementGrant(OWNER_HUMAN_CONTEXT, 'ada', 'manage-app', true);
-      expect(await invoke()).toMatchObject({ ok: true });
+      await expect(invoke()).resolves.toMatchObject(capabilities);
       expect(nativeAuthority).toHaveBeenCalledTimes(1);
       core.tob.setManagementGrant(OWNER_HUMAN_CONTEXT, 'ada', 'manage-app', false);
-      expect(await invoke()).toMatchObject(denied);
+      await expect(invoke()).rejects.toMatchObject(denied);
       core.tob.setManagementGrant(OWNER_HUMAN_CONTEXT, 'ada', 'manage-app', true);
-      expect(await invoke()).toMatchObject({ ok: true });
+      await expect(invoke()).resolves.toMatchObject(capabilities);
     } finally {
       await live.close();
     }
