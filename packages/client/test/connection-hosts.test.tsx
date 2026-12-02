@@ -14,11 +14,18 @@ import {
 } from '../src/client/environment-settings-source.js';
 import { createRemoteHosts, REMOTE_HOSTS_STORAGE_KEY } from '../src/client/remote-hosts.js';
 import { zhTranslate as t } from '../src/client/locale.js';
+import { DEFAULT_HOST_LOOK, type HostLook } from '@botharness/host-client/ui/design/host-look';
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
   ...(await import('./primitive-mocks.js')).shellPrimitives(),
 
   relativeTime: () => ({ unit: 'minute', n: 1 }),
+}));
+const looks = new Map<string, HostLook>();
+vi.mock('../src/client/host-looks.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/client/host-looks.js')>()),
+  useHostLook: (hostId: string | undefined) =>
+    (hostId === undefined ? undefined : looks.get(hostId)) ?? DEFAULT_HOST_LOOK,
 }));
 vi.mock('../src/client/remote-hosts.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/client/remote-hosts.js')>()),
@@ -93,6 +100,8 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  looks.clear();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 const click = async (label: string) =>
@@ -580,3 +589,69 @@ it.each(['unreachable', 'unconfirmed'] as const)(
     );
   },
 );
+
+it.each([
+  [false, '当前浏览器', '从此浏览器移除'],
+  [true, '此应用', '从此应用移除'],
+])(
+  'names its own grant for the client shell (installed Desktop app: %s)',
+  async (desktop, own, remove) => {
+    if (desktop) vi.stubGlobal('dshDesktop', { protocolVersion: 1 });
+    api.mockImplementation(async () => ({
+      status: 200,
+      body: {
+        host: { id: 'target', name: 'Studio' },
+        devices: [
+          { id: 'browser', name: 'Own grant' },
+          { id: 'phone', name: 'Test phone' },
+        ],
+      },
+    }));
+    await open();
+    const devices = [...document.querySelectorAll('ul')].find(
+      (list) => list.getAttribute('aria-label') === t('devices.list.title'),
+    );
+    expect(devices?.textContent).toContain('Own grant');
+    expect(devices?.textContent).toContain(own);
+    expect(devices?.textContent?.includes('浏览器')).toBe(!desktop);
+    expect(
+      [...document.body.querySelectorAll('button')].map((button) => button.textContent),
+    ).toContain(remove);
+    await click(remove);
+    const dialog = document.body.querySelector('[role="dialog"]')?.textContent ?? '';
+    expect(dialog.includes('浏览器')).toBe(!desktop);
+    await click(t('common.cancel'));
+  },
+);
+
+it('shows the Host look chosen for a paired computer on its grouped row', async () => {
+  looks.set('target', { icon: { kind: 'emoji', emoji: '🧪' } });
+  await act(async () => root.render(<ConnectionHosts t={t} />));
+  const row = document.body.querySelector('[data-connection-host="target"]');
+  expect(row?.textContent).toContain('🧪');
+});
+
+it('shows a busy state while a route check runs and its result when done', async () => {
+  const client = sources.client('target')!;
+  const checks: ((verified: boolean) => void)[] = [];
+  const testRoute = vi.spyOn(client as Required<HostClient>, 'testRoute');
+  testRoute.mockImplementation(() => new Promise<boolean>((resolve) => checks.push(resolve)));
+  await open();
+  await click(t('connections.hosts.testRoute'));
+  const button = [...document.body.querySelectorAll('button')].find(
+    (node) => node.textContent === t('privateTunnel.routes.verifying'),
+  );
+  expect(button?.getAttribute('aria-busy')).toBe('true');
+  expect(button?.disabled).toBe(true);
+  await act(async () => checks[0]!(true));
+  const status = () => document.body.querySelector('[data-route-check]');
+  expect(status()?.textContent).toBe(
+    t('connections.hosts.testResult', {
+      route: 'http://127.0.0.1:47001',
+      status: t('connections.hosts.verified'),
+    }),
+  );
+  testRoute.mockRejectedValueOnce(new Error('offline'));
+  await click(t('connections.hosts.testRoute'));
+  expect(status()?.textContent).toContain(t('connections.hosts.testFailed'));
+});

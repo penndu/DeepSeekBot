@@ -28,6 +28,8 @@ import { Note } from './ds/note.js';
 import { ConfirmDialog } from './ds/form-dialog.js';
 import { Select } from './ds/select.js';
 import { useHostLook } from './host-looks.js';
+import { HostGlyph } from './host-glyph.js';
+import { telemetrySurface } from './telemetry-surface.js';
 import {
   isLanRoute,
   isTailscaleRoute,
@@ -42,6 +44,37 @@ function routeLabel(route: string, t: BotHarnessTranslate) {
   if (isTailscaleRoute(route)) return 'Tailscale';
   if (isConnectRoute(route)) return 'Tobs Connect';
   return t(isLoopbackRoute(route) ? 'connections.hosts.loopback' : 'connections.hosts.private');
+}
+
+const APP_COPY = {
+  'connections.hosts.thisClient': 'connections.hosts.thisApp',
+  'connections.hosts.remove': 'connections.hosts.removeApp',
+  'connections.hosts.removeHint': 'connections.hosts.removeAppHint',
+  'connections.hosts.removeOfflineHint': 'connections.hosts.removeAppOfflineHint',
+  'connections.hosts.removeUnconfirmed': 'connections.hosts.removeAppUnconfirmed',
+  'connections.hosts.preferenceScope': 'connections.hosts.preferenceAppScope',
+  'connections.remote.revokeSelfHint': 'connections.remote.revokeSelfAppHint',
+} as const;
+
+function clientCopy<K extends keyof typeof APP_COPY>(key: K): K | (typeof APP_COPY)[K] {
+  return telemetrySurface() === 'desktop_app' ? APP_COPY[key] : key;
+}
+
+type RouteCheck =
+  | { route: string; state: 'checking' }
+  | { route: string; state: 'done'; verified: boolean; reason?: string }
+  | { route: string; state: 'failed' };
+
+function routeCheckStatus(check: RouteCheck, t: BotHarnessTranslate) {
+  if (check.state === 'failed') return t('connections.hosts.testFailed');
+  if (check.state === 'checking') return t('privateTunnel.routes.verifying');
+  return t(
+    check.verified
+      ? 'connections.hosts.verified'
+      : check.reason === 'timeout'
+        ? 'connections.hosts.routeTimeout'
+        : 'connections.hosts.unreachable',
+  );
 }
 
 export function HostDetails({
@@ -97,6 +130,7 @@ function HostDetailsSession({
   const [handover, setHandover] = useState('');
   const [unknown, setUnknown] = useState(false);
   const [lockUnavailable, setLockUnavailable] = useState(false);
+  const [check, setCheck] = useState<RouteCheck>();
   const live = useRef(false);
   const abort = useRef<AbortController>();
   const source = remoteHosts();
@@ -199,6 +233,27 @@ function HostDetailsSession({
       if (live.current) setBusy(false);
     }
   };
+  const testRoute = async (route: string) => {
+    if (busy) return;
+    setBusy(true);
+    setCheck({ route, state: 'checking' });
+    try {
+      const result = await run({ action: 'test-route', route });
+      if (live.current)
+        setCheck({
+          route,
+          state: 'done',
+          verified: 'verified' in result && result.verified === true,
+          ...('reason' in result && typeof result.reason === 'string'
+            ? { reason: result.reason }
+            : {}),
+        });
+    } catch {
+      if (live.current) setCheck({ route, state: 'failed' });
+    } finally {
+      if (live.current) setBusy(false);
+    }
+  };
   const observed = observedHost(remote);
   const orderRoutes = (routes: string[]) =>
     perform({ action: 'order-routes', routes, confirm: true });
@@ -237,7 +292,7 @@ function HostDetailsSession({
             title={t('connections.hosts.preference')}
             info={{
               label: t('connections.hosts.preference'),
-              text: t('connections.hosts.preferenceScope'),
+              text: t(clientCopy('connections.hosts.preferenceScope')),
             }}
             detail={
               observed.customRouteOrder ||
@@ -348,9 +403,18 @@ function HostDetailsSession({
                     variant="outline"
                     size="sm"
                     disabled={busy}
-                    onClick={() => void perform({ action: 'test-route', route: route.address })}
+                    aria-busy={
+                      check?.route === route.address && check.state === 'checking'
+                        ? true
+                        : undefined
+                    }
+                    onClick={() => void testRoute(route.address)}
                   >
-                    {t('connections.hosts.testRoute')}
+                    {t(
+                      check?.route === route.address && check.state === 'checking'
+                        ? 'privateTunnel.routes.verifying'
+                        : 'connections.hosts.testRoute',
+                    )}
                   </Button>
                 </>
               }
@@ -401,6 +465,24 @@ function HostDetailsSession({
             />
           ))}
         </ListCard>
+        <div role="status" data-route-check={check?.state}>
+          {check === undefined ? null : (
+            <Note
+              tone={
+                check.state === 'checking'
+                  ? 'muted'
+                  : check.state === 'done' && check.verified
+                    ? 'success'
+                    : 'warning'
+              }
+            >
+              {t('connections.hosts.testResult', {
+                route: check.route,
+                status: routeCheckStatus(check, t),
+              })}
+            </Note>
+          )}
+        </div>
       </SettingsSection>
       {unknown || remote.host.pendingConnection ? (
         <>
@@ -446,7 +528,9 @@ function HostDetailsSession({
                   key={device.id}
                   leading={<Icon name={device.current ? 'monitor' : 'shield'} />}
                   title={device.name}
-                  summary={device.current ? t('connections.hosts.thisClient') : undefined}
+                  summary={
+                    device.current ? t(clientCopy('connections.hosts.thisClient')) : undefined
+                  }
                   trailing={
                     <Button
                       variant="outline"
@@ -502,7 +586,7 @@ function HostDetailsSession({
           disabled={busy}
           onClick={() => void prepare({ action: 'forget-host', label: name })}
         >
-          {t(member ? 'environment.signOut' : 'connections.hosts.remove')}
+          {t(member ? 'environment.signOut' : clientCopy('connections.hosts.remove'))}
         </Button>
       </SettingsSection>
       {confirm ? (
@@ -524,11 +608,11 @@ function HostDetailsSession({
               ? member
                 ? 'environment.signOut.description'
                 : remote.snapshot.connection.status === 'connected'
-                  ? 'connections.hosts.removeHint'
-                  : 'connections.hosts.removeOfflineHint'
+                  ? clientCopy('connections.hosts.removeHint')
+                  : clientCopy('connections.hosts.removeOfflineHint')
               : plan?.disconnects
                 ? confirm.action === 'revoke-device'
-                  ? 'connections.remote.revokeSelfHint'
+                  ? clientCopy('connections.remote.revokeSelfHint')
                   : 'connections.remote.disconnectHint'
                 : 'connections.hosts.targetHint',
             { name },
@@ -538,7 +622,7 @@ function HostDetailsSession({
             confirm.action === 'forget-host'
               ? member
                 ? 'environment.signOut'
-                : 'connections.hosts.remove'
+                : clientCopy('connections.hosts.remove')
               : confirm.action === 'revoke-device'
                 ? 'connections.hosts.revoke'
                 : confirm.action === 'sign-out'
@@ -605,11 +689,12 @@ function HostRow({
   open: boolean;
   onToggle(): void;
 }) {
-  const name = shownHostName(useHostLook(remote.host.hostId), remote.host.hostName);
+  const look = useHostLook(remote.host.hostId);
+  const name = shownHostName(look, remote.host.hostName);
   return (
     <StatusDisclosure
       key={remote.host.hostId}
-      icon="monitor"
+      icon={<HostGlyph look={look} size={18} />}
       title={name}
       hint={`${t(remote.snapshot.connection.status === 'connected' ? 'connections.hosts.current' : remote.snapshot.connection.status === 'unreachable' ? 'connections.hosts.unreachable' : remote.snapshot.connection.status === 'refused' ? 'connections.hosts.refused' : 'connections.hosts.unchecked')} · ${routeLabel(observedHost(remote).currentRoute, t)}`}
       open={open}
@@ -705,7 +790,7 @@ export function ConnectionHosts({ t }: { t: BotHarnessTranslate }) {
       <div role="status">
         {unconfirmed === undefined ? null : (
           <Note tone="warning">
-            {t('connections.hosts.removeUnconfirmed', { name: unconfirmed })}
+            {t(clientCopy('connections.hosts.removeUnconfirmed'), { name: unconfirmed })}
           </Note>
         )}
       </div>
