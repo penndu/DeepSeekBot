@@ -10,6 +10,7 @@ import {
   threadIds,
 } from './codex-subagent-wire.js';
 import { engineLaunch } from './engine-launch.js';
+import { ENGINE_PROCESS_GROUP, ownEngineProcessGroup } from './engine-process-group.js';
 import { quotaEmail, quotaTime, quotaWindow, type ProviderQuota } from './engine-quota.js';
 
 import {
@@ -88,10 +89,12 @@ export function spawnCodexTransport(options: CodexProcessOptions): CodexTranspor
     cwd: options.cwd,
     env: spec.env,
     stdio: ['pipe', 'pipe', 'pipe'],
+    detached: ENGINE_PROCESS_GROUP,
     ...(target.windowsVerbatimArguments === true ? { windowsVerbatimArguments: true } : {}),
     shell: false,
     windowsHide: true,
   });
+  ownEngineProcessGroup(child);
   const listeners: Array<(message: unknown) => void> = [];
   const exits: Array<(detail: string) => void> = [];
   let stderr = '';
