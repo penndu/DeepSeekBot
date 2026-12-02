@@ -33,9 +33,8 @@ function writerModule(file) {
 }
 
 function gitOptions(root) {
-  // Git translates its messages; readAtBase reads stderr, so force English.
-  const env = { ...process.env, LC_ALL: 'C', LANGUAGE: '' };
-  return { cwd: root, encoding: 'utf8', windowsHide: true, shell: false, env };
+  const untranslatedGitEnv = { ...process.env, LC_ALL: 'C', LANGUAGE: '' };
+  return { cwd: root, encoding: 'utf8', windowsHide: true, shell: false, env: untranslatedGitEnv };
 }
 
 function scanSources(sources, owners) {
