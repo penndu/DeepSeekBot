@@ -267,9 +267,9 @@ const cardOf = (request: ReturnType<typeof mailRequest>) =>
 
 it('shows an email as it reads, before the other fields and the buttons', async () => {
   const view = await cardOf(mailRequest(mail));
-  const text = (view.textContent ?? '').replaceAll('​', '');
+  const text = view.textContent ?? '';
   expect(view.querySelector('[data-testid="mail-account"]')?.textContent).toBe(
-    `${t.action.mail.account} work@​northwind.​example`,
+    `${t.action.mail.account} work@northwind.example`,
   );
   const order = [
     'Agenda',
@@ -314,7 +314,7 @@ it('shows an email as it reads, before the other fields and the buttons', async 
   expect(text).not.toContain('RAW_BODY');
   await act(async () => button(view, t.details).click());
   expect(view.textContent).toContain('RAW_BODY');
-  expect(view.textContent?.replaceAll('​', '').split('work@northwind.example')).toHaveLength(2);
+  expect(view.textContent?.split('work@northwind.example')).toHaveLength(2);
 });
 
 it('says what an email call does not carry instead of guessing it', async () => {
@@ -412,8 +412,7 @@ it('shows every recipient, however many', async () => {
       { fields: [{ key: 'to', values: people, marked: [9], omitted: 2 }] },
     ),
   );
-  const shown = (view.textContent ?? '').replaceAll('​', '');
-  for (const person of people) expect(shown).toContain(person);
+  for (const person of people) expect(view.textContent).toContain(person);
   expect(view.textContent).toContain(t.action.inFullCall(2));
   expect(view.querySelector('[data-testid="mail-body-toggle"]')).toBeNull();
 });

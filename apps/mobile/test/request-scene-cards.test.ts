@@ -164,7 +164,7 @@ describe('request scenes on the phone', () => {
       'Bring notes',
       t.action.other('send_updates'),
     ])
-      expect(view.textContent?.replaceAll('​', '')).toContain(shown);
+      expect(view.textContent).toContain(shown);
     expect(view.textContent).not.toContain('Only reads');
   });
 

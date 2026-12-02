@@ -23,7 +23,6 @@ import { InlineText, Text } from '../primitives/text';
 import { ChevronDownIcon } from '../shell/icons';
 import { useStrings } from '../strings';
 import { RevealContext } from './reveal-context';
-import { breakableAddress } from './session-place';
 
 const AVATAR = 36;
 const LABEL_WIDTH = 84;
@@ -149,7 +148,7 @@ function Value({ row, index }: { row: MailFactRow; index: number }) {
     >
       <Named label={row.labels?.[index]}>
         <Text selectable variant="meta">
-          {breakableAddress(row.values[index] ?? '')}
+          {row.values[index]}
         </Text>
       </Named>
       {row.marked.includes(index) ? (
@@ -527,7 +526,7 @@ export function ConnectorMail({
             <Text testID="mail-account" selectable variant="meta" tone="muted">
               {account.identity === undefined
                 ? t.action.mail.account
-                : `${t.action.mail.account} ${breakableAddress(account.identity)}`}
+                : `${t.action.mail.account} ${account.identity}`}
             </Text>
           </View>
         </View>
