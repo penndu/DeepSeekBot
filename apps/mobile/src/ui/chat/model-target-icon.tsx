@@ -4,9 +4,10 @@ import type { ColorValue } from 'react-native';
 import { EngineBrandIcon } from './engine-brand-icon';
 import { ModelBrandIcon } from './model-brand-icon';
 
-type TargetIcon =
-  | { brand: ModelBrand; external: true }
-  | { brand: ModelBrand | undefined; external?: false };
+interface TargetIcon {
+  brand?: ModelBrand | undefined;
+  external?: boolean | undefined;
+}
 
 export function ModelTargetIcon({
   target,

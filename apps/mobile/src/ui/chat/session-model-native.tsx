@@ -11,6 +11,7 @@ export interface SessionModelSheetRow {
   key: string;
   name: string;
   brand?: ModelBrand | undefined;
+  external?: true | undefined;
   detail?: string | undefined;
   tag?: string | undefined;
   disabled?: boolean | undefined;

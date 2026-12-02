@@ -181,7 +181,11 @@ export function registerClientPanels(
         order: 15,
         label: () => t('sessions.return.label'),
         locale: LOCALE_NS,
-        inject: () => ({ resolveOwner: resolveSessionOwner, returnToBot }),
+        inject: () => ({
+          resolveOwner: resolveSessionOwner,
+          returnToBot,
+          readSessions: actions.readSessions,
+        }),
       },
       SessionReturnAction,
     ),

@@ -61,6 +61,7 @@ vi.mock('../src/ui/primitives/system-symbol', () => ({
 vi.mock('../src/host/native-model-catalog', () => ({
   nativeModelCatalogStore: { read: () => undefined, write: () => {} },
 }));
+vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null }));
 vi.mock('react-native', async () => import('./react-native-shim'));
 vi.mock('../src/ui/chat/sheet-frame', () => ({
   SheetFrame: ({ visible, children, resizable }: SheetFrameProps) =>
@@ -222,6 +223,9 @@ it('selects a granted Subscription Engine and keeps the saved choice on Host ref
   expect(container.textContent).toContain('QA routing');
   expect(button('session-model-option-model-0').textContent).toContain('API');
   expect(button('session-model-option-engine-0').textContent).toContain('Sub');
+  expect(
+    button('composer-session-model').querySelector('[data-testid="external-engine-badge"]'),
+  ).toBeNull();
 
   await act(async () => button('session-model-option-engine-0').click());
   expect(call).toHaveBeenCalledWith('sessionModel', {
@@ -233,6 +237,10 @@ it('selects a granted Subscription Engine and keeps the saved choice on Host ref
   expect(button('composer-session-model').getAttribute('aria-label')).toContain(
     'Next turn: Opus 5.5',
   );
+
+  expect(
+    button('composer-session-model').querySelector('[data-testid="external-engine-badge"]'),
+  ).not.toBeNull();
 
   allow = false;
   await act(async () => button('composer-session-model').click());

@@ -9,7 +9,7 @@ import { PreferenceRow } from '../primitives/preference-row';
 import { SettingsGroupItem, SettingsRow } from '../primitives/settings-row';
 import { Text } from '../primitives/text';
 import { RefreshIcon } from '../shell/icons';
-import { ModelBrandIcon } from './model-brand-icon';
+import { ModelTargetIcon } from './model-target-icon';
 import { ModelFilterStrip, SessionModelSkeletonRows } from './session-model-filter-strip';
 import {
   NativeSessionModelSheet,
@@ -152,8 +152,8 @@ function FallbackModelPickerSheet({
                         : undefined
                   }
                   leading={
-                    <ModelBrandIcon
-                      brand={item.brand}
+                    <ModelTargetIcon
+                      target={item}
                       size={theme.type.title.line * theme.fontScale}
                       color={theme.color.muted}
                     />

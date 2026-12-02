@@ -6,6 +6,7 @@ import type {
   WireAllBotPreview,
   WireGroupJoinRequest,
 } from '@botharness/host-protocol/wire';
+import { isTurnTarget } from '@botharness/host-protocol/turn-target';
 import type { RosterSection } from './client';
 import { answerRecord, HostAnswerInvalid, record, type HostCall } from './host-answer';
 
@@ -260,6 +261,7 @@ export function isAssignment(value: unknown): value is ChannelAssignmentSummary 
         typeof modelRoute['provider'] === 'string' &&
         typeof modelRoute['model'] === 'string' &&
         optionalString(modelRoute['reasoningEffort']))) &&
+    (row['currentTarget'] === undefined || isTurnTarget(row['currentTarget'])) &&
     (row['latestReport'] === undefined ||
       (report !== undefined &&
         reportStates.has(report['state']) &&

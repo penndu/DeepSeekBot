@@ -73,9 +73,10 @@ describe('Session model picker sections', () => {
       ['api', 'API models'],
       ['groups', 'Routing Groups'],
     ]);
-    expect(sections[1]!.rows.map((row) => [row.source, row.brand, row.tag])).toEqual([
-      ['sub', 'claude', 'Sub'],
+    expect(sections[1]!.rows.map((row) => [row.source, row.brand, row.external, row.tag])).toEqual([
+      ['sub', 'claude', true, 'Sub'],
     ]);
+    expect(sections[2]!.rows.every((row) => row.external === undefined)).toBe(true);
   });
 
   it('names the concrete model the Default row resolves to', () => {

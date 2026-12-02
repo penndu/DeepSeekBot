@@ -59,6 +59,7 @@ describe('Session composer Model Choice', () => {
   it('shows only the brand while resolving the display name', () => {
     expect(sessionModelLabel({ state, strings: en.sessionModel })).toEqual({
       brand: 'claude',
+      external: true,
       accessible: 'Model choice',
       pending: false,
     });
@@ -67,9 +68,10 @@ describe('Session composer Model Choice', () => {
   it('uses the short name and localized effort', () => {
     expect(sessionModelLabel({ state, catalog, strings: zh.sessionModel })).toEqual({
       brand: 'claude',
+      external: true,
       name: 'Opus 5.5',
       effort: '高',
-      accessible: '模型选择，Opus 5.5，高',
+      accessible: '模型选择，Opus 5.5，高，订阅',
       pending: false,
     });
   });

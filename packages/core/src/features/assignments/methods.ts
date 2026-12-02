@@ -7,6 +7,7 @@ import {
   unknownBot,
   type BridgeResult,
 } from '../../kernel/method-utils.js';
+import { engineModelTarget, sessionTarget } from '../../kernel/session-target.js';
 import { type HumanContext } from '../../humans/context.js';
 import { type HumanAssignmentContext } from '../../runtime/assignment-human-context.js';
 import { summarizeSessionProgress, type SessionProgress } from '../../runtime/session-progress.js';
@@ -36,7 +37,7 @@ import type { UsageProjection } from '../../usage/usage.js';
 import type { BotRuntime } from '../../runtime/bot-runtime-types.js';
 import type { PublicToolCall } from '../../runtime/assignment-timeline.js';
 import type { HumanAttentionQuery } from '../../runtime/human-attention.js';
-import type { ModelsBridgeDeps } from '../models/deps.js';
+import type { ModelInvocationDeps, ModelsBridgeDeps } from '../models/deps.js';
 
 export interface AssignmentsBridgeDeps extends Pick<ModelsBridgeDeps, 'defaultModel'> {
   channels: ChannelStore;
@@ -48,6 +49,7 @@ export interface AssignmentsBridgeDeps extends Pick<ModelsBridgeDeps, 'defaultMo
   readUsageSessionLog?: DshUsageSessionLogReader;
   usage?: UsageProjection;
   assignmentAccess?: AssignmentAccessStore;
+  describeEngineSession?: ModelInvocationDeps['describeEngineSession'];
 }
 
 export interface AssignmentsBridgeMethods {
@@ -204,6 +206,20 @@ export function createAssignmentsBridgeMethods(
         value: {
           assignments: assignments.map((assignment) => {
             const subagentCount = subagentCounts.get(assignment.sessionId);
+            const currentTarget = engineModelTarget(
+              sessionTarget(
+                deps.runtime?.sessionTurnTarget?.(assignment.sessionId),
+                deps.describeEngineSession?.(assignment.sessionId),
+              ),
+            );
+            if (currentTarget !== undefined) {
+              const { modelRoute: _route, ...rest } = assignment;
+              return {
+                ...rest,
+                currentTarget,
+                ...(subagentCount === undefined ? {} : { subagentCount }),
+              };
+            }
             const modelRoute =
               deps.usage?.latestRoute(assignment.sessionId) ??
               assignment.modelRoute ??

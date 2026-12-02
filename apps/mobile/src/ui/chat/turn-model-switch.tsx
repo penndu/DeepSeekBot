@@ -7,7 +7,7 @@ import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
-import { ModelBrandIcon } from './model-brand-icon';
+import { ModelTargetIcon } from './model-target-icon';
 
 export function TurnModelSwitchMarker({
   change,
@@ -27,9 +27,15 @@ export function TurnModelSwitchMarker({
   const name = (target: TurnTarget, short: string) =>
     showRouteKinds ? `${short} ${route(target)}` : short;
   const model = (target: TurnTarget, label: ReturnType<typeof turnTargetLabel>) => (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.x1 }}>
-      <ModelBrandIcon
-        brand={label.brand}
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: label.external ? space.x2 : space.x1,
+      }}
+    >
+      <ModelTargetIcon
+        target={label}
         size={theme.type.meta.size * theme.fontScale}
         color={theme.color.muted}
       />

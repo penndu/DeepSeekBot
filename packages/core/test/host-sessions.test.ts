@@ -671,8 +671,16 @@ it('applies one needs-you rule to native and Bot Session rows', async () => {
       send: async () => ({ requestId: 'unused' }),
     },
     describeEngineSession: (sessionId: string) =>
-      sessionId === 'bot-approve' ? { state: 'waiting-approval' } : undefined,
+      sessionId === 'bot-approve'
+        ? { engine: 'codex', account: 'ChatGPT pro', state: 'waiting-approval' }
+        : sessionId === 'bot-idle'
+          ? { engine: 'codex', account: 'ChatGPT pro', state: 'idle' }
+          : undefined,
     runtime: {
+      sessionTurnTarget: (sessionId: string) =>
+        sessionId === 'bot-approve'
+          ? { kind: 'engine', engine: 'codex', account: 'ChatGPT pro', model: 'gpt-6.2-sol' }
+          : { kind: 'dsh', provider: 'opencode-go', model: 'deepseek-v4.1-flash' },
       listAssignments: () => [
         {
           sessionId: 'bot-ask',
@@ -718,6 +726,11 @@ it('applies one needs-you rule to native and Bot Session rows', async () => {
     });
   const result = await f.bridge(OWNER_HUMAN_CONTEXT).sessionList({});
   const rows = result.ok ? result.value.sessions : [];
+  expect(
+    rows
+      .filter((row) => row.currentTarget !== undefined)
+      .map((row) => [row.sessionId, row.currentTarget]),
+  ).toEqual([['bot-approve', { kind: 'engine', engine: 'codex', model: 'gpt-6.2-sol' }]]);
   expect(
     rows
       .filter((row) => row.sessionId === 'bot-blocked' || row.sessionId === 'bot-resumed')
