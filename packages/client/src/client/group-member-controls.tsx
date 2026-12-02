@@ -38,6 +38,7 @@ import {
   type PickedGroupMember,
 } from './group-member-picker.js';
 import { useMountedResource } from './mounted-resource.js';
+import { RemoveHumanDialog, useRemovableHumans } from './channel-human-removal.js';
 
 const styles = stylex.create({
   attentionHeading: {
@@ -561,6 +562,13 @@ function MembersEntryForChannel({
   const members = group?.members ?? [];
   const humans = group?.humanMembers ?? [];
   const self = useSelfHumanId();
+  const removablePeople = useRemovableHumans(
+    actions.teamCall,
+    group?.id,
+    humans.map((member) => member.humanId),
+  );
+  const [humanMenu, setHumanMenu] = useState<{ humanId: string; x: number; y: number }>();
+  const [removing, setRemoving] = useState<{ humanId: string; name: string }>();
   const selectedMember = menu?.slug;
   const canMention =
     onMentionBot !== undefined &&
@@ -617,6 +625,21 @@ function MembersEntryForChannel({
             <span className="bh-name">{name}</span>
             {member.humanId === self && name !== t('channelActivity.human') ? (
               <Tag tone="neutral">{t('message.mention.humanType')}</Tag>
+            ) : null}
+            {removablePeople.removable.has(member.humanId) ? (
+              <IconButton
+                className="bh-member-menu-button"
+                data-channel-remove-menu={member.humanId}
+                aria-label={t('channelRemove.menu', { name })}
+                aria-haspopup="menu"
+                aria-expanded={humanMenu?.humanId === member.humanId}
+                onClick={(event) => {
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  setHumanMenu({ humanId: member.humanId, x: rect.left, y: rect.bottom });
+                }}
+              >
+                <Icon name="ellipsis" size={16} />
+              </IconButton>
             ) : null}
           </div>
         );
@@ -705,6 +728,46 @@ function MembersEntryForChannel({
             onClose={() => setMenu(undefined)}
           />
         </span>
+      ) : null}
+      <span ref={removablePeople.mount} hidden />
+      {group && humanMenu && removablePeople.removable.has(humanMenu.humanId) ? (
+        <span hidden>
+          <PointerMenu
+            point={humanMenu}
+            dense
+            autoFocus
+            anchor={<span aria-hidden="true" />}
+            items={[
+              {
+                id: 'remove',
+                label: t('channelRemove.action'),
+                icon: <Icon name="trash" size={16} />,
+              },
+            ]}
+            onSelect={() => {
+              const member = humans.find((entry) => entry.humanId === humanMenu.humanId);
+              setHumanMenu(undefined);
+              if (member)
+                setRemoving({ humanId: member.humanId, name: memberHumanName(member, self, t) });
+            }}
+            onClose={() => setHumanMenu(undefined)}
+          />
+        </span>
+      ) : null}
+      {group && removing && actions.teamCall ? (
+        <RemoveHumanDialog
+          call={actions.teamCall}
+          channelId={group.id}
+          human={removing}
+          bots={removablePeople.removable.get(removing.humanId) ?? []}
+          t={t}
+          onClose={() => setRemoving(undefined)}
+          onRemoved={() => {
+            setRemoving(undefined);
+            removablePeople.refresh();
+            void actions.openChannel(group.id).catch(() => undefined);
+          }}
+        />
       ) : null}
       {group && policySlug && members.includes(policySlug) ? (
         <MemberWakePolicyModal

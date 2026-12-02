@@ -49,6 +49,8 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 vi.mock('expo-image', () => ({ Image: () => null }));
+vi.mock('expo-crypto', () => ({ randomUUID: () => '00000000-fixture' }));
+vi.mock('../src/host/human-profile', () => ({ useHumanAvatar: () => undefined }));
 vi.mock('expo-haptics', () => import('./expo-haptics-shim'));
 vi.mock('../src/ui/bot-avatar', () => ({
   BotAvatar: ({ bot, size }: { bot: { slug: string }; size: number }) =>
@@ -829,5 +831,53 @@ describe('Group profile', () => {
       expect(testId(view, 'working-stop-bo-a1')).not.toBeNull();
       expect(testId(view, 'working-stop-failed')?.textContent).toContain('Host unavailable');
     });
+  });
+});
+
+describe('removing a person from a private group', () => {
+  const people = [
+    { humanId: 'ann', displayName: 'Ann' },
+    { humanId: 'bo', displayName: 'Bo' },
+  ];
+  const withPeople = (client: { call: ReturnType<typeof vi.fn> }) =>
+    sheet({
+      info: { ...info, channel: { ...info.channel, humanMembers: people }, people },
+      client: client as never,
+      removablePeople: new Map([['bo', [{ slug: 'scout', displayName: 'Scout' }]]]),
+      onPersonRemoved: vi.fn(),
+    });
+
+  it('offers removal only on the people the Host would let the viewer remove', async () => {
+    const view = await render(<GroupProfilePage {...withPeople({ call: vi.fn() })} />);
+    expect(button(view, t.personRemove.menu('Bo'))).not.toBeNull();
+    expect(button(view, t.personRemove.menu('Ann'))).toBeNull();
+  });
+
+  it('names their Bots, explains a refusal and retries with the same key', async () => {
+    let refuse = true;
+    const call = vi.fn(async () => {
+      if (refuse) throw new MethodRefused('permission-required', 'Host English text');
+      return null;
+    });
+    const props = withPeople({ call });
+    const view = await render(<GroupProfilePage {...props} />);
+    await act(async () => button(view, t.personRemove.menu('Bo'))!.click());
+    await pressAlert(0, t.personRemove.action);
+    const dialog = view.querySelector(
+      `[role="dialog"][aria-label="${t.personRemove.title('Bo')}"]`,
+    )!;
+    expect(dialog.textContent).toContain('Scout');
+    const confirm = () =>
+      dialog.querySelector<HTMLButtonElement>('[data-testid="remove-person-confirm"]')!;
+    await act(async () => confirm().click());
+    expect(view.textContent).toContain(t.personRemove.refused['permission-required']);
+    expect(view.textContent).not.toContain('Host English text');
+    refuse = false;
+    await act(async () => confirm().click());
+    expect(props.onPersonRemoved).toHaveBeenCalledTimes(1);
+    expect(call.mock.calls.map((entry) => (entry as unknown[])[1])).toEqual([
+      { channelId: 'g1', humanId: 'bo', operationKey: 'remove-00000000-fixture' },
+      { channelId: 'g1', humanId: 'bo', operationKey: 'remove-00000000-fixture' },
+    ]);
   });
 });
