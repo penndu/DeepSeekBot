@@ -2,6 +2,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo } from 'react';
 
 import { accountProfile } from '../../../src/account/native-account-profile';
+import { onConnected } from '../../../src/host/follow-connection';
 import { useHostSession } from '../../../src/host/host-session';
 import { loadHumanIdentity, useHumanIdentity } from '../../../src/host/human-profile';
 import { loadUsage } from '@botharness/host-client/usage';
@@ -43,6 +44,10 @@ export default function SettingsScreen() {
     () => (client === undefined ? undefined : () => loadUsage(client, 'week')),
     [client],
   );
+  const rereadUsage = useMemo(
+    () => (client === undefined ? undefined : (read: () => void) => onConnected(client, read)),
+    [client],
+  );
   return (
     <SettingsTabPage>
       <SettingsView
@@ -73,6 +78,7 @@ export default function SettingsScreen() {
         }
         key={saved?.hostId}
         loadUsage={usage}
+        rereadUsage={rereadUsage}
         version={appBuildLabel(currentAppBuild())}
         actions={{
           onUsage: () => router.push('/settings/usage'),

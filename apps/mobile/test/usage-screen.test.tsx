@@ -28,7 +28,8 @@ vi.mock('react-native-svg', () => ({
 vi.mock('react-native-reanimated', () => import('./reanimated-shim'));
 
 import type { OverviewMemory, OverviewUsage, UsagePeriod } from '@botharness/host-client/usage';
-import { MethodRefused } from '@botharness/host-client/client';
+import { MethodRefused, type HostClient } from '@botharness/host-client/client';
+import { onConnected } from '../src/host/follow-connection';
 import { dayLabel, trailingDays } from '../src/host/usage-days';
 import { SettingsView, type SettingsActions } from '../src/ui/settings-view';
 import { dayBars, daysLabel, tokenAmount } from '../src/ui/shell/usage-card';
@@ -167,6 +168,80 @@ describe('Usage card in Settings', () => {
     expect(load).toHaveBeenCalledTimes(2);
     expect(view.textContent).not.toContain(t.usageFailed);
   });
+  function hostLink() {
+    const listeners = new Set<() => void>();
+    let status = 'connecting';
+    const client = {
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      getSnapshot: () => ({ connection: { status } }),
+    } as unknown as HostClient;
+    const report = (next: string) =>
+      act(async () => {
+        status = next;
+        for (const listener of listeners) listener();
+      });
+    return { reread: (read: () => void) => onConnected(client, read), report, listeners };
+  }
+
+  it('reads again by itself once the Host connects after an offline failure', async () => {
+    const link = hostLink();
+    const load = vi
+      .fn<() => Promise<OverviewUsage>>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(week());
+    const view = await render(
+      <SettingsView
+        version="0.0.1"
+        loadUsage={load}
+        rereadUsage={link.reread}
+        actions={actions()}
+      />,
+    );
+    expect(view.textContent).toContain(`${t.usageFailed} offline`);
+    await link.report('connecting');
+    expect(load).toHaveBeenCalledTimes(1);
+    await link.report('connected');
+    await act(async () => undefined);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(view.textContent).not.toContain(t.usageFailed);
+    expect(
+      button(view, t.usageCard(tokenAmount(active.overviewUsage.week.totals.totalTokens))),
+    ).not.toBeNull();
+    await link.report('connected');
+    expect(load).toHaveBeenCalledTimes(2);
+    await act(async () => root!.unmount());
+    root = undefined;
+    expect(link.listeners.size).toBe(0);
+  });
+
+  it('keeps the newer read when an older offline read fails after it', async () => {
+    const link = hostLink();
+    let fail: (error: Error) => void = () => undefined;
+    const load = vi
+      .fn<() => Promise<OverviewUsage>>()
+      .mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
+      .mockResolvedValue(week());
+    const view = await render(
+      <SettingsView
+        version="0.0.1"
+        loadUsage={load}
+        rereadUsage={link.reread}
+        actions={actions()}
+      />,
+    );
+    await link.report('connected');
+    await act(async () => undefined);
+    expect(load).toHaveBeenCalledTimes(2);
+    await act(async () => fail(new Error('offline')));
+    expect(view.textContent).not.toContain(t.usageFailed);
+    expect(
+      button(view, t.usageCard(tokenAmount(active.overviewUsage.week.totals.totalTokens))),
+    ).not.toBeNull();
+  });
+
   it('says usage is unavailable instead of loading when there is no Host client', async () => {
     const view = await render(
       <SettingsView version="0.0.1" loadUsage={undefined} actions={actions()} />,
