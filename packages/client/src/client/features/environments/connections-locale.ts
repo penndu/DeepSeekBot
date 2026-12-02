@@ -204,6 +204,7 @@ export const zh = {
   'connections.hosts.routes': '连接线路',
   'connections.hosts.preference': '连接选择',
   'connections.hosts.preferenceScope': '只影响此浏览器与这台电脑的连接。',
+  'connections.hosts.preferenceAppScope': '只影响此应用与这台电脑的连接。',
   'connections.hosts.automatic': '自动选择',
   'connections.hosts.moveUp': '上移',
   'connections.hosts.moveDown': '下移',
@@ -221,10 +222,14 @@ export const zh = {
   'connections.hosts.unchecked': '尚未检查',
   'connections.hosts.testRoute': '检查线路',
   'connections.hosts.thisClient': '当前浏览器',
+  'connections.hosts.thisApp': '此应用',
+  'connections.hosts.testResult': '{route}：{status}',
+  'connections.hosts.testFailed': '没能完成检查，稍后再试',
   'connections.hosts.failed': '操作未确认，请刷新状态后重试。',
   'connections.hosts.revoke': '撤销设备授权',
   'connections.hosts.stop': '停止线路',
   'connections.hosts.remove': '从此浏览器移除',
+  'connections.hosts.removeApp': '从此应用移除',
   'connections.hosts.removeTitle': '移除 {name}？',
   'connections.hosts.revokeTitle': '撤销 {name} 的授权？',
   'connections.hosts.stopTitle': '停止 {name}？',
@@ -246,6 +251,8 @@ export const zh = {
     '此操作可能断开你与 {name} 的连接。可明确选择并验证其他路由，或确认断开。已加载内容保留，可通过已信任的路由恢复。',
   'connections.remote.revokeSelfHint':
     '重新连接需要重新添加 {name} 并为此浏览器授权。切换线路不能恢复访问；已加载内容会保留。',
+  'connections.remote.revokeSelfAppHint':
+    '重新连接需要重新添加 {name} 并为此应用授权。切换线路不能恢复访问；已加载内容会保留。',
   'connections.remote.handover': '执行前的连接方式',
   'connections.remote.disconnect': '确认断开当前连接',
   'connections.hosts.removeHint':
@@ -254,6 +261,12 @@ export const zh = {
     '现在连不上 {name}。此浏览器会移除它并停用自己的凭据，但那台电脑上的授权记录可能保留，需要在那台电脑上撤销。',
   'connections.hosts.removeUnconfirmed':
     '已从此浏览器移除 {name}。它没有确认已撤销此浏览器的授权。请在那台电脑上撤销此浏览器。',
+  'connections.hosts.removeAppHint':
+    '此应用会断开 {name}，并撤销此应用在那台电脑上的授权。电脑上的数据和其他设备的授权保留。',
+  'connections.hosts.removeAppOfflineHint':
+    '现在连不上 {name}。此应用会移除它并停用自己的凭据，但那台电脑上的授权记录可能保留，需要在那台电脑上撤销。',
+  'connections.hosts.removeAppUnconfirmed':
+    '已从此应用移除 {name}。它没有确认已撤销此应用的授权。请在那台电脑上撤销此应用。',
   'connections.hosts.targetHint':
     '操作目标：{name}。可能断开当前管理连接；其他线路和电脑数据保留。',
   'connections.quick': '快速连接',
@@ -584,6 +597,7 @@ export const en = {
   'connections.hosts.routes': 'Connection routes',
   'connections.hosts.preference': 'Route selection',
   'connections.hosts.preferenceScope': 'Only affects this browser’s connection to this computer.',
+  'connections.hosts.preferenceAppScope': 'Only affects this app’s connection to this computer.',
   'connections.hosts.automatic': 'Automatic',
   'connections.hosts.moveUp': 'Move up',
   'connections.hosts.moveDown': 'Move down',
@@ -602,10 +616,14 @@ export const en = {
   'connections.hosts.unchecked': 'Not checked',
   'connections.hosts.testRoute': 'Check route',
   'connections.hosts.thisClient': 'This browser',
+  'connections.hosts.thisApp': 'This app',
+  'connections.hosts.testResult': '{route}: {status}',
+  'connections.hosts.testFailed': 'Couldn’t finish the check. Try again later.',
   'connections.hosts.failed': 'The action was not confirmed. Refresh before retrying.',
   'connections.hosts.revoke': 'Revoke device',
   'connections.hosts.stop': 'Stop route',
   'connections.hosts.remove': 'Remove from this browser',
+  'connections.hosts.removeApp': 'Remove from this app',
   'connections.hosts.removeTitle': 'Remove {name}?',
   'connections.hosts.revokeTitle': 'Revoke {name}?',
   'connections.hosts.stopTitle': 'Stop {name}?',
@@ -628,6 +646,8 @@ export const en = {
     'This may disconnect you from {name}. Choose and verify another route, or confirm disconnection. Loaded content stays available; reconnect through a trusted route.',
   'connections.remote.revokeSelfHint':
     'To reconnect, add {name} and authorize this browser again. Changing routes cannot restore access. Loaded content stays available.',
+  'connections.remote.revokeSelfAppHint':
+    'To reconnect, add {name} and authorize this app again. Changing routes cannot restore access. Loaded content stays available.',
   'connections.remote.handover': 'Connection before applying',
   'connections.remote.disconnect': 'Confirm disconnection',
   'connections.hosts.removeHint':
@@ -636,6 +656,12 @@ export const en = {
     '{name} can’t be reached. This browser removes it and drops its own credential, but the authorization may stay listed on that computer until you revoke it there.',
   'connections.hosts.removeUnconfirmed':
     '{name} was removed from this browser. It didn’t confirm that this browser’s authorization was revoked there. Revoke this browser on that computer.',
+  'connections.hosts.removeAppHint':
+    'This app disconnects from {name} and its own authorization there is revoked. Computer data and other devices’ authorizations stay in place.',
+  'connections.hosts.removeAppOfflineHint':
+    '{name} can’t be reached. This app removes it and drops its own credential, but the authorization may stay listed on that computer until you revoke it there.',
+  'connections.hosts.removeAppUnconfirmed':
+    '{name} was removed from this app. It didn’t confirm that this app’s authorization was revoked there. Revoke this app on that computer.',
   'connections.hosts.targetHint':
     'Target: {name}. This may disconnect your management connection. Other routes and computer data stay in place.',
   'connections.quick': 'Quick connect',

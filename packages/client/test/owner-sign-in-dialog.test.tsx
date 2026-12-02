@@ -62,6 +62,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  vi.unstubAllGlobals();
 });
 
 const click = (label: string) =>
@@ -239,3 +240,19 @@ it('continues an issued member grant at the first-time password change', async (
   expect(teamSignIn).not.toHaveBeenCalled();
   expect(commit).not.toHaveBeenCalled();
 });
+
+it.each([
+  [false, 'Desk 的浏览器'],
+  [true, 'Desk 的桌面版'],
+])(
+  'names a new grant after the client shell (installed Desktop app: %s)',
+  async (desktop, deviceName) => {
+    if (desktop) vi.stubGlobal('dshDesktop', { protocolVersion: 1 });
+    passwordSignIn.mockResolvedValueOnce({ ok: false, code: 'credentials-invalid' });
+    await enter(discovery.route);
+    await click(t('remoteHosts.address.password'));
+    await fillCredentials('valid-password');
+    await pressEnter();
+    expect(passwordSignIn).toHaveBeenLastCalledWith(expect.objectContaining({ deviceName }));
+  },
+);

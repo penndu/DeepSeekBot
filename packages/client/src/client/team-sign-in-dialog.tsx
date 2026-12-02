@@ -17,6 +17,7 @@ import type { BotHarnessKey, BotHarnessTranslate } from './locale.js';
 import { useMountedResource } from './mounted-resource.js';
 import { remoteHosts } from './remote-hosts.js';
 import { getThisHost } from './this-host.js';
+import { telemetrySurface } from './telemetry-surface.js';
 
 const styles = stylex.create({
   body: { display: 'flex', flexDirection: 'column', gap: space.x4, minWidth: 0 },
@@ -168,7 +169,12 @@ export function TeamSignInDialog({
       void run(() =>
         flow.signIn({
           password,
-          deviceName: t('remoteHosts.deviceName', { name: getThisHost().name ?? 'Host' }),
+          deviceName: t(
+            telemetrySurface() === 'desktop_app'
+              ? 'remoteHosts.deviceNameApp'
+              : 'remoteHosts.deviceName',
+            { name: getThisHost().name ?? 'Host' },
+          ),
         }),
       ).then((ok) => {
         if (ok && flow.getSnapshot().kind !== 'password-change') setPassword('');
