@@ -10,7 +10,9 @@ import { TextInput } from '../primitives/system-text';
 import { Text } from '../primitives/text';
 import { ArrowUpIcon, CheckIcon } from '../shell/icons';
 import { useStrings } from '../strings';
+import { useMounted } from '../mounted';
 import { HeaderCircleButton } from './header-chrome';
+import { androidKeyboard, raiseKeyboard } from './raise-keyboard';
 
 export function DraftEditor({
   value,
@@ -40,7 +42,15 @@ export function DraftEditor({
   const t = useStrings();
   const theme = useDesignTheme();
   const insets = useSafeAreaInsets();
-  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const input = useRef<ComponentRef<typeof TextInput> | null>(null);
+  const stopRaise = useRef<(() => void) | undefined>(undefined);
+  const field = useMounted<ComponentRef<typeof TextInput>>((node) => {
+    input.current = node;
+    return () => {
+      stopRaise.current?.();
+      input.current = null;
+    };
+  }, []);
   return (
     <Modal
       visible
@@ -48,7 +58,9 @@ export function DraftEditor({
       animationType="slide"
       onRequestClose={onClose}
       onShow={() => {
-        requestAnimationFrame(() => input.current?.focus());
+        if (Platform.OS !== 'android') return;
+        stopRaise.current?.();
+        stopRaise.current = raiseKeyboard(() => input.current, androidKeyboard);
       }}
     >
       <KeyboardAvoidingView
@@ -90,7 +102,7 @@ export function DraftEditor({
         )}
         <HardwareSend enabled={canSend} enter={false} onSend={onSend} style={{ flex: 1 }}>
           <TextInput
-            ref={input}
+            ref={field}
             autoFocus={Platform.OS !== 'android'}
             multiline
             value={value}
