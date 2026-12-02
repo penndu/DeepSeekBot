@@ -347,3 +347,72 @@ it('shows and removes the Host row as the permission is granted and taken away w
   expect(host.querySelector('[data-approval-reviewer-model]')).toBeNull();
   expect(read).toHaveBeenCalledTimes(3);
 });
+
+it('shows and removes the Host row from the Host access signal without reopening Settings', async () => {
+  const streams: EventTarget[] = [];
+  vi.stubGlobal(
+    'EventSource',
+    class extends EventTarget {
+      readyState = 0;
+      constructor() {
+        super();
+        streams.push(this);
+      }
+      close() {
+        this.readyState = 2;
+      }
+    },
+  );
+  viewer = { kind: 'member', permissions: [] };
+  const read = vi.fn(async () => {
+    if (!viewer.permissions.includes('approvals.reviewer'))
+      throw new BridgeCallError('permission-required', 'x', { permission: 'approvals.reviewer' });
+    return { follows: 'bot' as const, model: null };
+  });
+  await act(async () =>
+    root.render(
+      createElement(ApprovalReviewerModelSetting, {
+        actions: {
+          approvalReviewerModel: read,
+          setApprovalReviewerModel: async () => ({ follows: 'bot' as const, model: null }),
+          modelCatalog: async () => ({ models: [entry('swift')] }),
+        },
+        call,
+        t,
+      }),
+    ),
+  );
+  const stream = streams.at(-1)!;
+  const shown = () => host.querySelector('[data-approval-reviewer-model]') !== null;
+  await act(async () => stream.dispatchEvent(new Event('open')));
+  await vi.waitFor(() => expect(calls('teamMode').length).toBeGreaterThan(1));
+  expect(shown()).toBe(false);
+  const reads = calls('teamMode').length;
+
+  viewer = { kind: 'member', permissions: ['approvals.reviewer'] };
+  await act(async () =>
+    stream.dispatchEvent(
+      new MessageEvent('resource/changed', {
+        data: JSON.stringify({ resource: 'viewer-access', revision: 1 }),
+      }),
+    ),
+  );
+  await vi.waitFor(() => expect(shown()).toBe(true));
+  expect(calls('teamMode')).toHaveLength(reads + 1);
+
+  viewer = { kind: 'member', permissions: [] };
+  await act(async () => {
+    stream.dispatchEvent(new Event('error'));
+    stream.dispatchEvent(new Event('open'));
+  });
+  await vi.waitFor(() => expect(shown()).toBe(false));
+  await act(async () =>
+    stream.dispatchEvent(
+      new MessageEvent('resource/changed', {
+        data: JSON.stringify({ resource: 'devices', revision: 2 }),
+      }),
+    ),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  expect(calls('teamMode')).toHaveLength(reads + 2);
+});
