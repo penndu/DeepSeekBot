@@ -237,7 +237,7 @@ export function AutoApprovalSection(
   return (
     <Rows>
       <SettingsSection>
-        <ApprovalReviewerModelSetting actions={props.actions} t={props.t} />
+        <ApprovalReviewerModelSetting actions={props.actions} call={props.call} t={props.t} />
       </SettingsSection>
       <ApprovalTemplateLibrarySettings call={props.call} store={props.store} t={props.t} />
       <BotOverridesSection section="approvals" actions={props.actions} t={props.t} />
