@@ -1,3 +1,4 @@
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +10,7 @@ import {
   claudeToolName,
   spawnClaudeProcess,
 } from '../src/engines/claude-engine.js';
-import { parseClaudeAuthStatus } from '../src/engines/claude-status.js';
+import { detectClaude, parseClaudeAuthStatus } from '../src/engines/claude-status.js';
 import { createEngineGateway, type EngineGateway } from '../src/engines/engine-gateway.js';
 import { EngineHost, type EngineTool } from '../src/engines/engine-host.js';
 import { resolveEngineCommand } from '../src/engines/engine-launch.js';
@@ -591,6 +592,80 @@ describe('Claude Code engine boundaries', () => {
     expect(keys).toContain('CLAUDE_CONFIG_DIR');
     expect(keys.filter((key) => /^ANTHROPIC_|CLAUDE_CODE_USE_/u.test(key))).toEqual([]);
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'keeps the Claude OAuth token and ANTHROPIC_* variables out of the status probe and the session, and sets CLAUDE_CONFIG_DIR',
+    async () => {
+      const root = createTempRoot('claude-env-');
+      const home = join(root, 'claude-home');
+      const record = join(root, 'env.jsonl');
+      const claude = join(root, 'claude');
+      writeFileSync(
+        claude,
+        [
+          `#!${process.execPath}`,
+          `require('node:fs').appendFileSync(${JSON.stringify(record)}, JSON.stringify({ args: process.argv.slice(2), env: process.env }) + '\\n');`,
+          `const args = process.argv.slice(2).join(' ');`,
+          `if (args === '--version') console.log('2.1.332 (Claude Code)');`,
+          `else if (args === 'auth status --json') console.log(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', apiKeySource: 'none', subscriptionType: 'max' }));`,
+        ].join('\n'),
+      );
+      chmodSync(claude, 0o755);
+      const hostEnv = {
+        PATH: '/usr/bin:/bin',
+        HOME: root,
+        CLAUDE_CODE_OAUTH_TOKEN: 'oauth-leak',
+        CLAUDE_CODE_OAUTH_REFRESH_TOKEN: 'refresh-leak',
+        ANTHROPIC_API_KEY: 'sk-ant-leak',
+        ANTHROPIC_AUTH_TOKEN: 'auth-leak',
+        ANTHROPIC_BASE_URL: 'https://proxy.invalid',
+        CLAUDE_CONFIG_DIR: '/Users/human/.claude',
+      };
+
+      await expect(detectClaude({ command: claude, home, env: hostEnv })).resolves.toMatchObject({
+        installed: true,
+        login: 'subscription',
+      });
+
+      const options = claudeQueryOptions(
+        { executable: claude, home, cwd: root, instructions: 'You are Ada.', env: hostEnv },
+        { canUseTool: vi.fn(), stderr: vi.fn() },
+        { sessionId: SESSION },
+      );
+      const session = spawnClaudeProcess(
+        {
+          command: claude,
+          args: ['--output-format', 'stream-json'],
+          cwd: root,
+          env: {
+            ...options.env,
+            ANTHROPIC_API_KEY: 'sdk-injected',
+            CLAUDE_CODE_OAUTH_TOKEN: 'sdk',
+          },
+          signal: new AbortController().signal,
+        },
+        vi.fn(),
+      ) as import('node:child_process').ChildProcess;
+      await new Promise((resolve) => session.once('close', resolve));
+
+      const launches = readFileSync(record, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as { args: string[]; env: Record<string, string> });
+      expect(launches.map(({ args }) => args.join(' '))).toEqual([
+        '--version',
+        'auth status --json',
+        '--output-format stream-json',
+      ]);
+      for (const { env } of launches) {
+        expect(env['CLAUDE_CONFIG_DIR']).toBe(home);
+        expect(
+          Object.keys(env).filter((key) => /^ANTHROPIC_|^CLAUDE_CODE_OAUTH/u.test(key)),
+        ).toEqual([]);
+        expect(Object.values(env).join('\n')).not.toMatch(/leak|sdk-injected/u);
+      }
+    },
+  );
 
   it('finds the Human claude on PATH and reports a missing one', () => {
     const exists = (path: string) => ['/tmp/stale/claude', '/opt/claude/bin/claude'].includes(path);
