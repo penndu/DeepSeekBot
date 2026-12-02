@@ -2,7 +2,9 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo } from 'react';
 
 import { accountProfile } from '../../../src/account/native-account-profile';
+import type { SettingsSectionId } from '@botharness/host-client/shared/settings-catalog';
 import { useHostSession } from '../../../src/host/host-session';
+import { useSettingsAccess } from '../../../src/host/settings-access';
 import { loadHumanIdentity, useHumanIdentity } from '../../../src/host/human-profile';
 import { loadUsage } from '@botharness/host-client/usage';
 import { appBuildLabel } from '../../../src/ui/app-build';
@@ -33,6 +35,9 @@ export default function SettingsScreen() {
   const { saved, client } = useHostSession();
   const human = useHumanIdentity(client);
   const environmentFooter = useEnvironmentFooter();
+  const access = useSettingsAccess();
+  const open = (id: SettingsSectionId, path: Parameters<typeof router.push>[0]) =>
+    access(id) === 'hidden' ? undefined : () => router.push(path);
   useFocusEffect(
     useCallback(() => {
       void accountProfile.refresh();
@@ -73,21 +78,18 @@ export default function SettingsScreen() {
         }
         key={saved?.hostId}
         loadUsage={usage}
+        hostStorage={access('environment-storage') !== 'hidden'}
         version={appBuildLabel(currentAppBuild())}
         actions={{
           onUsage: () => router.push('/settings/usage'),
           onAppIcon: () => router.push('/settings/app-icon'),
           onNotifications: () => router.push('/settings/notifications'),
           onStorage: () => router.push('/settings/storage'),
-          onModelProviders: () => router.push('/settings/model-providers'),
-          onModels: () => router.push('/settings/models'),
-          ...(saved != null && saved.member === undefined
-            ? {
-                onVoice: () => router.push('/settings/voice'),
-                onImApps: () => router.push('/settings/im-apps'),
-              }
-            : {}),
-          onPrompts: () => router.push('/settings/prompts'),
+          onModelProviders: open('environment-model-providers', '/settings/model-providers'),
+          onModels: open('environment-models', '/settings/models'),
+          onVoice: open('environment-voice', '/settings/voice'),
+          onImApps: open('environment-im-apps', '/settings/im-apps'),
+          onPrompts: open('environment-prompts', '/settings/prompts'),
           onCopyVersion: copyMessage,
         }}
       />

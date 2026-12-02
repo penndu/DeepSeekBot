@@ -194,7 +194,7 @@ export function VoiceSettings({ port }: { port: VoiceSettingsPort }) {
   const copy = t.voiceSettings;
   const theme = useDesignTheme();
   const [view, setView] = useState<VoiceServicesView>();
-  const [loadError, setLoadError] = useState<string>();
+  const [loadError, setLoadError] = useState<{ cause: unknown }>();
   const [denied, setDenied] = useState(false);
   const [creating, setCreating] = useState<VoiceKind>();
   const [editing, setEditing] = useState<{ kind: VoiceKind; service: VoiceServiceView }>();
@@ -215,7 +215,7 @@ export function VoiceSettings({ port }: { port: VoiceSettingsPort }) {
       (cause: unknown) => {
         if (ticket !== generation.current) return;
         if (voiceAccessDenied(cause)) setDenied(true);
-        else setLoadError(errorText(cause));
+        else setLoadError({ cause });
       },
     );
   }, [port]);
@@ -471,7 +471,7 @@ export function VoiceSettings({ port }: { port: VoiceSettingsPort }) {
         ) : null}
         {loadError !== undefined ? (
           <SettingsFormItem>
-            <LoadFailed error={loadError} onRetry={load} />
+            <LoadFailed error={loadError.cause} onRetry={load} />
           </SettingsFormItem>
         ) : null}
         {view === undefined && loadError === undefined && !denied ? (

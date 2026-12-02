@@ -5,6 +5,7 @@ import type { HostClient } from '@botharness/host-client/client';
 import { DEFAULT_MODEL_PRESET_ID } from '@botharness/host-client/model-plans';
 import type { ModelPreset } from '@botharness/host-client/bot-settings';
 import { useHostSession } from '../../host/host-session';
+import { useSettingsAccess } from '../../host/settings-access';
 import { space } from '../design/tokens';
 import { LoadingIndicator } from '../primitives/loading-indicator';
 import { SettingsGroupItem, SettingsHeading, SettingsRow } from '../primitives/settings-row';
@@ -27,6 +28,7 @@ function ModelConfigurationView({ client }: { client: HostClient }) {
   const t = useStrings();
   const router = useRouter();
   const models = useModels(client, { kind: 'global' });
+  const readOnly = useSettingsAccess()('environment-models') === 'read';
   const value = models.value;
   const page = (body: React.ReactNode) => <SheetPage title={t.modelConfig.title}>{body}</SheetPage>;
   if (value === undefined)
@@ -57,7 +59,7 @@ function ModelConfigurationView({ client }: { client: HostClient }) {
   );
   const groupItems: RoutingGroupLinkItem[] = [
     ...(value.groups ?? []).map((group) => ({ kind: 'group' as const, group })),
-    { kind: 'add' },
+    ...(readOnly ? [] : [{ kind: 'add' as const }]),
   ];
   const heading = (text: string) => (
     <View style={{ paddingTop: space.x4, paddingBottom: space.x2 }}>
@@ -67,6 +69,7 @@ function ModelConfigurationView({ client }: { client: HostClient }) {
   return page(
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: space.x3 }}>
       <SheetNote>{t.modelConfig.hint}</SheetNote>
+      {readOnly ? <SheetNote>{t.ownerOnly.change}</SheetNote> : null}
       {models.error === undefined ? null : <SheetNote>{models.error}</SheetNote>}
       {models.busy ? <LoadingIndicator /> : null}
       {pinned === undefined ? null : (
@@ -75,18 +78,22 @@ function ModelConfigurationView({ client }: { client: HostClient }) {
           {presetRow(pinned, true, true)}
         </>
       )}
-      {heading(t.modelConfig.sectionPresets)}
-      {others.map((preset, index) => presetRow(preset, index === 0, false))}
-      <SettingsGroupItem first={others.length === 0} last on={SHEET_GROUP}>
-        <SettingsRow
-          on={SHEET_GROUP}
-          testID="model-config-preset-new"
-          title={t.modelConfig.newPreset}
-          {...(others.length === 0 ? { detail: t.modelConfig.emptyPresets } : {})}
-          control={{ kind: 'add' }}
-          onPress={() => router.push('/settings/model-preset-new')}
-        />
-      </SettingsGroupItem>
+      {readOnly && others.length === 0 ? null : heading(t.modelConfig.sectionPresets)}
+      {others.map((preset, index) =>
+        presetRow(preset, index === 0, readOnly && index === others.length - 1),
+      )}
+      {readOnly ? null : (
+        <SettingsGroupItem first={others.length === 0} last on={SHEET_GROUP}>
+          <SettingsRow
+            on={SHEET_GROUP}
+            testID="model-config-preset-new"
+            title={t.modelConfig.newPreset}
+            {...(others.length === 0 ? { detail: t.modelConfig.emptyPresets } : {})}
+            control={{ kind: 'add' }}
+            onPress={() => router.push('/settings/model-preset-new')}
+          />
+        </SettingsGroupItem>
+      )}
       {groupItems.map((item, index) => (
         <RoutingGroupLink
           key={item.kind === 'add' ? 'group-add' : `group:${item.group.id}`}

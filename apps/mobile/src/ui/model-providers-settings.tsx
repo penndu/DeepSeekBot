@@ -29,7 +29,7 @@ import { useMounted } from './mounted';
 import { SettingsForm, SettingsFormItem } from './primitives/settings-form';
 import { SettingsFooter, SettingsRow, SettingsSection } from './primitives/settings-row';
 import { Text } from './primitives/text';
-import { LoadFailed, Loading, Notice, errorText } from './request-parts';
+import { LoadFailed, Loading, Notice } from './request-parts';
 import { useStrings } from './strings';
 
 export interface ModelProvidersPort {
@@ -206,7 +206,7 @@ export function ModelProvidersSettings({
   const theme = useDesignTheme();
   const [providers, setProviders] = useState<ModelProvidersView>();
   const [accounts, setAccounts] = useState<SubscriptionAccountsView>();
-  const [loadError, setLoadError] = useState<string>();
+  const [loadError, setLoadError] = useState<{ cause: unknown }>();
   const generation = useRef(0);
 
   const load = useCallback(() => {
@@ -219,7 +219,7 @@ export function ModelProvidersSettings({
         setAccounts(nextAccounts);
       },
       (reason: unknown) => {
-        if (ticket === generation.current) setLoadError(errorText(reason));
+        if (ticket === generation.current) setLoadError({ cause: reason });
       },
     );
   }, [port]);
@@ -232,7 +232,7 @@ export function ModelProvidersSettings({
       <SettingsForm testID="model-providers-settings">
         {loadError !== undefined ? (
           <SettingsFormItem>
-            <LoadFailed error={loadError} onRetry={load} />
+            <LoadFailed error={loadError.cause} onRetry={load} />
           </SettingsFormItem>
         ) : null}
         {!ready && loadError === undefined ? (
@@ -310,7 +310,7 @@ export function ProviderAccountSettings({ port, id }: { port: ProviderAccountPor
   const t = useStrings();
   const theme = useDesignTheme();
   const [account, setAccount] = useState<SubscriptionAccountView | null>();
-  const [loadError, setLoadError] = useState<string>();
+  const [loadError, setLoadError] = useState<{ cause: unknown }>();
   const [refresh, setRefresh] = useState<RefreshState>({ state: 'idle' });
   const [signInUrl, setSignInUrl] = useState<string>();
   const [signInError, setSignInError] = useState<false | 'failed' | 'timeout'>(false);
@@ -359,7 +359,7 @@ export function ProviderAccountSettings({ port, id }: { port: ProviderAccountPor
       (next) => {
         if (next !== null && next.available && quotaStale(next.quota, Date.now())) runRefresh();
       },
-      (reason: unknown) => setLoadError(errorText(reason)),
+      (reason: unknown) => setLoadError({ cause: reason }),
     );
   }, [read, runRefresh]);
   const mount = useMounted<ViewInstance>(() => load(), [load]);
@@ -450,7 +450,7 @@ export function ProviderAccountSettings({ port, id }: { port: ProviderAccountPor
         <SettingsForm testID="provider-account-settings">
           {loadError !== undefined ? (
             <SettingsFormItem>
-              <LoadFailed error={loadError} onRetry={load} />
+              <LoadFailed error={loadError.cause} onRetry={load} />
             </SettingsFormItem>
           ) : null}
           {account === undefined && loadError === undefined ? (

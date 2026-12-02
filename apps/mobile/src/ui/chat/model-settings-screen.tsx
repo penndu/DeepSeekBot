@@ -66,6 +66,7 @@ import { TextField } from '../primitives/text-field';
 import { useMemberEngines, type MemberEngines } from '../../host/member-permissions';
 import { useStrings, t } from '../strings';
 import { modelErrorText } from './member-engine-text';
+import { ownerOnlyRefusal } from '../request-parts';
 import { SHEET_GROUP, SheetCallout, SheetFailed, SheetLoading, SheetNote } from './sheet';
 import { LoadingIndicator } from '../primitives/loading-indicator';
 import { RowIcon } from '../primitives/row-icon';
@@ -87,7 +88,12 @@ export function useModels(client: HostClient, scope: ModelScope) {
   const resource = useMemo(() => modelSettingsResource(client, scope), [client, key]);
   const [value, setValue] = useState(resource.peek);
   const [error, setError] = useState<string>();
+  const [refused, setRefused] = useState(false);
   const [busy, setBusy] = useState(false);
+  const fail = useCallback((cause: unknown) => {
+    setRefused(ownerOnlyRefusal(cause));
+    setError(modelErrorText(cause, memberEngines.current));
+  }, []);
   const [changes, setChanges] = useState<readonly ModelFavoriteChange[]>([]);
   const pending = useRef(false);
   const generation = useRef(0);
@@ -101,10 +107,10 @@ export function useModels(client: HostClient, scope: ModelScope) {
         }
       },
       (cause: unknown) => {
-        if (generation.current === request) setError(modelErrorText(cause, memberEngines.current));
+        if (generation.current === request) fail(cause);
       },
     );
-  }, [resource]);
+  }, [resource, fail]);
   useFocusEffect(
     useCallback(() => {
       refresh();
@@ -130,13 +136,11 @@ export function useModels(client: HostClient, scope: ModelScope) {
               done?.();
             }
           } catch (cause) {
-            if (generation.current === request)
-              setError(modelErrorText(cause, memberEngines.current));
+            if (generation.current === request) fail(cause);
           }
         },
         (cause: unknown) => {
-          if (generation.current === request)
-            setError(modelErrorText(cause, memberEngines.current));
+          if (generation.current === request) fail(cause);
         },
       )
       .finally(() => {
@@ -158,7 +162,7 @@ export function useModels(client: HostClient, scope: ModelScope) {
       },
       (cause: unknown) => {
         settle();
-        setError(modelErrorText(cause, memberEngines.current));
+        fail(cause);
       },
     );
   };
@@ -168,7 +172,7 @@ export function useModels(client: HostClient, scope: ModelScope) {
     await resource.write(work);
     setValue(await resource.refresh());
   };
-  return { value, error, busy, refresh, run, write, favorites, favorite };
+  return { value, error, refused, busy, refresh, run, write, favorites, favorite };
 }
 
 export function ModelsView({
@@ -247,9 +251,11 @@ export function ModelsView({
     models.error === undefined ? null : (
       <View style={{ gap: space.x3, paddingBottom: space.x3 }}>
         <SheetCallout tone="danger">{`${t.settingFailed} ${models.error}`}</SheetCallout>
-        <View style={{ paddingHorizontal: space.x5 }}>
-          <Button label={t.retry} onPress={models.refresh} disabled={models.busy} />
-        </View>
+        {models.refused ? null : (
+          <View style={{ paddingHorizontal: space.x5 }}>
+            <Button label={t.retry} onPress={models.refresh} disabled={models.busy} />
+          </View>
+        )}
       </View>
     );
 

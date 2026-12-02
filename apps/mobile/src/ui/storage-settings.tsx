@@ -64,11 +64,17 @@ function failure(error: unknown): string {
     : `${t.storage.failed} ${errorText(error)}`;
 }
 
-export function StorageSettings({ port }: { port: StorageSettingsPort }) {
+export function StorageSettings({
+  port,
+  host = true,
+}: {
+  port: StorageSettingsPort;
+  host?: boolean;
+}) {
   const t = useStrings();
   const theme = useDesignTheme();
   const [usage, setUsage] = useState<StorageUsage>();
-  const [loadError, setLoadError] = useState<string>();
+  const [loadError, setLoadError] = useState<{ cause: unknown }>();
   const [target, setTarget] = useState<Target>('media');
   const [age, setAge] = useState<StorageAge>('90');
   const [kinds, setKinds] = useState<StorageMediaKind[]>([...STORAGE_MEDIA_KINDS]);
@@ -82,11 +88,15 @@ export function StorageSettings({ port }: { port: StorageSettingsPort }) {
 
   const load = useCallback(() => {
     setLoadError(undefined);
+    if (!host) {
+      setUsage(undefined);
+      return;
+    }
     port.usage().then(setUsage, (reason: unknown) => {
       setUsage(undefined);
-      setLoadError(errorText(reason));
+      setLoadError({ cause: reason });
     });
-  }, [port]);
+  }, [port, host]);
   const mount = useMounted<ViewInstance>(() => load(), [load]);
 
   const messagesTarget = target === 'messages';
@@ -258,10 +268,10 @@ export function StorageSettings({ port }: { port: StorageSettingsPort }) {
       <SettingsForm testID="storage-settings">
         {loadError !== undefined ? (
           <SettingsFormItem>
-            <LoadFailed error={loadError} onRetry={load} />
+            <LoadFailed error={loadError.cause} onRetry={load} />
           </SettingsFormItem>
         ) : null}
-        {usage === undefined && loadError === undefined ? (
+        {host && usage === undefined && loadError === undefined ? (
           <SettingsFormItem>
             <Loading />
           </SettingsFormItem>

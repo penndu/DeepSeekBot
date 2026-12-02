@@ -30,8 +30,8 @@ export function SubChoiceSection({
   value: ModelSettingsState;
   engines?: readonly RoutingGroupEngineOptions[] | undefined;
   busy: boolean;
-  onOpen(choice: SubChoice): void;
-  onAdd(): void;
+  onOpen?: ((choice: SubChoice) => void) | undefined;
+  onAdd?: (() => void) | undefined;
   own?: boolean | undefined;
   restore?: { label: string; onPress(): void } | undefined;
 }) {
@@ -94,20 +94,22 @@ export function SubChoiceSection({
               ]
                 .filter(Boolean)
                 .join(', ')}
-              disclosure
-              onPress={busy ? undefined : () => onOpen(choice)}
+              disclosure={onOpen !== undefined}
+              onPress={busy || onOpen === undefined ? undefined : () => onOpen(choice)}
             />
           );
         })
       )}
-      <SettingsRow
-        on={SHEET_GROUP}
-        testID="sub-choice-add"
-        title={t.subChoices.add}
-        tone="accent"
-        control={{ kind: 'add' }}
-        onPress={busy ? undefined : onAdd}
-      />
+      {onAdd === undefined ? null : (
+        <SettingsRow
+          on={SHEET_GROUP}
+          testID="sub-choice-add"
+          title={t.subChoices.add}
+          tone="accent"
+          control={{ kind: 'add' }}
+          onPress={busy ? undefined : onAdd}
+        />
+      )}
       {restore === undefined ? null : (
         <SettingsRow
           on={SHEET_GROUP}

@@ -1,10 +1,12 @@
+import { MethodRefused } from '@botharness/host-client/client';
 import { ReadFailure } from './primitives/read-failure';
 import { space } from './design/tokens';
 import { Text } from './primitives/system-text';
+import { Text as Sentence } from './primitives/text';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
-import { useStrings } from './strings';
+import { t as current, useStrings } from './strings';
 import { useTheme } from './theme';
 import { surfaceEdge } from './design/surface-edge';
 import { LoadingIndicator } from './primitives/loading-indicator';
@@ -42,15 +44,32 @@ export function Loading() {
   );
 }
 
-export function LoadFailed({ error, onRetry }: { error: string; onRetry: () => void }) {
+export function LoadFailed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   const t = useStrings();
   return (
     <View style={{ padding: space.x5 }}>
-      <ReadFailure title={t.loadFailed} detail={error} onRetry={onRetry} />
+      {ownerOnlyRefusal(error) ? (
+        <Sentence tone="muted" testID="owner-only-read">
+          {t.ownerOnly.view}
+        </Sentence>
+      ) : (
+        <ReadFailure title={t.loadFailed} detail={errorText(error)} onRetry={onRetry} />
+      )}
     </View>
   );
 }
 
+const OWNER_ONLY_REFUSALS: ReadonlySet<string> = new Set([
+  'permission-required',
+  'owner-required',
+  'forbidden',
+]);
+
+export function ownerOnlyRefusal(error: unknown): boolean {
+  return error instanceof MethodRefused && OWNER_ONLY_REFUSALS.has(error.code);
+}
+
 export function errorText(error: unknown): string {
+  if (ownerOnlyRefusal(error)) return current.ownerOnly.change;
   return error instanceof Error ? error.message : String(error);
 }

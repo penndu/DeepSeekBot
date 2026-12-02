@@ -1,0 +1,282 @@
+// @vitest-environment jsdom
+import { act, useLayoutEffect, type ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { push, session, team } = vi.hoisted(() => ({
+  push: vi.fn(),
+  session: { current: {} as { saved?: unknown; client?: unknown } },
+  team: { permissions: [] as string[], owner: false },
+}));
+
+vi.mock('expo-symbols', () => ({ SymbolView: () => null }));
+vi.mock('../src/ui/primitives/row-icon', () => ({ RowIcon: () => null }));
+vi.mock('react-native-keyboard-controller', async () => import('./keyboard-controller-shim'));
+vi.mock('react-native', () => import('./react-native-shim'));
+vi.mock('react-native-gesture-handler', () => import('./gesture-handler-shim'));
+vi.mock('react-native-reanimated', () => import('./reanimated-shim'));
+vi.mock('react-native-worklets', () => ({
+  scheduleOnRN: <A extends unknown[]>(callback: (...args: A) => void, ...args: A) =>
+    callback(...args),
+}));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null }));
+vi.mock('expo-image', () => ({ Image: () => null }));
+vi.mock('expo-router', () => ({
+  useRouter: () => ({ push, back() {} }),
+  useFocusEffect: (work: () => void) => useLayoutEffect(work, [work]),
+}));
+vi.mock('../src/ui/haptics', () => ({ haptic: vi.fn() }));
+vi.mock('../src/account/native-account-profile', () => ({
+  accountProfile: { getSnapshot: () => ({ status: 'signed-out' }), refresh: vi.fn() },
+  useAccountProfile: () => ({ status: 'signed-out' }),
+}));
+vi.mock('../src/host/host-session', () => ({ useHostSession: () => session.current }));
+vi.mock('../src/host/human-profile', () => ({
+  loadHumanIdentity: vi.fn(async () => undefined),
+  useHumanIdentity: () => ({ identity: undefined, avatar: undefined, mount: undefined }),
+}));
+vi.mock('@botharness/host-client/people', () => ({
+  readTeamMode: vi.fn(async () => ({
+    enabled: true,
+    viewer: { permissions: [...team.permissions], owner: team.owner },
+  })),
+}));
+vi.mock('../src/ui/native-app-build', () => ({ currentAppBuild: () => ({}) }));
+vi.mock('../src/ui/chat/message-menu', () => ({ copyMessage: vi.fn() }));
+vi.mock('../src/ui/shell/usage-card', () => ({ UsageCard: () => null }));
+vi.mock('../src/ui/shell/statistics-settings', () => ({ StatisticsSettings: () => null }));
+vi.mock('../src/ui/shell/message-display-settings', () => ({ MessageDisplaySetting: () => null }));
+vi.mock('../src/ui/shell/activity-count-settings', () => ({ ActivityCountLink: () => null }));
+vi.mock('../src/ui/shell/haptic-feedback-setting', () => ({ HapticFeedbackSetting: () => null }));
+vi.mock('../src/ui/shell/delivery-receipt-setting', () => ({ DeliveryReceiptSetting: () => null }));
+vi.mock('../src/ui/shell/send-jump-setting', () => ({ SendJumpSetting: () => null }));
+vi.mock('../src/features/pinned-tab/tab-bar-settings', () => ({ TabBarLink: () => null }));
+vi.mock('../src/features/sessions/session-requests-setting', () => ({
+  SessionRequestsSetting: () => null,
+}));
+vi.mock('../src/ui/shell/account-profile-row', () => ({ AccountProfileRow: () => null }));
+vi.mock('../src/ui/shell/settings-tab-page', () => ({
+  SettingsTabPage: ({ children }: { children: ReactElement }) => children,
+}));
+vi.mock('../src/ui/shell/environment-settings-row', () => ({
+  EnvironmentSettingsRow: () => null,
+  useEnvironmentFooter: () => undefined,
+}));
+vi.mock('../src/ui/chat/model-settings-screen', () => ({
+  useModels: () => ({
+    value: {
+      presets: [
+        { id: 'default', name: 'Default' },
+        { id: 'fast', name: 'Fast' },
+      ],
+      groups: [],
+      models: [],
+    },
+    error: undefined,
+    busy: false,
+    refresh: vi.fn(),
+  }),
+}));
+vi.mock('../src/ui/chat/model-route-text', () => ({
+  presetDetail: () => 'detail',
+  presetFront: () => undefined,
+}));
+vi.mock('../src/ui/chat/model-route-label', () => ({ RouteIcon: () => null }));
+vi.mock('../src/ui/chat/routing-group-links', () => ({
+  RoutingGroupLink: ({ item }: { item: { kind: string } }) => <span>{`group-${item.kind}`}</span>,
+}));
+vi.mock('../src/ui/primitives/sheet-page', () => ({
+  SheetPage: ({ children }: { children: ReactElement }) => children,
+}));
+
+import { MethodRefused } from '@botharness/host-client/client';
+import SettingsScreen from '../app/(tabs)/(settings)/settings';
+import { ModelConfigurationScreen } from '../src/ui/chat/model-configuration-screen';
+import { refreshMemberPermissions, watchViewerAccess } from '../src/host/member-permissions';
+import { settingsAccess } from '../src/host/settings-access';
+import { LoadFailed, errorText } from '../src/ui/request-parts';
+import { StorageSettings, type StorageSettingsPort } from '../src/ui/storage-settings';
+import { t } from '../src/ui/strings';
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+let root: Root | undefined;
+let host: HTMLElement | undefined;
+afterEach(() => {
+  act(() => root?.unmount());
+  host?.remove();
+  root = undefined;
+  push.mockReset();
+});
+
+async function render(element: ReactElement): Promise<HTMLElement> {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(element));
+  await act(async () => undefined);
+  return host;
+}
+
+const button = (view: HTMLElement, label: string) =>
+  view.querySelector<HTMLElement>(`[aria-label="${label}"]`);
+
+const rows = {
+  providers: `${t.modelProviders.title}, ${t.modelProviders.hint}`,
+  voice: `${t.voiceSettings.title}, ${t.voiceSettings.rowHint}`,
+  models: `${t.modelConfig.title}, ${t.modelConfig.rowHint}`,
+  imApps: `${t.imApps.title}, ${t.imApps.rowHint}`,
+  prompts: `${t.prompts.title}, ${t.prompts.hint}`,
+  hostStorage: `${t.storage.title}, ${t.storage.hint}`,
+  phoneStorage: `${t.storage.title}, ${t.storage.phoneHint}`,
+};
+
+function fakeClient() {
+  const listeners = new Set<(resource: string | undefined) => void>();
+  return {
+    client: {
+      onResource: (listener: (resource: string | undefined) => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    },
+    push: (resource: string) => listeners.forEach((listener) => listener(resource)),
+  };
+}
+
+async function signIn(kind: 'owner' | 'member', permissions: string[] = []) {
+  team.owner = kind === 'owner';
+  team.permissions = permissions;
+  const fake = fakeClient();
+  session.current = {
+    client: fake.client,
+    saved: {
+      hostId: `${kind}-host`,
+      ...(kind === 'member' ? { member: { humanId: 'human-ada', role: 'member' } } : {}),
+    },
+  };
+  watchViewerAccess(fake.client as never);
+  await refreshMemberPermissions(fake.client as never);
+  return fake;
+}
+
+describe('member Settings follow the Host access data', () => {
+  beforeEach(() => {
+    team.permissions = [];
+    team.owner = false;
+  });
+
+  it('hides computer pages the member cannot read and keeps this phone’s Storage one tap away', async () => {
+    await signIn('member');
+    const view = await render(<SettingsScreen />);
+    for (const label of [rows.providers, rows.voice, rows.imApps, rows.prompts, rows.hostStorage])
+      expect(button(view, label)).toBeNull();
+    expect(button(view, rows.models)).not.toBeNull();
+    await act(async () => button(view, rows.phoneStorage)!.click());
+    expect(push).toHaveBeenCalledWith('/settings/storage');
+  });
+
+  it('shows a page as soon as the Owner grants it, without reopening Settings', async () => {
+    const fake = await signIn('member');
+    const view = await render(<SettingsScreen />);
+    expect(button(view, rows.providers)).toBeNull();
+    team.permissions = ['modelSources.manage', 'im.bind'];
+    await act(async () => fake.push('viewer-access'));
+    await act(async () => undefined);
+    expect(button(view, rows.providers)).not.toBeNull();
+    expect(button(view, rows.imApps)).not.toBeNull();
+    team.permissions = [];
+    await act(async () => fake.push('viewer-access'));
+    await act(async () => undefined);
+    expect(button(view, rows.providers)).toBeNull();
+  });
+
+  it('keeps every row for the Owner', async () => {
+    await signIn('owner');
+    const view = await render(<SettingsScreen />);
+    for (const label of [
+      rows.providers,
+      rows.voice,
+      rows.models,
+      rows.imApps,
+      rows.prompts,
+      rows.hostStorage,
+    ])
+      expect(button(view, label)).not.toBeNull();
+  });
+
+  it('shows Model configuration read-only with who can change it', async () => {
+    await signIn('member');
+    const view = await render(<ModelConfigurationScreen />);
+    expect(view.textContent).toContain(t.ownerOnly.change);
+    expect(view.textContent).toContain('Fast');
+    expect(view.textContent).not.toContain(t.modelConfig.newPreset);
+    expect(view.textContent).not.toContain('group-add');
+  });
+
+  it('keeps Model configuration editable for the Owner', async () => {
+    await signIn('owner');
+    const view = await render(<ModelConfigurationScreen />);
+    expect(view.textContent).not.toContain(t.ownerOnly.change);
+    expect(view.textContent).toContain(t.modelConfig.newPreset);
+    expect(view.textContent).toContain('group-add');
+  });
+
+  it('reads model presets as read-only unless the member may configure models', () => {
+    const member = { member: true, team: { permissions: [] } };
+    expect(settingsAccess('environment-models', member)).toBe('read');
+    expect(settingsAccess('environment-model-providers', member)).toBe('hidden');
+    expect(
+      settingsAccess('environment-models', {
+        member: true,
+        team: { permissions: ['models.configure'] },
+      }),
+    ).toBe('write');
+    expect(settingsAccess('environment-storage', { member: false, team: undefined })).toBe('write');
+  });
+});
+
+describe('Host refusals for a member', () => {
+  it('says only the Owner can change it instead of the raw code', () => {
+    for (const code of ['permission-required', 'owner-required', 'forbidden'])
+      expect(errorText(new MethodRefused(code, code))).toBe(t.ownerOnly.change);
+    expect(errorText(new MethodRefused('invalid-input', 'Name is too long'))).toBe(
+      'Name is too long',
+    );
+  });
+
+  it('offers no Retry for a page the member cannot open', async () => {
+    const view = await render(
+      <LoadFailed error={new MethodRefused('permission-required', 'x')} onRetry={vi.fn()} />,
+    );
+    expect(view.textContent).toContain(t.ownerOnly.view);
+    expect(view.textContent).not.toContain('permission-required');
+    expect(button(view, t.tryAgain)).toBeNull();
+  });
+
+  it('still offers Retry for a failed read', async () => {
+    const view = await render(<LoadFailed error={new Error('offline')} onRetry={vi.fn()} />);
+    expect(button(view, t.tryAgain)).not.toBeNull();
+  });
+
+  it('opens Storage for a member with this phone’s storage only', async () => {
+    const usage = vi.fn(async () => {
+      throw new MethodRefused('permission-required', 'x');
+    });
+    const port = {
+      usage,
+      preview: vi.fn(),
+      confirm: vi.fn(),
+      previewMessages: vi.fn(),
+      confirmMessages: vi.fn(),
+      clearImageCache: vi.fn(async () => undefined),
+    } as unknown as StorageSettingsPort;
+    const view = await render(<StorageSettings port={port} host={false} />);
+    expect(usage).not.toHaveBeenCalled();
+    expect(view.textContent).toContain(t.storage.phone);
+    expect(button(view, t.tryAgain)).toBeNull();
+  });
+});

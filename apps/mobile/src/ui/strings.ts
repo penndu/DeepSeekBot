@@ -78,6 +78,10 @@ const en = {
   dialogFailed: 'That did not go through. Try again.',
   retry: 'Retry',
   loadFailed: 'Could not read this request:',
+  ownerOnly: {
+    change: 'Only the computer’s Owner can change this.',
+    view: 'Only the computer’s Owner can open this.',
+  },
   tryAgain: 'Try again',
   done: 'Done',
   ago: (minutes: number) =>
@@ -148,6 +152,10 @@ const zh: typeof en = {
   dialogFailed: '操作没有成功，再试一次。',
   retry: '重试',
   loadFailed: '读取这个请求失败：',
+  ownerOnly: {
+    change: '只有电脑的 Owner 能修改。',
+    view: '只有电脑的 Owner 能查看。',
+  },
   tryAgain: '重试',
   done: '完成',
   ago: (minutes: number) =>
