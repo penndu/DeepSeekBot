@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import type { HumanAvatarCache } from '@botharness/host-client/human-profile';
+import { approvalDeciderShown } from '@botharness/host-client/shared/approval-decider';
 
 import { Icon } from './ds/icon.js';
 import { Note } from './ds/note.js';
@@ -12,7 +13,7 @@ import { useTeamMode } from './team-state.js';
 import type { BridgeActions } from './actions.js';
 import type { BotHarnessTranslate } from './locale.js';
 import type { ApprovalCardView, ChannelHumanMember } from './store.js';
-import { approvalDeciderShown, approvalStateKey } from './approval-mask-text.js';
+import { approvalStateKey } from './approval-mask-text.js';
 
 const styles = stylex.create({
   flush: { margin: 0 },

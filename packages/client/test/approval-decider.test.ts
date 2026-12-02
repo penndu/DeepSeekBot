@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { approvalDeciderShown } from '../src/client/approval-mask-text.js';
+import { approvalDeciderShown } from '@botharness/host-client/shared/approval-decider';
+import type { BridgeActions } from '../src/client/actions.js';
+import type { BridgeCall } from '../src/client/bridge.js';
 import type { ApprovalCardView, ChannelHumanMember } from '../src/client/store.js';
 
-const { ApprovalDecider } = await import('../src/client/approval-mask.js');
+const { ApprovalDecider, ChannelApprovalDecider } = await import('../src/client/approval-mask.js');
+const { refreshTeamMode } = await import('../src/client/team-state.js');
+const { fakeTeamMode } = await import('../../host-client/test/reader-fixtures.js');
 const { en } = await import('../src/client/locale.js');
 
 const t = ((key: string, params?: Record<string, unknown>) =>
@@ -101,5 +105,36 @@ describe('who decided an approval', () => {
       }),
     );
     expect(host.querySelector('[data-approval-decider]')).toBeNull();
+  });
+
+  const teamCall = (enabled: boolean) =>
+    vi.fn<BridgeCall>(async () => ({ ok: true, value: { ...fakeTeamMode(), enabled } }));
+  const channelDecider = (approval: ApprovalCardView, call: BridgeCall) =>
+    createElement(ChannelApprovalDecider, {
+      approval,
+      actions: { teamCall: call } as unknown as BridgeActions,
+      humanMembers: [owner, member],
+      t,
+    });
+
+  it('names the decider in a Team Channel and nobody once Team mode is off', async () => {
+    const on = teamCall(true);
+    await refreshTeamMode(on);
+    const shown = await render(channelDecider(decided('member', 'Lin'), on));
+    expect(shown.textContent).toContain('Lin');
+    const off = teamCall(false);
+    await refreshTeamMode(off);
+    const hidden = await render(channelDecider(decided('member', 'Lin'), off));
+    expect(hidden.querySelector('[data-approval-decider]')).toBeNull();
+  });
+
+  it.each([
+    ['a waiting card', { ...decided('member'), state: 'pending', decidedBy: undefined }],
+    ['a masked card', { ...decided('member'), masked: true, decidedBy: undefined }],
+  ])('reads no Team state for %s', async (_name, approval) => {
+    const call = teamCall(true);
+    const host = await render(channelDecider(approval as unknown as ApprovalCardView, call));
+    expect(host.textContent).toBe('');
+    expect(call).not.toHaveBeenCalled();
   });
 });
