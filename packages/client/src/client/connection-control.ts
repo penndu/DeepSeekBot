@@ -1,6 +1,7 @@
 import type { RemoteHosts } from './remote-hosts.js';
 import { AppearanceError, object } from './appearance.js';
 import { pairReciprocalHost } from './relationships.js';
+import { telemetrySurface } from './telemetry-surface.js';
 
 export interface ConnectionAttempt {
   attemptId: string;
@@ -108,33 +109,38 @@ export function createConnectionControl(
         attempts.set(input.attemptId, entry);
         bindDelivery(entry, request.signal);
         const current = local();
-        void pair(input.link, `Browser on ${current.name ?? 'Host'}`, current.id, {
-          signal: abort.signal,
-          confirmFingerprint: (fingerprint, hostName) =>
-            new Promise<boolean>((resolve) => {
-              if (abort.signal.aborted) {
-                resolve(false);
-                return;
-              }
-              entry.confirm = resolve;
+        void pair(
+          input.link,
+          `${telemetrySurface() === 'desktop_app' ? 'Desktop app' : 'Browser'} on ${current.name ?? 'Host'}`,
+          current.id,
+          {
+            signal: abort.signal,
+            confirmFingerprint: (fingerprint, hostName) =>
+              new Promise<boolean>((resolve) => {
+                if (abort.signal.aborted) {
+                  resolve(false);
+                  return;
+                }
+                entry.confirm = resolve;
+                entry.snapshot = {
+                  ...entry.snapshot,
+                  state: 'verify-host',
+                  hostName,
+                  hostFingerprint: fingerprint,
+                };
+                notify();
+              }),
+            onPending: (fingerprint) => {
+              if (abort.signal.aborted) return;
               entry.snapshot = {
                 ...entry.snapshot,
-                state: 'verify-host',
-                hostName,
-                hostFingerprint: fingerprint,
+                state: 'approve-device',
+                deviceFingerprint: fingerprint,
               };
               notify();
-            }),
-          onPending: (fingerprint) => {
-            if (abort.signal.aborted) return;
-            entry.snapshot = {
-              ...entry.snapshot,
-              state: 'approve-device',
-              deviceFingerprint: fingerprint,
-            };
-            notify();
+            },
           },
-        }).then(
+        ).then(
           (result) => {
             if (!result.ok) {
               if (!abort.signal.aborted)

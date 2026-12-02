@@ -258,7 +258,13 @@ const styles = stylex.create({
   },
 });
 
-export function StatusBadge({ icon, tone }: { icon: string; tone: StatusTone }): ReactElement {
+export function StatusBadge({
+  icon,
+  tone,
+}: {
+  icon: string | ReactElement;
+  tone: StatusTone;
+}): ReactElement {
   return (
     <span
       aria-hidden="true"
@@ -269,7 +275,7 @@ export function StatusBadge({ icon, tone }: { icon: string; tone: StatusTone }):
         tone === 'warning' && styles.warning,
       )}
     >
-      <ChannelSidebarIcon name={icon} size={18} />
+      {typeof icon === 'string' ? <ChannelSidebarIcon name={icon} size={18} /> : icon}
     </span>
   );
 }
@@ -359,7 +365,7 @@ export function StatusDisclosure({
   children,
   fullWidth = false,
 }: {
-  icon: string;
+  icon: string | ReactElement;
   title: string;
   hint?: string;
   open: boolean;
