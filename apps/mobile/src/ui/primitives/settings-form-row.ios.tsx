@@ -311,11 +311,26 @@ export function FormRow({
       modifiers={[font({ textStyle: 'footnote', weight: 'semibold' }), foregroundStyle(TERTIARY)]}
     />
   ) : null;
-  const content =
+  const valueText =
     end.kind === 'value' ? (
+      <Text modifiers={[...(end.digits ? [monospacedDigit()] : []), ...lines]}>{end.text}</Text>
+    ) : null;
+  const content =
+    end.kind === 'value' && accessibilityTextSize(theme.fontScale) ? (
+      <HStack spacing={space.x2}>
+        <VStack alignment="leading" spacing={space.x1}>
+          {label}
+          <Text modifiers={[font({ textStyle: 'body' }), foregroundStyle(SECONDARY)]}>
+            {end.text}
+          </Text>
+        </VStack>
+        <Spacer />
+        {chevron}
+      </HStack>
+    ) : end.kind === 'value' ? (
       <LabeledContent label={label}>
         <HStack spacing={space.x2}>
-          <Text modifiers={[...(end.digits ? [monospacedDigit()] : []), ...lines]}>{end.text}</Text>
+          {valueText}
           {chevron}
         </HStack>
       </LabeledContent>
