@@ -1413,7 +1413,7 @@ deepseekbot connection-host <host-id> order-routes default --client-id <id> --co
 
 停止局域网线路会断开该线路上的连接。停止私有线路后，已建立的点对点连接可能继续使用。运行 `connection-host … revoke-device` 可立即断开该设备在所有线路上的连接。
 
-发送前，未知结果保护会原子写入所选 Client 已有 HostStorage 所有者下的带版本执行索引，重新加载后仍保留，不自动重放。共享 Web Lock 覆盖准备、一次写入和确认；缺少 Web Locks 时拒绝危险写入。`read-operation` 在同一锁内重新读取保护记录，通过同一已认证 Host 所有者回读，只在观察到完成后清除匹配代次；原值未变或无法读取仍视为未知。设备授权被撤销并重新登记后，用 `read-previous-operation` 通过同一固定 Host 的新授权明确读取旧操作结果；仅在确认完成后解除写入保护，Host 公钥变化时拒绝回读。旧设备授权的未确认事实独立保留，不继承或重发到新授权；最多保留 32 条未解决记录，达到上限后拒绝新增写入。通过已信任路由恢复连接后再回读。离线时保留已加载的频道和消息，不停止其他所有者的 Tailscale 映射或无关 Host 进程。
+发送前，未知结果保护会原子写入所选 Client 已有 HostStorage 所有者下的带版本执行索引，重新加载后仍保留，不自动重放。共享 Web Lock 覆盖准备、一次写入和确认；缺少 Web Locks 时拒绝危险写入。`read-operation` 在同一锁内重新读取保护记录，通过同一已认证 Host 所有者回读，只在观察到完成后清除匹配代次；如果待确认的操作撤销的是当前 Client 自己的授权，并且同一固定 Host 对该授权返回 `device-revoked`，则返回 `outcome: "revoked"`。原值未变、收到其他拒绝或网络故障时，结果仍为未知。设备授权被撤销并重新登记后，用 `read-previous-operation` 通过同一固定 Host 的新授权明确读取旧操作结果；仅在确认完成后解除写入保护，Host 公钥变化时拒绝回读。旧设备授权的未确认事实独立保留，不继承或重发到新授权；最多保留 32 条未解决记录，达到上限后拒绝新增写入。通过已信任路由恢复连接后再回读。离线时保留已加载的频道和消息，不停止其他所有者的 Tailscale 映射或无关 Host 进程。
 
 `select-route` 先在所选浏览器的现有 Host 记录中保存选择，再等待进行中的请求结束后切换。手动地址必须已获准；失败不会自动换路。传入 `automatic` 按已保存的顺序自动选择，不扩大通道资格。`connection-hosts` 分别报告保存的选择、切换是否待完成和实际当前线路。探测知道原因时，无法连接的线路带有 `reason`：`timeout`、`refused`、`no-route`、`host-not-found`、`tls`、`offline`、`computer-offline`、`dropped` 或 `host-error`。`test-route` 在 `verified: false` 时返回同样的 `reason`。只影响这个 Client/Host；手机连接详情通过同一 HostClient 行为及手机自己的保存所有者执行。
 

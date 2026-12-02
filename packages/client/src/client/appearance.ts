@@ -39,8 +39,11 @@ export interface AppearanceStorage {
   setItem(key: string, value: string): void;
 }
 export class AppearanceError extends Error {
-  constructor(readonly code: string) {
-    super(code);
+  constructor(
+    readonly code: string,
+    options?: ErrorOptions,
+  ) {
+    super(code, options);
   }
 }
 export function object(value: unknown): Record<string, unknown> {

@@ -1,4 +1,5 @@
 import { hostSettingsDrafts } from '../../host-settings-drafts.js';
+import { ownGrantRevoked } from '../../connection-management.js';
 import { releaseRemoteHostViewers } from '../../remote-host-viewer.js';
 import type { RemoteHosts } from '../../remote-hosts.js';
 import { cancelHostEnrollment } from './remote-host-relationships.js';
@@ -25,7 +26,7 @@ export function createRemoteHostRemoval(options: {
   };
   const removeEntry = async <T>(
     hostId: string,
-    release: (entry: HostEntry) => Promise<T>,
+    release: (entry: HostEntry, alreadyRevoked: boolean) => Promise<T>,
   ): Promise<T | void> => {
     requireOwner();
     const entry = clients.get(hostId);
@@ -33,17 +34,19 @@ export function createRemoteHostRemoval(options: {
     if (hostSettingsDrafts.hasDirty(hostId) && !(await hostSettingsDrafts.prepare(hostId))) return;
     if (clients.get(hostId) !== entry) return;
     if (!storage) throw new Error('storage-unavailable');
+    const alreadyRevoked = ownGrantRevoked(entry.client);
     const releasing = releaseRemoteHostViewers(entry.client);
     await forget(hostId, true);
     await releasing;
-    return release(entry);
+    return release(entry, alreadyRevoked);
   };
   return {
     forget,
     forgetLocal: (hostId) => removeEntry(hostId, ({ host }) => releaseCustody(host)),
     remove: (hostId) =>
-      removeEntry(hostId, async ({ host }) => {
-        const outcome = await revoke(host);
+      removeEntry(hostId, async ({ host }, alreadyRevoked) => {
+        const outcome = alreadyRevoked ? 'revoked' : await revoke(host);
+        if (alreadyRevoked) await releaseCustody(host);
         await cancelHostEnrollment(host);
         return outcome;
       }),

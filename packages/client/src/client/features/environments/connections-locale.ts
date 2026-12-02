@@ -252,6 +252,7 @@ export const zh = {
     '此浏览器会断开 {name}，并撤销此浏览器在那台电脑上的授权。电脑上的数据和其他设备的授权保留。',
   'connections.hosts.removeOfflineHint':
     '现在连不上 {name}。此浏览器会移除它并停用自己的凭据，但那台电脑上的授权记录可能保留，需要在那台电脑上撤销。',
+  'connections.hosts.removeRevokedHint': '{name} 上的授权已撤销。现在只移除此浏览器里的连接。',
   'connections.hosts.removeUnconfirmed':
     '已从此浏览器移除 {name}。它没有确认已撤销此浏览器的授权。请在那台电脑上撤销此浏览器。',
   'connections.hosts.targetHint':
@@ -634,6 +635,8 @@ export const en = {
     'This browser disconnects from {name} and its own authorization there is revoked. Computer data and other devices’ authorizations stay in place.',
   'connections.hosts.removeOfflineHint':
     '{name} can’t be reached. This browser removes it and drops its own credential, but the authorization may stay listed on that computer until you revoke it there.',
+  'connections.hosts.removeRevokedHint':
+    'Access to {name} was revoked. This removes the connection from this browser.',
   'connections.hosts.removeUnconfirmed':
     '{name} was removed from this browser. It didn’t confirm that this browser’s authorization was revoked there. Revoke this browser on that computer.',
   'connections.hosts.targetHint':

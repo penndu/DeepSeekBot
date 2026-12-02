@@ -1,6 +1,6 @@
 import { createBrowserUuid } from '@botharness/host-protocol/browser-uuid';
 import type { ConnectedHost } from '../../../core/src/devices/connect-account.js';
-import type { HostClient } from '@botharness/host-client/client';
+import { deviceRefusal, type HostClient } from '@botharness/host-client/client';
 import type { RemoteHost, RemoteHosts } from './remote-hosts.js';
 import { AppearanceError, object } from './appearance.js';
 import {
@@ -120,8 +120,8 @@ async function inspect(
   let answer: Awaited<ReturnType<HostClient['api']>>;
   try {
     answer = await client.api('/api/botharness/devices', { signal });
-  } catch {
-    throw new AppearanceError('connection-management-unavailable');
+  } catch (cause) {
+    throw new AppearanceError('connection-management-unavailable', { cause });
   }
   if (answer.status !== 200) throw new AppearanceError('connection-management-refused');
   const body = object(answer.body);
@@ -276,6 +276,44 @@ function operationCompleted(status: ManagedHost, operation: ConnectionMutation):
       entry.revision === operation.expectedRevision &&
       entry.state === 'off',
   );
+}
+
+export function ownGrantRevoked(client: HostClient): boolean {
+  const connection = client.getSnapshot().connection;
+  return connection.status === 'refused' && connection.code === 'device-revoked';
+}
+
+async function readOwnRevocation(
+  sources: RemoteHosts,
+  remote: RemoteHost,
+  client: HostClient,
+  pending: NonNullable<RemoteHost['host']['pendingConnection']>,
+  request: { expiresAt: number; signal: AbortSignal },
+  refusal?: unknown,
+) {
+  const { hostId, deviceId, encryption } = remote.host;
+  if (pending.deviceId !== deviceId || pending.hostKey !== encryption?.hostKey)
+    throw new AppearanceError('connection-operation-owner-changed');
+  let revoked = ownGrantRevoked(client) || deviceRefusal(refusal) === 'device-revoked';
+  if (!revoked) {
+    try {
+      revoked = operationCompleted(
+        await inspect(client, remote, request.signal),
+        pending.operation,
+      );
+    } catch (error) {
+      revoked = error instanceof AppearanceError && deviceRefusal(error.cause) === 'device-revoked';
+    }
+  }
+  if (request.signal.aborted || Date.now() >= request.expiresAt)
+    throw new AppearanceError('connection-request-stale');
+  if (sources.client(hostId) !== client) throw new AppearanceError('connection-host-changed');
+  if (revoked) sources.setPendingConnection(hostId, client, undefined, pending.generation);
+  return {
+    hostId,
+    generation: pending.generation,
+    outcome: revoked ? ('revoked' as const) : ('unknown' as const),
+  };
 }
 
 function operationAcknowledged(raw: unknown, operation: ConnectionMutation): boolean {
@@ -452,6 +490,13 @@ async function executeConnections(
       removedLocally: sources.client(remote.host.hostId) === undefined,
     };
   }
+  const savedOperation = remote.host.pendingConnection;
+  if (
+    input.action === 'read-operation' &&
+    savedOperation?.operation.action === 'revoke-device' &&
+    savedOperation.operation.deviceId === remote.host.deviceId
+  )
+    return readOwnRevocation(sources, remote, client, savedOperation, request);
   const previousOperations =
     input.action === 'read-previous-operation'
       ? sources.previousConnectionOperations(remote.host.hostId, client)
@@ -611,15 +656,11 @@ async function executeConnections(
     body = { action: 'sign-out', confirm: true };
   }
   const generation = createBrowserUuid();
+  const dispatchedOperation = { generation, hostKey, deviceId: remote.host.deviceId, operation };
   const dispatched = await sources.dispatchConnectionOperation(
     remote.host.hostId,
     client,
-    {
-      generation,
-      hostKey,
-      deviceId: remote.host.deviceId,
-      operation,
-    },
+    dispatchedOperation,
     {
       check() {
         if (request.signal.aborted || Date.now() >= request.expiresAt)
@@ -651,7 +692,9 @@ async function executeConnections(
   let result;
   try {
     result = await dispatched.response;
-  } catch {
+  } catch (error) {
+    if (operation.action === 'revoke-device' && operation.deviceId === remote.host.deviceId)
+      return readOwnRevocation(sources, remote, client, dispatchedOperation, request, error);
     throw new AppearanceError('connection-management-unconfirmed');
   }
   if (result.status < 200 || result.status >= 300) {
