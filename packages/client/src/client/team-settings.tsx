@@ -119,6 +119,7 @@ const REFUSAL_COPY: Record<TeamRefusal, BotHarnessKey> = {
   'bot-dm-read-only': 'team.error.botDmReadOnly',
   'bot-not-editable': 'team.error.botNotEditable',
   'bot-not-found': 'team.error.botNotFound',
+  'channel-member-removed': 'channelRemove.refused.channel-member-removed',
   'bot-proactive-denied': 'team.error.botProactiveDenied',
   'bot-private-target-denied': 'team.error.botPrivateTargetDenied',
   'bot-audience-denied': 'team.error.botAudienceDenied',

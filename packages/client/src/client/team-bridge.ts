@@ -122,6 +122,7 @@ export const TEAM_REFUSALS = [
   'bot-dm-read-only',
   'bot-not-editable',
   'bot-not-found',
+  'channel-member-removed',
   'bot-proactive-denied',
   'bot-private-target-denied',
   'bot-audience-denied',
