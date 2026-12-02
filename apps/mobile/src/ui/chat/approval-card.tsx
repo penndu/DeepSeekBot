@@ -112,6 +112,14 @@ function requestLabel(request: ApprovalContent): string {
   return briefCommand(command);
 }
 
+export function approvalCategory(request: ApprovalContent): string {
+  if (imConnectPlatform(request.toolName, request.input) !== undefined)
+    return t.chatPlatform.category;
+  if (request.connectorAction !== undefined || connectorRequestView(request) !== undefined)
+    return t.connector.category;
+  return requestScene(request)?.kind === 'skill' ? t.scene.skill : t.toolCategory(request.toolName);
+}
+
 function briefCommand(command: string): string {
   const first = command.split('\n', 1)[0]!.trim();
   return first.length <= LABEL_LIMIT && first.length === command.trim().length
@@ -248,14 +256,7 @@ function ApprovalCardContent({
   const action = request?.connectorAction;
   const platform = request === undefined ? undefined : imConnectPlatform(tool, request.input);
   const scene = request === undefined ? undefined : requestScene(request);
-  const category =
-    platform !== undefined
-      ? t.chatPlatform.category
-      : action !== undefined
-        ? t.connector.category
-        : scene?.kind === 'skill'
-          ? t.scene.skill
-          : t.toolCategory(tool);
+  const category = request === undefined ? t.toolCategory(tool) : approvalCategory(request);
   const title =
     platform !== undefined
       ? t.chatPlatform.join(requestBotName(asker), t.imApps.platform(platform))
@@ -556,6 +557,7 @@ function ApprovalCardContent({
     request.effects === undefined
       ? undefined
       : toolEffectLabels(request.effects, locale).join(' · ');
+  const cardEffects = request.effects?.changes === 'irreversible' ? effects : undefined;
   return (
     <View ref={mount}>
       <ActionCard
@@ -624,14 +626,16 @@ function ApprovalCardContent({
                 />
               ))
             )}
-            {effects === undefined ? null : <CardNote>{effects}</CardNote>}
+            {effects === undefined || cardEffects !== undefined ? null : (
+              <CardNote>{effects}</CardNote>
+            )}
             {highRisk(request.toolName) ? null : <CardNote>{riskNote(request.toolName)}</CardNote>}
             {offerAlways ? <CardNote>{alwaysNote(request)}</CardNote> : null}
           </>
         }
       >
-        {request.effects?.changes !== 'irreversible' || effects === undefined ? null : (
-          <CardNote testID="approval-effects">{effects}</CardNote>
+        {cardEffects === undefined ? null : (
+          <CardNote testID="approval-effects">{cardEffects}</CardNote>
         )}
         {running === undefined ? null : <CardNote>{running}</CardNote>}
         {highRisk(request.toolName) ? <CardNote>{riskNote(request.toolName)}</CardNote> : null}

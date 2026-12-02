@@ -35,8 +35,30 @@ const ACTION_LIMIT = 50;
 const VALUE_LIMIT = 100;
 
 type AddressKey = 'to' | 'cc' | 'bcc' | 'attendees';
-type TextKey = 'subject' | 'title' | 'body' | 'start' | 'end' | 'timezone' | 'hours' | 'minutes';
+type TextKey =
+  | 'subject'
+  | 'title'
+  | 'body'
+  | 'text'
+  | 'range'
+  | 'values'
+  | 'start'
+  | 'end'
+  | 'timezone'
+  | 'hours'
+  | 'minutes';
 type TextKeys = Partial<Record<TextKey, readonly string[]>>;
+const READ_KEYS = [
+  'subject',
+  'title',
+  'body',
+  'text',
+  'range',
+  'start',
+  'end',
+  'timezone',
+] as const;
+const ROWS_SHOWN = 20;
 
 const PRIMARY: Readonly<Record<AddressKey, readonly string[]>> = {
   to: ['recipient_email', 'to'],
@@ -56,12 +78,18 @@ const EVENT_KEYS: TextKeys = {
   minutes: ['event_duration_minutes'],
 };
 const MAIL_KEYS: TextKeys = { subject: ['subject'], body: ['body'] };
+const SHEET_KEYS: TextKeys = { range: ['range', 'first_cell_location'], values: ['values'] };
 const SLUG_KEYS: Readonly<Record<string, TextKeys>> = {
   GMAIL_SEND_EMAIL: MAIL_KEYS,
   GMAIL_CREATE_EMAIL_DRAFT: MAIL_KEYS,
   GMAIL_REPLY_TO_THREAD: { subject: ['subject'], body: ['message_body'] },
   GOOGLECALENDAR_CREATE_EVENT: { ...EVENT_KEYS, title: ['summary'] },
   GOOGLECALENDAR_UPDATE_EVENT: { ...EVENT_KEYS, title: ['summary'] },
+  GOOGLEDOCS_CREATE_DOCUMENT: { title: ['title'], text: ['text'] },
+  GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN: { title: ['title'], text: ['markdown_text'] },
+  GOOGLESHEETS_BATCH_UPDATE: SHEET_KEYS,
+  GOOGLESHEETS_VALUES_UPDATE: SHEET_KEYS,
+  GOOGLESHEETS_SPREADSHEETS_VALUES_APPEND: SHEET_KEYS,
 };
 
 function addressKey(name: string): AddressKey | undefined {
@@ -145,9 +173,9 @@ class Fields {
       return;
     }
     const reads = new Map<string, TextKey>();
-    for (const key of ['subject', 'title', 'body', 'start', 'end', 'timezone'] as const)
+    for (const key of READ_KEYS) this.#claim(reads, key, input, keys[key]);
+    for (const key of ['hours', 'minutes', 'values'] as const)
       this.#claim(reads, key, input, keys[key]);
-    for (const key of ['hours', 'minutes'] as const) this.#claim(reads, key, input, keys[key]);
     for (const [name, value] of Object.entries(input)) {
       const key = reads.get(name);
       if (key === undefined || !this.#read(key, name, value))
@@ -166,6 +194,7 @@ class Fields {
   }
 
   #read(key: TextKey, path: string, value: unknown): boolean {
+    if (key === 'values') return this.#rows(path, value);
     if (key === 'hours' || key === 'minutes') {
       if (typeof value !== 'number') return false;
       if ((key === 'hours' ? this.#hours : this.#minutes) !== undefined) return false;
@@ -185,6 +214,20 @@ class Fields {
       else if (typeof part === 'string' && ZONE_NAMES.has(name))
         this.text('timezone', part, `${path}.${name}`);
       else this.#walk(name, part, undefined, NESTED_RANK, `${path}.${name}`);
+    return true;
+  }
+
+  #rows(path: string, value: unknown): boolean {
+    if (!Array.isArray(value) || value.length === 0) return false;
+    const rows = value.map((row: unknown) => (Array.isArray(row) ? row : [row]));
+    const cell = (part: unknown) =>
+      part === null || ['string', 'number', 'boolean'].includes(typeof part);
+    if (!rows.every((row) => row.every(cell))) return false;
+    for (const row of rows.slice(0, ROWS_SHOWN))
+      this.text('values', row.map((part) => (part === null ? '' : String(part))).join(' | '), path);
+    const field = this.#text.get('values');
+    if (rows.length > ROWS_SHOWN && field !== undefined)
+      field.omitted = (field.omitted ?? 0) + rows.length - ROWS_SHOWN;
     return true;
   }
 
@@ -241,7 +284,7 @@ class Fields {
       return;
     }
     if (key === 'body') this.#extra?.body(raw, path);
-    const shown = key === 'body' ? opening(raw) : line(raw);
+    const shown = key === 'body' || key === 'text' ? opening(raw) : line(raw);
     const field = this.#text.get(key) ?? { key, values: [], sources: [] };
     if (VISIBLE.test(shown.value)) {
       field.values.push(shown.value);

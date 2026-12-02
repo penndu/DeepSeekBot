@@ -58,7 +58,7 @@ import { notificationPreferences } from './native-notification-preferences';
 import { connectionMode } from './native-connection-mode';
 import { createDeviceAlerts } from './device-alerts';
 import { readQuickApproval, type RequestRef } from '@botharness/host-client/requests';
-import { alertBanners } from './alert-banners';
+import { alertBanners, focusedAlert } from './alert-banners';
 import { attentionFocus, dmChannel } from './attention-focus';
 import { createConnectionLifetime } from './connection-lifetime';
 import { connectionSummary } from './connection-summary';
@@ -67,6 +67,7 @@ import { loadSavedHosts, saveHosts, type SavedHost } from './saved-host';
 import { mobileTelemetry } from '../telemetry/native';
 import { createConnectionTelemetry } from '@botharness/host-client/telemetry/connection';
 import type { ConnectionTrigger } from '@botharness/host-client/telemetry/schema';
+import { approvalAsk } from '../ui/chat/approval-ask';
 import { forgetRecentChats } from '../ui/shell/recent-chats';
 import { locale, t } from '../ui/strings';
 import {
@@ -162,6 +163,7 @@ const deviceAlerts = createDeviceAlerts(connectionMode, {
             host.snapshot.roster?.bots.find((bot) => bot.slug === slug)?.displayName,
           approvalText: t.localApprovalText,
           approvalAppsText: t.localApprovalAppsText,
+          approvalAsk,
           ...(connectionMode.supported && connectionMode.getSnapshot().running
             ? {
                 readApproval: (ref: RequestRef, signal: AbortSignal) =>
@@ -204,7 +206,7 @@ function scheduleAlerts(): void {
 }
 if (localAlerts) notificationPreferences.subscribe(scheduleAlerts);
 attentionFocus.subscribe(() => {
-  alertBanners.discard((alert) => attentionFocus.shows(alert.data));
+  alertBanners.discard(focusedAlert);
   scheduleAlerts();
 });
 let previousMode = connectionMode.getSnapshot();
@@ -279,6 +281,7 @@ function reflectInbox(hostId: string, inbox: Inbox): void {
   const snapshot = inbox.getSnapshot();
   if (snapshot.status !== 'ready') return;
   if (localAlerts && snapshot.notificationItems === undefined) return;
+  attentionFocus.place(hostId, snapshot.notificationItems ?? snapshot.sections.action);
   const unresolved = new Set(
     (snapshot.notificationItems ?? snapshot.sections.action)
       .filter((item) => item.category === 'action')
@@ -289,6 +292,7 @@ function reflectInbox(hostId: string, inbox: Inbox): void {
       ? undefined
       : new Set(snapshot.notificationItems.map((item) => item.id));
   pushSession.reflect(hostId, unresolved, unresolved.size, pending);
+  alertBanners.discard(focusedAlert);
   if (pending !== undefined)
     alertBanners.discard(
       (alert) =>

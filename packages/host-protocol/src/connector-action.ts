@@ -16,6 +16,9 @@ export const CONNECTOR_ACTION_FIELDS = [
   'timezone',
   'attendees',
   'body',
+  'text',
+  'range',
+  'values',
 ] as const;
 export type ConnectorActionFieldKey = (typeof CONNECTOR_ACTION_FIELDS)[number];
 

@@ -62,7 +62,7 @@ export function ApprovalPresetPicker({
         <Text
           variant="meta"
           tone="muted"
-          numberOfLines={1}
+          numberOfLines={theme.largeText ? undefined : 1}
           style={{
             flexShrink: 1,
             ...(maxWidth === undefined

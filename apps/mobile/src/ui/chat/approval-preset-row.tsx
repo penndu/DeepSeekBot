@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, View, type ViewInstance } from 'react-native';
 
 import type { ApprovalTemplates } from '@botharness/host-client/bot-settings';
+import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { useMounted } from '../mounted';
 import { appNotices } from '../primitives/app-notice';
@@ -29,6 +30,7 @@ function presetMenu(presets: ApprovalTemplates, inheritTitle: string) {
 
 export function ApprovalPresetRow({ port }: { port: ApprovalPresetPort }) {
   const t = useStrings();
+  const theme = useDesignTheme();
   const [presets, setPresets] = useState<ApprovalTemplates>();
   const [busy, setBusy] = useState(false);
   const [switched, setSwitched] = useState(false);
@@ -124,7 +126,7 @@ export function ApprovalPresetRow({ port }: { port: ApprovalPresetPort }) {
                 ? {}
                 : { manageLabel: t.autoApprovalManage, onManage: port.manage })}
               disabled={busy}
-              {...(width > 0 ? { maxWidth: width / 2 } : {})}
+              {...(width > 0 ? { maxWidth: theme.largeText ? width : width / 2 } : {})}
               {...(switched && error === undefined && Platform.OS !== 'android'
                 ? { next: t.autoApprovalNext }
                 : {})}

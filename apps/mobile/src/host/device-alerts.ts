@@ -104,6 +104,7 @@ export interface DeviceAlertInput {
   botName(slug: string): string | undefined;
   approvalText: string;
   approvalAppsText?(apps: string): string;
+  approvalAsk?(summary: string): string | undefined;
   readApproval?(ref: RequestRef, signal: AbortSignal): Promise<QuickApproval>;
   untitledSession?: string;
   preferences?: PushPreferences;
@@ -316,7 +317,11 @@ export function createDeviceAlerts(port: DeviceAlertPort, source?: DeviceAlertSo
                 ? clip(item.summary)
                 : apps !== '' && input.approvalAppsText !== undefined
                   ? clip(input.approvalAppsText(apps))
-                  : (input.text?.[kind] ?? input.approvalText);
+                  : ((item.kind === 'tool-approval'
+                      ? input.approvalAsk?.(item.summary)
+                      : undefined) ??
+                    input.text?.[kind] ??
+                    input.approvalText);
           return [
             {
               title:

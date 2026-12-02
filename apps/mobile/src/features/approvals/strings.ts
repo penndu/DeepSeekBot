@@ -156,6 +156,9 @@ export const en = {
       timezone: 'Time zone',
       attendees: 'Attendees',
       body: 'Message',
+      text: 'Text',
+      range: 'Range',
+      values: 'Values',
     },
     mail: {
       label: 'Email',
@@ -511,6 +514,9 @@ export const zh: typeof en = {
       timezone: '时区',
       attendees: '参加者',
       body: '正文',
+      text: '内容',
+      range: '范围',
+      values: '数值',
     },
     mail: {
       label: '邮件',
@@ -711,7 +717,7 @@ export const zh: typeof en = {
   autoApprovalPresetTitle: '这个 Bot 的自动审批预设',
   autoApprovalFollowGlobal: '跟随全局',
   autoApprovalManage: '管理预设…',
-  autoApprovalPresetNote: '切换后从下一次请求开始生效，这次仍需你确认。',
+  autoApprovalPresetNote: '从下一次请求开始生效，这次仍需你确认。',
   autoApprovalNext: '下次生效',
   autoApprovalSwitched: (name: string) => `自动审批已改为「${name}」，下次请求生效`,
   settingFailed: '更改设置失败：',

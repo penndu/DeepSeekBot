@@ -30,6 +30,7 @@ export interface ConnectorActionLine {
   key: string;
   label?: string;
   value: string;
+  service?: string;
   mail?: ConnectorMailView;
   scene?: { view: ConnectorSceneView; service: string; app: string };
 }
@@ -116,7 +117,9 @@ export function connectorActionLines(
   const lines = actions.flatMap((action, at): ConnectorActionLine[] => {
     const index = from + at;
     return [
-      ...(titled ? [{ key: `${index}-title`, value: actionTitle(action) }] : []),
+      ...(titled
+        ? [{ key: `${index}-title`, value: actionTitle(action), service: action.service }]
+        : []),
       ...(action.accountUnclear === true
         ? [{ key: `${index}-account-unclear`, value: t.action.accountUnclear }]
         : []),

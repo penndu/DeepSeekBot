@@ -18,6 +18,7 @@ vi.mock('react-native-svg', () => {
     LinearGradient: through,
     Rect: none,
     Stop: stop,
+    SvgXml: none,
   };
 });
 vi.mock('expo-haptics', () => import('./expo-haptics-shim'));
