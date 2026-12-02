@@ -1282,11 +1282,12 @@
     },
     {
       "id": "desktop-window-zoom-setup",
-      "description": "Host schedules the Desktop zoom Profile link to be added or removed after the app quits, then reopens the app.",
+      "description": "Host reports Desktop version support and schedules the zoom Profile link to be added or removed after the app quits.",
       "scope": "Host / desktop Profile",
       "surfaces": [
         "route:packages/core/src/features/appearance/plugin.ts:WINDOW_ZOOM_SETUP_PATH",
-        "setting:packages/client/src/client/window-zoom-setup.tsx:{t(action === 'enable' ? 'zoom.setup.enable' : 'zoom.setup.disable')}"
+        "setting:packages/client/src/client/window-zoom-setup.tsx:{t(action === 'enable' ? 'zoom.setup.enable' : 'zoom.setup.disable')}",
+        "setting:packages/client/src/client/window-zoom-setup.tsx:{t('zoom.setup.title')}"
       ],
       "commands": [
         "window-zoom-setup-status",
