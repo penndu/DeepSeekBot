@@ -26,6 +26,7 @@ vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null }));
 vi.mock('expo-image', () => ({ Image: () => null }));
 vi.mock('expo-router', () => ({
   useRouter: () => ({ push, back() {} }),
+  useNavigation: () => ({ setOptions() {}, addListener: () => () => {} }),
   useFocusEffect: (work: () => void) => useLayoutEffect(work, [work]),
 }));
 vi.mock('../src/ui/haptics', () => ({ haptic: vi.fn() }));
@@ -97,6 +98,7 @@ import SettingsScreen from '../app/(tabs)/(settings)/settings';
 import { ModelConfigurationScreen } from '../src/ui/chat/model-configuration-screen';
 import { refreshMemberPermissions, watchViewerAccess } from '../src/host/member-permissions';
 import { settingsAccess } from '../src/host/settings-access';
+import { ImAppsScreen } from '../src/ui/messaging/im-apps';
 import { LoadFailed, errorText } from '../src/ui/request-parts';
 import { StorageSettings, type StorageSettingsPort } from '../src/ui/storage-settings';
 import { t } from '../src/ui/strings';
@@ -143,7 +145,7 @@ function fakeClient() {
         return () => listeners.delete(listener);
       },
     },
-    push: (resource: string) => listeners.forEach((listener) => listener(resource)),
+    push: (resource: string | undefined) => listeners.forEach((listener) => listener(resource)),
   };
 }
 
@@ -192,6 +194,23 @@ describe('member Settings follow the Host access data', () => {
     await act(async () => fake.push('viewer-access'));
     await act(async () => undefined);
     expect(button(view, rows.providers)).toBeNull();
+  });
+
+  it('catches up when the live stream restarts after a missed access push', async () => {
+    const fake = await signIn('member');
+    const view = await render(<SettingsScreen />);
+    expect(button(view, rows.imApps)).toBeNull();
+    team.permissions = ['im.bind'];
+    await act(async () => fake.push(undefined));
+    await act(async () => undefined);
+    expect(button(view, rows.imApps)).not.toBeNull();
+  });
+
+  it('reads access again when Settings gains focus', async () => {
+    await signIn('member');
+    team.permissions = ['im.bind'];
+    const view = await render(<SettingsScreen />);
+    expect(button(view, rows.imApps)).not.toBeNull();
   });
 
   it('keeps every row for the Owner', async () => {
@@ -246,6 +265,36 @@ describe('Host refusals for a member', () => {
     expect(errorText(new MethodRefused('invalid-input', 'Name is too long'))).toBe(
       'Name is too long',
     );
+  });
+
+  it('treats the member allow-list refusal as Owner-only, but not other access denials', () => {
+    const noAllow = 'remote access: botharness/messagingApps: access denied (no-allow)';
+    expect(
+      errorText(
+        new MethodRefused('remote-access/denied', noAllow, {
+          action: 'botharness/messagingApps',
+          reason: 'no-allow',
+        }),
+      ),
+    ).toBe(t.ownerOnly.change);
+    expect(errorText(new MethodRefused('remote-access/denied', noAllow))).toBe(t.ownerOnly.change);
+    const hidden = 'remote access: botharness/channelGet: access denied (channel-hidden)';
+    expect(errorText(new MethodRefused('remote-access/denied', hidden))).toBe(hidden);
+  });
+
+  it('opens IM apps by direct link without im.bind with the Owner sentence and no Retry', async () => {
+    const call = vi.fn(async () => {
+      throw new MethodRefused(
+        'remote-access/denied',
+        'remote access: botharness/messagingApps: access denied (no-allow)',
+        { action: 'botharness/messagingApps', reason: 'no-allow' },
+      );
+    });
+    const view = await render(<ImAppsScreen host={{ call } as never} bots={[]} />);
+    await act(async () => undefined);
+    expect(view.textContent).toContain(t.ownerOnly.view);
+    expect(view.textContent).not.toContain('no-allow');
+    expect(button(view, t.tryAgain)).toBeNull();
   });
 
   it('offers no Retry for a page the member cannot open', async () => {

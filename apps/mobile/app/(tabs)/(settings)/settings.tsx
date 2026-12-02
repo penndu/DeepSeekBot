@@ -6,6 +6,7 @@ import type { SettingsSectionId } from '@botharness/host-client/shared/settings-
 import { onConnected } from '../../../src/host/follow-connection';
 import { useHostSession } from '../../../src/host/host-session';
 import { useSettingsAccess } from '../../../src/host/settings-access';
+import { refreshMemberPermissions } from '../../../src/host/member-permissions';
 import { loadHumanIdentity, useHumanIdentity } from '../../../src/host/human-profile';
 import { loadUsage } from '@botharness/host-client/usage';
 import { appBuildLabel } from '../../../src/ui/app-build';
@@ -42,7 +43,9 @@ export default function SettingsScreen() {
   useFocusEffect(
     useCallback(() => {
       void accountProfile.refresh();
-      if (client !== undefined) void loadHumanIdentity(client).catch(() => undefined);
+      if (client === undefined) return;
+      void loadHumanIdentity(client).catch(() => undefined);
+      void refreshMemberPermissions(client).catch(() => undefined);
     }, [client]),
   );
   const usage = useMemo(

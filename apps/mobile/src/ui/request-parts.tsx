@@ -66,7 +66,16 @@ const OWNER_ONLY_REFUSALS: ReadonlySet<string> = new Set([
 ]);
 
 export function ownerOnlyRefusal(error: unknown): boolean {
-  return error instanceof MethodRefused && OWNER_ONLY_REFUSALS.has(error.code);
+  if (!(error instanceof MethodRefused)) return false;
+  if (OWNER_ONLY_REFUSALS.has(error.code)) return true;
+  return error.code === 'remote-access/denied' && deniedReason(error) === 'no-allow';
+}
+
+function deniedReason(error: MethodRefused): string | undefined {
+  const details = error.details;
+  if (typeof details === 'object' && details !== null && 'reason' in details)
+    return typeof details.reason === 'string' ? details.reason : undefined;
+  return /access denied \(([a-z-]+)\)/u.exec(error.message)?.[1];
 }
 
 export function errorText(error: unknown): string {

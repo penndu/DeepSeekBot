@@ -32,7 +32,8 @@ export function watchViewerAccess(client: HostClient): void {
   if (watched.has(client) || client.onResource === undefined) return;
   watched.add(client);
   client.onResource((resource) => {
-    if (resource === 'viewer-access') void refreshMemberPermissions(client).catch(() => undefined);
+    if (resource === undefined || resource === 'viewer-access')
+      void refreshMemberPermissions(client).catch(() => undefined);
   });
 }
 
