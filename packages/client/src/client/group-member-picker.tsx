@@ -392,6 +392,8 @@ function failureReason(t: BotHarnessTranslate, code: string): string {
       return t('groupMembers.unavailable');
     case 'permission-required':
       return t('groupMembers.denied');
+    case 'channel-member-removed':
+      return t('channelRemove.refused.channel-member-removed');
     case 'team-mode-off':
       return t('team.error.teamModeOff');
     case GROUP_MEMBER_UNCONFIRMED:

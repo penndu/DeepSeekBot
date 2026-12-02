@@ -30,6 +30,7 @@ import { useDesignTheme } from '../design/theme';
 import { edge, radius, space } from '../design/tokens';
 import { ComposeTreeContext } from '../primitives/compose-tree';
 import { LoadingIndicator } from '../primitives/loading-indicator';
+import { Text as NativeText } from '../primitives/text';
 import { ROW_ICON_SOURCES } from '../primitives/row-icon-source.android';
 import { useStrings } from '../strings';
 import { stacksCardButtons } from './card-buttons';
@@ -38,6 +39,7 @@ import type {
   CardField as SharedCardField,
   CardNote as SharedCardNote,
   CardPreview as SharedCardPreview,
+  DetailRow as SharedDetailRow,
 } from './action-card';
 
 type Props<T extends (...args: never[]) => unknown> = Parameters<T>[0];
@@ -79,13 +81,24 @@ function StatusPill({ label }: { label: string }) {
   );
 }
 
-function Details({ children }: { children: ReactNode }) {
+function Details({
+  open,
+  onToggle,
+  children,
+}: {
+  open: boolean;
+  onToggle(): void;
+  children: ReactNode;
+}) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const [open, setOpen] = useState(false);
   return (
     <Column verticalArrangement={{ spacedBy: space.x2 }} modifiers={[fillMaxWidth()]}>
-      <TextButton onClick={() => setOpen(!open)} modifiers={[composeTestID('action-card-details')]}>
+      <TextButton
+        onClick={onToggle}
+        contentPadding={{ start: 0, top: space.x3, end: space.x4, bottom: space.x3 }}
+        modifiers={[composeTestID('action-card-details')]}
+      >
         <Row horizontalArrangement={{ spacedBy: space.x2 }} verticalAlignment="center">
           <Text>{t.details}</Text>
           <Icon
@@ -99,7 +112,7 @@ function Details({ children }: { children: ReactNode }) {
   );
 }
 
-export function DetailRow({ label, value }: { label: string; value: string }) {
+export function DetailRow({ label, value, mono = true }: Props<typeof SharedDetailRow>) {
   const theme = useDesignTheme();
   return (
     <Column verticalArrangement={{ spacedBy: space.x1 }}>
@@ -108,7 +121,14 @@ export function DetailRow({ label, value }: { label: string; value: string }) {
           {label}
         </Text>
       )}
-      <Text style={{ typography: materialType.meta, fontFamily: 'monospace' }}>{value}</Text>
+      <Text
+        style={{
+          typography: materialType.meta,
+          ...(mono ? { fontFamily: 'monospace' as const } : {}),
+        }}
+      >
+        {value}
+      </Text>
     </Column>
   );
 }
@@ -233,14 +253,19 @@ export function ActionCard({
   category,
   status,
   title,
+  heading = false,
   preview,
   details,
+  detailsOpen,
+  onDetails,
   focused = false,
   error,
   busy = false,
   wide = false,
   children,
 }: Props<typeof SharedActionCard>) {
+  const [own, setOwn] = useState(false);
+  const open = detailsOpen ?? own;
   const theme = useDesignTheme();
   return (
     <View style={{ paddingHorizontal: space.x4, paddingTop: space.x3 }}>
@@ -272,10 +297,29 @@ export function ActionCard({
                   <Text style={{ typography: 'titleSmall', fontWeight: 'bold' }}>{category}</Text>
                   {status === undefined ? null : <StatusPill label={status} />}
                 </FlowRow>
-                <Text style={{ typography: 'bodyLarge' }}>{title}</Text>
+                {heading ? (
+                  <CardEmbed>
+                    <NativeText
+                      accessibilityRole="header"
+                      textBreakStrategy="balanced"
+                      style={{ color: theme.tone.bubbleBot.ink }}
+                    >
+                      {title}
+                    </NativeText>
+                  </CardEmbed>
+                ) : (
+                  <Text style={{ typography: 'bodyLarge', lineBreak: 'heading' }}>{title}</Text>
+                )}
               </Column>
               {preview}
-              {details === undefined ? null : <Details>{details}</Details>}
+              {details === undefined ? null : (
+                <Details
+                  open={open}
+                  onToggle={() => (onDetails === undefined ? setOwn(!open) : onDetails(!open))}
+                >
+                  {details}
+                </Details>
+              )}
               {busy ? <LoadingIndicator /> : children}
               {error === undefined ? null : (
                 <Text color={theme.color.danger} style={{ typography: materialType.meta }}>

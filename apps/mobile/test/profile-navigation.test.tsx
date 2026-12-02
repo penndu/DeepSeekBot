@@ -81,6 +81,7 @@ vi.mock('expo-sharing', () => ({
   isAvailableAsync: vi.fn(),
   shareAsync: vi.fn(),
 }));
+vi.mock('expo-crypto', () => ({ randomUUID: () => '00000000-fixture' }));
 vi.mock('expo-image', () => ({ Image: () => null }));
 vi.mock('../src/ui/primitives/system-symbol', () => ({ SystemSymbol: () => null }));
 vi.mock('expo-file-system', () => ({

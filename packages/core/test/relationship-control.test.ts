@@ -13,6 +13,7 @@ import { createRelationshipHttp } from '../src/devices/relationship-http.js';
 import { enrollRelationshipClient } from '../src/devices/relationship-enrollment.js';
 import { nodeDeviceCarrier } from '../src/devices/node-carrier.js';
 import { parseSavedHost, serializeSavedHost } from '@botharness/host-client/hosts';
+import { serializeSavedHost as serializeMain } from '../../host-client/test/fixtures/saved-host-main';
 import { host } from './support/relationship-control.js';
 import { memoryCredentials } from './private-tunnel-fixtures.js';
 
@@ -235,7 +236,9 @@ it('establishes exact reciprocal authorization over real Noise sockets and retir
       if (grant.ok) {
         const { relationshipEnrollment: pending, ...saved } = grant.host;
         expect(pending.publicKey).toBe(grant.enrollmentPublicKey);
-        expect(parseSavedHost(serializeSavedHost(grant.host))).toEqual(saved);
+        const wire = serializeSavedHost(grant.host);
+        if (!saved.encryption?.privateRelay) expect(wire).toStrictEqual(serializeMain(grant.host));
+        expect(parseSavedHost(wire)).toEqual(saved);
       }
       expect(target!.pairing.list()).toHaveLength(1);
     }
@@ -278,6 +281,49 @@ it('preserves an activated relationship when stale pending cleanup arrives after
     expect([a.relationships.read(relationship.id), b.relationships.read(relationship.id)]).toEqual(
       before,
     );
+  } finally {
+    await Promise.all([a.close(), b.close()]);
+  }
+});
+
+it('removes a cancelled unapproved relationship from both Hosts and keeps the peer key usable', async () => {
+  const a = await host('A');
+  const b = await host('B');
+  try {
+    const cancel = async (id: string) =>
+      createRelationshipHttp(a.control)(
+        new Request('http://localhost/api/botharness/relationships', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'cancel', id, confirm: true }),
+        }),
+      );
+    const pending = await a.control.initiate(await b.link(), b.publicKey);
+    expect(b.control.list()).toMatchObject([{ id: pending.id, state: 'pending' }]);
+    const cancelled = await cancel(pending.id);
+    expect(cancelled.status).toBe(200);
+    expect(await cancelled.json()).toMatchObject({
+      relationship: { id: pending.id, state: 'disconnected', peerRevocationPending: false },
+    });
+    expect(a.control.list()).toEqual([]);
+    expect(b.control.list()).toEqual([]);
+    expect(await b.control.receive(a.publicKey, { action: 'disconnect', id: pending.id })).toEqual({
+      ok: true,
+      state: 'disconnected',
+    });
+
+    const approved = await a.control.initiate(await b.link(), b.publicKey);
+    b.control.approve(approved.id, a.publicKey);
+    expect((await cancel(approved.id)).status).toBe(200);
+    expect(a.control.list()).toEqual([]);
+    expect(b.control.list()).toEqual([]);
+
+    const active = await a.control.initiate(await b.link(), b.publicKey);
+    b.control.approve(active.id, a.publicKey);
+    expect((await a.control.sync(active.id)).state).toBe('active');
+    expect(b.control.list()).toMatchObject([{ id: active.id, state: 'active' }]);
+    await a.control.disconnect(active.id);
+    expect(a.control.list()).toMatchObject([{ id: active.id, state: 'disconnected' }]);
+    expect(b.control.list()).toMatchObject([{ id: active.id, state: 'disconnected' }]);
   } finally {
     await Promise.all([a.close(), b.close()]);
   }

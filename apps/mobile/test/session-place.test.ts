@@ -4,6 +4,7 @@ import {
   folderName,
   sessionMenuHeader,
   sessionPlace,
+  sessionEngineLabel,
   sessionPlaceLabel,
 } from '../src/ui/chat/session-place';
 
@@ -64,4 +65,31 @@ it('lets a long folder path wrap at its separators instead of mid-word', () => {
     '/\u200bsrv/\u200bmy_\u200blong_\u200bworktree_\u200bname',
   );
   expect(breakablePath('C:\\code\\app\\')).toBe('C:\\\u200bcode\\\u200bapp\\');
+});
+
+it('names the engine and plan of an engine Session, never an email or account id', () => {
+  expect(sessionEngineLabel({ kind: 'engine', engine: 'codex', account: 'pro' }, undefined)).toBe(
+    'Codex · Pro',
+  );
+  expect(sessionEngineLabel(undefined, { engine: 'codex', account: 'someone@example.com' })).toBe(
+    'Codex',
+  );
+  expect(
+    sessionEngineLabel(
+      { kind: 'dsh', provider: 'deepseek', model: 'deepseek-v4.1-flash' },
+      {
+        engine: 'codex',
+      },
+    ),
+  ).toBeUndefined();
+  const place = sessionPlace({
+    hostIcon: { kind: 'symbol', id: 'desktop' },
+    hostName: 'Studio Mac',
+    cwd: '/Users/ada/app',
+    engine: 'Codex · Pro',
+  });
+  expect(sessionPlaceLabel('Launch plan', place)).toBe('Launch plan, Studio Mac, app, Codex · Pro');
+  expect(sessionMenuHeader('Launch plan', place)).toBe(
+    'Launch plan\nStudio Mac\n/\u200bUsers/\u200bada/\u200bapp\nCodex · Pro',
+  );
 });

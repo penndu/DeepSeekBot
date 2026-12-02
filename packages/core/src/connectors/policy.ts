@@ -103,7 +103,7 @@ function writeDenial(slug: string, input: unknown, service: string, shown: strin
 }
 
 export function noReviewedReads(app: string): string {
-  return `Tobs has no reviewed reads for ${app}, so Read access runs nothing there and with Write access its calls need approval. ${CHOOSE_WRITE}`;
+  return `Tobs has no reviewed reads for ${app}, so Read access runs nothing there and with Write access each action needs approval, a saved Always allow or the Bot’s Approval Template. ${CHOOSE_WRITE}`;
 }
 
 export function composioWriteInput(
@@ -125,6 +125,7 @@ export interface ComposioAccount {
   service: string;
   label: string;
   externalId?: string | undefined;
+  identity?: string | undefined;
   access?: ConnectorAccess;
 }
 
@@ -136,6 +137,14 @@ const ENTRY_KEY_SHOWN = 60;
 
 function selectorKey(name: string, pattern: RegExp): boolean {
   return pattern.test(name.toLowerCase().replace(/[^a-z]/gu, ''));
+}
+
+export function argumentSelector(name: string): boolean {
+  return selectorKey(name, ARGUMENT_SELECTOR_KEY);
+}
+
+export function entrySelector(name: string): boolean {
+  return selectorKey(name, SELECTOR_KEY);
 }
 
 function selections(value: unknown, pattern: RegExp): unknown[] {

@@ -1,5 +1,10 @@
 import { createManagedTlsIngress, type ManagedTlsIngress } from './managed-tls-ingress.js';
-import { execFileText } from '../process/exec-off-thread.js';
+import {
+  createTailscaleCommands,
+  runTailscale as runFile,
+  TAILSCALE_BINARIES,
+  type RunTailscale,
+} from './tailscale-process.js';
 import { CONNECT_HOSTNAME } from '@botharness/host-protocol/connect-zones';
 import { isLanAddress } from '@botharness/host-protocol/lan-address';
 import { stalePhoneRoutes, type StalePhoneRoute } from './route-targets.js';
@@ -20,11 +25,7 @@ export interface RouteStatus {
   serveCommand: string;
 }
 
-export type RunCommand = (
-  file: string,
-  args: readonly string[],
-  options?: { timeoutMs?: number },
-) => Promise<string>;
+export type RunCommand = RunTailscale;
 
 export type PublishRouteRefusal =
   | 'tailscale-missing'
@@ -44,18 +45,7 @@ export type PublishRouteResult =
       status: RouteStatus;
     };
 
-const TAILSCALE_BINARIES = ['tailscale', '/Applications/Tailscale.app/Contents/MacOS/Tailscale'];
-
 const SERVE_TIMEOUT_MS = 15_000;
-
-const runFile: RunCommand = async (file, args, options) =>
-  (
-    await execFileText(file, args, {
-      timeout: options?.timeoutMs ?? 3000,
-      maxBuffer: 1024 * 1024,
-      windowsHide: true,
-    })
-  ).stdout;
 
 function record(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
@@ -434,6 +424,7 @@ export function createManagedPhoneRoute(options: {
   }) => void;
 }) {
   const ingress = options.ingress ?? createManagedTlsIngress(options);
+  const cli = createTailscaleCommands();
   let state: ManagedPhoneRouteState = { enabled: false };
   let tail = Promise.resolve();
   let closed = false;
@@ -442,7 +433,7 @@ export function createManagedPhoneRoute(options: {
     if (closed) throw new Error('publishing-owner-closed');
     const mutation = args[0] === 'serve' && args[1] !== 'status';
     try {
-      const result = await (options.run ?? runFile)(file, args, config);
+      const result = await (options.run ?? cli.run)(file, args, config);
       if (mutation) commands.push({ command: `tailscale ${args.join(' ')}`, outcome: 'succeeded' });
       return result;
     } catch (error) {
@@ -470,6 +461,7 @@ export function createManagedPhoneRoute(options: {
     const targetPort = ingress.port();
     const { status: detected, config } = await inspectPhoneRoutes({
       ...options,
+      run: runOwned,
       ...(targetPort === undefined ? {} : { targetPort }),
     });
     const route = detected.routes.find((entry) => entry.kind === 'tailscale');
@@ -621,6 +613,7 @@ export function createManagedPhoneRoute(options: {
     close: async () => {
       const started = performance.now();
       closed = true;
+      await cli.close();
       await tail;
       await ingress.close();
       options.log?.({

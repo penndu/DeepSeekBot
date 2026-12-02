@@ -28,7 +28,12 @@ import {
   relayFailureDetail,
 } from '@botharness/host-protocol/pairing-detail';
 import { PRIVATE_RELAY_V3 } from '@botharness/host-protocol/private-relay';
-import { SavedHostsWriteError, type HostEncryption } from './hosts';
+import {
+  parseSavedHost,
+  SavedHostsWriteError,
+  serializeSavedHost,
+  type HostEncryption,
+} from './hosts';
 import { hasPrivateOrigin, privateRouteOrigins } from '@botharness/host-protocol/route';
 import type { HostCarrier, LocalNetworkStatus } from '@botharness/host-protocol/carrier';
 import { checkRoute } from '@botharness/host-protocol/route';
@@ -153,6 +158,7 @@ export async function revokePairing(options: {
 }): Promise<Unpairing> {
   let outcome: Unpairing = 'unreachable';
   const carrier = encryptedCarrier({
+    direct: false,
     raw: options.carrier,
     ...options.host,
     ...(options.host.member ? { trustedHttpsOrigins: options.host.routes } : {}),
@@ -212,6 +218,7 @@ export async function removeDevice(options: {
   if (options.deviceId === options.host.deviceId)
     return (await revokePairing(options)) === 'revoked' ? 'removed' : 'unreachable';
   const carrier = encryptedCarrier({
+    direct: false,
     raw: options.carrier,
     ...options.host,
     ...(options.host.member ? { trustedHttpsOrigins: options.host.routes } : {}),
@@ -360,19 +367,23 @@ export async function updatePairedRoutes(
     return { ok: false, code: 'channel-authentication-failed' };
   if (payload.encryption.publicKey !== host.encryption.hostKey)
     return { ok: false, code: 'host-key-changed', detail: 'link:host-key-changed' };
-  const privateRelay = payload.encryption.privateRelay ?? host.encryption.privateRelay;
-  if (
-    payload.encryption.privateRelay &&
-    (payload.routes.length !== 1 || payload.routes[0] !== payload.encryption.privateRelay.origin)
-  )
+  const offeredRelay = payload.encryption.privateRelay;
+  const privateRelay = offeredRelay ?? host.encryption.privateRelay;
+  if (offeredRelay && (payload.routes.length !== 1 || payload.routes[0] !== offeredRelay.origin))
     return { ok: false, code: 'no-route' };
-  if (payload.encryption.privateRelay?.protocol === PRIVATE_RELAY_V3)
+  if (offeredRelay?.protocol === PRIVATE_RELAY_V3)
     return { ok: false, code: 'reapproval-required' };
+  if (offeredRelay && host.encryption.loopback === 'encrypted')
+    return { ok: false, code: 'local-tunnel-route-required' };
+  const candidates =
+    privateRelay && !offeredRelay ? payload.routes.filter(isLanRoute) : payload.routes;
+  if (privateRelay && !offeredRelay && !candidates.length) return { ok: false, code: 'no-route' };
   const encryption: HostEncryption = {
     ...host.encryption,
     ...(privateRelay ? { privateRelay } : {}),
   };
   const carrier = encryptedCarrier({
+    direct: false,
     raw,
     hostId: host.hostId,
     credential: host.credential,
@@ -380,7 +391,7 @@ export async function updatePairedRoutes(
     requireEncryption: true,
   });
   try {
-    for (const route of payload.routes.slice(0, 12)) {
+    for (const route of candidates.slice(0, 12)) {
       if (signal?.aborted) return { ok: false, code: 'unreachable' };
       if (!checkRoute(route, privateRelay).ok) continue;
       try {
@@ -396,17 +407,26 @@ export async function updatePairedRoutes(
           record(record(snapshot['connect'])['encryption'])['publicKey'] !== host.encryption.hostKey
         )
           continue;
-        if (payload.encryption.privateRelay)
+        if (offeredRelay)
           return {
             ok: true,
             host: {
               ...host,
               encryption,
-              routes: privateRouteOrigins(payload.encryption.privateRelay),
+              routes: [
+                ...(host.encryption.privateRelay ? host.routes.filter(isLanRoute) : []),
+                ...privateRouteOrigins(offeredRelay),
+              ],
             },
           };
         const routes = learnedRoutes({ ...host, routes: [route, ...host.routes] }, snapshot);
-        return { ok: true, host: { ...host, routes } };
+        const updated = { ...host, routes };
+        if (
+          host.encryption.loopback === 'encrypted' &&
+          !parseSavedHost(serializeSavedHost(updated))
+        )
+          return { ok: false, code: 'local-tunnel-route-required' };
+        return { ok: true, host: updated };
       } catch (error) {
         if (
           error instanceof ConnectRefused &&

@@ -13,6 +13,8 @@ export interface ApprovalDecider {
 export interface ApprovalAuthority {
   requireRequest(human: HumanContext, channelId: string, messageId: string): void;
   decider(human: HumanContext): ApprovalDecider;
+  connectorRuleScope?(botSlug: string): string | undefined;
+  maySaveConnectorRule?(human: HumanContext, botSlug: string, toolName: string): boolean;
 }
 export const maskedApprovalCardSchema = z.strictObject({
   masked: z.literal(true),

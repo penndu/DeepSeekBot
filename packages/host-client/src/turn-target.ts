@@ -1,6 +1,8 @@
 import {
   ENGINE_DEFINITIONS,
+  engineAccountKey,
   engineEffortName,
+  type EngineId,
   type RoutingGroupEngineOptions,
 } from '@botharness/host-protocol/subscription-engine';
 import type { TurnTarget } from '@botharness/host-protocol/turn-target';
@@ -55,18 +57,33 @@ export function turnTargetLabel(
   };
 }
 
+const EMAIL = /\S@\S/u;
+const ACCOUNT_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu;
+
+export function engineAccountLabel(engine: EngineId, account?: string): string {
+  const { displayName } = ENGINE_DEFINITIONS[engine];
+  const plan =
+    account === undefined ||
+    EMAIL.test(account) ||
+    ACCOUNT_ID.test(account) ||
+    account === engineAccountKey(engine)
+      ? undefined
+      : account
+          .trim()
+          .replace(/^Claude (?=(?:Pro|Max)\b)/iu, '')
+          .replace(
+            /\b(plus|pro|max)\b/giu,
+            (name) => name.charAt(0).toUpperCase() + name.slice(1).toLowerCase(),
+          );
+  return plan === undefined || plan === '' || plan === displayName
+    ? displayName
+    : `${displayName} · ${plan}`;
+}
+
 export function sessionHeaderTargetLabel(target: TurnTarget, catalog?: TurnTargetCatalog) {
   const model = turnTargetLabel(target, catalog);
   if (target.kind === 'dsh') return model;
-  const account = target.account
-    ?.replace(/^Claude (?=(?:Pro|Max)\b)/iu, '')
-    .replace(
-      /\b(plus|pro|max)\b/giu,
-      (plan) => plan.charAt(0).toUpperCase() + plan.slice(1).toLowerCase(),
-    );
-  const engineAccount = [ENGINE_DEFINITIONS[target.engine].displayName, account]
-    .filter(Boolean)
-    .join(' · ');
+  const engineAccount = engineAccountLabel(target.engine, target.account);
   return {
     ...model,
     short: target.model === undefined ? engineAccount : `${model.short} · ${engineAccount}`,

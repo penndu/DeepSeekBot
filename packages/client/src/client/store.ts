@@ -198,7 +198,11 @@ export interface ToolApprovalRequestCard {
   input: string;
   botCreatePreview?: BotCreatePreview;
   connectorAction?: import('@botharness/host-protocol/connector-action').ConnectorActionSummary;
+  browserApproval?: import('@botharness/host-protocol/browser-approval').BrowserApproval;
+  connectorRule?: import('@botharness/host-protocol/connector-rule').ConnectorRuleOffer;
+  connectorRuleOff?: import('@botharness/host-protocol/connector-rule').ConnectorRuleOff;
   connectorRequest?: import('@botharness/host-client/shared/connector-request').ConnectorRequestView;
+  connectorRequestOrigin?: import('@botharness/host-protocol/wire').ConnectorRequestOrigin;
 }
 
 export type ApprovalCardView = import('../../../core/src/team/approval-contract.js').ApprovalCard;
@@ -394,6 +398,7 @@ export interface OwnedSessionSummary {
   assignmentModelRoute?: { provider: string; model: string; reasoningEffort?: string };
   modelRoute?: { provider: string; model: string; reasoningEffort?: string };
   currentTarget?: import('@botharness/host-protocol/turn-target').TurnTarget;
+  linkModel?: import('@botharness/host-protocol/turn-target').TurnTarget;
   engine?: {
     engine: string;
     account?: string;

@@ -28,6 +28,7 @@ import {
   type MemberDevice,
   type PermissionEntry,
   type PermissionGroup,
+  OWNER_GRANTED,
   canGrant,
   canGrantAll,
   type GrantingViewer,
@@ -275,10 +276,7 @@ export function RoleDialog({
               <div {...stylex.props(styles.checks)}>
                 {entries.map((entry) => {
                   const locked =
-                    (builtin === 'admin' &&
-                      (entry.id === 'privateContent.view' ||
-                        entry.id === 'modelSources.manage' ||
-                        entry.id === 'bots.manageGrants')) ||
+                    (builtin === 'admin' && OWNER_GRANTED.has(entry.id)) ||
                     !canGrant(viewer, entry.id);
                   const hint = permissionHint(t, entry.id);
                   return (

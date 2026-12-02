@@ -1,3 +1,4 @@
+import type { HostConnectionHandle } from '@deepseek-ai/dsh-client-connection';
 import type { NativeSessions } from './features/sessions/host-sessions.js';
 import type { ReleaseInstaller } from './release/service.js';
 import * as diagnosticsFeature from './features/diagnostics/plugin.js';
@@ -511,7 +512,12 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
     hooks.modelRetry?.(ctx, core, routeRests, routingDefaults.effectivePlan),
   );
   requireHostFeatureHook(featureContributions, 'sessionOverflowRecovery')(ctx, core);
-  const { approvalTemplates, approvalReviewer } = approvalsFeature.apply(dshHome);
+  const { approvalTemplates, approvalReviewer } = approvalsFeature.apply(
+    dshHome,
+    core.operationalDatabase,
+    () =>
+      ctx.logger.warn('Could not mirror the approval reviewer model to the legacy settings file'),
+  );
   const { liveAgent, idleCompaction, compactReservedSession, compactBot } = requireHostFeatureHook(
     featureContributions,
     'sessionIdleCompaction',
@@ -777,7 +783,11 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
   );
 
   ctx.inject(['connection'], (connectionCtx) => {
-    const connection = (connectionCtx as unknown as { connection: HostFetchConnection }).connection;
+    const connection = (
+      connectionCtx as unknown as {
+        connection: HostFetchConnection & Pick<HostConnectionHandle, 'admit'>;
+      }
+    ).connection;
     forEachHostFeature(featureContributions, (hooks) =>
       hooks.subscriptionEngineRoute?.(connectionCtx, connection, {
         core,

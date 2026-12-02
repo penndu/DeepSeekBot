@@ -5,6 +5,7 @@ import * as stylex from '@stylexjs/stylex';
 import type { SessionGoal, SessionProgress, SessionTodo } from './bridge.js';
 import { ChannelSidebarIcon } from './channel-sidebar-icon.js';
 import { ChipButton } from './ds/chip-button.js';
+import { media } from './ds/tobs.stylex.js';
 import { color, radius, space, text } from './ds/tokens.stylex.js';
 import type { BotHarnessTranslate } from './locale.js';
 
@@ -31,6 +32,7 @@ const styles = stylex.create({
     fontVariantNumeric: 'tabular-nums',
   },
   goalText: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  foldedLabel: { maxWidth: { default: 'none', [media.maxMedium]: 0 } },
   ring: { flexShrink: 0 },
   glyph: { display: 'inline-flex', flexShrink: 0 },
   track: { stroke: color.well },
@@ -101,17 +103,19 @@ export function SessionMetaChip({
   label,
   badge,
   title,
+  folds = false,
 }: {
   kind: string;
   icon: ReactNode;
   label: string;
   badge?: ReactNode;
   title?: string | undefined;
+  folds?: boolean;
 }): ReactElement {
   return (
     <span data-session-meta-chip={kind} title={title ?? label} {...stylex.props(styles.chip)}>
       <span {...stylex.props(styles.glyph)}>{icon}</span>
-      <span {...stylex.props(styles.goalText)}>{label}</span>
+      <span {...stylex.props(styles.goalText, folds && styles.foldedLabel)}>{label}</span>
       {badge}
     </span>
   );

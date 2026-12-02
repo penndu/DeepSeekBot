@@ -188,6 +188,7 @@ export interface BotRuntime {
     human?: HumanContext,
   ): Promise<{ tool: string; sessionId: 'direct'; result: unknown }>;
   triageOpenCount?(botSlug: string): number | undefined;
+  isTriagePending?(botSlug: string, sourceEventId: string): boolean;
   listChannelAssignments?(channelId: string): ChannelAssignmentSummary[];
   getAssignment(botSlug: string, sessionId: string): AssignmentDetail | undefined;
   setAssignmentArchived?(

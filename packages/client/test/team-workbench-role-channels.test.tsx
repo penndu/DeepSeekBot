@@ -21,6 +21,7 @@ vi.mock('../src/client/messaging-defaults-live.js', () => ({
     return () => roster.delete(listener);
   },
   observeHumanAttention: () => () => undefined,
+  observeResource: () => () => undefined,
 }));
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({

@@ -67,6 +67,7 @@ export interface PersonaBotAvatarProps {
   facing?: 'front' | 'left' | 'right' | undefined;
   anchorRef?: ((anchor: AvatarAnchor | undefined) => void) | undefined;
   nativeTitle?: boolean | undefined;
+  label?: string | undefined;
 }
 
 export interface PersonaBotFacepileItem {
@@ -354,6 +355,7 @@ export function PersonaBotAvatar({
   facing,
   anchorRef,
   nativeTitle = true,
+  label,
   t = zhTranslate,
 }: PersonaBotAvatarProps): ReactElement {
   const tobIcon = useTobDefaultIcon(preview ? undefined : personaBotId);
@@ -398,7 +400,7 @@ export function PersonaBotAvatar({
       data-active={active ? 'true' : 'false'}
       title={nativeTitle ? `${name} · ${summary}` : undefined}
       role="img"
-      aria-label={t('avatar.label', { name, activity: summary })}
+      aria-label={t('avatar.label', { name: label ?? name, activity: summary })}
     >
       {tobIcon ? (
         <BotIcon icon={tobIcon} size={size} />

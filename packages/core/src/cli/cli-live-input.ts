@@ -90,6 +90,8 @@ export interface LiveValues
   human?: string[];
   'operation-key'?: string;
   app?: string;
+  reconnect?: boolean;
+  confirm?: boolean;
   bot?: string;
   conversation?: string;
   out?: string;

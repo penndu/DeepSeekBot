@@ -4,7 +4,6 @@ import { Button, RNHostView } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   buttonBorderShape,
-  buttonStyle,
   controlSize,
   disabled,
   dynamicTypeSize,
@@ -14,10 +13,11 @@ import {
 import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
-import { useLiquidGlass } from '../primitives/drawer-material';
 import { ComputerScrollPad } from './computer-scroll-pad';
 import { useStrings } from '../strings';
 import { ComputerMouseIcon } from './computer-mouse-icon';
+import { useLiquidGlass } from '../surface/liquid-glass';
+import { glassButton } from '../surface/glass-modifiers.ios';
 
 export function ComputerPointerControls({
   enabled,
@@ -47,7 +47,7 @@ export function ComputerPointerControls({
             if (enabled) onClick(side);
           }}
           modifiers={[
-            buttonStyle(glass ? 'glass' : 'bordered'),
+            glassButton(glass, 'regular'),
             buttonBorderShape('roundedRectangle'),
             controlSize('regular'),
             dynamicTypeSize('large'),

@@ -291,6 +291,14 @@ describe('New folder in the shared folder picker', () => {
         grants={{ status: 'ready', value: [] }}
         access={{ status: 'ready', value: { mode: 'workspace-write', scope: 'chat', revision: 1 } }}
         templates={{ status: 'ready', value: { templates: [], selected: null } }}
+        reviewer={{
+          status: 'ready',
+          value: {
+            host: { follows: 'bot', model: null },
+            bot: { override: null, effective: { follows: 'bot', model: null, source: 'host' } },
+            models: [],
+          },
+        }}
         onRetryGrants={() => {}}
         onGrantsChanged={changed}
         onAccess={() => {}}
@@ -299,6 +307,8 @@ describe('New folder in the shared folder picker', () => {
         createFolder={create(target)}
       />,
     );
+    for (const text of [t.reviewerModel.title, t.reviewerModel.own, t.reviewerModel.pick])
+      expect(view!.textContent).toContain(text);
     await press(t.addFolder);
     await press(t.newFolder);
     await typeName('Reports');

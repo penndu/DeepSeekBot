@@ -350,14 +350,10 @@ it('retires an unapproved proposal through pending-only cleanup', async () => {
       }),
     );
     expect(response.status).toBe(200);
-    expect(a.control.list()).toMatchObject([
-      { state: 'disconnected', peerRevocationPending: false },
-    ]);
-    expect(b.control.list()).toMatchObject([
-      { state: 'disconnected', peerRevocationPending: false },
-    ]);
-    expect(a.relationships.read(relationship.id).automaticEnrollmentSuppressed).toBe(false);
-    expect(b.relationships.read(relationship.id).automaticEnrollmentSuppressed).toBe(false);
+    expect(a.control.list()).toEqual([]);
+    expect(b.control.list()).toEqual([]);
+    expect(() => a.relationships.read(relationship.id)).toThrow('relationship-not-found');
+    expect(() => b.relationships.read(relationship.id)).toThrow('relationship-not-found');
   } finally {
     await Promise.all([a.close(), b.close()]);
   }
@@ -430,7 +426,7 @@ it('retires refused initiation so a fresh verified invitation can be used', asyn
     if (!parsed.ok) throw new Error(parsed.code);
     expect(b.pairing.claimRelationshipOffer(parsed.payload.offer)).toBe(true);
     await expect(a.control.initiate(usedLink, b.publicKey)).rejects.toThrow('offer-invalid');
-    expect(a.control.list()).toMatchObject([{ state: 'disconnected' }]);
+    expect(a.control.list()).toEqual([]);
     expect(b.control.list()).toEqual([]);
     const fresh = await a.control.initiate(await b.link(), b.publicKey);
     expect(fresh.state).toBe('pending');

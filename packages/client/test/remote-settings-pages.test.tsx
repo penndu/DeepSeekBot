@@ -106,6 +106,7 @@ it('sends the connection row to its one home instead of drawing Host details', a
   const page = await open(REMOTE_SETTINGS_SECTIONS.hostConnections, false);
   expect(page.text).toContain('Studio');
   expect(page.text).toContain(t('team.ownerPassword.title'));
+  expect(page.text).toContain(t('environment.settings.connectionHere', { name: 'Studio' }));
   await act(async () =>
     [...document.querySelectorAll('button')]
       .find((entry) => entry.textContent === t('privateTunnel.panel.manage'))

@@ -1,3 +1,4 @@
+import { isMessagingPlatform, messagingPlatform } from '../messaging/platforms/index.js';
 import { externalContactStatuses } from '@botharness/host-protocol/external-contacts';
 import { messagingPlatformIds } from '../messaging/platforms/types.js';
 export { MESSAGING_OPTIONS } from '../kernel/cli-option-spec.js';
@@ -94,7 +95,7 @@ export const MESSAGING_COMMANDS = [
   {
     command: 'messaging-group-interactions',
     description:
-      'let one Bot binding take approvals and answers in IM groups, or follow its platform',
+      "place one Bot binding's questions and approvals in IM groups (both), neither, or follow its platform; with --disabled, one already in a group can't be decided there and stays pending until the setting changes, it is decided in Web, or it expires",
   },
   {
     command: 'messaging-send',
@@ -419,6 +420,35 @@ export async function prepareMessaging(
   return operation;
 }
 
+function groupPlacement(
+  value: Record<string, unknown>,
+  level: 'binding' | 'platform',
+): Record<string, unknown> {
+  const platform = value['platform'];
+  if (
+    typeof platform !== 'string' ||
+    !isMessagingPlatform(platform) ||
+    !messagingPlatform(platform).features.interactions
+  )
+    return {};
+  const setting = value['groupInteractions'];
+  return {
+    groupPlacement: {
+      questions: setting === false ? 'management-dm' : 'group',
+      approvals: setting === true ? 'group' : 'management-dm',
+      source: typeof setting === 'boolean' ? level : 'default',
+    },
+  };
+}
+
+const bindingSource = (identity: Record<string, unknown>) =>
+  identity['groupInteractionsInheritance'] === 'custom' ? 'binding' : 'platform';
+
+const withGroupPlacement = (value: unknown, level: 'binding' | 'platform') => ({
+  ...record(value),
+  ...groupPlacement(record(value), level),
+});
+
 export async function runMessaging(operation: MessagingOperation, rpc: Rpc): Promise<unknown> {
   const { command, target, values } = operation;
   const input = operation.input ?? {};
@@ -480,9 +510,12 @@ export async function runMessaging(operation: MessagingOperation, rpc: Rpc): Pro
         actorId: required(values.actor, '--actor'),
       });
     case 'messaging-defaults':
-      return rpc('messagingDefaults', { platform: target });
+      return withGroupPlacement(await rpc('messagingDefaults', { platform: target }), 'platform');
     case 'messaging-defaults-set':
-      return rpc('messagingDefaultsSet', { input: { ...input, platform: target } });
+      return withGroupPlacement(
+        await rpc('messagingDefaultsSet', { input: { ...input, platform: target } }),
+        'platform',
+      );
     case 'messaging-grants': {
       const value = await snapshot();
       return {
@@ -515,6 +548,7 @@ export async function runMessaging(operation: MessagingOperation, rpc: Rpc): Pro
           groupInteractions: identity['groupInteractions'] ?? null,
           groupInteractionsInheritance: identity['groupInteractionsInheritance'] ?? null,
           groupInteractionsRevision: identity['groupInteractionsRevision'],
+          ...groupPlacement(identity, bindingSource(identity)),
         })),
         held: value['heldConversations'] ?? [],
         blocked: value['blockedConversations'] ?? [],
@@ -639,12 +673,16 @@ export async function runMessaging(operation: MessagingOperation, rpc: Rpc): Pro
       );
       if (identity === undefined)
         throw new CliLiveError('unknown-binding', `Bot ${target} has no binding ${bindingId}.`);
-      return rpc('messagingGroupInteractions', {
-        slug: target,
-        bindingId,
-        expectedRevision: identity['groupInteractionsRevision'] ?? 1,
-        enabled: values.inherit === true ? null : values.enabled === true,
-      });
+      const result = record(
+        await rpc('messagingGroupInteractions', {
+          slug: target,
+          bindingId,
+          expectedRevision: identity['groupInteractionsRevision'] ?? 1,
+          enabled: values.inherit === true ? null : values.enabled === true,
+        }),
+      );
+      const changed = record(result['identity']);
+      return { ...result, identity: withGroupPlacement(changed, bindingSource(changed)) };
     }
     case 'messaging-send': {
       const value = record(

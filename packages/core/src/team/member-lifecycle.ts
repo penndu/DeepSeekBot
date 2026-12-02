@@ -1,3 +1,5 @@
+import { PrivateAudit } from './audit.js';
+import { resetTransferredReviewerOverrides } from '../workspaces/approval-reviewer-settings.js';
 import { z } from 'zod';
 import type { DatabaseSync } from 'node:sqlite';
 import { privateChannelRecipients } from './private-content.js';
@@ -5,6 +7,7 @@ import { OperationalDatabaseError, type OperationalDatabaseModulePort } from '..
 import type { HumanContext } from '../humans/context.js';
 import { accountSpaceFiles, prepareSpaceTransfer } from '../workspaces/space-lifecycle.js';
 import {
+  channelHumanRemovedSql,
   channelRoleMembershipEntrySql,
   channelRoleMembershipExitSql,
 } from '../team-policy/channel-contract.js';
@@ -256,8 +259,10 @@ export async function transfer(
           AND NOT EXISTS (
             SELECT 1 FROM channel_human_members m
             WHERE m.channel_id = c.channel_id AND m.human_id = ? AND m.left_at IS NULL
-          ) ORDER BY c.channel_id`)
-          .all(transferred, transferredBots, toHumanId),
+          ) AND (c.channel_id IN (SELECT value FROM json_each(?))
+            OR NOT ${channelHumanRemovedSql('c', '?')})
+          ORDER BY c.channel_id`)
+          .all(transferred, transferredBots, toHumanId, transferred, toHumanId),
       )
       .map(({ id, name, owner }) => ({
         kind: 'channel' as const,
@@ -294,6 +299,13 @@ export async function transfer(
       humanId,
       transferredBots,
     );
+    resetTransferredReviewerOverrides(
+      db,
+      new PrivateAudit(this.db),
+      transferredBots,
+      human.humanId,
+      this.now(),
+    );
     db.prepare(`UPDATE persona_bots SET owner_human_id = ?, body = json_set(body, '$.ownerHumanId', ?)
           WHERE slug IN (SELECT value FROM json_each(?)) AND owner_human_id = ?`).run(
       toHumanId,
@@ -306,13 +318,16 @@ export async function transfer(
         AND owner_human_id = ?`).run(toHumanId, toHumanId, humanId);
     db.prepare(`INSERT INTO channel_human_members(channel_id, human_id, display_name, visible_from_revision, joined_at)
         SELECT channel_id, ?, ?, 1, ? FROM channel_records
-        WHERE ${membershipTargets}
-        ON CONFLICT(channel_id, human_id) DO UPDATE SET left_at = NULL, membership_basis = 'invited'`).run(
+        WHERE (${membershipTargets}) AND (channel_id IN (SELECT value FROM json_each(?))
+          OR NOT ${channelHumanRemovedSql('channel_records', '?')})
+        ON CONFLICT(channel_id, human_id) DO UPDATE SET left_at = NULL, removed_at = NULL, membership_basis = 'invited'`).run(
       toHumanId,
       target.displayName,
       new Date(this.now()).toISOString(),
       transferred,
       transferredBots,
+      transferred,
+      toHumanId,
     );
   };
   const topics = [

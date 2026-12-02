@@ -131,11 +131,50 @@ describe('member calls pending across a revocation', { timeout: 60_000 }, () => 
       }
     });
 
-    it('refuses Channel media resolved while a revocation commits', async () => {
-      for (const kind of [undefined, 'lowered', 'role-deleted', 'deactivated'] as const) {
+    it('lists only Sessions of Bots the member still owns when the titles are ready', async () => {
+      for (const kind of [undefined, 'transferred', 'lowered'] as const) {
         const entered = deferred<void>();
         const release = deferred<void>();
         const f = await revocationFixture({
+          bridge: {
+            nativeSessions: {
+              list: async () => [
+                { sessionId: 's-bob', running: false, lastPromptAt: 1, updatedAt: 1 },
+              ],
+            } as never,
+            readSessionTitles: async () => {
+              entered.resolve();
+              await release.promise;
+              return new Map([['s-bob', MARKER]]);
+            },
+          },
+        });
+        const bob = await f.open('bob', carrier);
+        const pending = bob.call('sessionList', { queryVersion: 1 });
+        await entered.promise;
+        if (kind) await f.revocations[kind]();
+        release.resolve();
+        const { body } = await pending;
+        if (kind === 'transferred') {
+          for (const text of [MARKER, 's-bob', 'bobbot', 'Bob Bot'])
+            expect(body).not.toContain(text);
+        } else if (carrier !== 'encrypted' || kind === undefined) expect(body).toContain(MARKER);
+        await cleanup();
+      }
+    });
+
+    it('refuses Channel media resolved while a revocation commits', async () => {
+      for (const kind of [
+        undefined,
+        'removed',
+        'lowered',
+        'role-deleted',
+        'deactivated',
+      ] as const) {
+        const entered = deferred<void>();
+        const release = deferred<void>();
+        const f = await revocationFixture({
+          named: kind === 'removed',
           bridge: {
             externalMessaging: {
               async readChannelMedia() {
@@ -176,12 +215,13 @@ describe('member calls pending across a revocation', { timeout: 60_000 }, () => 
     ] as const)('drops an assembled %s result from a lost Channel', async (method, shape) => {
       for (const kind of [
         undefined,
+        'removed',
         'lowered',
         'role-deleted',
         'deactivated',
         'team-off',
       ] as const) {
-        const f = await revocationFixture();
+        const f = await revocationFixture({ named: kind === 'removed' });
         await f.post('before', 'channel-content');
         const invoke = f.gateway.invoke.bind(f.gateway);
         const bob = await f.open('bob', carrier);
@@ -256,6 +296,39 @@ describe('member calls pending across a revocation', { timeout: 60_000 }, () => 
       await cleanup();
     }
   });
+
+  it.each([
+    ['approvalReviewerModel', {}],
+    ['botApprovalReviewerModel', { slug: 'bobbot' }],
+  ] as const)(
+    'refuses %s when the reviewer grant is lost before the reply',
+    async (method, args) => {
+      for (const revoke of [false, true]) {
+        const f = await revocationFixture();
+        const { role } = f.team.roles.create(owner, 'Reviewer', ['approvals.reviewer']);
+        f.team.roles.set(owner, f.human.humanId, [role.roleId, 'member']);
+        const invoke = f.gateway.invoke.bind(f.gateway);
+        const bob = await f.open('bob', 'browser');
+        const entered = deferred<void>();
+        const release = deferred<void>();
+        vi.spyOn(f.gateway, 'invoke').mockImplementation(async (request) => {
+          const [outcome] = await Promise.allSettled([invoke(request)]);
+          entered.resolve();
+          await release.promise;
+          if (outcome.status === 'rejected') throw outcome.reason;
+          return outcome.value;
+        });
+        const pending = bob.call(method, args);
+        await entered.promise;
+        if (revoke) f.team.roles.update(owner, role.roleId, { permissions: [] });
+        release.resolve();
+        const { body } = await pending;
+        if (revoke) expect(body).toContain('permission-required');
+        else expect(body).not.toContain('permission-required');
+        await cleanup();
+      }
+    },
+  );
 
   it('still answers the change that ends the caller’s own access', async () => {
     const f = await revocationFixture();

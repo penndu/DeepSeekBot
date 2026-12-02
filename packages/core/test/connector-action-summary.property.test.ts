@@ -29,7 +29,7 @@ const hostile = fc.string({
     '\u115f',
     '🙂',
     '中',
-    'א',
+    '\u05d0',
     '<',
     '>',
     '"',
@@ -73,6 +73,15 @@ const keyNames = [
   'user_id',
   'guests',
   'x',
+  'from',
+  'from_email',
+  'sender',
+  'attachment',
+  'attachments',
+  'filename',
+  'is_html',
+  'thread_id',
+  'message_body',
 ];
 const shapes = fc.letrec((tie) => ({
   value: fc.oneof(
@@ -157,6 +166,44 @@ it('shows or counts every value of arbitrarily nested arguments', () => {
   );
 });
 
+it('shows or counts every value on an email sheet too', () => {
+  fc.assert(
+    fc.property(
+      fc.dictionary(fc.constantFrom(...keyNames), shapes.value, {
+        minKeys: 1,
+        maxKeys: 8,
+        noNullPrototype: true,
+      }),
+      fc.constantFrom('GMAIL_SEND_EMAIL', 'GMAIL_CREATE_EMAIL_DRAFT', 'GMAIL_REPLY_TO_THREAD'),
+      (shape, slug) => {
+        const tokens: string[] = [];
+        const args = fill(shape, tokens);
+        const [action] =
+          composioActionSummary({ tools: [{ tool_slug: slug, arguments: args }] }, context)
+            ?.actions ?? [];
+        const mail = action!.mail!;
+        const lists = [
+          ...action!.fields.filter(({ key }) => key !== 'body'),
+          ...[mail.from, mail.attachments].flatMap((list) => (list === undefined ? [] : [list])),
+        ];
+        const shown = [
+          ...lists.flatMap(({ values }) => values),
+          ...mail.bodies.flatMap(({ parts }) => parts.map(({ text }) => text)),
+        ].join('\n');
+        const missing = tokens.filter(
+          (token) => token !== 'never-shown' && !shown.includes(token),
+        ).length;
+        const counted =
+          mail.other + lists.reduce((total, { omitted }) => total + (omitted ?? 0), 0);
+        expect(counted).toBeGreaterThanOrEqual(missing);
+        expect(mail.other).toBeLessThanOrEqual(action!.other);
+        expect(mail.bodies.every(({ cut }) => cut === undefined)).toBe(true);
+      },
+    ),
+    { numRuns: 500 },
+  );
+});
+
 it('never drops a recipient, whatever recipient key, shape or separator carries it', () => {
   fc.assert(
     fc.property(
@@ -194,6 +241,10 @@ it('keeps every shown value plain, bounded and free of layout-changing character
           if (field.key !== 'body') expect(value).not.toContain('\n');
           if (field.key === 'to') expect(value).not.toMatch(/\p{Cf}/u);
         }
+      for (const part of summary?.actions[0]?.mail?.bodies.flatMap(({ parts }) => parts) ?? [])
+        expect(part.text.replace(/\n/gu, '')).not.toMatch(
+          /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/u,
+        );
       const rest = summary?.actions[0]?.fields.filter(({ key }) => key === 'to') ?? [];
       for (const field of rest) expect(field.values.join('').replace(/\s/gu, '')).not.toBe('');
       expect(parseConnectorActionSummary(JSON.parse(JSON.stringify(summary)))).toEqual(summary);

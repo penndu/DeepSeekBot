@@ -4,6 +4,7 @@ import {
   prepareSkillCliOperation,
   skillCliRequest,
 } from '../src/features/tob/cli-skill-operations.js';
+import { skillInstallView } from '@botharness/host-client/shared/skill-install';
 import { startTobCliBroker } from '../src/features/tob/cli-broker.js';
 import { MARKETPLACE_SKILL_REVIEW_SCOPE } from '../src/features/marketplace/skill-add.js';
 
@@ -27,6 +28,7 @@ function setup(verdict: 'clean' | 'warning' | 'blocked', ownerDm = true) {
     ok: true,
     value: {
       reviewId: 'fixture-review',
+      name: 'pdf-tools',
       skill: {
         id,
         name: 'pdf',
@@ -162,12 +164,23 @@ it.each([
         expect.objectContaining({
           command: 'skills-add',
           target,
-          patch: expect.objectContaining({ verdict, source: origin }),
+          patch: expect.objectContaining({
+            verdict,
+            source: origin,
+            global: target === 'global',
+            ...(flags.includes('replace') ? { onConflict: 'replace' } : {}),
+          }),
         }),
         expect.any(AbortSignal),
         expect.objectContaining({ approvalChannelId: 'owner-dm' }),
       );
       const [proposal] = approve.mock.calls[0] as unknown as [{ explicitApproval?: true }];
+      expect(skillInstallView('deepseekbot skills-add', JSON.stringify(proposal))).toMatchObject({
+        name: 'pdf-tools',
+        target: target === 'global' ? { kind: 'all' } : { kind: 'bot', slug: target },
+        files: ['SKILL.md'],
+        other: [],
+      });
       expect(proposal.explicitApproval === true).toBe(explicit);
       expect(fixture.add).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({

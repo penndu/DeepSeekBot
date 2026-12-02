@@ -16,8 +16,10 @@ export async function openDirectChannel(options: {
   signal(offer: string): Promise<string>;
   iceServers: readonly string[];
   openTimeoutMs?: number;
+  lifetime?: AbortSignal;
 }): Promise<((events: HostSocketEvents) => HostSocket) | undefined> {
-  const { native, id } = options;
+  const { native, id, lifetime } = options;
+  lifetime?.throwIfAborted();
   let opened = false;
   let closed = false;
   let target: HostSocketEvents | undefined;
@@ -33,19 +35,37 @@ export async function openDirectChannel(options: {
       else if (backlog.length < 64) backlog.push(event.text);
     } else if (event.kind === 'closed') {
       closed = true;
+      lifetime?.removeEventListener('abort', abort);
       subscription.remove();
       wake?.();
       target?.closed('direct-closed');
     }
   });
-  const fail = (error: unknown): never => {
+  const close = () => {
+    lifetime?.removeEventListener('abort', abort);
+    if (closed) return;
+    closed = true;
     subscription.remove();
     native.directClose(id);
-    throw error;
+    wake?.();
   };
-  try {
-    const offer = await native.directOffer(id, [...options.iceServers]);
-    await native.directAnswer(id, await options.signal(offer));
+  let rejectAbort: (error: Error) => void;
+  const aborted = new Promise<never>((_, reject) => {
+    rejectAbort = reject;
+  });
+  const abort = () => {
+    close();
+    rejectAbort(new Error('direct-cancelled'));
+  };
+  lifetime?.addEventListener('abort', abort, { once: true });
+  const negotiate = async () => {
+    const offer = await native.directOffer(id, [...options.iceServers]).finally(() => {
+      if (lifetime?.aborted) native.directClose(id);
+    });
+    lifetime?.throwIfAborted();
+    const answer = await options.signal(offer);
+    lifetime?.throwIfAborted();
+    await native.directAnswer(id, answer);
     if (!opened && !closed)
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, options.openTimeoutMs ?? 8_000);
@@ -54,9 +74,13 @@ export async function openDirectChannel(options: {
           resolve();
         };
       });
-    if (!opened || closed) fail(new Error('direct-open-timeout'));
+    if (!opened || closed) throw new Error('direct-open-timeout');
+  };
+  try {
+    await Promise.race([negotiate(), aborted]);
   } catch (error) {
-    fail(error);
+    close();
+    throw error;
   }
   let used = false;
   return (events) => {
@@ -75,12 +99,7 @@ export async function openDirectChannel(options: {
       send: (text) => {
         if (closed || !native.directSend(id, text)) throw new Error('direct-closed');
       },
-      close: () => {
-        if (closed) return;
-        closed = true;
-        subscription.remove();
-        native.directClose(id);
-      },
+      close,
     };
   };
 }

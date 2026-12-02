@@ -125,6 +125,7 @@ export const HOST_ADMIN_OPTIONS = {
 } as const;
 
 export const IM_OPTIONS = {
+  reconnect: { type: 'boolean' },
   'credentials-stdin': { type: 'boolean' },
   'verification-stdin': { type: 'boolean' },
   wait: { type: 'boolean' },
@@ -399,6 +400,7 @@ export const LIVE_OPTIONS = {
   'account-file': { type: 'string' },
   'remote-host-id': { type: 'string' },
   'host-id': { type: 'string' },
+  'allow-new-port': { type: 'boolean' },
   ...DEVICE_NOTIFICATION_OPTIONS,
   'activity-stdin': { type: 'boolean' },
   ...WINDOW_ZOOM_OPTIONS,

@@ -18,7 +18,8 @@ export const DEVICES_COMMANDS = [
   },
   {
     command: 'device-lan',
-    description: 'enable --confirm or disable encrypted LAN access and nearby Host discovery',
+    description:
+      'enable --confirm [--allow-new-port] or disable encrypted LAN access and nearby Host discovery; disable closes LAN sockets. If the saved port is busy, --allow-new-port permits a different port and phones will need a route update.',
   },
   {
     command: 'device-approve-key',
@@ -71,7 +72,13 @@ export function isDevicesCommand(command: string): boolean {
 export async function runDevicesCommand(
   command: string,
   rest: string[],
-  values: { confirm?: boolean; out?: string; 'route-id'?: string; 'watch-seconds'?: string },
+  values: {
+    confirm?: boolean;
+    out?: string;
+    'route-id'?: string;
+    'watch-seconds'?: string;
+    'allow-new-port'?: boolean;
+  },
   connect: () => Promise<{
     http(path: string, body?: Record<string, unknown>): Promise<{ bytes: Uint8Array }>;
     stream?: (path: string) => Promise<Response>;
@@ -80,6 +87,8 @@ export async function runDevicesCommand(
     writeFileSync(path, `${text}\n`, { flag: 'wx', mode: 0o600 }),
   exists: (path: string) => boolean = existsSync,
 ): Promise<unknown> {
+  if (values['allow-new-port'] !== undefined && (command !== 'device-lan' || rest[0] !== 'enable'))
+    throw new CliLiveError('usage', '--allow-new-port requires device-lan enable --confirm.');
   if (
     values['route-id'] !== undefined &&
     (command !== 'device-offer' || !['quick', 'custom', 'direct'].includes(values['route-id']))
@@ -144,7 +153,10 @@ export async function runDevicesCommand(
     throw new CliLiveError('usage', '--out requires device-offer.');
   if (command === 'device-lan') {
     if (rest[0] !== 'enable' && rest[0] !== 'disable')
-      throw new CliLiveError('usage', 'device-lan takes enable --confirm or disable.');
+      throw new CliLiveError(
+        'usage',
+        'device-lan takes enable --confirm [--allow-new-port] or disable.',
+      );
     if (rest[0] === 'enable' && values.confirm !== true)
       throw new CliLiveError(
         'confirm-required',
@@ -259,8 +271,13 @@ export async function runDevicesCommand(
   }
   if (command === 'device-lan')
     return decode(
-      (await host.http(`${DEVICES}/lan`, { action: rest[0], confirm: values.confirm === true }))
-        .bytes,
+      (
+        await host.http(`${DEVICES}/lan`, {
+          action: rest[0],
+          confirm: values.confirm === true,
+          ...(values['allow-new-port'] === true ? { allowNewPort: true } : {}),
+        })
+      ).bytes,
     );
   if (command === 'device-offer-status')
     return decode((await host.http(`${DEVICES}/offer-status`, { receipt: rest[0] })).bytes);

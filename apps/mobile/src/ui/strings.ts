@@ -1,6 +1,7 @@
 import * as activityCopy from '../features/activity/strings';
 import * as appearanceCopy from '../features/appearance/strings';
 import * as approvalsCopy from '../features/approvals/strings';
+import * as approvalScenesCopy from '../features/approvals/scene-strings';
 import * as assignmentsCopy from '../features/assignments/strings';
 import * as avatarsCopy from '../features/avatars/strings';
 import * as browserCopy from '../features/browser/strings';
@@ -41,6 +42,7 @@ const en = {
   ...activityCopy.en,
   ...appearanceCopy.en,
   ...approvalsCopy.en,
+  ...approvalScenesCopy.en,
   ...assignmentsCopy.en,
   ...avatarsCopy.en,
   ...browserCopy.en,
@@ -110,6 +112,7 @@ const zh: typeof en = {
   ...activityCopy.zh,
   ...appearanceCopy.zh,
   ...approvalsCopy.zh,
+  ...approvalScenesCopy.zh,
   ...assignmentsCopy.zh,
   ...avatarsCopy.zh,
   ...browserCopy.zh,

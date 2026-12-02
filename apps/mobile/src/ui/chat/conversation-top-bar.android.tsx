@@ -124,6 +124,29 @@ export function ConversationTopBar({
             </Text>
           </Row>
         )}
+        {place.engine === undefined ? null : (
+          <Text
+            modifiers={[testID('session-header-engine')]}
+            color={ink}
+            style={{
+              typography: 'bodySmall',
+              fontSize: cappedTextSize(
+                theme.type.meta.size,
+                theme.fontScale,
+                headerLabelScaleCeiling,
+              ),
+              lineHeight: cappedTextSize(
+                theme.type.meta.line,
+                theme.fontScale,
+                headerLabelScaleCeiling,
+              ),
+            }}
+            maxLines={1}
+            overflow="ellipsis"
+          >
+            {place.engine}
+          </Text>
+        )}
       </Row>
     );
   const titleLabel = variant === 'session' ? sessionPlaceLabel(title, place) : title;

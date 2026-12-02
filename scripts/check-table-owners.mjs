@@ -33,7 +33,8 @@ function writerModule(file) {
 }
 
 function gitOptions(root) {
-  return { cwd: root, encoding: 'utf8', windowsHide: true, shell: false };
+  const untranslatedGitEnv = { ...process.env, LC_ALL: 'C', LANGUAGE: '' };
+  return { cwd: root, encoding: 'utf8', windowsHide: true, shell: false, env: untranslatedGitEnv };
 }
 
 function scanSources(sources, owners) {

@@ -2,11 +2,22 @@ import { settingsAccessAllowed } from '@botharness/host-client/shared/settings-c
 import { SettingsSearch, searchSettings } from './settings-search.js';
 import { SettingsReadOnly } from './settings-read-only.js';
 import { useMountedResource } from './mounted-resource.js';
-import { useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
+import {
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 
 import type { SettingsSectionSlots } from './bot-settings-slot.js';
 import * as stylex from '@stylexjs/stylex';
 import type { BridgeCall } from './bridge.js';
+import {
+  chooseEnvironment,
+  currentEnvironment,
+  subscribeCurrentEnvironment,
+} from './current-environment.js';
 import { currentTeamMode, refreshTeamMode, useTeamMember, useTeamMode } from './team-state.js';
 import { Icon } from './ds/icon.js';
 import { SettingsDialog } from './ds/settings-dialog.js';
@@ -47,6 +58,7 @@ import {
 } from './settings-pages.js';
 import { THIS_HOST } from './remote-hosts.js';
 import { TargetName } from './target-name.js';
+import { distinctHostNames } from './distinct-host-names.js';
 import { PinToggle, SETTINGS_HOME, SettingsHome, type SettingsPins } from './settings-home.js';
 import { useThisHost } from './this-host.js';
 import { remoteHostSettings } from './remote-host-actions.js';
@@ -333,11 +345,18 @@ export function BotSettingsView({
   const team = useTeamMode(call)?.viewer;
   const thisHost = useThisHost();
   const [query, setQuery] = useState('');
-  const [chosenHost, setChosenHost] = useState<{
-    hostId: string;
-    hostName: string;
-  }>();
+  const shared = useSyncExternalStore(
+    subscribeCurrentEnvironment,
+    currentEnvironment,
+    currentEnvironment,
+  );
+  const [chosenHost, setChosenHost] = useState(shared);
+  const [followed, setFollowed] = useState(shared);
   const [applied, setApplied] = useState(requested);
+  if (shared !== followed && !applied.open) {
+    setFollowed(shared);
+    setChosenHost(shared);
+  }
   const held =
     requested !== applied &&
     requested.open &&
@@ -358,6 +377,10 @@ export function BotSettingsView({
       ? (remotes.find((entry) => entry.host.hostId === chosen.hostId)?.host ?? chosen)
       : undefined;
   const guard = useHostDraftGuard(remote?.hostId, t);
+  useLayoutEffect(() => {
+    chooseEnvironment(chosenHost);
+    setFollowed(currentEnvironment());
+  }, [chosenHost]);
   const heldRequest = useMountedResource<HTMLSpanElement>(() => {
     if (!held) return;
     botSettings.restore(applied);
@@ -437,9 +460,16 @@ export function BotSettingsView({
             : row,
         )
     : pages;
-  const hereName = thisHost.name ?? t('remoteHosts.this');
+  const namedHosts = distinctHostNames([
+    { hostId: thisHost.id ?? THIS_HOST, name: thisHost.name ?? t('remoteHosts.this') },
+    ...remotes.map(({ host }) => ({ hostId: host.hostId, name: host.hostName })),
+    ...(remote ? [{ hostId: remote.hostId, name: remote.hostName }] : []),
+  ]);
+  const hostName = (hostId: string, name: string): string => namedHosts.get(hostId) ?? name;
+  const hereName = hostName(thisHost.id ?? THIS_HOST, thisHost.name ?? t('remoteHosts.this'));
   const hereShown = shownHostName(hereLook, hereName);
-  const remoteShown = remote && shownHostName(remoteLook, remote.hostName);
+  const remoteName = remote && hostName(remote.hostId, remote.hostName);
+  const remoteShown = remoteName === undefined ? undefined : shownHostName(remoteLook, remoteName);
   const remoteViewer = remote && {
     member:
       remoteTeam === undefined
@@ -472,6 +502,9 @@ export function BotSettingsView({
   const active =
     navRows.find((row) => row.id === wanted) ??
     settingsPageTabs(wanted ?? '', remote ? remoteRows : rows).find((row) => row.id === wanted) ??
+    (wanted === undefined || wanted === SETTINGS_HOME
+      ? undefined
+      : navRows.find((row) => row.id === sectionForHost(wanted, remote !== undefined))) ??
     (home
       ? homeRow
       : remote
@@ -536,7 +569,7 @@ export function BotSettingsView({
   const hostLabel = multi ? (
     <TargetName
       hostId={remote?.hostId ?? thisHost.id ?? THIS_HOST}
-      name={remote?.hostName ?? hereName}
+      name={remoteName ?? hereName}
       glyph={false}
     />
   ) : (
@@ -549,10 +582,10 @@ export function BotSettingsView({
         remotes={[
           ...remotes.map(({ host }) => ({
             hostId: host.hostId,
-            name: host.hostName,
+            name: hostName(host.hostId, host.hostName),
           })),
           ...(remote && !remotes.some((entry) => entry.host.hostId === remote.hostId)
-            ? [{ hostId: remote.hostId, name: remote.hostName }]
+            ? [{ hostId: remote.hostId, name: hostName(remote.hostId, remote.hostName) }]
             : []),
         ]}
         value={remote?.hostId ?? thisHost.id ?? THIS_HOST}
@@ -581,7 +614,7 @@ export function BotSettingsView({
         >
           <TargetName
             hostId={remote?.hostId ?? thisHost.id ?? THIS_HOST}
-            name={remote?.hostName ?? hereName}
+            name={remoteName ?? hereName}
           />
         </span>
       </>
@@ -734,7 +767,10 @@ export function BotSettingsView({
           ) : active.id === HOST_LOOKS_SECTION ? (
             <HostLooksSection
               here={{ hostId: thisHost.id, name: hereName }}
-              remotes={remotes.map(({ host }) => ({ hostId: host.hostId, name: host.hostName }))}
+              remotes={remotes.map(({ host }) => ({
+                hostId: host.hostId,
+                name: hostName(host.hostId, host.hostName),
+              }))}
               t={t}
             />
           ) : active.id === COMPUTER_SECTION && merged ? (

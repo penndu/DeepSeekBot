@@ -70,8 +70,8 @@ vi.mock('../src/host/native-host-look', () => ({
 }));
 vi.mock('../src/ui/primitives/drawer-material', () => ({
   DrawerMaterial: () => null,
-  useLiquidGlass: () => false,
 }));
+vi.mock('../src/ui/surface/liquid-glass', () => ({ useLiquidGlass: () => false }));
 
 import { Dimensions, Platform } from 'react-native';
 import { SessionDrawerPanel } from '../src/features/sessions/session-drawer-panel';
@@ -158,6 +158,8 @@ async function render(
         title: 'Remote review',
         folderName: 'deploy-tools',
         source: { kind: 'bot', botSlug: 'ada', displayName: 'Ada' },
+        model: { provider: 'opencode-go', model: 'deepseek-v4.1-flash' },
+        currentTarget: { kind: 'engine', engine: 'codex', model: 'gpt-6.2-sol' },
         running: false,
         lastPromptAt: now - 60_000,
         updatedAt: now - 60_000,
@@ -362,6 +364,12 @@ it('merges every Computer’s Sessions under All with the three-column rows', as
   expect(status('remote')).toBe('done');
   expect(view.querySelector('[data-testid="session-model-fresh"]')).not.toBeNull();
   expect(view.querySelector('[data-testid="session-model-old"]')).toBeNull();
+  const badge = (id: string) =>
+    view.querySelector(`[data-testid="session-model-${id}"] [data-testid="external-engine-badge"]`);
+  expect(badge('remote')).not.toBeNull();
+  expect(badge('fresh')).toBeNull();
+  expect(remote.getAttribute('aria-label')).toContain('gpt-6.2-sol, External engine');
+  expect(remote.getAttribute('aria-label')).not.toContain('deepseek');
 });
 
 it('colours the leading tile by folder and the Host icon by environment', async () => {

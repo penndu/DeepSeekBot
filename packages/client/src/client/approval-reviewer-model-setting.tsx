@@ -1,8 +1,8 @@
 import { useState, type ReactElement } from 'react';
 
+import { reviewerHidden, reviewerRevoked } from '@botharness/host-client/approval-reviewer';
 import type { BridgeActions } from './actions.js';
-import type { ApprovalReviewerModelView, ModelCatalogEntryView, ModelRouteView } from './bridge.js';
-import { errorMessage } from './bridge.js';
+import type { ApprovalReviewerModelView, BridgeCall, ModelCatalogEntryView } from './bridge.js';
 import { Callout } from './ds/callout.js';
 import { Icon } from './ds/icon.js';
 import { Note } from './ds/note.js';
@@ -11,26 +11,41 @@ import type { BotHarnessTranslate } from './locale.js';
 import { catalogMenuItems, type ModelMenuItem } from './model-menu.js';
 import { ModelTrigger } from './model-trigger.js';
 import { useMountedResource } from './mounted-resource.js';
+import { useTeamMode } from './team-state.js';
+import {
+  choiceItem,
+  missingRouteItem,
+  parseRouteKey,
+  reviewerErrorText,
+  routeKey,
+} from './reviewer-model-choice.js';
 
 const BOT = 'bot';
 
-function routeKey(route: Pick<ModelRouteView, 'provider' | 'model'>): string {
-  return JSON.stringify([route.provider, route.model]);
-}
-
-export function ApprovalReviewerModelSetting({
-  actions,
-  t,
-}: {
+type ReviewerRowProps = {
   actions: Pick<
     BridgeActions,
     'approvalReviewerModel' | 'setApprovalReviewerModel' | 'modelCatalog'
   >;
   t: BotHarnessTranslate;
-}): ReactElement | null {
+};
+
+export function ApprovalReviewerModelSetting({
+  call,
+  ...props
+}: ReviewerRowProps & { call?: BridgeCall | undefined }): ReactElement {
+  const viewer = useTeamMode(call)?.viewer;
+  const access = `${viewer?.owner ?? ''}:${viewer?.permissions.includes('approvals.reviewer') ?? ''}`;
+  return <ReviewerModelRow key={access} {...props} />;
+}
+
+function ReviewerModelRow({ actions, t }: ReviewerRowProps): ReactElement | null {
   const [view, setView] = useState<ApprovalReviewerModelView>();
   const [models, setModels] = useState<ModelCatalogEntryView[]>([]);
   const [busy, setBusy] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [revoked, setRevoked] = useState(false);
+  const [unread, setUnread] = useState(false);
   const [error, setError] = useState<string>();
   const mount = useMountedResource<HTMLDivElement>(() => {
     if (actions.approvalReviewerModel === undefined) return;
@@ -39,42 +54,34 @@ export function ApprovalReviewerModelSetting({
         setView(next);
         setModels(catalog.models);
       })
-      .catch((cause: unknown) => setError(errorMessage(cause)));
+      .catch((cause: unknown) => {
+        if (reviewerHidden(cause)) setHidden(true);
+        else setUnread(true);
+      });
   }, [actions]);
-  if (actions.approvalReviewerModel === undefined || actions.setApprovalReviewerModel === undefined)
+  if (
+    hidden ||
+    actions.approvalReviewerModel === undefined ||
+    actions.setApprovalReviewerModel === undefined
+  )
     return null;
   const set = actions.setApprovalReviewerModel;
   const current = view?.model ?? null;
-  const known = current !== null && models.some((model) => routeKey(model) === routeKey(current));
   const items: ModelMenuItem[] = [
-    {
-      value: BOT,
-      label: t('autoApproval.reviewerModel.followBot'),
-      brand: undefined,
-      name: t('autoApproval.reviewerModel.followBot'),
-    },
-    ...(current !== null && !known
-      ? [
-          {
-            value: routeKey(current),
-            label: t('autoApproval.reviewerModel.missing', {
-              model: `${current.provider} / ${current.model}`,
-            }),
-            name: `${current.provider} / ${current.model}`,
-            brand: undefined,
-          },
-        ]
-      : []),
+    choiceItem(BOT, t('autoApproval.reviewerModel.followBot')),
+    ...(current === null ? [] : missingRouteItem(t, current, models)),
     ...catalogMenuItems(models, t),
   ];
   const choose = (value: string): void => {
     if (busy) return;
-    const [provider, model] = value === BOT ? [] : (JSON.parse(value) as [string, string]);
     setBusy(true);
     setError(undefined);
-    void set(provider === undefined || model === undefined ? null : { provider, model })
+    void set(value === BOT ? null : parseRouteKey(value))
       .then(setView)
-      .catch((cause: unknown) => setError(errorMessage(cause)))
+      .catch((cause: unknown) => {
+        setRevoked(reviewerRevoked(cause));
+        setError(reviewerErrorText(t, cause));
+      })
       .finally(() => setBusy(false));
   };
   return (
@@ -84,6 +91,7 @@ export function ApprovalReviewerModelSetting({
         data={{ 'data-approval-reviewer-model': '' }}
         title={t('autoApproval.reviewerModel.title')}
         icon={<Icon name="shield-check" />}
+        {...(busy ? { description: t('autoApproval.reviewerModel.saving') } : {})}
         info={{
           label: t('autoApproval.reviewerModel.title'),
           text: t('autoApproval.reviewerModel.description'),
@@ -92,9 +100,19 @@ export function ApprovalReviewerModelSetting({
           <ModelTrigger
             label={t('autoApproval.reviewerModel.title')}
             items={items}
-            value={current === null ? BOT : routeKey(current)}
-            placeholder={t('autoApproval.reviewerModel.followBot')}
-            disabled={busy || view === undefined}
+            value={
+              view === undefined || view.follows === 'invalid'
+                ? ''
+                : current === null
+                  ? BOT
+                  : routeKey(current)
+            }
+            placeholder={t(
+              unread || view?.follows === 'invalid'
+                ? 'autoApproval.unreadable'
+                : 'autoApproval.loading',
+            )}
+            disabled={busy || revoked || view === undefined}
             onSelect={choose}
             t={t}
           />
@@ -105,11 +123,11 @@ export function ApprovalReviewerModelSetting({
           {view.unavailableReason ?? null}
         </Callout>
       ) : null}
-      {error === undefined ? null : (
+      {unread || error !== undefined ? (
         <Note tone="danger" inset>
-          {error}
+          {error ?? t('autoApproval.reviewerModel.readFailed')}
         </Note>
-      )}
+      ) : null}
     </>
   );
 }

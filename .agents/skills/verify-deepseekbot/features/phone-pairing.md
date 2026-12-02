@@ -5,7 +5,9 @@
 - `apps/mobile/app/pair/{_layout,index,team,tailscale}.tsx`
 - `apps/mobile/src/ui/shell/pair-scanner.tsx`
 - `packages/host-client/src/connect-input.ts`
+- `packages/host-client/src/{hosts,pairing}.ts`
 - `apps/mobile/src/host/{host-session,native-carrier}.ts`
+- `apps/mobile/src/host/saved-host.ts`
 - `apps/mobile/app/member-pairing.tsx`
 - `apps/mobile/src/host/{account-pairing,pairing-image}.ts`
 - `apps/mobile/src/ui/pairing-failure.ts`
@@ -18,6 +20,14 @@
 - `deploy/private-relay/edge.go`
 - `packages/core/src/devices/private-relay.ts`
 - `deploy/private-relay/conformance.mjs`
+
+## Save a LAN route on a private pairing (#6002)
+
+Use the assigned iPhone and Android QA lanes with a task-owned Host. Start with LAN unavailable on the phone. On the Host, open **Connections & devices**, generate a private-route code, and pair the phone. Compare the fingerprint, approve the device, and open the Host Feed. Record the approved device ID privately from Devices or `deepseekbot devices`.
+
+Join the Host's Wi-Fi and enable the Host's **Same Wi-Fi** route. From the phone's Environment picker, choose **Add computer** and scan a fresh LAN code for that same Host. Check for one Environment row and the original approved device ID. Force-quit the app on iPhone or force-stop on Android, relaunch on Wi-Fi, and open the same Host Feed. In connection details, test each saved route. Switch to cellular with Wi-Fi disabled, relaunch, and verify the private route reads a fresh Feed event with the same approved device ID. Return to Wi-Fi and verify the LAN route still works. Clear any manual route pin before testing automatic failover.
+
+For recovery, reproduce with a previously affected build on a disposable pairing. Upgrade in place before any unrelated save can remove the old record. The pairing and device ID must survive the first relaunch without approval. If all saved addresses are unusable, the Environment remains visible offline, and a fresh LAN code for the same Host restores access. Keep iPhone and Android evidence separate and redact QR payloads and credentials.
 
 ## Private relay revocation
 
@@ -113,6 +123,8 @@ Use the existing pairing → fingerprint comparison → exact-device approval �
 6. Qualify actual LAN and actual Tailscale separately through the same approval/content flow. Preserve existing service mappings, pairings and phone data. Revoke only task-owned test devices and restore task-owned network changes. An expired code shows **New code**; a failed LAN enable remains retryable, and a listener without a local address explains how to recover.
 
 ## Encrypted LAN (#2599)
+
+In a disposable Host Profile, enable and disable LAN three times through `device-lan` and compare the returned ports. Restart once while enabled and once while off. While off, occupy the saved port with a task-owned listener. In Connections → Same Wi-Fi and in the LAN management card, enable and check that the port-in-use message explains the phone route update before offering **Use a different port**. Retry after freeing the port, and repeat with explicit replacement while it is still occupied. Exercise `device-lan enable --confirm --allow-new-port` against the same Host. Close every owned listener and confirm that disabling LAN closes a currently paired phone connection while retaining its grant.
 
 Reserve the native QA lane before starting a Host, build or device. New native builds are required for `LanChannel`; record iOS and Android separately.
 
@@ -261,4 +273,4 @@ With two eligible routes to one pinned Host, open its Connections disclosure or 
 
 ### Independent private routes (#4079)
 
-After the shared installed-App gate, add a Quick Tunnel and one private HTTPS ingress from Connections. Verify separate status rows and that stopping/resuming either row leaves the other usable. Replacement must explicitly name its effect; removing configuration requires confirmation and must not imply device revocation. Exercise `private-route list/add/replace/start/stop/remove` against the same Host. Pair an updated phone from the combined invitation, verify the real Host roster over each explicitly admitted origin, restart the Host with one route disabled, then recover a changed Quick address by same-key rescan without adding a duplicate Host. Revoke the device and verify both routes refuse. Retain uncertain-write failures without replay. Check old-reader single-primary QR compatibility separately. Follow ADR-0333 protected Profile backup before exercising migration and record restore limitations. Release both task-owned routes, gateways, processes and device grants afterward; Simulator does not qualify Android or physical devices.
+After the shared installed-App gate, add a Quick Tunnel and one private HTTPS ingress from Connections. Verify separate status rows and that stopping/resuming either row leaves the other usable. Check the private stop warning in the route controls and the paired computer’s Stop route dialog in both languages and themes at a narrow width. It should explain that peer connections can stay open and that device revocation disconnects the device on every route. The LAN Stop route dialog should instead describe closing connections on LAN. Replacement must explicitly name its effect; removing configuration requires confirmation and must not imply device revocation. Exercise `private-route list/add/replace/start/stop/remove` against the same Host. Pair an updated phone from the combined invitation, verify the real Host roster over each explicitly admitted origin, restart the Host with one route disabled, then recover a changed Quick address by same-key rescan without adding a duplicate Host. Revoke the device and verify both routes refuse. Retain uncertain-write failures without replay. Check old-reader single-primary QR compatibility separately. Follow ADR-0333 protected Profile backup before exercising migration and record restore limitations. Release both task-owned routes, gateways, processes and device grants afterward; Simulator does not qualify Android or physical devices.

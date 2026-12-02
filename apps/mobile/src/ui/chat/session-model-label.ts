@@ -44,6 +44,7 @@ export function sessionModelLabel({
   strings: typeof en.sessionModel;
 }): {
   brand: ModelBrand | undefined;
+  external: boolean;
   name?: string;
   effort?: string;
   accessible: string;
@@ -98,10 +99,16 @@ export function sessionModelLabel({
     catalog === undefined ? undefined : name === undefined || !pending ? name : strings.next(name);
   return {
     brand: label?.brand,
+    external: label?.external === true,
     ...(shown !== undefined && state !== undefined ? { name: shown } : {}),
     ...(shown !== undefined && effort !== undefined ? { effort } : {}),
     accessible: strings.accessible(
-      [strings.choice, shown, effort].filter((part) => part !== undefined),
+      [
+        strings.choice,
+        shown,
+        effort,
+        label?.external && shown !== undefined ? strings.subscription : undefined,
+      ].filter((part) => part !== undefined),
     ),
     pending,
   };
@@ -110,12 +117,16 @@ export function sessionModelLabel({
 export function sessionDefaultModel(
   choice: SessionModelChoice | null,
   catalog: SessionModelCatalog | undefined,
-): { detail?: string; brand?: ModelBrand } {
+): { detail?: string; brand?: ModelBrand; external?: true } {
   if (choice === null) return {};
   if (choice.kind === 'group') {
     const group = catalog?.groups?.find((row) => row.id === choice.id);
     return group === undefined ? {} : { detail: group.name };
   }
   const label = turnTargetLabel(choiceTarget(choice)!, catalog);
-  return { detail: label.short, ...(label.brand === undefined ? {} : { brand: label.brand }) };
+  return {
+    detail: label.short,
+    ...(label.brand === undefined ? {} : { brand: label.brand }),
+    ...(label.external ? { external: true } : {}),
+  };
 }

@@ -9,7 +9,7 @@ export const CONNECTION_COMMANDS = [
   {
     command: 'connection-host',
     description:
-      '<host-id> inspect/read-operation/read-previous-operation/remove/revoke-device/stop-route/sign-out/test-route/select-route/order-routes on --client-id; plan-* previews writes; mutations require --confirm; private stop requires --expected-route-revision from plan-stop-route; self-disconnection requires --handover <origin> or --confirm-disconnect',
+      '<host-id> inspect/read-operation/read-previous-operation/remove/revoke-device/stop-route/sign-out/test-route/select-route/order-routes on --client-id; plan-* previews writes; mutations require --confirm; private stop requires --expected-route-revision from plan-stop-route; self-disconnection requires --handover <origin> or --confirm-disconnect. LAN stop closes its sockets. Private peer connections may stay open; use revoke-device to disconnect a device on every route.',
   },
   { command: 'connection-clients', description: 'list online Clients for Remote Host connection' },
   {
@@ -18,6 +18,9 @@ export const CONNECTION_COMMANDS = [
       'start/status/confirm/cancel a connection on --client-id with --connection-id; start reads --link-file (- for stdin)',
   },
 ] as const;
+
+export const APPROVE_DEVICE_NEXT_STEP =
+  'On the Remote Host, run `deepseekbot relationships list` and find the incoming pending relationship from this Host. Its peer.publicKey must equal this Host’s `connect-status` encryption publicKey, whose fingerprint is deviceFingerprint. Then run `deepseekbot relationships approve <id> <peer-public-key> --confirm` there. `device-requests` stays empty for this pairing.';
 
 export async function runConnectionCommand(
   command: string,
@@ -200,5 +203,8 @@ export async function runConnectionCommand(
           },
         },
   );
-  return JSON.parse(new TextDecoder().decode(result.bytes)) as unknown;
+  const reply = JSON.parse(new TextDecoder().decode(result.bytes)) as unknown;
+  return reply && typeof reply === 'object' && 'state' in reply && reply.state === 'approve-device'
+    ? { ...reply, nextStep: APPROVE_DEVICE_NEXT_STEP }
+    : reply;
 }

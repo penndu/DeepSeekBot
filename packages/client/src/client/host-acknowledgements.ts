@@ -1,4 +1,5 @@
 import type { BridgeCall } from './bridge.js';
+import { hostCallClient } from './host-call-client.js';
 import type { ConfigStorage } from './roster-config.js';
 
 export class HostAcknowledgements {
@@ -103,4 +104,17 @@ export function installHostAcknowledgements(value: HostAcknowledgements): () => 
 
 export function hostAcknowledgements(): HostAcknowledgements | undefined {
   return current;
+}
+
+const remote = new WeakMap<BridgeCall, HostAcknowledgements>();
+
+export function hostAcknowledgementsOf(call: BridgeCall): HostAcknowledgements | undefined {
+  if (hostCallClient(call) === undefined) return current;
+  let found = remote.get(call);
+  if (found === undefined) {
+    found = new HostAcknowledgements(call, undefined);
+    remote.set(call, found);
+    void found.load();
+  }
+  return found;
 }

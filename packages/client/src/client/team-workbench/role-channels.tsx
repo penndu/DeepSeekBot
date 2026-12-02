@@ -60,7 +60,7 @@ export function RoleChannels({
   const [attempt, setAttempt] = useState(0);
   const mount = useMountedResource<HTMLDivElement>(
     () =>
-      followRosterRead((signal) => {
+      followRosterRead(call, (signal) => {
         void readRoleChannels(bridgeHost(call, signal), roleId)
           .then((next) => {
             if (signal.aborted) return;

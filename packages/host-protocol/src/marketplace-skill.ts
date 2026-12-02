@@ -111,6 +111,7 @@ export interface MarketplaceSkillAddCandidates {
 
 export interface MarketplaceSkillReview {
   reviewId: string;
+  name?: string;
   skill: MarketplaceSkill;
   verdict: 'clean' | 'warning' | 'blocked';
   findings: MarketplaceSkillFinding[];

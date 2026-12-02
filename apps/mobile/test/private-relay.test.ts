@@ -157,8 +157,11 @@ describe('private relay trust boundary', () => {
     expect(checkRoute('https://third.example.com', privateRelay).ok).toBe(false);
     expect(
       parseSavedHost({ ...host, routes: [...host.routes, 'https://third.example.com'] }),
-    ).toBeUndefined();
-    expect(parseSavedHost({ ...host, routes: [second, second] })).toBeUndefined();
+    ).toEqual(host);
+    expect(parseSavedHost({ ...host, routes: [second, second] })).toEqual({
+      ...host,
+      routes: [second],
+    });
     expect(
       learnedRoutes(host, {
         host: { id: 'host' },
@@ -188,7 +191,7 @@ describe('private relay trust boundary', () => {
       }),
     ).toBeUndefined();
   });
-  it('rejects persisted private routes mixed with an official fallback', () => {
+  it('drops an unsupported official fallback from a private pairing', () => {
     expect(
       parseSavedHost({
         hostId: 'host',
@@ -198,7 +201,7 @@ describe('private relay trust boundary', () => {
         encryption,
         routes: [admission.origin, 'https://fallback.deepseekbot.dev'],
       }),
-    ).toBeUndefined();
+    ).toMatchObject({ routes: [admission.origin], encryption });
   });
   it('admits only the explicit paired endpoint and preserves it through secure persistence', () => {
     expect(checkRoute(admission.origin).ok).toBe(false);

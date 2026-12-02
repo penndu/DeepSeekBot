@@ -33,6 +33,8 @@ const HOST_WRITES: Readonly<Record<string, readonly string[]>> = {
   'im-apps': ['messagingApps', 'messagingIdentity'],
   'im-defaults': ['messagingDefaultsSet'],
   team: ['memberPasswordChange', 'memberDeviceRevoke'],
+  'auto-approval': ['approvalReviewerModelSet'],
+  'environment-approvals': ['approvalReviewerModelSet'],
   'environment-models': [
     'modelPresetCreate',
     'modelPresetUpdate',

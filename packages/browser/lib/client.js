@@ -1432,10 +1432,11 @@ window.__ModuleLoader__.load({
 				$$css: true
 			}
 		};
-		const Button = (0, react.forwardRef)(function Button({ variant = "ghost", size = "md", icon, className, xstyle, children, style, ...rest }, ref) {
+		const Button = (0, react.forwardRef)(function Button({ variant = "ghost", size = "md", type = "button", icon, className, xstyle, children, style, ...rest }, ref) {
 			const styled = props(styles$5.base, styles$5[size], styles$5[variant], xstyle);
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
 				ref,
+				type,
 				...rest,
 				className: joinClass(styled.className, className),
 				style: styled.style === void 0 ? style : {

@@ -76,6 +76,7 @@ export interface ChannelSendStatus {
   state: string;
   progress: ChannelRequestProgress;
   replies: ChannelMessage[];
+  triagePending?: true;
   assignmentId?: string;
 }
 
@@ -145,7 +146,7 @@ export interface ChannelStore {
       joinedAt: string,
     ): (() => void) | undefined;
     requireBotJoin?(slug: string, channelId: string): void;
-    requireBotPost?(slug: string, channel: ChannelRecord): void;
+    requireBotPost?(slug: string, channel: ChannelRecord, message: ChannelMessage): void;
     requireDm?(human: HumanContext, slug: string): void;
     searchText?(human: HumanContext, channelId: string, messageId: string, text: string): string;
     canRead(human: HumanContext, id: string): boolean;
@@ -294,6 +295,11 @@ export interface ChannelStore {
     botSlug: string,
     departureType?: 'left' | 'removed',
   ): { record: ChannelRecord; publish: () => void };
+  removeGroupHumanIn?(
+    database: DatabaseSync,
+    channelId: string,
+    human: { humanId: string; displayName: string },
+  ): () => void;
 
   deleteGroup(channelId: string): void;
   appendMemoryCommits(input: {

@@ -866,5 +866,17 @@
   {
     "id": "member-engine-policy",
     "sha256": "705a5c88a9640e33d384c352809ffa4d9dd7b52302d72524d536c38b2090813b"
+  },
+  {
+    "id": "approval-reviewer-models",
+    "sha256": "03e2160365b4263612e2be95e52085aeed538e72d3e982fe51c8288f8e8ff9a3"
+  },
+  {
+    "id": "channel-human-removal",
+    "sha256": "1002d93c39492085f6c56c4e06914b5fa176b124cd262e6e4792215306d49d99"
+  },
+  {
+    "id": "channel-human-removal-receipts",
+    "sha256": "4457d74a5d331c50ec5591cba84d05fcb558f875373837d66b559f97cc135002"
   }
 ]

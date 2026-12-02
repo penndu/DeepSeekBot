@@ -1,5 +1,6 @@
 import { headerLabelScaleCeiling } from '../design/capped-text';
 import { headerBarItem, space } from '../design/tokens';
+import { systemGlass } from '../surface/system-surface';
 
 export type EnvironmentChipSizes = {
   scale: number;
@@ -31,7 +32,7 @@ export function nativeChipRoom(width: number, insets: { left: number; right: num
     insets.right -
     headerBarItem.margin * 2 -
     (headerBarItem.size * 2 + space.x4) -
-    space.x6 * 2
+    (systemGlass() ? space.x6 * 2 : space.x4)
   );
 }
 

@@ -663,3 +663,12 @@ export const SOURCE_EVENT_HUMAN_MIGRATION: SchemaMigration = {
       ALTER TABLE human_attention_decisions_next RENAME TO human_attention_decisions`);
   },
 };
+
+export const CHANNEL_HUMAN_REMOVAL_MIGRATION: SchemaMigration = {
+  id: 'channel-human-removal',
+  module: 'channels',
+  description: 'A Human removed from a Channel stays out until a manager invites them again',
+  migrate(database) {
+    database.exec('ALTER TABLE channel_human_members ADD COLUMN removed_at TEXT');
+  },
+};

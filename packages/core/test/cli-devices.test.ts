@@ -171,6 +171,35 @@ describe('devices CLI', () => {
       { action: 'disable', confirm: false },
     ]);
   });
+  it('sends the permission to change ports only on a confirmed LAN enable', async () => {
+    const http = vi.fn(async () => reply({ state: 'listening', port: 4004 }));
+    const connect = async () => ({ http });
+    await expect(
+      runDevicesCommand('device-lan', ['enable'], { 'allow-new-port': true }, connect),
+    ).rejects.toMatchObject({ code: 'confirm-required' });
+    await expect(
+      runDevicesCommand(
+        'device-lan',
+        ['disable'],
+        { 'allow-new-port': true, confirm: true },
+        connect,
+      ),
+    ).rejects.toMatchObject({ code: 'usage' });
+    expect(http).not.toHaveBeenCalled();
+    await expect(
+      runDevicesCommand(
+        'device-lan',
+        ['enable'],
+        { 'allow-new-port': true, confirm: true },
+        connect,
+      ),
+    ).resolves.toEqual({ state: 'listening', port: 4004 });
+    expect(http).toHaveBeenCalledExactlyOnceWith('/api/botharness/devices/lan', {
+      action: 'enable',
+      confirm: true,
+      allowNewPort: true,
+    });
+  });
   it('requires explicit confirmation and sends the exact key with its offer receipt', async () => {
     const http = vi.fn(async () => reply({ approved: true }));
     const key = 'ab'.repeat(32);

@@ -217,6 +217,10 @@ export function packageBoundaryErrors(file, source, workspaces = new Map()) {
   return [...errors, ...grown.map(({ message }) => describeClientHostGrowth(message))];
 }
 
+function untranslatedGitEnv() {
+  return { ...process.env, LC_ALL: 'C', LANGUAGE: '' };
+}
+
 function readBaselineAtBase(root, path, errors) {
   const requested = process.env.BASELINE_BASE;
   const base = !requested ? 'origin/main' : /^0+$/u.test(requested) ? 'HEAD^' : requested;
@@ -225,6 +229,7 @@ function readBaselineAtBase(root, path, errors) {
     encoding: 'utf8',
     windowsHide: true,
     shell: false,
+    env: untranslatedGitEnv(),
   });
   if (prior.status === 0) return { baseline: JSON.parse(prior.stdout), ref: base };
   if (/does not exist in|exists on disk, but not in/u.test(prior.stderr))

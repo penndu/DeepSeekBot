@@ -4,6 +4,7 @@ import {
   accessibilityTextSize,
   capsuleBorderShape,
   capsuleRadius,
+  cardButtonRadius,
 } from '../src/ui/design/large-text-fallback';
 import { largeTextFallback, radius } from '../src/ui/design/tokens';
 
@@ -28,6 +29,13 @@ describe('large-text capsule fallback', () => {
         shape: 'roundedRectangle',
         cornerRadius: largeTextFallback.radius,
       });
+    }
+  });
+
+  it('keeps Android card buttons as Material pills at every size', () => {
+    for (const scale of [1, ax1, 2]) {
+      expect(cardButtonRadius(scale, 'android')).toBe(radius.round);
+      expect(cardButtonRadius(scale, 'ios')).toBe(capsuleRadius(scale));
     }
   });
 });

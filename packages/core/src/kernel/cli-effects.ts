@@ -83,6 +83,9 @@ export const CLI_EFFECTS = {
   'assignment-timeline': { effects: read, brokerRead: true },
   assignments: { effects: read, brokerRead: true },
   audit: { effects: read, brokerRead: false },
+  'bot-approval-reviewer-model': { effects: read, brokerRead: true },
+  'bot-approval-reviewer-model-set': { effects: management, brokerRead: false },
+  'bot-approval-reviewer-model-reset': { effects: management, brokerRead: false },
   'bot-activity': { effects: read, brokerRead: true },
   'bot-activity-history': { effects: read, brokerRead: true },
   'bot-appearance-set': { effects: write, brokerRead: false },
@@ -341,6 +344,7 @@ export const CLI_EFFECTS = {
   'im-credentials': { effects: externalSecretManagement, brokerRead: false },
   'im-status': { effects: read, brokerRead: true },
   'im-reconnect': { effects: externalWrite, brokerRead: false },
+  'im-setup-account': { effects: externalIrreversibleManagement, brokerRead: false },
   'im-unbind': { effects: externalWrite, brokerRead: false },
   'im-verify': { effects: externalSecretManagement, brokerRead: false },
   list: { effects: read, brokerRead: true },
@@ -782,6 +786,7 @@ function familyEffects(
           ].some((flag) => flag in values)
           ? management
           : read;
+      if (action === 'remove-member') return values.preview ? read : destructiveManagement;
       if (['visibility', 'admins', 'add-member', 'set-public'].includes(action)) return management;
       if (['description'].includes(action)) return write;
       return undefined;

@@ -1,8 +1,9 @@
 import { createHostClient } from '@botharness/host-client/client';
 import type { SavedHost } from '@botharness/host-client/hosts';
 import { nativeCarrier } from './native-carrier';
+import { mobileTransportLog } from './mobile-transport-log';
 import {
-  decideApproval,
+  decideFromNotification,
   type ApprovalChoice,
   type RequestRef,
 } from '@botharness/host-client/requests';
@@ -13,10 +14,12 @@ export async function decideOverRoute(
   ref: RequestRef,
   outcome: ApprovalChoice,
 ) {
-  const client = createHostClient({ ...host, routes: [route], carrier: nativeCarrier() });
-  try {
-    return await decideApproval(client, ref, outcome, 'notification');
-  } finally {
-    client.stop();
-  }
+  return mobileTransportLog('notification-decision', async () => {
+    const client = createHostClient({ ...host, routes: [route], carrier: nativeCarrier() });
+    try {
+      return await decideFromNotification(client, ref, outcome);
+    } finally {
+      client.stop();
+    }
+  });
 }

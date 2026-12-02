@@ -101,11 +101,8 @@ import { mountTabTitle } from './tab-title.js';
 import { createChannelSidebarRegistry } from './channel-sidebar.js';
 import { createDockPanelRegistry } from './dock-panels.js';
 import { createActivityCenterPanel } from './activity-center-panel.js';
-import {
-  createTeamWorkbenchPanel,
-  imConnectionsOpener,
-  teamSectionOpener,
-} from './team-workbench.js';
+import { createTeamWorkbenchPanel } from './team-workbench-environment.js';
+import { imConnectionsOpener, teamSectionOpener } from './team-workbench.js';
 import { registerBotContactsPanel } from './team-workbench/bot-contacts-panel.js';
 import { createEnvironmentPanel, openEnvironmentJoin } from './environment-panel.js';
 import { mountHostSettingsOpener } from './environment-settings-source.js';
@@ -123,7 +120,6 @@ import {
 } from './bridge.js';
 import { listBots } from '@botharness/host-client/bots';
 import { observeResource } from './messaging-defaults-live.js';
-import type { CompanionSource } from './live-snapshots.js';
 import { sessionBotReference } from './mentions.js';
 import { en, LOCALE_NS, zh } from './locale.js';
 import { browserSystemMotionSource, mountMotionPolicyAttribute } from './motion-preference.js';
@@ -136,7 +132,7 @@ import { store } from './store.js';
 import { WindowCompanions } from './window-companions.js';
 import { WindowCompanionsView } from './window-companions-view.js';
 
-import { mountClientRoster } from './client-live.js';
+import { mountClientRoster, prepareClientLive } from './client-live.js';
 import { registerNativeSessionModelSwitch } from './native-session-model-switch.js';
 import { panelInfoOf, registerClientPanels } from './client-panel-registration.js';
 import { registerClientSettings } from './client-settings-registration.js';
@@ -165,6 +161,7 @@ export const inject = [
 export const PANEL_ID = 'botharness' as MainPanelId;
 export function apply(ctx: ClientContext): void {
   const member = memberPage();
+  const live = prepareClientLive(ctx, () => companion.reconnect());
   ctx.effect(() => clearConversationDrafts);
   ctx.effect(() => {
     if (typeof window === 'undefined' || member) return () => {};
@@ -278,12 +275,11 @@ export function apply(ctx: ClientContext): void {
   const setupRpc = connectionRpc(ctx);
   if (setupRpc) actions.appSetup = new ProviderAppSetup(setupRpc);
   recordRemoteHosts((event, properties) => actions.telemetryEvent(event, properties));
-  let companionSource: ((url: string) => CompanionSource) | undefined;
   const companion = new WindowCompanions({
     storage,
     exists: (botId) => botExists(call, botId),
     context: profileContext,
-    source: (url) => companionSource?.(url) ?? new EventSource(url),
+    source: live.companionSource,
     update: async (value) => {
       const response = await fetch('./api/botharness/companion', {
         method: 'POST',
@@ -790,10 +786,7 @@ export function apply(ctx: ClientContext): void {
     member,
     storage,
     remapSortModes: (mapping) => prefs.remapSectionSortModes(mapping),
-    setCompanionSource(source) {
-      companionSource = source;
-      companion.reconnect();
-    },
+    setCompanionSource: live.setCompanionSource,
   });
   ctx.effect(() => {
     let stopped = false;

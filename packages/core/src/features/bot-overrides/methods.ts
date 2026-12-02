@@ -6,6 +6,7 @@ import {
   type BotOverrideSection,
 } from '../../kernel/bot-override-sections.js';
 import { invalidInput, type BridgeResult } from '../../kernel/method-utils.js';
+import type { ApprovalReviewerSettings } from '../../workspaces/approval-reviewer-settings.js';
 import { INHERIT_APPROVAL_TEMPLATE } from '../../workspaces/approval-templates.js';
 
 export interface BotOverridesView {
@@ -17,6 +18,7 @@ export interface BotOverridesBridgeContext {
   deps: {
     registry: { list(): PersonaBotRecord[] };
     connectors?: { forBot(slug: string): readonly unknown[] };
+    approvalReviewer?: Pick<ApprovalReviewerSettings, 'override'>;
   };
   human: HumanContext;
   isHostOwner(): boolean;
@@ -35,7 +37,9 @@ export function createBotOverridesMethods({
   isHostOwner,
 }: BotOverridesBridgeContext): BotOverridesMethods {
   const overrides: Record<BotOverrideSection, (bot: PersonaBotRecord) => boolean> = {
-    approvals: (bot) => bot.approvalTemplate !== INHERIT_APPROVAL_TEMPLATE,
+    approvals: (bot) =>
+      bot.approvalTemplate !== INHERIT_APPROVAL_TEMPLATE ||
+      (deps.approvalReviewer?.override?.(bot.slug) ?? null) !== null,
     prompts: (bot) =>
       bot.promptPreset !== undefined || filled(bot.promptOverrides) || filled(bot.promptLimits),
     voice: (bot) => bot.voice !== undefined || bot.asr !== undefined,

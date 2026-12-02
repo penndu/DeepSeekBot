@@ -396,6 +396,7 @@ export function createRelationshipControl(options: {
           : snapshot(relationshipId);
       }
       const started = now();
+      let discarded: ReturnType<typeof snapshot> | undefined;
       try {
         const response = await request(relationship.peer, {
           action: 'disconnect',
@@ -407,13 +408,16 @@ export function createRelationshipControl(options: {
           throw new RelationshipRefused('relationship-response-invalid');
         relationships.acknowledgeDisconnect(relationshipId, relationship.peer.publicKey);
         await admissions.forget(relationshipId);
+        const settled = snapshot(relationshipId);
+        if (relationships.discardUnused(relationshipId)) discarded = settled;
       } catch {
       } finally {
         if (!closed)
           options.record?.({
-            phase: relationships.read(relationshipId).peerRevocationPending
-              ? 'revocation-pending'
-              : 'revocation-acknowledged',
+            phase:
+              discarded === undefined && relationships.read(relationshipId).peerRevocationPending
+                ? 'revocation-pending'
+                : 'revocation-acknowledged',
             relationshipId,
             durationMs: now() - started,
             outgoing: 'disconnected',
@@ -422,7 +426,7 @@ export function createRelationshipControl(options: {
       }
       return closed
         ? { ...relationship, reachability: reachability(relationshipId) }
-        : snapshot(relationshipId);
+        : (discarded ?? snapshot(relationshipId));
     })();
     revoking.set(relationshipId, operation);
     try {
@@ -594,6 +598,11 @@ export function createRelationshipControl(options: {
           await admissions.remember(relationship.id, command.peer);
           return { ok: true, state: checkRelationship(relationship.id, peerKey).state };
         }
+        if (
+          command.action === 'disconnect' &&
+          !relationships.list().some((entry) => entry.id === command.id)
+        )
+          return { ok: true, state: 'disconnected' };
         const relationship = readRelationship(command.id);
         if (relationship.peer.publicKey !== peerKey)
           throw new RelationshipRefused('relationship-identity-mismatch');
@@ -633,6 +642,7 @@ export function createRelationshipControl(options: {
           );
           observations.delete(command.id);
           if (!settled && !disconnected.peerRevocationPending) await admissions.forget(command.id);
+          if (!disconnected.peerRevocationPending) relationships.discardUnused(command.id);
           return { ok: true, state: disconnected.state };
         }
         if (command.action === 'cancel-enrollment')
@@ -700,6 +710,7 @@ export function createRelationshipControl(options: {
           });
           relationships.acknowledgeDisconnect(relationship.id, peer.publicKey);
           await admissions.forget(relationship.id);
+          relationships.discardUnused(relationship.id);
         } catch {}
         throw error;
       }

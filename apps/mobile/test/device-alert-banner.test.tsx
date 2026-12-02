@@ -108,6 +108,7 @@ import { DeviceAlertBanner } from '../src/ui/primitives/device-alert-banner';
 import { useDeviceAlert } from '../src/ui/primitives/use-device-alert';
 import { interfacePreferences } from '../src/ui/interface-preferences';
 import { alertBanners } from '../src/host/alert-banners';
+import { alertOverlay, space } from '../src/ui/design/tokens';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -159,6 +160,39 @@ it.each(['inline', 'overlay'] as const)(
     }
   },
 );
+
+it('places the overlay below the header band so back and the chat name stay reachable', async () => {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const alert = {
+    title: 'Helper',
+    body: 'Needs you',
+    data: {
+      v: 1 as const,
+      hostId: 'studio',
+      itemId: 'below-header',
+      kind: 'tool-approval',
+      botSlug: 'test',
+      channelId: 'group',
+      messageId: 'm1',
+      sender: 'Helper',
+      text: 'Needs you',
+    },
+  };
+  try {
+    interfacePreferences.setInAppAlerts(true);
+    interfacePreferences.setInAppAlertStyle('overlay');
+    alertBanners.reconcile('studio', ['below-header'], [alert]);
+    await act(async () => root.render(<DeviceAlertBanner placement="overlay" />));
+    const style = JSON.parse(
+      host.querySelector('[data-testid="device-alert-overlay"]')!.getAttribute('data-style')!,
+    ) as { top: number };
+    expect(style.top).toBe(30 + alertOverlay.headerClearance.android + space.x2);
+  } finally {
+    await act(async () => root.unmount());
+    alertBanners.clear();
+  }
+});
 
 function InsetOwner() {
   const inline = useDeviceAlert('inline');

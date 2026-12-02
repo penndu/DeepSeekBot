@@ -1,11 +1,11 @@
 import { sessionPlaceName } from '@botharness/host-client/ui/design/folder-look';
 import { View } from 'react-native';
 import type { HostClient } from '@botharness/host-client/client';
-import { modelBrand } from '@botharness/host-client/shared/model-brand';
+import { turnTargetLabel } from '@botharness/host-client/turn-target';
 import { hostColorInk, type HostColorId } from '@botharness/host-client/ui/design/host-look';
 import { Pressable } from '../../ui/primitives/press';
 import { BotPortrait } from '../../ui/bot-avatar';
-import { ModelBrandIcon } from '../../ui/chat/model-brand-icon';
+import { ModelTargetIcon } from '../../ui/chat/model-target-icon';
 import { RowStatusGlyph } from '../../ui/chat/row-status-glyph';
 import { useHostLook } from '../../host/native-host-look';
 import { HostGlyph } from '../../ui/shell/host-tile';
@@ -62,7 +62,10 @@ export function SessionDrawerRow({
   );
   const minutes = Math.max(0, Math.floor((now - (row.lastPromptAt ?? row.updatedAt)) / 60_000));
   const when = strings.ago(minutes);
-  const brand = row.model === undefined ? undefined : modelBrand(row.model);
+  const target =
+    row.currentTarget ??
+    (row.model === undefined ? undefined : ({ kind: 'dsh', ...row.model } as const));
+  const model = target === undefined ? undefined : turnTargetLabel(target);
   const hostColor = look.color ?? 'blue';
   const badge = Math.round(clampScaledIconSize(theme.touch, theme.fontScale, theme.touch * 1.5));
   const avatar = Math.round(badge / 2);
@@ -81,9 +84,9 @@ export function SessionDrawerRow({
     </View>
   );
   const modelIcon =
-    row.model === undefined ? null : (
+    model === undefined ? null : (
       <View testID={`session-model-${row.sessionId}`}>
-        <ModelBrandIcon brand={brand} size={metaIcon} color={theme.color.muted} />
+        <ModelTargetIcon target={model} size={metaIcon} color={theme.color.muted} />
       </View>
     );
   const body = (onLongPress?: () => void) => (
@@ -95,7 +98,8 @@ export function SessionDrawerRow({
         row.source.kind === 'bot' ? row.source.displayName : undefined,
         statusText,
         when,
-        row.model?.model,
+        model?.short,
+        model?.external ? strings.routingGroup.externalEngine : undefined,
       ]
         .filter(Boolean)
         .join(', ')}

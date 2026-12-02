@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
+import { connectorLogo } from '@botharness/host-client/shared/connector-logos';
 import type { MessagingConnectionsView } from '@botharness/host-protocol/messaging-connections';
 import { readMessagingConnections } from '@botharness/host-client/messaging';
 import type { BridgeActions } from '../actions.js';
@@ -9,7 +10,6 @@ import { externalPlatformLabel } from '../bridge-source-label.js';
 import { channelSettings } from '../channel-settings-state.js';
 import { Combobox } from '../combobox.js';
 import { BrandLogo } from '../ds/brand-logo.js';
-import { connectorLogo } from '../ds/brand-logos.js';
 import { Button } from '../ds/button.js';
 import { PanelEmptyState } from '../ds/empty-state.js';
 import { Field } from '../ds/field.js';
@@ -26,6 +26,7 @@ import type { BotHarnessTranslate } from '../locale.js';
 import { useMountedResource } from '../mounted-resource.js';
 import { BotBindingDialog } from '../onboarding-binding.js';
 import { ReceptionStatus } from '../reception-status.js';
+import { useMessageHost } from '../message-host.js';
 import { sameBotNames, useClientStore } from '../use-client-store.js';
 import { DetailColumn, EmptyDetail, ListColumn, PanelGap } from './frame.js';
 import { NextStep } from './next-step.js';
@@ -65,6 +66,7 @@ export function ImConnectionsSection({
   const [dialog, setDialog] = useState<Dialog>();
   const [opening, setOpening] = useState(false);
   const [openFailed, setOpenFailed] = useState(false);
+  const remote = useMessageHost() !== undefined;
   const bots = useClientStore(
     (state) => state.bots.filter((bot) => bot.deleted !== true && bot.paused !== true),
     sameBotNames,
@@ -243,7 +245,7 @@ export function ImConnectionsSection({
             return <Tag tone={status.tone}>{t(status.label)}</Tag>;
           })()}
           action={
-            connection.canOpenSettings ? (
+            connection.canOpenSettings && !remote ? (
               <Button
                 size="sm"
                 variant="outline"

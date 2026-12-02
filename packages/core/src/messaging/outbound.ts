@@ -687,6 +687,7 @@ export function createOutboundMessaging(options: OutboundMessagingOptions): Outb
     reply: outboundReplies.reply,
     replyCapability: outboundReplies.replyCapability,
     privateInputNotice: outboundReplies.privateInputNotice,
+    replyNotice: outboundReplies.replyNotice,
     register(value) {
       if (closed) throw new MessagingError('provider-unavailable');
       const token = {};
@@ -721,7 +722,8 @@ export function createOutboundMessaging(options: OutboundMessagingOptions): Outb
     channelBridges: outboundSnapshot.channelBridges,
     deletionDependencies: outboundGrants.deletionDependencies,
     disableBot: outboundGrants.disableBot,
-    apps: outboundSnapshot.apps,
+    apps: () => outboundSnapshot.apps(),
+    appInventory: (providerId) => outboundSnapshot.appInventory(providerId),
     connections: outboundSnapshot.connections,
     setups: outboundSnapshot.setups,
     snapshot: outboundSnapshot.snapshot,

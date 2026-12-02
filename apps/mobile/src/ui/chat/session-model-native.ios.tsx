@@ -25,7 +25,6 @@ import {
   accessibilityLabel,
   accessibilityValue,
   buttonBorderShape,
-  buttonStyle,
   disabled,
   font,
   foregroundStyle,
@@ -51,14 +50,16 @@ import { PlatformColor, View } from 'react-native';
 import type { ModelBrand } from '@botharness/host-client/shared/model-brand';
 import { space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
-import { ModelBrandIcon } from './model-brand-icon';
+import { ModelTargetIcon } from './model-target-icon';
 import { FILTER_SKELETON_CHIPS, ModelFilterGlyph } from './session-model-filter-strip';
 import type { SessionModelSheetProps } from './session-model-native';
-import { iosMajor } from '../platform-version';
+import { systemGlass } from '../surface/system-surface';
+import { glassButton } from '../surface/glass-modifiers.ios';
 
 function RowContent({
   name,
   brand,
+  external = false,
   detail,
   tag,
   dim,
@@ -66,6 +67,7 @@ function RowContent({
 }: {
   name: string;
   brand: ModelBrand | undefined;
+  external?: boolean | undefined;
   detail: string | undefined;
   tag: string | undefined;
   dim: boolean;
@@ -77,7 +79,7 @@ function RowContent({
     <HStack spacing={12}>
       <RNHostView matchContents>
         <View style={{ width: icon, height: icon }}>
-          <ModelBrandIcon brand={brand} size={icon} color={theme.color.muted} />
+          <ModelTargetIcon target={{ brand, external }} size={icon} color={theme.color.muted} />
         </View>
       </RNHostView>
       <VStack alignment="leading" spacing={2}>
@@ -137,7 +139,7 @@ function FilterStrip({
   }[];
 }) {
   const theme = useDesignTheme();
-  const glass = iosMajor() >= 26;
+  const glass = systemGlass();
   const size = theme.touch - space.x4;
   const placeholder = chips.every((chip) => chip.onPress === undefined);
   return (
@@ -159,15 +161,7 @@ function FilterStrip({
             key={chip.key}
             onPress={chip.onPress ?? (() => {})}
             modifiers={[
-              buttonStyle(
-                glass
-                  ? chip.picked
-                    ? 'glassProminent'
-                    : 'glass'
-                  : chip.picked
-                    ? 'borderedProminent'
-                    : 'bordered',
-              ),
+              glassButton(glass, chip.picked ? 'prominent' : 'regular'),
               buttonBorderShape('circle'),
               disabled(chip.onPress === undefined),
               ...(chip.accessible === undefined
@@ -366,6 +360,7 @@ export function NativeSessionModelSheet({
                             <RowContent
                               name={item.name}
                               brand={item.brand}
+                              external={item.external}
                               detail={saving === item.key ? savingLabel : item.detail}
                               tag={item.tag}
                               dim={item.disabled === true}
@@ -413,7 +408,7 @@ export function NativeSessionModelSheet({
               </List>
               <Toolbar.Content>
                 <ToolbarItem placement="cancellationAction">
-                  {iosMajor() >= 26 ? (
+                  {systemGlass() ? (
                     <Button
                       role="close"
                       systemImage="xmark"
@@ -436,7 +431,7 @@ export function NativeSessionModelSheet({
                       onPress={confirm.onPress}
                       modifiers={[
                         disabled(confirm.disabled || saving !== undefined),
-                        ...(iosMajor() >= 26 ? [buttonStyle('glassProminent')] : []),
+                        ...(systemGlass() ? [glassButton(true, 'prominent')] : []),
                       ]}
                     />
                   </ToolbarItem>

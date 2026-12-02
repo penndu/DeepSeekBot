@@ -1,4 +1,9 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import {
+  spawnTailscaleProcess,
+  tailscaleLifetime,
+  TAILSCALE_BINARIES,
+} from './tailscale-process.js';
 
 export interface TailnetChange {
   removedNodeIds: string[];
@@ -75,26 +80,7 @@ export function createTailnetNotificationReader(changed: (change: TailnetChange)
 }
 
 export function spawnOwnedProcess(file: string, args: readonly string[]): ChildProcess {
-  return spawn(file, [...args], {
-    stdio: ['ignore', 'pipe', 'ignore'],
-    windowsHide: true,
-    detached: process.platform !== 'win32',
-    shell: false,
-  });
-}
-
-export function stopOwnedProcess(child: ChildProcess): void {
-  if (child.pid === undefined) return;
-  if (process.platform !== 'win32') {
-    try {
-      process.kill(-child.pid, 'SIGTERM');
-      return;
-    } catch {
-      child.kill();
-      return;
-    }
-  }
-  child.kill();
+  return spawnTailscaleProcess(file, args, 'ignore');
 }
 
 export function watchTailnet(
@@ -110,21 +96,19 @@ export function watchTailnet(
     ]),
 ): () => Promise<void> {
   const binaries =
-    process.platform === 'darwin'
-      ? ['tailscale', '/Applications/Tailscale.app/Contents/MacOS/Tailscale']
-      : ['tailscale'];
+    process.platform === 'darwin' ? TAILSCALE_BINARIES : TAILSCALE_BINARIES.slice(0, 1);
   let child: ChildProcess | undefined;
   const exits: Promise<void>[] = [];
   let closed = false;
   const fail = (code: 'tailnet-watch-unavailable' | 'tailnet-watch-invalid') => {
     if (closed) return;
     closed = true;
-    if (child !== undefined) stopOwnedProcess(child);
+    if (child !== undefined) void tailscaleLifetime(child).stop();
     void Promise.all(exits).then(() => stopped(code));
   };
   const launch = (index: number) => {
     const process = startProcess(binaries[index]!);
-    exits.push(new Promise<void>((resolve) => process.once('close', () => resolve())));
+    exits.push(tailscaleLifetime(process).done);
     process.once('exit', () => process.stdout?.destroy());
     child = process;
     const read = createTailnetNotificationReader(changed);
@@ -149,7 +133,7 @@ export function watchTailnet(
   launch(0);
   return async () => {
     closed = true;
-    if (child !== undefined) stopOwnedProcess(child);
+    if (child !== undefined) void tailscaleLifetime(child).stop();
     await Promise.all(exits);
   };
 }

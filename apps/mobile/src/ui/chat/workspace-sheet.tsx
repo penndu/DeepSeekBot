@@ -16,6 +16,7 @@ import {
   type WorkspaceGrant,
   type WorkspaceOption,
 } from '@botharness/host-client/bot-settings';
+import type { BotReviewer, BotReviewerOverride } from '@botharness/host-client/approval-reviewer';
 import { Pressable } from '../primitives/press';
 import { privateFolderRefused } from '@botharness/host-client/private-folders';
 import { useDesignTheme } from '../design/theme';
@@ -43,6 +44,7 @@ import {
   SHEET_GROUP,
 } from './sheet';
 import { confirmDestructive } from '../primitives/app-dialog';
+import { reviewerRows, reviewerSectionFooter, type ReviewerRow } from './reviewer-rows';
 import { NewFolderPage, type CreateFolder } from './new-folder-page';
 
 type Mode = 'main' | 'browse' | 'new-folder' | 'confirm';
@@ -64,7 +66,8 @@ type MainRow =
       title: string;
       detail: string;
       selected: boolean;
-    };
+    }
+  | ReviewerRow;
 
 type MainSection = {
   key: string;
@@ -251,6 +254,10 @@ export function WorkspaceSheet({
   onGrantsChanged,
   onAccess,
   onTemplates,
+  reviewer,
+  onRetryReviewer,
+  onReviewer,
+  onPickReviewer,
   onClose,
   createFolder,
 }: {
@@ -265,6 +272,10 @@ export function WorkspaceSheet({
   onGrantsChanged(): void;
   onAccess(access: AssignmentAccess): void;
   onTemplates(templates: ApprovalTemplates): void;
+  reviewer?: Loadable<BotReviewer | undefined> | undefined;
+  onRetryReviewer?(): void;
+  onReviewer?(override: BotReviewerOverride): Promise<void>;
+  onPickReviewer?(): void;
   onClose(): void;
   createFolder?: CreateFolder | undefined;
 }) {
@@ -726,6 +737,30 @@ export function WorkspaceSheet({
       ...(templates.status === 'ready' ? { footer: { text: t.autoApprovalFooter } } : {}),
       data: templateRows,
     },
+    ...(reviewer === undefined ||
+    reviewer.status === 'loading' ||
+    (reviewer.status === 'ready' && reviewer.value === undefined)
+      ? []
+      : [
+          {
+            key: 'reviewer',
+            title: t.reviewerModel.title,
+            ...(reviewer.status === 'ready' && reviewer.value !== undefined
+              ? { footer: reviewerSectionFooter(t.reviewerModel, reviewer.value) }
+              : {}),
+            data:
+              reviewer.status === 'ready' && reviewer.value !== undefined
+                ? reviewerRows(t.reviewerModel, reviewer.value)
+                : [
+                    {
+                      kind: 'failed',
+                      key: 'reviewer-failed',
+                      text: t.reviewerModel.readFailed,
+                      ...(onRetryReviewer === undefined ? {} : { retry: onRetryReviewer }),
+                    } as const,
+                  ],
+          },
+        ]),
   ];
 
   const row = (item: MainRow) => {
@@ -866,6 +901,32 @@ export function WorkspaceSheet({
                     ),
                 }
               : {})}
+          />
+        );
+      case 'reviewer':
+        return (
+          <SettingsRow
+            testID={`approval-reviewer-${item.choice}`}
+            title={item.title}
+            {...(item.detail === undefined ? {} : { detail: item.detail })}
+            selected={item.selected}
+            on={SHEET_GROUP}
+            control={
+              checkControl(item.key, item.selected) ??
+              (item.choice === 'model' ? { kind: 'chevron' } : undefined)
+            }
+            {...(busy !== undefined
+              ? {}
+              : item.choice === 'model'
+                ? onPickReviewer === undefined
+                  ? {}
+                  : { onPress: onPickReviewer }
+                : item.selected || onReviewer === undefined
+                  ? {}
+                  : {
+                      onPress: () =>
+                        mutate(item.key, () => onReviewer(item.choice === 'bot' ? 'bot' : null)),
+                    })}
           />
         );
       case 'template':

@@ -18,6 +18,7 @@ const detentChange = vi.hoisted(() => ({
 }));
 
 const os = vi.hoisted(() => ({ version: '26.0' }));
+vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null }));
 vi.mock('react-native', () => ({
   Platform: {
     OS: 'ios',

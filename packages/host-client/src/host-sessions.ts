@@ -16,6 +16,7 @@ import type {
   WorkspaceLook,
   WorkspaceLookIcon,
 } from '@botharness/host-protocol/host-sessions';
+import { isTurnTarget } from '@botharness/host-protocol/turn-target';
 import type { QuestionAnswer, QuestionItem, QuestionOption } from '@botharness/host-protocol/wire';
 import { answerRecord, record, some, HostAnswerInvalid, type HostCall } from './host-answer';
 import { MethodRefused } from './client-errors';
@@ -110,6 +111,7 @@ function sessionRows(values: unknown[]): HostSessionRow[] {
       ...(typeof row['sortedAt'] === 'number' ? { sortedAt: row['sortedAt'] } : {}),
       ...(typeof row['createdAt'] === 'number' ? { createdAt: row['createdAt'] } : {}),
       ...modelOf(record(row['model'])),
+      ...(isTurnTarget(row['currentTarget']) ? { currentTarget: row['currentTarget'] } : {}),
       ...folderLookOf(record(row['folderLook'])),
       ...projectOf(record(row['project'])),
     };

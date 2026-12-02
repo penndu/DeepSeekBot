@@ -45,6 +45,16 @@ describe('M4 CLI parity', () => {
       payload: { channelId: 'group-1', humanIds: ['bob-id', 'alice-id'] },
     },
     {
+      args: ['channels', 'remove-member', 'group-1', 'bob-id', '--preview'],
+      method: 'channelHumanRemovalPreview',
+      payload: { channelId: 'group-1', humanId: 'bob-id' },
+    },
+    {
+      args: ['channels', 'remove-member', 'group-1', 'bob-id', '--operation-key', 'removal-key-1'],
+      method: 'channelHumanRemove',
+      payload: { channelId: 'group-1', humanId: 'bob-id', operationKey: 'removal-key-1' },
+    },
+    {
       args: ['channels', 'add-member', 'group-1', 'bob-id'],
       method: 'channelHumanAdd',
       payload: { channelId: 'group-1', humanId: 'bob-id' },

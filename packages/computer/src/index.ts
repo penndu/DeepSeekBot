@@ -53,6 +53,7 @@ import { createCuaDriver } from './tool/driver.js';
 import { createLocalCuaDriver } from './tool/local-driver.js';
 import { openCurrentDesktop } from './tool/local-display.js';
 import { detectTailnetAddress } from '../../core/src/devices/routes.js';
+import { createTailscaleCommands } from '../../core/src/devices/tailscale-process.js';
 import { injectViewerAdmission } from '../../core/src/http/viewer-admission.js';
 import { createSelkiesWebRtc } from '../../core/src/http/selkies-webrtc.js';
 import { createLocalComputerProvider } from './providers/local.js';
@@ -113,6 +114,8 @@ export function apply(ctx: Context, config: ComputerRuntimeConfig): void {
   ctx.plugin(ComputerUseRegistry);
   if (!config.enabled) return;
 
+  const tailscale = createTailscaleCommands();
+  ctx.effect(() => tailscale.close, 'botharness-computer: Tailscale probes');
   let logDb: LogDatabase | undefined;
   try {
     const home = process.env.DSH_HOME?.trim();
@@ -216,7 +219,7 @@ export function apply(ctx: Context, config: ComputerRuntimeConfig): void {
           hardenDesktop: config.hardenDesktop,
           language: config.language,
         },
-        tailnetAddress: () => detectTailnetAddress(),
+        tailnetAddress: () => detectTailnetAddress(tailscale),
       });
       const driver = createCuaDriver({
         runner,
@@ -454,7 +457,7 @@ export function apply(ctx: Context, config: ComputerRuntimeConfig): void {
     label: 'computer',
     upstream: () => (target() === 'container' ? service.upstream() : undefined),
     container: () => (target() === 'container' ? service.webrtc() : undefined),
-    tailnetAddress: () => detectTailnetAddress(),
+    tailnetAddress: () => detectTailnetAddress(tailscale),
     log: (detail) => diagnostics.record('container', detail),
   });
   ctx.effect(() => () => void webrtc.close(), 'botharness-computer: WebRTC calls');

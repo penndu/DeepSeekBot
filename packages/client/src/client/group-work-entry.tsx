@@ -16,6 +16,8 @@ import type { ChannelSidebarEntryProps } from './channel-sidebar.js';
 import { formatRelativeTime } from './labels.js';
 import { LoadingSkeleton } from './loading-skeleton.js';
 import { useMountedResource } from './mounted-resource.js';
+import { SessionTargetChip } from './session-target-chip.js';
+import { useTurnTargetEngines } from './turn-target-label.js';
 import { SidebarCardList, SidebarCardRow } from './sidebar-card.js';
 import { GroupHeading } from './ds/group-heading.js';
 import { PanelEmptyState } from './ds/empty-state.js';
@@ -93,6 +95,12 @@ function GroupWorkPanel({
   );
   const bots = useClientStore((state) => state.bots, sameBotsBesidesActivity);
   const [load, setLoad] = useState<Load>({ status: 'loading', assignments: [] });
+  const { engines, mount: engineMount } = useTurnTargetEngines<HTMLSpanElement>(
+    actions,
+    load.assignments.some(
+      ({ currentTarget }) => currentTarget?.kind === 'engine' && currentTarget.model !== undefined,
+    ),
+  );
   const [doneOpen, setDoneOpen] = useState(false);
   const [work, setWork] = useState<ChannelAssignmentSummary>();
   const [subagentsOpen, setSubagentsOpen] = useState<ReadonlySet<string>>(() => new Set());
@@ -208,6 +216,8 @@ function GroupWorkPanel({
     const bot = bots.find((candidate) => candidate.slug === assignment.botSlug);
     const name = bot?.displayName ?? assignment.botSlug;
     const subagents = assignment.subagentCount;
+    const engineTarget =
+      assignment.currentTarget?.kind === 'engine' ? assignment.currentTarget : undefined;
     const subagentsExpanded = subagents !== undefined && subagentsOpen.has(assignment.sessionId);
     return (
       <SidebarCardRow
@@ -240,6 +250,11 @@ function GroupWorkPanel({
             />
           </>
         }
+        {...(engineTarget === undefined
+          ? {}
+          : {
+              chips: <SessionTargetChip target={engineTarget} catalog={{ engines }} t={t} />,
+            })}
         {...(subagents === undefined
           ? {}
           : {
@@ -276,7 +291,7 @@ function GroupWorkPanel({
               </span>
             )}
             <span>{name}</span>
-            {assignment.modelRoute === undefined ? null : (
+            {assignment.modelRoute === undefined || engineTarget !== undefined ? null : (
               <span>{modelRouteText(assignment.modelRoute)}</span>
             )}
             {nativeSessions && !native.byId[assignment.sessionId] ? (
@@ -339,6 +354,7 @@ function GroupWorkPanel({
 
   return (
     <div ref={mount}>
+      <span ref={engineMount} hidden />
       {load.status === 'loading' && load.assignments.length === 0 ? (
         <LoadingSkeleton kind="sidebar" label={t('groupWork.loading')} />
       ) : null}

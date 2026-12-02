@@ -49,7 +49,7 @@ import { AssignmentDetail } from './assignment-screen';
 import type { ChatHeaderMenu } from './chat-header-actions';
 import { ChatHeaderRow } from './chat-header-row';
 import { sessionHeaderTitle } from './session-header-title';
-import { sessionPlace } from './session-place';
+import { sessionEngineLabel, sessionPlace } from './session-place';
 import { SessionTitleMenu } from './session-title-menu';
 import { useChannelViewport } from './channel-viewport';
 import {
@@ -79,11 +79,13 @@ function SessionHeader({
   pending = false,
   cwd,
   project,
+  engine,
   menu,
   onHeight,
 }: {
   title: string;
   pending?: boolean;
+  engine?: string | undefined;
   cwd?: string | undefined;
   project?: HostSessionProject | undefined;
   menu?: ChatHeaderMenu | undefined;
@@ -106,6 +108,7 @@ function SessionHeader({
           hostName: shownHostName(look, saved.hostName),
           cwd,
           project,
+          engine,
         });
   const compose =
     inSessions && canCreateNativeSession(saved)
@@ -760,6 +763,7 @@ export function SessionDetailBody({
         pending={header.pending}
         cwd={transcript?.cwd}
         project={transcript?.project}
+        engine={sessionEngineLabel(transcript?.currentTarget, transcript?.engine)}
         menu={menu}
         onHeight={setMeasuredHeaderHeight}
       />

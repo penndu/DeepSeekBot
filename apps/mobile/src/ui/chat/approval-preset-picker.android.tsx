@@ -1,11 +1,9 @@
 import { Box, Column, Host, Text as ComposeText } from '@expo/ui/jetpack-compose';
 import {
-  Shapes,
-  background,
-  clip,
   fillMaxSize,
   fillMaxWidth,
   padding,
+  testID,
   width,
 } from '@expo/ui/jetpack-compose/modifiers';
 import { useState } from 'react';
@@ -74,7 +72,24 @@ export function ApprovalPresetPicker({
                   onSelect(option);
                 },
               }))}
-            />
+            >
+              <ComposeText
+                color={theme.color.muted}
+                style={{ typography: 'bodySmall' }}
+                modifiers={[
+                  fillMaxWidth(),
+                  testID('approval-preset-note'),
+                  padding(
+                    materialMenu.horizontalPadding,
+                    materialMenu.verticalPadding,
+                    materialMenu.horizontalPadding,
+                    materialMenu.verticalPadding,
+                  ),
+                ]}
+              >
+                {note}
+              </ComposeText>
+            </MaterialMenuGroup>
             {manageLabel === undefined || onManage === undefined ? null : (
               <MaterialMenuGroup
                 items={[
@@ -97,23 +112,6 @@ export function ApprovalPresetPicker({
                 ]}
               />
             )}
-            <ComposeText
-              color={theme.color.muted}
-              style={{ typography: 'bodySmall' }}
-              modifiers={[
-                fillMaxWidth(),
-                clip(Shapes.RoundedCorner(materialMenu.containerRadius)),
-                background(theme.color.elevated),
-                padding(
-                  materialMenu.horizontalPadding,
-                  materialMenu.verticalPadding,
-                  materialMenu.horizontalPadding,
-                  materialMenu.verticalPadding,
-                ),
-              ]}
-            >
-              {note}
-            </ComposeText>
           </Column>
         </MaterialMenu>
       </Host>

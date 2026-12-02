@@ -51,6 +51,7 @@ function fixture(googleApi?: (url: URL) => Response | undefined) {
   const tokenRequests: URLSearchParams[] = [];
   const apiRequests: { url: URL; bearer: string | null; method: string }[] = [];
   let rejectedRefresh = false;
+  let refreshOutage: 'network' | number | undefined;
   let now = Date.now();
   const fetcher: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
@@ -60,6 +61,8 @@ function fixture(googleApi?: (url: URL) => Response | undefined) {
       const fields = new URLSearchParams(await request.text());
       tokenRequests.push(fields);
       if (fields.get('grant_type') === 'refresh_token') {
+        if (refreshOutage === 'network') throw new TypeError('fetch failed');
+        if (refreshOutage !== undefined) return new Response('', { status: refreshOutage });
         if (rejectedRefresh)
           return Response.json(
             { error: 'invalid_grant', error_description: CLIENT_SECRET },
@@ -126,6 +129,9 @@ function fixture(googleApi?: (url: URL) => Response | undefined) {
     },
     advance(ms: number) {
       now += ms;
+    },
+    outage(next: 'network' | number | undefined) {
+      refreshOutage = next;
     },
     rejectRefresh() {
       rejectedRefresh = true;
@@ -429,6 +435,17 @@ describe('Google Workspace Connector Accounts', () => {
       expect(f.tokenRequests).toHaveLength(3);
       expect(f.tokenRequests[2]?.get('refresh_token')).toBe('refresh-work-1');
       f.advance(3600_000);
+      for (const outage of ['network', 503, 429] as const) {
+        f.outage(outage);
+        await expect(afterRestart.call('google_gmail_search', accountArgs)).rejects.toThrow(
+          'Google',
+        );
+        expect(restarted.account(account.accountId)).toMatchObject({
+          status: 'active',
+          revision: account.revision,
+        });
+      }
+      f.outage(undefined);
       f.rejectRefresh();
       await expect(afterRestart.call('google_gmail_search', accountArgs)).rejects.toThrow(
         'Sign in to this Google Workspace account again.',
@@ -643,7 +660,8 @@ describe('Google Workspace Connector Accounts', () => {
         expect(card.toolApprovalRequest).toMatchObject({
           toolName: name,
           effects: { changes: 'irreversible', reach: 'external' },
-          externalDecision: 'each-use',
+          externalDecision: 'web-only',
+          allowAlways: false,
           connectorAction: { omitted: 0, actions: [{ other: 0, ...shown }] },
         });
         expect(card.body).not.toContain('@');

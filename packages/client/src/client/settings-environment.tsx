@@ -174,6 +174,7 @@ export function RemoteEnvironmentSection({
         <SettingsRows>
           <SettingsRow
             title={displayName}
+            description={t('environment.settings.connectionHere', { name: displayName })}
             control={
               <Button variant="outline" onClick={() => openConnectionHost(hostId)}>
                 {t('privateTunnel.panel.manage')}

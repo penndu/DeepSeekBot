@@ -13,6 +13,8 @@ const REPLY_KINDS = new Set(['channel-reply', 'channel-mention']);
 
 export const dmChannel = (slug: string) => `dm-${slug}`;
 
+export const isDmChannel = (channelId: string | undefined) => channelId?.startsWith('dm-') === true;
+
 export function createAttentionFocus() {
   const held = new Map<symbol, FocusedChannel>();
   const listeners = new Set<() => void>();
@@ -24,6 +26,12 @@ export function createAttentionFocus() {
       [...held.values()].filter((entry) => entry.hostId === hostId).map((entry) => entry.channelId),
     ),
   ];
+  const shows = (target: AttentionTarget | null | undefined): boolean => {
+    if (typeof target !== 'object' || target === null) return false;
+    const { hostId, channelId } = target;
+    if (typeof hostId !== 'string' || typeof channelId !== 'string') return false;
+    return channels(hostId).includes(channelId);
+  };
   return {
     hold(channel: FocusedChannel): () => void {
       const token = Symbol(channel.channelId);
@@ -35,12 +43,10 @@ export function createAttentionFocus() {
     },
     channels,
     covers(target: AttentionTarget | null | undefined): boolean {
-      if (typeof target !== 'object' || target === null) return false;
-      const { hostId, channelId, kind } = target;
-      if (typeof hostId !== 'string' || typeof channelId !== 'string') return false;
-      if (typeof kind !== 'string' || !REPLY_KINDS.has(kind)) return false;
-      return channels(hostId).includes(channelId);
+      const kind = typeof target === 'object' && target !== null ? target.kind : undefined;
+      return typeof kind === 'string' && REPLY_KINDS.has(kind) && shows(target);
     },
+    shows,
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
       return () => {

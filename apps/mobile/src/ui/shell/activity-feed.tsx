@@ -4,6 +4,7 @@ import { DEFAULT_HOST_LOOK } from '@botharness/host-client/ui/design/host-look';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { KeyboardFormScroll } from '../primitives/keyboard-form';
 import { PullToRefresh } from '../primitives/pull-to-refresh';
+import { RevealList } from '../chat/reveal-list';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   useCallback,
@@ -22,13 +23,11 @@ import { observeInbox, type Inbox, type InboxSnapshot } from '@botharness/host-c
 import {
   answerQuestion,
   approvalSummaryTool,
-  decideApproval,
-  decideConnectorRequest,
-  loadApproval,
   loadQuestion,
   type DecisionResult,
   type RequestRef,
 } from '@botharness/host-client/requests';
+import { connectorPreviewSubject } from '@botharness/host-client/shared/connector-action';
 import {
   activityKey,
   activityBotKey,
@@ -47,7 +46,9 @@ import { AvatarSlot, CONVERSATION_AVATAR, CONVERSATION_RING } from '../chat/avat
 import { shortTime } from '../chat/conversations';
 import { SourceName } from '../chat/source-name';
 import { ApprovalCard } from '../chat/approval-card';
+import { askedBy } from '../chat/request-bot-avatar';
 import { approvalPresetPort } from '../chat/approval-preset-port';
+import { approvalCardPort } from '../chat/approval-port';
 import { QuestionCard } from '../chat/question-card';
 import { useDesignTheme } from '../design/theme';
 import { spring, springy } from '../design/motion';
@@ -95,9 +96,11 @@ const SUMMARY_PREVIEW_LIMIT = 512;
 const ROW_LAYOUT = springy(LinearTransition.springify(), spring.spatial.default);
 const ROW_EXIT = springy(FadeOut.springify(), spring.effects.fast);
 
-function itemSummary(item: HumanAttentionItem): string {
+function itemSummary(item: HumanAttentionItem, t: ReturnType<typeof useStrings>): string {
   const tool = item.kind === 'tool-approval' ? approvalSummaryTool(item.summary) : undefined;
-  return tool ?? item.summary;
+  if (tool === undefined) return item.summary;
+  if (connectorPreviewSubject(tool) !== undefined) return t.approvalPreview(tool);
+  return tool === 'browser_open' ? t.scene.open.here : tool;
 }
 
 function summaryPreview(summary: string): string {
@@ -138,7 +141,7 @@ const Row = memo(function Row({
         ? (item.channelName ?? t.otherKind)
         : (bot?.displayName ?? item.botSlug);
   const name = item.activitySource ? `${localName} · ${item.activitySource.label}` : localName;
-  const summary = summaryPreview(itemSummary(item));
+  const summary = summaryPreview(itemSummary(item, t));
   const preview =
     native !== undefined
       ? nativeSessionPreview(native, summary, t)
@@ -258,20 +261,7 @@ function Post({
         throw new Error('activity-source-unavailable');
     };
     return {
-      approval: {
-        load: () => loadApproval(client, stableRef),
-        decide: (
-          outcome: Parameters<typeof decideApproval>[2],
-          rule?: Parameters<typeof decideApproval>[4],
-        ) => {
-          connected();
-          return decideApproval(client, stableRef, outcome, 'app', rule);
-        },
-        decideConnector: (choice: Parameters<typeof decideConnectorRequest>[2]) => {
-          connected();
-          return decideConnectorRequest(client, stableRef, choice);
-        },
-      },
+      approval: approvalCardPort(client, stableRef, { before: connected }),
       preset: approvalPresetPort(client, botSlug, false),
       question: {
         load: () => loadQuestion(client, stableRef),
@@ -300,7 +290,11 @@ function Post({
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t.openPost(t.kind[item.kind] ?? t.otherKind, name, itemSummary(item))}
+          accessibilityLabel={t.openPost(
+            t.kind[item.kind] ?? t.otherKind,
+            name,
+            itemSummary(item, t),
+          )}
           onPress={() => onOpen(item)}
           {...swipeActionProps(t.rowTitle(t.kind[item.kind] ?? t.otherKind, name), actions)}
           style={({ pressed }) => ({
@@ -364,7 +358,7 @@ function Post({
             />
           )
         ) : item.kind === 'tool-approval' ? (
-          <ApprovalCard port={ports.approval} preset={ports.preset} wide onSettled={settled} />
+          <ApprovalCard {...askedBy(client, botSlug, localName, ports)} wide onSettled={settled} />
         ) : (
           <QuestionCard port={ports.question} botName={name} wide onSettled={settled} />
         )}
@@ -811,7 +805,7 @@ const ActivityPage = memo(function ActivityPage({
     >
       <PullToRefresh refreshing={refreshing} onRefresh={refresh}>
         {(pull) => (
-          <Animated.FlatList
+          <RevealList
             {...pull}
             contentInsetAdjustmentBehavior="never"
             contentContainerStyle={{

@@ -131,6 +131,7 @@
   "session_speaker_policies": "team",
   "session_turn_targets": "sessions",
   "source_events": "inbox",
+  "team_channel_removal_receipts": "team",
   "team_mode_suspensions": "team",
   "team_settings": "team",
   "tob_identity": "tob",
@@ -147,10 +148,12 @@
   "voice_defaults": "voice",
   "voice_providers": "voice",
   "voice_settings": "voice",
+  "workspace_approval_reviewer_host": "workspaces",
+  "workspace_approval_reviewer_overrides": "workspaces",
   "workspace_file_transfers": "workspaces",
   "workspace_grants": "workspaces",
-  "workspace_private_folders": "workspaces",
   "workspace_looks": "workspaces",
   "workspace_memory_moves": "workspaces",
+  "workspace_private_folders": "workspaces",
   "workspace_spaces": "workspaces"
 }

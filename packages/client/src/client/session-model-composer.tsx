@@ -15,7 +15,7 @@ import { Button } from './ds/button.js';
 import { Icon } from './ds/icon.js';
 import { ink, space, state as hoverState, style } from './ds/tobs.stylex.js';
 import type { BotHarnessTranslate } from './locale.js';
-import { ModelBrandIcon } from './model-brand.js';
+import { TargetBrandIcon } from './model-brand.js';
 import {
   catalogMenuItems,
   engineMenuKey,
@@ -317,7 +317,7 @@ export function SessionModelComposer({
         xstyle={[styles.chip, compact && styles.compact, open && styles.open]}
         icon={
           label !== undefined ? (
-            <ModelBrandIcon brand={label.brand} size={14} />
+            <TargetBrandIcon brand={label.brand} external={label.external} size={14} />
           ) : (
             <Icon name={choice?.kind === 'group' ? 'git-branch' : 'layers-2'} size={14} />
           )

@@ -11,7 +11,8 @@ import {
   type HostMemberIdentity,
 } from './member-identity';
 import { parseAccountOwner, type AccountOwner } from './account-owner';
-import { hasPrivateOrigin } from '@botharness/host-protocol/route';
+import { checkRoute, hasPrivateOrigin, isLanRoute } from '@botharness/host-protocol/route';
+import type { PrivateAdmission } from '@botharness/host-protocol/host-encryption';
 
 export interface SavedHost {
   member?: HostMemberIdentity;
@@ -51,6 +52,37 @@ function record(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
 }
 
+function repairPrivateRoutes(value: Record<string, unknown>, privateRelay: PrivateAdmission) {
+  const lan = record(value['lan']);
+  const lanRoutes = new Set<string>();
+  const privateRoutes = new Set<string>();
+  const legacy = Array.isArray(value['routes']) ? value['routes'] : [];
+  const direct = Array.isArray(lan['routes']) ? lan['routes'] : [];
+  for (const route of [...direct, ...legacy]) {
+    if (typeof route !== 'string') continue;
+    const checked = checkRoute(route);
+    if (checked.ok && isLanRoute(checked.origin)) lanRoutes.add(checked.origin);
+  }
+  for (const route of legacy) {
+    if (typeof route === 'string' && hasPrivateOrigin(privateRelay, route))
+      privateRoutes.add(route);
+  }
+  const routes = [...lanRoutes, ...privateRoutes];
+  const order = value['routeOrder'];
+  const routeOrder = Array.isArray(order)
+    ? [...new Set(order.filter((route) => routes.includes(route)))]
+    : undefined;
+  const privatePreference = value['routePreference'];
+  const lanPreference = lan['routePreference'];
+  const routePreference =
+    typeof lanPreference === 'string' && lanRoutes.has(lanPreference)
+      ? lanPreference
+      : typeof privatePreference === 'string' && routes.includes(privatePreference)
+        ? privatePreference
+        : undefined;
+  return { routes, routeOrder, routePreference };
+}
+
 export function parseSavedHost(input: unknown): SavedHost | undefined {
   const value = record(input);
   if (
@@ -59,13 +91,31 @@ export function parseSavedHost(input: unknown): SavedHost | undefined {
       !/^[A-Za-z0-9_-]{32}$/u.test(value['relationshipId']))
   )
     return undefined;
-  if (value['routePreference'] !== undefined && typeof value['routePreference'] !== 'string')
+  const encryptionInput = record(value['encryption']);
+  const privateRelay = parsePrivateAdmission(encryptionInput['privateRelay']);
+  if (encryptionInput['privateRelay'] !== undefined && !privateRelay) return;
+  const encryption = parseEncryption(value['encryption']);
+  const encryptedRoutes = value['encryptedLoopbackRoutes'];
+  const repair =
+    privateRelay &&
+    encryption &&
+    encryption.loopback !== 'encrypted' &&
+    encryptedRoutes === undefined
+      ? repairPrivateRoutes(value, privateRelay)
+      : undefined;
+  if (
+    !repair &&
+    value['routePreference'] !== undefined &&
+    typeof value['routePreference'] !== 'string'
+  )
     return undefined;
   const order = value['routeOrder'];
-  const routeOrder =
-    Array.isArray(order) && order.every((route): route is string => typeof route === 'string')
+  const routeOrder = repair
+    ? repair.routeOrder
+    : Array.isArray(order) && order.every((route): route is string => typeof route === 'string')
       ? [...new Set(order)]
       : undefined;
+  const routePreference = repair ? repair.routePreference : value['routePreference'];
   const member = parseHostMemberIdentity(value['member']);
   if (value['member'] !== undefined && !member) return undefined;
   if (
@@ -74,10 +124,9 @@ export function parseSavedHost(input: unknown): SavedHost | undefined {
     !member
   )
     return undefined;
-  const privateRelay = parsePrivateAdmission(record(value['encryption'])['privateRelay']);
-  if (record(value['encryption'])['privateRelay'] !== undefined && !privateRelay) return;
   if (
     privateRelay &&
+    !repair &&
     (!Array.isArray(value['routes']) ||
       value['routes'].length === 0 ||
       value['routes'].length > 2 ||
@@ -87,10 +136,9 @@ export function parseSavedHost(input: unknown): SavedHost | undefined {
       ))
   )
     return;
-  const encryptedRoutes = value['encryptedLoopbackRoutes'];
   if (
     encryptedRoutes !== undefined &&
-    (record(value['encryption'])['loopback'] !== 'encrypted' ||
+    (encryptionInput['loopback'] !== 'encrypted' ||
       !Array.isArray(value['routes']) ||
       value['routes'].length !== 0 ||
       !Array.isArray(encryptedRoutes) ||
@@ -100,15 +148,14 @@ export function parseSavedHost(input: unknown): SavedHost | undefined {
   )
     return undefined;
   if (
-    (record(value['encryption'])['loopback'] === 'encrypted' ||
-      record(value['encryption'])['required'] === true) &&
-    parseEncryption(value['encryption']) === undefined
+    (encryptionInput['loopback'] === 'encrypted' || encryptionInput['required'] === true) &&
+    encryption === undefined
   )
     return undefined;
   return typeof value['hostId'] === 'string' &&
     typeof value['hostName'] === 'string' &&
     Array.isArray(value['routes']) &&
-    value['routes'].every((route) => typeof route === 'string') &&
+    (repair !== undefined || value['routes'].every((route) => typeof route === 'string')) &&
     typeof value['deviceId'] === 'string' &&
     typeof value['credential'] === 'string'
     ? {
@@ -116,9 +163,7 @@ export function parseSavedHost(input: unknown): SavedHost | undefined {
           ? { relationshipId: value['relationshipId'] }
           : {}),
         ...(routeOrder === undefined ? {} : { routeOrder }),
-        ...(typeof value['routePreference'] === 'string'
-          ? { routePreference: value['routePreference'] }
-          : {}),
+        ...(typeof routePreference === 'string' ? { routePreference } : {}),
         ...(parseAccountOwner(value['accountOwner']) === undefined
           ? {}
           : { accountOwner: parseAccountOwner(value['accountOwner'])! }),
@@ -126,13 +171,11 @@ export function parseSavedHost(input: unknown): SavedHost | undefined {
         /^h[a-z2-7]{12}$/u.test(value['connectHost'])
           ? { connectHost: value['connectHost'] }
           : {}),
-        ...(parseEncryption(value['encryption']) === undefined
-          ? {}
-          : { encryption: parseEncryption(value['encryption'])! }),
+        ...(encryption === undefined ? {} : { encryption }),
         ...(member ? { member } : {}),
         hostId: value['hostId'],
         hostName: value['hostName'],
-        routes: (encryptedRoutes ?? value['routes']) as string[],
+        routes: repair?.routes ?? ((encryptedRoutes ?? value['routes']) as string[]),
         deviceId: value['deviceId'],
         credential: value['credential'],
       }
@@ -140,9 +183,36 @@ export function parseSavedHost(input: unknown): SavedHost | undefined {
 }
 
 export function serializeSavedHost(host: SavedHost) {
-  return host.encryption?.loopback === 'encrypted'
-    ? { ...host, routes: [], encryptedLoopbackRoutes: host.routes }
-    : host;
+  if (record(host.encryption)['privateRelay'] === undefined)
+    return host.encryption?.loopback === 'encrypted'
+      ? { ...host, routes: [], encryptedLoopbackRoutes: host.routes }
+      : host;
+
+  const parsed = parseSavedHost(host);
+  if (!parsed?.encryption?.privateRelay || parsed.encryption.loopback === 'encrypted') {
+    console.warn('saved-host-private-record-preserved');
+    return host;
+  }
+  const { routePreference: _preference, routeOrder: _order, ...rest } = host;
+  const lanRoutes = parsed.routes.filter(isLanRoute);
+  const {
+    routes: _lanRoutes,
+    routePreference: _lanPreference,
+    ...lanMetadata
+  } = record(record(host)['lan']);
+  const { routePreference, routeOrder } = parsed;
+  const lanPreference = routePreference !== undefined && lanRoutes.includes(routePreference);
+  return {
+    ...rest,
+    routes: parsed.routes.filter((route) => !isLanRoute(route)),
+    ...(routeOrder === undefined ? {} : { routeOrder }),
+    ...(routePreference === undefined || lanPreference ? {} : { routePreference }),
+    ...(lanRoutes.length
+      ? {
+          lan: { ...lanMetadata, routes: lanRoutes, ...(lanPreference ? { routePreference } : {}) },
+        }
+      : {}),
+  };
 }
 
 function parse(text: string | null | undefined): unknown {

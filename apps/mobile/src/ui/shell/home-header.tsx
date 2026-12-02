@@ -21,17 +21,17 @@ import { HostGlyph } from './host-tile';
 import { FixedToolbar } from './fixed-toolbar';
 import { TabPageHeader } from './tab-page-header';
 import { TabNativeHeader, type TabHeaderSearch } from './tab-native-header';
-import { glassHeader } from '../chat/header-kind';
 import { ListEdgeFades } from './list-edge-fades';
 import {
   environmentChipShowsName,
   environmentChipSizes,
   nativeChipRoom,
 } from './environment-chip-fit';
+import { systemGlass } from '../surface/system-surface';
 
 export function useGlassHomeHeader(): boolean {
   const theme = useDesignTheme();
-  return Platform.OS === 'ios' && glassHeader;
+  return systemGlass();
 }
 
 export function HomeHeader({

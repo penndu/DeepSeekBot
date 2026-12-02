@@ -1,5 +1,5 @@
 import { Circle, Host, RoundedRectangle } from '@expo/ui/swift-ui';
-import { accessibilityHidden, foregroundStyle, glassEffect } from '@expo/ui/swift-ui/modifiers';
+import { accessibilityHidden, foregroundStyle } from '@expo/ui/swift-ui/modifiers';
 import { NativeComposerButton } from './native-composer-button.ios';
 import type { ComposerSymbol } from './composer-symbol';
 import type { ReactNode } from 'react';
@@ -7,7 +7,8 @@ import { StyleSheet, View } from 'react-native';
 
 import { useDesignTheme, type DesignTheme } from '../design/theme';
 import { edge, space } from '../design/tokens';
-import { useLiquidGlass } from '../primitives/drawer-material';
+import { useLiquidGlass } from '../surface/liquid-glass';
+import { glassShape } from '../surface/glass-modifiers.ios';
 
 export function composerPrimary(theme: DesignTheme): { fill: string; ink: string } {
   return { fill: theme.color.fg, ink: theme.color.base };
@@ -42,10 +43,7 @@ function Glass({ cornerRadius }: { cornerRadius?: number }) {
         <Circle
           modifiers={[
             foregroundStyle('transparent'),
-            glassEffect({
-              glass: { variant: 'regular' },
-              shape: 'circle',
-            }),
+            ...glassShape(true, { shape: 'circle' }),
             accessibilityHidden(),
           ]}
         />
@@ -54,11 +52,7 @@ function Glass({ cornerRadius }: { cornerRadius?: number }) {
           cornerRadius={cornerRadius}
           modifiers={[
             foregroundStyle('transparent'),
-            glassEffect({
-              glass: { variant: 'regular' },
-              shape: 'roundedRectangle',
-              cornerRadius,
-            }),
+            ...glassShape(true, { shape: 'roundedRectangle', cornerRadius }),
             accessibilityHidden(),
           ]}
         />

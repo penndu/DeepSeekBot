@@ -4,6 +4,11 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 
+const here = vi.hoisted(() => ({ value: {} as { id?: string; name?: string } }));
+vi.mock('../src/client/this-host.js', () => ({
+  useThisHost: () => here.value,
+  getThisHost: () => here.value,
+}));
 vi.mock('../src/client/team-state.js', () => ({
   useTeamMember: () => false,
   useTeamMode: () => ({ viewer: { owner: true, permissions: [] } }),
@@ -72,6 +77,43 @@ it('names a remote Host by the name this device shows for it', async () => {
   const labels = [...document.querySelectorAll('nav button')].map((node) => node.textContent);
   expect(labels).toContain('通知 · 工作站');
   expect(labels.join()).not.toContain('system-name');
+  await act(async () => root.unmount());
+  container.remove();
+});
+
+it('tells two Hosts with the same name apart in the Saved on line', async () => {
+  here.value = { id: 'local-a1f3', name: 'same-box' };
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const snapshot = {
+    hosts: [{ host: { hostId: 'remote-b7c9', hostName: 'same-box' } }],
+    avatars: new Map(),
+    tab: '',
+  } as unknown as ReturnType<SettingsEnvironments['getSnapshot']>;
+  const environments = {
+    getSnapshot: () => snapshot,
+    subscribe: () => () => undefined,
+    client: () => undefined,
+    notifications: {} as SettingsEnvironments['notifications'],
+  } as SettingsEnvironments;
+  const settings = new BotSettings();
+  await act(async () =>
+    root.render(
+      createElement(BotSettingsView, {
+        botSettings: settings,
+        sections: { getSnapshot: () => ROWS, subscribe: () => () => undefined },
+        environments,
+        t: zhTranslate,
+        renderSlot: (() => null) as never,
+      }),
+    ),
+  );
+  await act(async () => settings.open('models'));
+  expect(document.querySelector('[data-settings-scope]')?.textContent).toBe(
+    '保存在 same-box · a1f3',
+  );
   await act(async () => root.unmount());
   container.remove();
 });

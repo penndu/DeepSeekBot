@@ -820,7 +820,7 @@ export function SessionDetail({
     setOpen((current) => (current === key ? undefined : key));
   return (
     <div ref={catalogMount} data-session-detail={sessionId} {...stylex.props(styles.root)}>
-      <SessionDetailHeaderChips goal={goal} todos={todos} open={open} toggle={toggle} t={t} />
+      <SessionDetailHeaderChips {...{ transcript, catalog, goal, todos, open, toggle, t }} />
       {open === 'goal' && goal !== undefined ? (
         <div data-session-panel="goal" {...stylex.props(styles.panel)}>
           <div>{goal.objective}</div>

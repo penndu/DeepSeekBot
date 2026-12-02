@@ -31,6 +31,7 @@ export function renderPairedDeviceNetworkStatus({
     setShowTailscale,
     publish,
   } = state;
+  const lanPortInUse = freshSnapshot && snapshot?.lan?.issue === 'lan-port-in-use';
   return (
     <StatusStack title={t('devices.connection.title')}>
       {snapshot?.lan ? (
@@ -49,13 +50,15 @@ export function renderPairedDeviceNetworkStatus({
           body={t(
             !freshSnapshot
               ? 'devices.connection.unchecked'
-              : snapshot.lan.state === 'error'
-                ? 'devices.lan.failed'
-                : snapshot.lan.state === 'listening'
-                  ? lanReady
-                    ? 'devices.lan.enabled'
-                    : 'devices.lan.noAddress'
-                  : 'devices.lan.notice',
+              : lanPortInUse
+                ? 'devices.lan.portInUse'
+                : snapshot.lan.state === 'error'
+                  ? 'devices.lan.failed'
+                  : snapshot.lan.state === 'listening'
+                    ? lanReady
+                      ? 'devices.lan.enabled'
+                      : 'devices.lan.noAddress'
+                    : 'devices.lan.notice',
           )}
           data={{ 'data-device-lan': snapshot.lan.state }}
           action={
@@ -63,6 +66,10 @@ export function renderPairedDeviceNetworkStatus({
               variant="outline"
               size="sm"
               disabled={!freshSnapshot || busy !== undefined}
+              title={snapshot.lan.state === 'listening' ? t('connections.lanStopHint') : undefined}
+              aria-description={
+                snapshot.lan.state === 'listening' ? t('connections.lanStopHint') : undefined
+              }
               onClick={() =>
                 void setLan(snapshot.lan?.state === 'listening' ? 'disable' : 'enable')
               }
@@ -72,6 +79,17 @@ export function renderPairedDeviceNetworkStatus({
           }
         >
           <p {...metaProps}>{t('devices.lan.network')}</p>
+          {lanPortInUse ? (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy !== undefined}
+              aria-description={t('devices.lan.portInUse')}
+              onClick={() => void setLan('enable', { allowNewPort: true })}
+            >
+              {t('devices.lan.useNewPort')}
+            </Button>
+          ) : null}
         </StatusBlock>
       ) : null}
       <StatusBlock
@@ -123,6 +141,8 @@ export function renderPairedDeviceNetworkStatus({
               variant="outline"
               size="sm"
               disabled={busy !== undefined}
+              title={t('connections.tailscaleStopWarning')}
+              aria-description={t('connections.tailscaleStopWarning')}
               onClick={() => {
                 void publish('disable').then((failure) => setError(failure !== undefined));
               }}

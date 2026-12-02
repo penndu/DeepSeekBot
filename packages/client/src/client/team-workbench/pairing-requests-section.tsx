@@ -121,7 +121,7 @@ export function PairingRequestsSection({
   const mount = useMountedResource<HTMLDivElement>(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    const stopPairing = followRosterRead(loadPairing, { pairing: true });
+    const stopPairing = followRosterRead(call, loadPairing, { pairing: true });
     void Promise.all([listBots(bridgeHost(call, signal)), loadRoles(signal).catch(() => [])])
       .then(([botList]) => {
         if (signal.aborted) return;

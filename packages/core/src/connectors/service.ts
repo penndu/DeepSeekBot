@@ -68,6 +68,7 @@ export interface ConnectorRequestPreview {
   service: string;
   name: string;
   access: ConnectorAccess;
+  accessBySignIn?: true;
   reason: string;
   account?: { accountId: string; label: string; identity?: string; holder: 'shared' | 'bot' };
 }
@@ -151,6 +152,7 @@ export class ConnectorService {
   readonly remote: RemoteMcpConnectors;
   readonly google: GoogleConnectors;
 
+  readonly #missed = new Set<string>();
   #keyRevision = 0;
 
   constructor(options: {
@@ -463,7 +465,12 @@ export class ConnectorService {
     for (const account of this.#store.accounts()) {
       if (account.provider !== 'composio') continue;
       const found = byId.get(account.externalId);
-      const status = found?.status ?? (account.status === 'pending' ? 'pending' : 'expired');
+      const missedBefore = this.#missed.has(account.externalId);
+      if (found === undefined) this.#missed.add(account.externalId);
+      else this.#missed.delete(account.externalId);
+      const status =
+        found?.status ??
+        (account.status === 'pending' || !missedBefore ? account.status : 'expired');
       const updated = this.#store.updateAccount(account.accountId, {
         status,
         ...(found?.identity === undefined ? {} : { identity: found.identity }),
@@ -733,6 +740,9 @@ export class ConnectorService {
       service,
       name: this.appName(service),
       access: account?.provider === 'mcp' ? (account.access ?? asked) : asked,
+      ...(account?.provider === 'mcp' && (account.status !== 'active' || account.access !== 'write')
+        ? { accessBySignIn: true as const }
+        : {}),
       reason,
       ...(account === undefined
         ? {}
@@ -745,6 +755,25 @@ export class ConnectorService {
             },
           }),
     };
+  }
+
+  ruleAuthority(botSlug: string, accountId: string): string | undefined {
+    const account = this.account(accountId);
+    const grant = this.#store.grants(botSlug).find((record) => record.accountId === accountId);
+    if (account?.status !== 'active' || grant?.access !== 'write') return undefined;
+    if (account.provider !== 'composio' && account.access !== 'write') return undefined;
+    return createHash('sha256')
+      .update(
+        JSON.stringify([
+          account.provider,
+          account.service,
+          account.externalId,
+          account.identity ?? null,
+          account.revision,
+          grant.grantedAt,
+        ]),
+      )
+      .digest('hex');
   }
 
   onceGrants(botSlug: string): Array<{ accountId: string; access: ConnectorAccess }> {

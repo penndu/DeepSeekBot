@@ -28,6 +28,12 @@
       "rules": {
         "eslint/no-console": "off"
       }
+    },
+    {
+      "files": ["packages/host-client/src/hosts.ts"],
+      "rules": {
+        "eslint/no-console": ["error", { "allow": ["warn"] }]
+      }
     }
   ],
   "ignorePatterns": [
