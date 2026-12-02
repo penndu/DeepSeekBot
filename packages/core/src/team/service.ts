@@ -71,6 +71,8 @@ export class TeamService {
   readonly channelAccess: TeamChannels;
   readonly channelBots: TeamChannelBots;
   private readonly accessListeners = new Set<() => void>();
+  private readonly viewerListeners = new Set<(humanIds: ReadonlySet<string>) => void>();
+  private readonly viewerStamps = new Map<string, string>();
   private readonly ownerListeners = new Set<() => Promise<unknown>>();
   onOwnerTransferred(listener: () => Promise<unknown>): () => void {
     this.ownerListeners.add(listener);
@@ -83,6 +85,31 @@ export class TeamService {
     return () => {
       this.accessListeners.delete(listener);
     };
+  }
+  onViewerChanged(listener: (humanIds: ReadonlySet<string>) => void): () => void {
+    this.viewerListeners.add(listener);
+    return () => {
+      this.viewerListeners.delete(listener);
+    };
+  }
+  private viewerStamp(humanId: string): string | undefined {
+    const member = this.member(humanId);
+    if (member === undefined) return undefined;
+    return member.status === 'active'
+      ? JSON.stringify(this.viewer(humanContext(humanId), member))
+      : '';
+  }
+  private viewersChanged(): void {
+    if (this.viewerListeners.size === 0) return;
+    const changed = new Set<string>();
+    for (const [humanId, stamp] of this.viewerStamps) {
+      const next = this.viewerStamp(humanId);
+      if (next === stamp) continue;
+      changed.add(humanId);
+      if (next === undefined) this.viewerStamps.delete(humanId);
+      else this.viewerStamps.set(humanId, next);
+    }
+    if (changed.size > 0) for (const listener of this.viewerListeners) listener(changed);
   }
   private pendingAccess: Promise<void> = Promise.resolve();
   accessSettled(): Promise<void> {
@@ -175,7 +202,11 @@ export class TeamService {
   private readonly peers = new Map<string, PeerScope>();
   private readonly limiter: SignInRateLimit;
   private peerFactory: ((principal: MemberPrincipal) => PeerScope) | undefined;
-  private invalidate: () => void = () => {};
+  private runtimeInvalidate: () => void = () => {};
+  private invalidate(): void {
+    this.runtimeInvalidate();
+    this.viewersChanged();
+  }
   private devices:
     | {
         routes(): Promise<string[]>;
@@ -344,14 +375,14 @@ export class TeamService {
     urls: () => string[];
   }): () => Promise<void> {
     this.peerFactory = runtime.createPeer;
-    this.invalidate = runtime.invalidate;
+    this.runtimeInvalidate = runtime.invalidate;
     this.urls = runtime.urls;
     this.log('carrier-ready', { initiator: 'host' });
     return async () => {
       this.peerFactory = undefined;
       await this.disposePeers();
       this.invalidate();
-      this.invalidate = () => {};
+      this.runtimeInvalidate = () => {};
       this.urls = () => [];
     };
   }
@@ -527,6 +558,8 @@ export class TeamService {
     const member = this.member(human.humanId);
     if (!member) throw new TeamError('credentials-invalid');
     const confinement = this.confinement();
+    const viewer = this.viewer(human, member);
+    if (human.caller !== 'bot') this.viewerStamps.set(member.humanId, JSON.stringify(viewer));
     return {
       isolation: confinement?.enforcement === 'full' ? 'enforced' : 'trial',
       ...(confinement === undefined || !this.isOwner(human) ? {} : { confinement }),
@@ -540,18 +573,22 @@ export class TeamService {
       ownerPasswordSet: this.hasCredential(this.ownerContext().humanId),
       memberUrls: memberUrls(this.urls()),
       memberSettings: settings.memberSettings,
-      viewer: {
-        humanId: member.humanId,
-        kind: member.owner ? 'owner' : 'member',
-        displayName: member.owner
-          ? this.channels.humanIdentity(human).displayName
-          : member.displayName,
-        mustChangePassword: member.mustChangePassword,
-        permissions: this.roles.permissions(human),
-        models: member.owner ? { all: true } : this.roles.modelsAllowed(human),
-        roleIds: member.roleIds,
-        owner: member.owner,
-      },
+      viewer,
+    };
+  }
+
+  private viewer(human: HumanContext, member: TeamMember): TeamModeView['viewer'] {
+    return {
+      humanId: member.humanId,
+      kind: member.owner ? 'owner' : 'member',
+      displayName: member.owner
+        ? this.channels.humanIdentity(human).displayName
+        : member.displayName,
+      mustChangePassword: member.mustChangePassword,
+      permissions: this.roles.permissions(human),
+      models: member.owner ? { all: true } : this.roles.modelsAllowed(human),
+      roleIds: member.roleIds,
+      owner: member.owner,
     };
   }
 

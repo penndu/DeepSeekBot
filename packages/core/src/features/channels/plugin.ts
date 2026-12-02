@@ -140,7 +140,7 @@ export function createLive({
   | 'team'
   | 'onNativeSessionAttention'
 >) {
-  return createChannelLiveHub(
+  const hub = createChannelLiveHub(
     channels,
     {
       snapshot: (human) =>
@@ -176,6 +176,17 @@ export function createLive({
     (human, id) => team.channelAccess.canKnow(human, id),
     (human, value, channelId) => team.approvals.project(human, value, channelId),
   );
+  const offViewer = team.onViewerChanged((humanIds) =>
+    hub.publishScopedResourceChanged({ resource: 'viewer-access' }, (human) =>
+      humanIds.has(human.humanId),
+    ),
+  );
+  const close = hub.close;
+  hub.close = () => {
+    offViewer();
+    close.call(hub);
+  };
+  return hub;
 }
 
 export function reconcileGroupMembers(

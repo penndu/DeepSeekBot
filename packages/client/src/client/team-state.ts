@@ -2,6 +2,7 @@ import { setSelfHumanId } from './self-human.js';
 import { useCallback, useSyncExternalStore } from 'react';
 
 import type { BridgeCall } from './bridge.js';
+import { observeResource } from './messaging-defaults-live.js';
 import { loadTeamMode, type TeamModeView } from './team-bridge.js';
 
 interface TeamModeRead {
@@ -13,6 +14,7 @@ interface Entry {
   read: TeamModeRead;
   loading: Promise<void> | undefined;
   readonly listeners: Set<() => void>;
+  stopObserving?: () => void;
 }
 
 const unread: TeamModeRead = { value: undefined, failed: false };
@@ -87,8 +89,16 @@ export function useTeamModeRead(call: BridgeCall | undefined): TeamModeRead {
       if (call === undefined) return () => {};
       const current = entry(call);
       current.listeners.add(listener);
+      current.stopObserving ??= observeResource('viewer-access', () =>
+        isolatedIdentity.has(call) ? undefined : refreshTeamMode(call),
+      );
       if (current.read.value === undefined) void refreshTeamMode(call);
-      return () => current.listeners.delete(listener);
+      return () => {
+        current.listeners.delete(listener);
+        if (current.listeners.size > 0) return;
+        current.stopObserving?.();
+        current.stopObserving = undefined;
+      };
     },
     [call],
   );
