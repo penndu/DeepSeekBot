@@ -82,6 +82,30 @@ describe('reply swipe touch region', () => {
     expect(container.textContent).toContain('Ada');
   });
 
+  it('keeps a bubble owning its swipe left while replying is unavailable', () => {
+    for (const message of [
+      human({ author: 'bot', bot: 'ada', body: 'On it' }),
+      human({ body: 'hello' }),
+      human({ delivery: 'pending' }),
+    ]) {
+      const container = document.createElement('div');
+      container.innerHTML = renderToStaticMarkup(<MessageBubble message={message} />);
+      expect(container.querySelector('[data-nativeid="horizontal-swipe-owner"]')).not.toBeNull();
+    }
+  });
+
+  it('leaves a notice to the profile swipe', () => {
+    const container = document.createElement('div');
+    container.innerHTML = renderToStaticMarkup(
+      <MessageBubble
+        message={human({ author: 'system', body: 'Ada joined' })}
+        onReply={() => undefined}
+      />,
+    );
+    expect(container.textContent).toContain('Ada joined');
+    expect(container.querySelector('[data-nativeid="horizontal-swipe-owner"]')).toBeNull();
+  });
+
   it('leaves the delivery control beside a human bubble outside the reply gesture', () => {
     const container = document.createElement('div');
     container.innerHTML = renderToStaticMarkup(

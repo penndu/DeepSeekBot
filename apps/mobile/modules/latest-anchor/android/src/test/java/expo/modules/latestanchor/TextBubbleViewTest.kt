@@ -108,13 +108,8 @@ class TextBubbleViewTest {
     assertEquals(emptyList<String>(), actions.calls)
   }
 
-  @Test fun ownsTheSwipeLeftOnlyWhileReplyingIsAvailable() {
-    val view = bubble(Recorder())
-    val tag = com.facebook.react.R.id.view_tag_native_id
-    assertNull(view.getTag(tag))
-    view.swipeOwner = true
-    assertEquals("horizontal-swipe-owner", view.getTag(tag))
-    view.swipeOwner = false
-    assertNull(view.getTag(tag))
+  @Test fun ownsTheSwipeLeftEvenWhileReplyingIsUnavailable() {
+    val view = bubble(Recorder(swipeEnabled = false))
+    assertEquals("horizontal-swipe-owner", view.getTag(com.facebook.react.R.id.view_tag_native_id))
   }
 }

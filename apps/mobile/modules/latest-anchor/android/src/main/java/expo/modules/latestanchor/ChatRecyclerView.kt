@@ -108,11 +108,6 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   private val onRowAction by EventDispatcher()
   /** Whether native rows may swipe to reply, as React rows do while a reply can be composed. */
   var rowSwipe = false
-    set(value) {
-      if (field == value) return
-      field = value
-      for (i in 0 until recycler.childCount) (recycler.getChildViewHolder(recycler.getChildAt(i)) as? Holder)?.bubble?.swipeOwner = value
-    }
   private val bubbleActions = object : BubbleActions {
     override val swipeEnabled get() = rowSwipe
     override fun press(view: TextBubbleView, row: TextRow) = rowAction("press", row, view)
@@ -155,7 +150,6 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
       if (holder.bubble != null) {
         val layout = textLayouts[keys[position]]
         holder.bubble.layout = layout
-        holder.bubble.swipeOwner = rowSwipe
         layout?.frame?.let { frame ->
           val left = frame.left.toInt()
           val top = frame.top.toInt()

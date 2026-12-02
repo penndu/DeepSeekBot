@@ -54,15 +54,11 @@ class TextBubbleView(context: Context) : View(context) {
       ripple = value?.let(::rippleFor)
       invalidate()
     }
-  /**
-   * Marks the view as owning its swipe left, as ReplySwipe's nativeID does for React rows, so the
-   * end drawer does not open from a reply swipe.
-   */
-  var swipeOwner = false
-    set(value) {
-      field = value
-      setTag(com.facebook.react.R.id.view_tag_native_id, if (value) HORIZONTAL_SWIPE_OWNER else null)
-    }
+  init {
+    // A bubble always owns its swipe left, as ReplySwipe's nativeID does for React rows: the end
+    // drawer opens only from blank space, also while replying is unavailable.
+    setTag(com.facebook.react.R.id.view_tag_native_id, HORIZONTAL_SWIPE_OWNER)
+  }
   private val density get() = resources.displayMetrics.density
   private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
   /** +1 when a reply drags right (RTL), -1 when it drags left. */
