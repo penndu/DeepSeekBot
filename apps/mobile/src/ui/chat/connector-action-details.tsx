@@ -5,7 +5,7 @@ import type { ConnectorActionSummary } from '@botharness/host-protocol/connector
 import { connectorLogoSvg } from '@botharness/host-client/shared/connector-logos';
 
 import { useDesignTheme } from '../design/theme';
-import { space } from '../design/tokens';
+import { rowFill, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { CardEmbed, CardNote, DetailRow } from './action-card';
 import { connectorActionLines, type ConnectorActionPart } from './connector-action-lines';
@@ -24,7 +24,7 @@ function ActionTitle({ title, svg }: { title: string; svg: string }) {
       >
         <SvgXml xml={svg} width={size} height={size} />
       </View>
-      <Text style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}>{title}</Text>
+      <Text style={rowFill}>{title}</Text>
     </View>
   );
 }

@@ -10,7 +10,7 @@ import {
 import { connectorRequestBotName } from '@botharness/host-client/shared/connector-request';
 
 import { useDesignTheme } from '../design/theme';
-import { radius, space } from '../design/tokens';
+import { radius, rowFill, space } from '../design/tokens';
 import { InlineText, Text } from '../primitives/text';
 import { BookIcon, GlobeIcon } from '../shell/icons';
 import { useStrings, t as strings } from '../strings';
@@ -155,7 +155,7 @@ function BrowserScene({ view }: { view: BrowserSiteView }) {
           <View>
             <GlobeIcon size={theme.type.body.line * theme.fontScale} color={theme.color.muted} />
           </View>
-          <View style={{ flex: 1 }}>
+          <View style={rowFill}>
             <Text testID="scene-address" selectable variant="support" tone="muted">
               {`\u2066${address.scheme}`}
               <InlineText style={{ color: theme.color.fg }}>{address.before}</InlineText>

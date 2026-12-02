@@ -17,7 +17,7 @@ import {
 } from '@botharness/host-client/shared/connector-mail';
 
 import { useDesignTheme } from '../design/theme';
-import { edge, mailSubject, radius, space } from '../design/tokens';
+import { edge, mailSubject, radius, rowFill, space } from '../design/tokens';
 import { Pressable } from '../primitives/press';
 import { InlineText, Text } from '../primitives/text';
 import { ChevronDownIcon } from '../shell/icons';
@@ -525,7 +525,7 @@ export function ConnectorMail({
               {[...account.label][0]?.toUpperCase()}
             </Text>
           </View>
-          <View style={{ flex: 1 }}>
+          <View style={rowFill}>
             <Text selectable strong>
               {account.label}
             </Text>
