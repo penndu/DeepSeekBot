@@ -2,7 +2,7 @@ import { View } from 'react-native';
 
 import { Pressable } from './press';
 import { useDesignTheme } from '../design/theme';
-import { space } from '../design/tokens';
+import { rowFill, space } from '../design/tokens';
 import { CheckIcon } from '../shell/icons';
 import { Text } from './text';
 
@@ -40,7 +40,7 @@ export function CheckmarkRow({
         opacity: pressed ? 0.6 : 1,
       })}
     >
-      <Text tone={disabled ? 'muted' : 'fg'} style={{ flex: 1 }}>
+      <Text tone={disabled ? 'muted' : 'fg'} style={rowFill}>
         {label}
       </Text>
       <View style={{ width: theme.type.body.line, alignItems: 'center' }}>

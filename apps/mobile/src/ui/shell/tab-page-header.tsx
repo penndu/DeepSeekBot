@@ -3,7 +3,7 @@ import { Platform, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { materialSearchHeight } from '../design/material-search';
 import { useDesignTheme } from '../design/theme';
-import { space, tabHeader } from '../design/tokens';
+import { rowFill, space, tabHeader } from '../design/tokens';
 
 export function TabPageHeader({
   leading,
@@ -36,7 +36,7 @@ export function TabPageHeader({
         minHeight: insets.top + contentHeight + space.x2 * 2,
       }}
     >
-      <View style={{ flex: 1, minWidth: 0 }}>{leading}</View>
+      <View style={{ ...rowFill, minWidth: 0 }}>{leading}</View>
       {actions == null ? null : (
         <View
           style={{

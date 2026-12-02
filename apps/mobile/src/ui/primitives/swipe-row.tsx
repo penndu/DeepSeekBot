@@ -16,7 +16,7 @@ import { useDesignTheme, type DesignTheme } from '../design/theme';
 import { useMounted } from '../mounted';
 import { spring } from '../design/motion';
 import { contrast } from '../design/resolve-theme';
-import { space, swipeRow } from '../design/tokens';
+import { rowFill, space, swipeRow } from '../design/tokens';
 import { ContextMenuArea, nativeContextMenu } from './context-menu';
 import { showActionMenu } from './app-dialog';
 import { settleSwipe, swipeArmed, swipeOffset } from './swipe-row-model';
@@ -218,7 +218,7 @@ export function SwipeRow({
                 accessibilityLabel={action.label}
                 onPress={() => run(action, true)}
                 style={({ pressed }) => ({
-                  ...(index === 0 ? { flex: 1, minWidth: swipeRow.actionWidth } : {}),
+                  ...(index === 0 ? { ...rowFill, minWidth: swipeRow.actionWidth } : {}),
                   width: index === 0 ? undefined : swipeRow.actionWidth,
                   alignItems: 'center',
                   justifyContent: 'center',

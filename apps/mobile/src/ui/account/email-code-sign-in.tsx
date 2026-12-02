@@ -11,7 +11,7 @@ import {
 } from '@botharness/host-client/connect-account';
 import { useDesignTheme } from '../design/theme';
 import { surfaceEdge } from '../design/surface-edge';
-import { edge, radius, signInBrand, space } from '../design/tokens';
+import { edge, radius, rowFill, signInBrand, space } from '../design/tokens';
 import { Button } from '../primitives/button';
 import { KeyboardFormScroll } from '../primitives/keyboard-form';
 import type { RevealBand } from '../primitives/keyboard-form-native-focus';
@@ -70,7 +70,7 @@ function Heading({
 
 function OrDivider({ label }: { label: string }) {
   const theme = useDesignTheme();
-  const line = { flex: 1, height: edge.hairline, backgroundColor: theme.layer.sheet.divider };
+  const line = { ...rowFill, height: edge.hairline, backgroundColor: theme.layer.sheet.divider };
   return (
     <View
       style={{ flexDirection: 'row', alignItems: 'center', gap: space.x4 }}

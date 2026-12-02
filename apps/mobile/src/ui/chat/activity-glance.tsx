@@ -8,7 +8,7 @@ import type { ProfileActivity } from '@botharness/host-protocol/wire';
 import { botColor } from '../bot-color';
 import { chart } from '../design/chart';
 import { AccentProvider, useDesignTheme } from '../design/theme';
-import { radius, space } from '../design/tokens';
+import { radius, rowFill, space } from '../design/tokens';
 import { DayBars } from '../primitives/day-bars';
 import { Text } from '../primitives/text';
 import { ChevronRightIcon } from '../shell/icons';
@@ -47,7 +47,7 @@ function Glance({ activity, onOpen }: { activity: ProfileActivity; onOpen(): voi
       })}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.x3 }}>
-        <Text strong style={{ flex: 1 }}>
+        <Text strong style={rowFill}>
           {t.activityTokensLabel}
         </Text>
         <ChevronRightIcon color={theme.color.muted} size={space.x5 * theme.fontScale} />
@@ -69,7 +69,7 @@ function Glance({ activity, onOpen }: { activity: ProfileActivity; onOpen(): voi
         accessibilityLabel={t.activityChart(t.activityTokensLabel, range, tokens)}
       />
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.x3 }}>
-        <Text variant="meta" tone="muted" style={{ flex: 1 }}>
+        <Text variant="meta" tone="muted" style={rowFill}>
           {t.activityActivityLabel}
         </Text>
         <Text variant="meta" strong>

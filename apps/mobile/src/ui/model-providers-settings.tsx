@@ -23,7 +23,7 @@ import { modelBrand } from '@botharness/host-client/shared/model-brand';
 import { EngineBrandIcon } from './chat/engine-brand-icon';
 import { ModelBrandIcon } from './chat/model-brand-icon';
 import { chart } from './design/chart';
-import { radius, space } from './design/tokens';
+import { radius, rowFill, space } from './design/tokens';
 import { useDesignTheme } from './design/theme';
 import { useMounted } from './mounted';
 import { SettingsForm, SettingsFormItem } from './primitives/settings-form';
@@ -143,7 +143,7 @@ function QuotaWindows({ quota, now }: { quota: AccountQuota | undefined; now: nu
             <Text variant="body" strong style={{ fontVariant: ['tabular-nums'] }}>
               {`${window.remaining}%`}
             </Text>
-            <Text variant="meta" tone="muted" style={{ flex: 1 }}>
+            <Text variant="meta" tone="muted" style={rowFill}>
               {window.id === 'session' ? t.modelProviders.sessionLeft : t.modelProviders.weeklyLeft}
             </Text>
             {window.resetsAt === undefined ? null : (

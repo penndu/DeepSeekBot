@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { Pressable } from '../primitives/press';
 import { pressTint, useDesignTheme } from '../design/theme';
-import { radius, space } from '../design/tokens';
+import { radius, rowFill, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 
 export function CreationRow({
@@ -45,7 +45,7 @@ export function CreationRow({
       })}
     >
       {icon}
-      <View style={{ flex: 1, minWidth: 0 }}>
+      <View style={{ ...rowFill, minWidth: 0 }}>
         <Text>{label}</Text>
       </View>
     </Pressable>

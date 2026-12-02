@@ -36,7 +36,7 @@ import {
   ComputerMousePad,
   type ComputerTool,
 } from '../../src/ui/chat/computer-controls';
-import { radius, space } from '../../src/ui/design/tokens';
+import { radius, rowFill, space } from '../../src/ui/design/tokens';
 import { useDesignTheme } from '../../src/ui/design/theme';
 import { Button } from '../../src/ui/primitives/button';
 import { Text } from '../../src/ui/primitives/text';
@@ -349,7 +349,7 @@ function LegacyComputerScreen() {
                         }
                         onPress={() => setMode(option)}
                         style={{
-                          flex: 1,
+                          ...rowFill,
                           minHeight: theme.touch - space.x3,
                           alignItems: 'center',
                           justifyContent: 'center',

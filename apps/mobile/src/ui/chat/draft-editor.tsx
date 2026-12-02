@@ -4,7 +4,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useDesignTheme } from '../design/theme';
-import { draftEditor, space } from '../design/tokens';
+import { draftEditor, rowFill, space } from '../design/tokens';
 import { HardwareSend } from '../primitives/hardware-send';
 import { TextInput } from '../primitives/system-text';
 import { Text } from '../primitives/text';
@@ -70,7 +70,7 @@ export function DraftEditor({
           <HeaderCircleButton label={t.done} onPress={onClose}>
             <CheckIcon color={theme.color.accent} size={theme.type.title.line} />
           </HeaderCircleButton>
-          <Text variant="title" style={{ flex: 1 }}>
+          <Text variant="title" style={rowFill}>
             {t.editDraft}
           </Text>
           {showSend ? (

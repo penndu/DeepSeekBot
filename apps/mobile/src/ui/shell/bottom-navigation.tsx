@@ -8,7 +8,7 @@ import { useActivityCount } from '../../host/native-activity-count';
 import { useQuickActionRouting } from './quick-action-routing';
 import { useProfileSetupPrompt } from '../../host/profile-setup-prompt';
 import { useDesignTheme } from '../design/theme';
-import { floatingToolbar, navigationBar, space } from '../design/tokens';
+import { floatingToolbar, navigationBar, rowFill, space } from '../design/tokens';
 import { NavigationDestinations } from './navigation-destinations';
 import {
   sessionDrawerProgress,
@@ -242,7 +242,7 @@ function NavigationBar({
       <View ref={loadMenus} collapsable={false} />
       <View
         collapsable={false}
-        style={android ? undefined : { flex: 1, flexDirection: 'row' }}
+        style={android ? undefined : { ...rowFill, flexDirection: 'row' }}
         onLayout={
           android ? ({ nativeEvent }) => onNativeHeight(nativeEvent.layout.height) : undefined
         }

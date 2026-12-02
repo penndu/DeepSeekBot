@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import type { ConversationMessage } from '@botharness/host-client/conversation';
 import { Pressable } from '../primitives/press';
 import { useDesignTheme } from '../design/theme';
-import { radius, space, swipeReply } from '../design/tokens';
+import { radius, rowFill, space, swipeReply } from '../design/tokens';
 import { CloseIcon, ReplyIcon } from '../shell/icons';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
@@ -52,7 +52,7 @@ export function ReplyBar({
       <ReplyIcon color={theme.color.accent} size={theme.type.meta.line} />
       <View
         style={{
-          flex: 1,
+          ...rowFill,
           borderLeftWidth: swipeReply.bar,
           borderLeftColor: theme.color.accent,
           borderRadius: radius.xs,

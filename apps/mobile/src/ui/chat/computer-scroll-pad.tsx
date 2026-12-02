@@ -7,7 +7,7 @@ import { createHeldScroll } from '../../host/held-scroll';
 import { createHeldScrollMotion } from '../../host/held-scroll-motion';
 import { buttonColors } from '../design/controls';
 import { useDesignTheme } from '../design/theme';
-import { edge, radius, space } from '../design/tokens';
+import { edge, radius, rowFill, space } from '../design/tokens';
 import { ComputerMouseIcon } from './computer-mouse-icon';
 import { useStrings } from '../strings';
 import { useMounted } from '../mounted';
@@ -114,7 +114,7 @@ export function ComputerScrollPad({
         }}
         onLayout={({ nativeEvent }) => size.set(nativeEvent.layout)}
         style={{
-          flex: 1,
+          ...rowFill,
           minWidth: theme.touch,
           minHeight: theme.touch * (compact ? 1.25 : 1.5),
           borderRadius: radius.md,

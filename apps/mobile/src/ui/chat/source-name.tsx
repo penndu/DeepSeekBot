@@ -1,6 +1,6 @@
 import { View } from 'react-native';
 import { useDesignTheme } from '../design/theme';
-import { conversationType, space } from '../design/tokens';
+import { conversationType, rowFill, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { hostColorInk, type HostLook } from '@botharness/host-client/ui/design/host-look';
 import { HostGlyph } from '../shell/host-tile';
@@ -29,7 +29,7 @@ export function SourceName({
       accessible
       accessibilityLabel={`${name}${sourceLabel ? `, ${sourceLabel}` : ''}, ${source === 'cloud' ? t.cloudChannels.cloudChannel : t.computerChannel}`}
       style={{
-        flex: 1,
+        ...rowFill,
         minWidth: 0,
         flexDirection: 'row',
         alignItems: 'center',
@@ -40,7 +40,7 @@ export function SourceName({
         dynamicTypeRamp="headline"
         numberOfLines={lines}
         ellipsizeMode="tail"
-        style={[conversationType.name, { flex: 1, minWidth: 0 }]}
+        style={[conversationType.name, { ...rowFill, minWidth: 0 }]}
       >
         {name}
       </Text>

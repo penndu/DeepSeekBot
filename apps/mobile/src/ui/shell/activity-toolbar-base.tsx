@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useDesignTheme } from '../design/theme';
 import { materialSearchHeight } from '../design/material-search';
-import { space, tabHeader } from '../design/tokens';
+import { rowFill, space, tabHeader } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import {
@@ -91,7 +91,7 @@ export function ActivityToolbar({
               accessibilityElementsHidden={searchVisible}
               importantForAccessibility={searchVisible ? 'no-hide-descendants' : 'auto'}
               style={{
-                flex: 1,
+                ...rowFill,
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: space.x2,
@@ -103,7 +103,7 @@ export function ActivityToolbar({
                 strong
                 accessibilityRole="header"
                 numberOfLines={1}
-                style={{ flex: 1 }}
+                style={rowFill}
               >
                 {t.activity}
               </Text>
@@ -127,7 +127,7 @@ export function ActivityToolbar({
               style={
                 retainActions
                   ? { position: 'absolute', left: tabHeader.gutter, right: tabHeader.gutter }
-                  : { flex: 1 }
+                  : rowFill
               }
             >
               <HeaderSearch

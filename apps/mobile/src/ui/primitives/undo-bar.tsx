@@ -5,7 +5,7 @@ import { Pressable } from './press';
 import { useDesignTheme } from '../design/theme';
 import { spring, springy } from '../design/motion';
 import { floatingFill, surfaceEdge } from '../design/surface-edge';
-import { radius, space } from '../design/tokens';
+import { radius, rowFill, space } from '../design/tokens';
 import { Text } from './text';
 
 export type UndoNotice = {
@@ -55,7 +55,7 @@ export function UndoBar({
           backgroundColor: floatingFill(theme, theme.layer.raised.fill),
         }}
       >
-        <Text style={{ flex: 1 }}>{notice.message}</Text>
+        <Text style={rowFill}>{notice.message}</Text>
         {notice.undo === undefined ? null : (
           <Pressable
             testID="undo-bar-undo"

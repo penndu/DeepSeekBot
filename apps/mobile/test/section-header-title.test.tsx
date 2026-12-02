@@ -36,6 +36,7 @@ vi.mock('react-native', async () => {
 vi.mock('../src/ui/shell/icons', () => import('./shell-icons-shim'));
 
 import { SectionHeader } from '../src/ui/chat/section-header';
+import { rowFill } from '../src/ui/design/tokens';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 let root: Root | undefined;
@@ -71,7 +72,7 @@ function render(name: string) {
 
 it('gives the Android section title the free row width so a two-word name never wraps out of view', () => {
   const { title, style } = render('Alice Work');
-  expect(style.flex).toBe(1);
+  expect(style).toMatchObject(rowFill);
   expect(title.getAttribute('data-lines')).toBe('1');
   expect(title.getAttribute('data-ellipsis')).toBe('tail');
   expect(title.textContent).toBe('Alice Work 2');
@@ -83,5 +84,6 @@ it('keeps the iOS section title and count as separate shrink-wrapped labels', ()
   expect(title.textContent).toBe('Alice Work');
   expect(style.flexShrink).toBe(1);
   expect(style.flex).toBeUndefined();
+  expect(style.flexGrow).toBeUndefined();
   expect(title.getAttribute('data-lines')).toBeNull();
 });

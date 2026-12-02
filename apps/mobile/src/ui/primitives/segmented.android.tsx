@@ -11,7 +11,7 @@ import { View, useWindowDimensions } from 'react-native';
 import { Pressable } from './press';
 import { hostTheme } from '../design/material-tokens';
 import { pressTint, useDesignTheme } from '../design/theme';
-import { androidSettings, space } from '../design/tokens';
+import { androidSettings, rowFill, space } from '../design/tokens';
 import { RadioMark } from './radio-mark';
 import { segmentCorners } from '../design/segment-corners';
 import { segmentTestID } from './segment-test-id';
@@ -87,7 +87,7 @@ export function Segmented<T extends string>({
               }}
             >
               <RadioMark selected={selected} />
-              <Text style={{ flex: 1 }}>{option.label}</Text>
+              <Text style={rowFill}>{option.label}</Text>
             </Pressable>
           );
         })}

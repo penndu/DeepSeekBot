@@ -3,7 +3,7 @@ import { Platform, View } from 'react-native';
 import { dmActivityPreferences, useHiddenDmActivity } from '../../host/native-dm-activity';
 import type { LayerName } from '../design/layers';
 import { useDesignTheme } from '../design/theme';
-import { edge, space } from '../design/tokens';
+import { edge, rowFill, space } from '../design/tokens';
 import { SettingsRow, SettingsSection } from '../primitives/settings-row';
 import { Text } from '../primitives/text';
 import { Toggle } from '../primitives/toggle';
@@ -65,7 +65,7 @@ export function DmActivitySettings({
               borderTopColor: theme.layer[on].divider,
             }}
           >
-            <Text style={{ flex: 1 }}>{label}</Text>
+            <Text style={rowFill}>{label}</Text>
             {toggle}
           </View>
         );

@@ -12,7 +12,7 @@ import { botBanner } from '../../marketplace/artwork';
 import { BotAvatar } from '../bot-avatar';
 import { accessibilityTextSize } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';
-import { edge, memoryGrid, profileShell, radius, rowGlyph, space } from '../design/tokens';
+import { edge, memoryGrid, profileShell, radius, rowFill, rowGlyph, space } from '../design/tokens';
 import { useProfileFocusEffect } from './profile-visibility';
 import { SettingsHeading, SettingsRow, SettingsSection } from '../primitives/settings-row';
 import { Text } from '../primitives/text';
@@ -318,7 +318,7 @@ export function WorkListRow({
             corner={radius.sm}
           />
         )}
-        <Text strong style={{ flex: 1, minWidth: 0 }}>
+        <Text strong style={{ ...rowFill, minWidth: 0 }}>
           {row.label}
         </Text>
         {stops === undefined ? null : (
@@ -365,7 +365,7 @@ export function WorkListRow({
                 testID: `working-open-${session.id}`,
                 onPress: () => onOpenSession(session.id, title),
               })}
-          style={{ flex: 1, flexDirection: 'row', gap: space.x3 }}
+          style={{ ...rowFill, flexDirection: 'row', gap: space.x3 }}
         >
           <View
             style={{ paddingTop: ((theme.type.body.line - rowGlyph.size) * theme.fontScale) / 2 }}
@@ -375,7 +375,7 @@ export function WorkListRow({
               size={rowGlyph.size * theme.fontScale}
             />
           </View>
-          <View style={{ flex: 1, gap: space.x1 }}>
+          <View style={{ ...rowFill, gap: space.x1 }}>
             <Text numberOfLines={theme.largeText ? undefined : 2}>{title}</Text>
             <Text variant="meta" tone="muted" numberOfLines={theme.largeText ? undefined : 1}>
               {state}
@@ -433,7 +433,7 @@ export function WorkListRow({
             size={rowGlyph.size * theme.fontScale}
           />
         </View>
-        <View style={{ flex: 1, gap: space.x1 }}>
+        <View style={{ ...rowFill, gap: space.x1 }}>
           <View
             style={{
               flexDirection: 'row',
@@ -441,7 +441,7 @@ export function WorkListRow({
               gap: space.x3,
             }}
           >
-            <Text numberOfLines={theme.largeText ? undefined : 2} style={{ flex: 1 }}>
+            <Text numberOfLines={theme.largeText ? undefined : 2} style={rowFill}>
               {assignment.title}
             </Text>
             <Text variant="meta" tone="muted">
@@ -554,7 +554,7 @@ function ProfileRow({
             gap: space.x3,
           }}
         >
-          <Text numberOfLines={2} style={{ flex: 1 }}>
+          <Text numberOfLines={2} style={rowFill}>
             {change.subject}
           </Text>
           <Text variant="meta" tone="muted">

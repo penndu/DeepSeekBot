@@ -11,7 +11,7 @@ import { HOST_SESSION_SEARCH_MAX } from '@botharness/host-protocol/host-sessions
 import { SheetLoading } from '../../ui/chat/sheet';
 import { capsuleRadius } from '../../ui/design/large-text-fallback';
 import { pressTint, useDesignTheme } from '../../ui/design/theme';
-import { glassPress, radius, space } from '../../ui/design/tokens';
+import { glassPress, radius, rowFill, space } from '../../ui/design/tokens';
 import { KeyboardFormFooter } from '../../ui/primitives/keyboard-form-footer';
 import { ReadFailure } from '../../ui/primitives/read-failure';
 import { SearchField } from '../../ui/primitives/search-field';
@@ -146,7 +146,7 @@ export function SessionDrawerPanel({
         color={theme.color.subtle}
         size={theme.type.body.size * theme.fontScale}
       />
-      <Text tone={query.search ? 'fg' : 'subtle'} numberOfLines={1} style={{ flex: 1 }}>
+      <Text tone={query.search ? 'fg' : 'subtle'} numberOfLines={1} style={rowFill}>
         {query.search || t.search}
       </Text>
     </Pressable>
@@ -175,7 +175,7 @@ export function SessionDrawerPanel({
           paddingRight: page ? space.x4 : space.x3,
         }}
       >
-        <View style={{ flex: 1, flexDirection: 'row' }}>
+        <View style={{ ...rowFill, flexDirection: 'row' }}>
           <SessionDrawerEnvironmentChip title={title} hostId={environmentHostId} />
         </View>
         {query.canQuery ? (
@@ -307,7 +307,7 @@ export function SessionDrawerPanel({
                   />
                 ) : (
                   <>
-                    <View style={{ flex: 1 }}>{searchBlock}</View>
+                    <View style={rowFill}>{searchBlock}</View>
                     {canCreate && !searching ? (
                       <Pressable
                         testID="session-drawer-new"

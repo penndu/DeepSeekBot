@@ -1,7 +1,7 @@
 import { Platform, View } from 'react-native';
 
 import { Pressable } from '../primitives/press';
-import { space } from '../design/tokens';
+import { rowFill, space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
 import { Text } from '../primitives/text';
 import { ChevronDownIcon, ChevronRightIcon } from '../shell/icons';
@@ -65,7 +65,7 @@ export function SectionHeader({
           strong
           numberOfLines={theme.largeText ? undefined : 1}
           ellipsizeMode="tail"
-          style={{ flex: 1, minWidth: 0 }}
+          style={{ ...rowFill, minWidth: 0 }}
         >
           {name}
           <Text variant="meta" tone="subtle" strong={false}>
@@ -80,7 +80,7 @@ export function SectionHeader({
           <Text variant="meta" tone="subtle">
             {count}
           </Text>
-          <View style={{ flex: 1 }} />
+          <View style={rowFill} />
         </>
       )}
       {!collapsed && needsYou > 0 ? (

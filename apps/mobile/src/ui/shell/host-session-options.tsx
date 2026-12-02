@@ -3,7 +3,7 @@ import { Pressable } from '../primitives/press';
 import { Sheet } from '../chat/sheet';
 import { segmentCorners } from '../design/segment-corners';
 import { useDesignTheme } from '../design/theme';
-import { androidSettings, space } from '../design/tokens';
+import { androidSettings, rowFill, space } from '../design/tokens';
 import { RadioMark } from '../primitives/radio-mark';
 import { SystemListSheet } from '../primitives/system-list-sheet';
 import { Text } from '../primitives/text';
@@ -110,7 +110,7 @@ export function HostSessionOptionsSheet({ open, groups, onClose }: HostSessionOp
               })}
             >
               <RadioMark selected={item.selected} />
-              <Text style={{ flex: 1 }}>{item.choice.label}</Text>
+              <Text style={rowFill}>{item.choice.label}</Text>
             </Pressable>
           );
         }}

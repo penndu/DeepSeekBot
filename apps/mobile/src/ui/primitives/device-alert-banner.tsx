@@ -13,7 +13,7 @@ import type { LocalApprovalAlert } from '../../host/device-alerts';
 import { useKeyboardState } from 'react-native-keyboard-controller';
 import { alertBanners } from '../../host/alert-banners';
 import { pressTint, useDesignTheme } from '../design/theme';
-import { alertOverlay, motion, radius, space } from '../design/tokens';
+import { alertOverlay, motion, radius, rowFill, space } from '../design/tokens';
 import type { InAppAlertStyle } from '../interface-preferences';
 import { useDeviceAlert } from './use-device-alert';
 import { useSystemReducedMotion } from './use-system-reduced-motion';
@@ -107,7 +107,7 @@ function AlertCard({
         style={{ padding: space.x4, flexDirection: 'row', alignItems: 'flex-start', gap: space.x3 }}
       >
         <DeviceAlertAvatar alert={alert} />
-        <View style={{ flex: 1, minWidth: 0, gap: space.x3 }}>
+        <View style={{ ...rowFill, minWidth: 0, gap: space.x3 }}>
           <Text testID="device-alert-title" strong numberOfLines={1} ellipsizeMode="tail">
             {alert.title}
           </Text>

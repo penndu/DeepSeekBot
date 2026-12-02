@@ -17,6 +17,7 @@ import { mobileBubbleTone } from './ui-rule-mobile-bubble.mjs';
 import { mobileSurfaceBorder } from './ui-rule-mobile-border.mjs';
 import { mobileFixedButtonHeight } from './ui-rule-mobile-button-height.mjs';
 import { mobileWrappingCapsule } from './ui-rule-mobile-capsule.mjs';
+import { mobileRowFill } from './ui-rule-mobile-row-fill.mjs';
 import { mobileActionScale, mobileIconScale } from './ui-rule-mobile-icon-scale.mjs';
 import { mobileLabelIcon } from './ui-rule-mobile-label-icon.mjs';
 import { mobileLoadingIndicator } from './ui-rule-mobile-loading.mjs';
@@ -182,6 +183,10 @@ export const RULES = {
     help: 'shape a capsule that grows with its text through capsuleRadius(theme.fontScale) or a SwiftUI button through capsuleBorderShape(theme.fontScale), so it becomes a rounded rectangle when its label wraps at accessibility text sizes; give a fixed circle or pill a fixed height',
     section: 'apps/mobile/DESIGN.md § Code rules 2',
   },
+  rowFill: {
+    help: "give a row's free width with rowFill from src/ui/design/tokens (flexGrow 1, flexShrink 1, flexBasis 0) instead of flex: 1; content hosted in RNHostView is first laid out without a width, and a flex: 1 child keeps that one-line width as its basis and cannot shrink, so its text is clipped instead of wrapping",
+    section: 'apps/mobile/DESIGN.md § Code rules 2',
+  },
 };
 
 export function isCopy(text) {
@@ -343,6 +348,7 @@ export function scan(fix = false) {
             ? mobileWrappingCapsule(file, ast)
             : []),
           ...(MOBILE_UI.test(file) ? mobileLabelIcon(file, ast) : []),
+          ...(/\bflex:/u.test(source) ? mobileRowFill(file, ast) : []),
           ...(MOBILE_UI.test(file) && /Sheet|pageSheet|formSheet/u.test(source)
             ? [...mobileSheetSurface(file, ast), ...mobileSheetChoice(file, ast)]
             : []),

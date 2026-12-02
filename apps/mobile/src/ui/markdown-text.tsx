@@ -6,7 +6,7 @@ import { Pressable } from './primitives/press';
 import { HorizontalScroll } from './primitives/horizontal-scroll';
 
 import { copyMessage } from './chat/message-menu';
-import { edge, radius, space } from './design/tokens';
+import { edge, radius, rowFill, space } from './design/tokens';
 import { useDesignTheme } from './design/theme';
 import { Text } from './primitives/text';
 import { StreamReveal, nativeStreamReveal } from './primitives/stream-reveal';
@@ -84,7 +84,7 @@ export function MarkdownText({
           }}
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: space.x3 }}>
-            <Text variant="meta" tone="muted" style={{ flex: 1 }} numberOfLines={1}>
+            <Text variant="meta" tone="muted" style={rowFill} numberOfLines={1}>
               {token.lang ?? ''}
             </Text>
             <Pressable

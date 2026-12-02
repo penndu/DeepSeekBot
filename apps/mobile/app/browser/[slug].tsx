@@ -13,7 +13,7 @@ import {
 } from '@botharness/host-client/browser-viewer';
 import { useHostSession, useHostSnapshot } from '../../src/host/host-session';
 import { BrowserStage, type BrowserTouchMode } from '../../src/ui/chat/browser-stage';
-import { edge, radius, space } from '../../src/ui/design/tokens';
+import { edge, radius, rowFill, space } from '../../src/ui/design/tokens';
 import { useDesignTheme } from '../../src/ui/design/theme';
 import { Button } from '../../src/ui/primitives/button';
 import { Text } from '../../src/ui/primitives/text';
@@ -167,7 +167,7 @@ export default function BrowserScreen() {
                 <View
                   accessibilityRole="radiogroup"
                   style={{
-                    flex: 1,
+                    ...rowFill,
                     flexDirection: 'row',
                     padding: space.x2,
                     borderRadius: radius.md,
@@ -182,7 +182,7 @@ export default function BrowserScreen() {
                       accessibilityLabel={option === 'direct' ? t.browserDirect : t.browserTrackpad}
                       onPress={() => setMode(option)}
                       style={{
-                        flex: 1,
+                        ...rowFill,
                         minHeight: theme.touch - space.x3,
                         alignItems: 'center',
                         justifyContent: 'center',

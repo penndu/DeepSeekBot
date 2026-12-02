@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 
 import { useDesignTheme } from '../design/theme';
-import { radius, space } from '../design/tokens';
+import { radius, rowFill, space } from '../design/tokens';
 import { useStrings } from '../strings';
 
 export function ListSkeleton({ layout = 'list' }: { layout?: 'list' | 'messages' }) {
@@ -49,7 +49,7 @@ export function ListSkeleton({ layout = 'list' }: { layout?: 'list' | 'messages'
                   backgroundColor: theme.layer.canvas.inset,
                 }}
               />
-              <View style={{ flex: 1, gap: space.x3 }}>
+              <View style={{ ...rowFill, gap: space.x3 }}>
                 <View
                   style={{
                     width: '60%',

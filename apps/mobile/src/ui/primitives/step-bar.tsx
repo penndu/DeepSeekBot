@@ -5,7 +5,7 @@ import { Pressable } from './press';
 import { buttonColors } from '../design/controls';
 import { capsuleRadius } from '../design/large-text-fallback';
 import { pressTint, useDesignTheme } from '../design/theme';
-import { radius, space, stepBar } from '../design/tokens';
+import { radius, rowFill, space, stepBar } from '../design/tokens';
 import { ChevronLeftIcon } from '../shell/icons';
 import { useStrings } from '../strings';
 import { LoadingIndicator } from './loading-indicator';
@@ -75,7 +75,7 @@ export function StepBar({ primary, back, step, note, error }: StepBarProps) {
           onPress={primary.onPress}
           android_ripple={{ color: pressTint(colors.label) }}
           style={({ pressed }) => ({
-            flex: 1,
+            ...rowFill,
             minHeight: height,
             flexDirection: 'row',
             alignItems: 'center',

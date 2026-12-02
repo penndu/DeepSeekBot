@@ -10,7 +10,7 @@ import type {
   MemoryDiffRow,
 } from '../../host/memory-changes';
 import { useDesignTheme } from '../design/theme';
-import { memoryDiff, radius, space } from '../design/tokens';
+import { memoryDiff, radius, rowFill, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import { ChevronRightIcon } from '../shell/icons';
@@ -169,7 +169,7 @@ function DiffRow({ row }: { row: MemoryDiffRow }) {
       >
         {row.newLine ?? row.oldLine}
       </Text>
-      <View style={{ flex: 1, paddingRight: space.x4 }}>
+      <View style={{ ...rowFill, paddingRight: space.x4 }}>
         <DiffText row={row} />
       </View>
     </View>
@@ -244,7 +244,7 @@ function FileHeader({
           />
         </View>
         {theme.largeText ? (
-          <View style={{ flex: 1, gap: space.x1 }}>
+          <View style={{ ...rowFill, gap: space.x1 }}>
             {path}
             {status === '' && file.binary ? null : (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.x3 }}>

@@ -74,6 +74,7 @@ import { View } from 'react-native';
 import { ConversationRow, ConversationRowFrame } from '../src/ui/chat/conversation-row';
 import { conversations, shortTime } from '../src/ui/chat/conversations';
 import { useDesignTheme } from '../src/ui/design/theme';
+import { rowFill } from '../src/ui/design/tokens';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 let root: Root | undefined;
@@ -150,9 +151,9 @@ describe.each(['android', 'ios'])('Chats row layout contract on %s', (os) => {
       const header = source.parentElement!;
       const content = header.parentElement!;
       expect(style(header)).toMatchObject({ flexDirection: 'row', alignItems: 'center' });
-      expect(style(content)).toMatchObject({ flex: 1, minWidth: 0 });
-      expect(style(source)).toMatchObject({ flex: 1, minWidth: 0 });
-      expect(style(row.name)).toMatchObject({ flex: 1, minWidth: 0 });
+      expect(style(content)).toMatchObject({ ...rowFill, minWidth: 0 });
+      expect(style(source)).toMatchObject({ ...rowFill, minWidth: 0 });
+      expect(style(row.name)).toMatchObject({ ...rowFill, minWidth: 0 });
       expect(source.children).toHaveLength(1);
       expect(source.getAttribute('aria-label')).toContain(title);
       expect(row.name.dataset.ellipsis).toBe('tail');
@@ -184,7 +185,7 @@ describe.each(['android', 'ios'])('Chats row layout contract on %s', (os) => {
         const source = row.name.parentElement!;
         const header = source.parentElement!;
         const content = header.parentElement!;
-        expect(style(content)).toMatchObject({ flex: 1, minWidth: 0 });
+        expect(style(content)).toMatchObject({ ...rowFill, minWidth: 0 });
         expect(row.name.dataset.lines).toBe('2');
         expect(row.name.dataset.ellipsis).toBe('tail');
         expect(header.children).toHaveLength(1);

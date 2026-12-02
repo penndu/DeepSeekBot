@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 import { toggleOption, type QuestionDraft } from '@botharness/host-client/requests';
 import type { QuestionItem } from '@botharness/host-protocol/wire';
 import { useDesignTheme } from '../design/theme';
-import { edge, radius, space } from '../design/tokens';
+import { edge, radius, rowFill, space } from '../design/tokens';
 import { CheckboxMark } from '../primitives/checkbox-mark';
 import { RadioMark } from '../primitives/radio-mark';
 import { Text } from '../primitives/text';
@@ -63,7 +63,7 @@ function Option({
       >
         {letter(index)}
       </Text>
-      <View style={{ flex: 1, gap: space.x1 }}>
+      <View style={{ ...rowFill, gap: space.x1 }}>
         <Text>{label}</Text>
         {description === undefined ? null : (
           <Text variant="meta" tone="muted">

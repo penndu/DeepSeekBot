@@ -10,7 +10,7 @@ import {
   type PinnedRole,
 } from '../../host/bot-profile';
 import { useDesignTheme } from '../design/theme';
-import { edge, memoryGrid, radius, space } from '../design/tokens';
+import { edge, memoryGrid, radius, rowFill, space } from '../design/tokens';
 import { useMounted } from '../mounted';
 import { Text } from '../primitives/text';
 import { SystemSymbol, type SystemSymbolProps } from '../primitives/system-symbol';
@@ -156,7 +156,7 @@ export function MemoryGridRow({
       {Array.from({ length: columns }, (_, index) => {
         const entry = entries[index];
         return entry === undefined ? (
-          <View key={`gap:${index}`} style={{ flex: 1 }} />
+          <View key={`gap:${index}`} style={rowFill} />
         ) : (
           <MemoryTile key={entry.path} entry={entry} onOpen={onOpen} />
         );

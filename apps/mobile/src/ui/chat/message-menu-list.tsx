@@ -3,7 +3,7 @@ import { View } from 'react-native';
 
 import { clampScaledIconSize } from '../design/scaled-icon-size';
 import { useDesignTheme, type DesignTheme } from '../design/theme';
-import { edge, space } from '../design/tokens';
+import { edge, rowFill, space } from '../design/tokens';
 import { Pressable } from '../primitives/press';
 import { Text } from '../primitives/text';
 import { MessageMenuIcon } from './message-menu-icon';
@@ -71,7 +71,7 @@ export function MessageMenuList({ time, header, actions, onAction }: MessageMenu
               backgroundColor: pressed ? rowFill.pressed : rowFill.fill,
             })}
           >
-            <Text numberOfLines={theme.largeText ? undefined : 1} style={{ flex: 1 }}>
+            <Text numberOfLines={theme.largeText ? undefined : 1} style={rowFill}>
               {action.label}
             </Text>
             <MessageMenuIcon

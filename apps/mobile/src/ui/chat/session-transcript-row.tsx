@@ -6,7 +6,7 @@ import {
 } from '@botharness/host-client/session-detail';
 import type { TurnTargetCatalog } from '@botharness/host-client/turn-target';
 import { Pressable } from '../primitives/press';
-import { space } from '../design/tokens';
+import { rowFill, space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
 import { ChevronDownIcon, ChevronUpIcon } from '../shell/icons';
 import { Text } from '../primitives/text';
@@ -138,7 +138,7 @@ function TranscriptInput({
           minHeight: theme.touch,
         }}
       >
-        <Text variant="meta" tone="muted" numberOfLines={2} style={{ flex: 1 }}>
+        <Text variant="meta" tone="muted" numberOfLines={2} style={rowFill}>
           {!open && input.kind === 'trigger' && input.preview
             ? `${label} · ${input.preview}`
             : label}

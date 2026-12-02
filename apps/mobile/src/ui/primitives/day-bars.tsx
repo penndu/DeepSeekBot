@@ -7,7 +7,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { Pressable } from './press';
 import { chart } from '../design/chart';
 import { useDesignTheme } from '../design/theme';
-import { edge, radius, space } from '../design/tokens';
+import { edge, radius, rowFill, space } from '../design/tokens';
 import { haptic } from '../haptics';
 import { useStrings } from '../strings';
 import { surfaceEdge } from '../design/surface-edge';
@@ -240,7 +240,7 @@ export function DayBars({
               importantForAccessibility="no"
               onPress={() => select(selected === index ? undefined : index)}
               style={{
-                flex: 1,
+                ...rowFill,
                 alignItems: 'center',
                 gap: space.x2,
                 opacity: selected === undefined || selected === index ? 1 : chart.dim,
