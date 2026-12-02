@@ -17,6 +17,10 @@ export const ZOOM_THEME_HASHES = {
   host: '1adf59906ab10e91765d96f3e42268b0b7669f921c4baf4021a3057894cf3000',
 };
 export const ZOOM_THEME_BUILDS = {
+  '0.2.2-rc.5': {
+    client: 'e67e24ce75c4048e83a4e885b08896d42bd9d22cebfb3ee37d778eaab3893a50',
+    host: ZOOM_THEME_HASHES.host,
+  },
   '0.2.2-rc.2': {
     client: '240054c87e227009dc508fb41ef2c582ada3623e36a57b89f26d551e42ae095e',
     host: '1adf59906ab10e91765d96f3e42268b0b7669f921c4baf4021a3057894cf3000',
@@ -31,7 +35,7 @@ const hash = (value) => createHash('sha256').update(value).digest('hex');
 export function adaptZoomTheme(client, version = ZOOM_THEME_VERSION) {
   if (hash(client) !== ZOOM_THEME_BUILDS[version]?.client)
     throw Error('zoom-theme-build-unsupported');
-  const compact = version === '0.2.2-rc.2';
+  const compact = version === '0.2.2-rc.2' || version === '0.2.2-rc.5';
   const call = compact
     ? 'installFontSizeShortcuts(ctx,delta=>{this.adjustFontSizes(delta)})'
     : '\t\t\t\tinstallFontSizeShortcuts(ctx, (delta) => {\n\t\t\t\t\tthis.adjustFontSizes(delta);\n\t\t\t\t});';

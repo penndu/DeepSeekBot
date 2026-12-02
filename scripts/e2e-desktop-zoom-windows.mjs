@@ -18,7 +18,7 @@ import {
   desktopZoomWindowsProcesses,
   desktopZoomPath,
   desktopZoomWindowsListener,
-} from '../packages/deepseekbot/src/desktop-zoom-platform.mjs';
+} from '../packages/core/src/window-zoom/desktop-platform.mjs';
 import { configureDesktopZoom } from '../packages/deepseekbot/src/desktop-zoom-setup.mjs';
 import { prepareDesktopZoomQa } from './desktop-zoom-qa.mjs';
 import { devSecretEnvironment } from './dev-secret.mjs';

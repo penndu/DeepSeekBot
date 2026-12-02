@@ -17,8 +17,11 @@ import {
   desktopZoomPath,
   desktopZoomWindowsProcesses,
   inspectDesktopZoomApp,
-} from './desktop-zoom-platform.mjs';
-import { DESKTOP_ZOOM_THEMES } from '../../core/src/window-zoom/theme-paths.mjs';
+} from '../../core/src/window-zoom/desktop-platform.mjs';
+import {
+  DESKTOP_ZOOM_THEMES,
+  desktopZoomThemeForVersion,
+} from '../../core/src/window-zoom/theme-paths.mjs';
 
 const theme = '@deepseek-ai/dsh-client-ui-theme';
 function refuse(code) {
@@ -161,9 +164,9 @@ function configureProfileZoom({
     desktopExecutable = runtime.executable;
     desktopVersion = runtime.version;
     if (action === 'enable') {
-      if (!Object.hasOwn(DESKTOP_ZOOM_THEMES, desktopVersion))
-        refuse('desktop-zoom-setup-version-unsupported');
-      target = join(product, DESKTOP_ZOOM_THEMES[desktopVersion]);
+      const themePath = desktopZoomThemeForVersion(desktopVersion);
+      if (!themePath) refuse('desktop-zoom-setup-version-unsupported');
+      target = join(product, themePath);
     }
     checkStopped();
     packageCommand = { executable: process.execPath, args: [runtime.pnpm] };
@@ -314,7 +317,10 @@ export async function configureDesktopZoomAfterQuit({
     try {
       writeState(state, { ...latest, ...outcome, finishedAt: new Date(now()).toISOString() });
     } finally {
-      if (outcome.code !== 'desktop-zoom-setup-wait-expired')
+      if (
+        outcome.code !== 'desktop-zoom-setup-wait-expired' &&
+        outcome.code !== 'desktop-zoom-setup-version-unsupported'
+      )
         relaunch(options.desktopApp, options.platform);
     }
     return outcome;
