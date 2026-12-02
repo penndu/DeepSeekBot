@@ -5,6 +5,7 @@ export interface ConnectorRequestView {
   service: string;
   name: string;
   access: 'read' | 'write';
+  accessBySignIn?: true;
   reason: string;
   account?: { accountId: string; label: string; identity?: string; holder: 'shared' | 'bot' };
 }
@@ -45,6 +46,7 @@ export function parseConnectorRequest(value: unknown): ConnectorRequestView | un
     service: source['service'],
     name: source['name'],
     access: source['access'],
+    ...(source['accessBySignIn'] === true ? { accessBySignIn: true } : {}),
     reason: source['reason'],
     ...(parsedAccount === undefined ? {} : { account: parsedAccount }),
   };
@@ -98,10 +100,10 @@ export function connectorRequestAccess(
   request: ConnectorRequestView,
   found?: { provider: string; access?: 'read' | 'write' | undefined } | undefined,
 ): 'read' | 'write' | undefined {
-  if (request.account !== undefined) return request.access;
-  if (found !== undefined)
-    return found.provider === 'mcp' ? (found.access ?? request.access) : request.access;
-  return request.service.startsWith('mcp_') ? undefined : request.access;
+  if (request.accessBySignIn === true) return undefined;
+  if (!request.service.startsWith('mcp_') && found?.provider !== 'mcp') return request.access;
+  const signedIn = request.account === undefined ? found?.access : request.access;
+  return signedIn === 'write' ? 'write' : undefined;
 }
 
 export function connectorRequestText(text: string): string {

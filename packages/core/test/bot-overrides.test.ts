@@ -34,9 +34,11 @@ it('lists exactly the Bots that do not follow each Host default', () => {
           bot('asr', { asr: { providerId: 'asr-000000000000' } }),
           bot('loadout', { preset: 'plan' }),
           bot('granted'),
+          bot('reviewer'),
         ],
       },
       connectors: { forBot: (slug) => (slug === 'granted' ? [{}] : []) },
+      approvalReviewer: { override: (slug) => (slug === 'reviewer' ? 'bot' : null) },
     },
     human: owner,
     isHostOwner: () => true,
@@ -45,7 +47,7 @@ it('lists exactly the Bots that do not follow each Host default', () => {
     const result = methods.botOverrides({ section });
     return result.ok ? result.value.bots.map((entry) => entry.slug) : result.error.code;
   };
-  expect(slugs('approvals')).toEqual(['off', 'template']);
+  expect(slugs('approvals')).toEqual(['off', 'reviewer', 'template']);
   expect(slugs('prompts')).toEqual(['limits', 'preset']);
   expect(slugs('voice')).toEqual(['asr', 'voice']);
   expect(slugs('connectors')).toEqual(['granted']);

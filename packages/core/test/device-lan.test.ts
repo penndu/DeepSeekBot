@@ -1,9 +1,15 @@
 import { createServer, request } from 'node:http';
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { WebSocket } from 'ws';
 import { expect, it, vi } from 'vitest';
-import { createDeviceLan } from '../src/devices/lan.js';
+import {
+  createDeviceLan,
+  lanPreferencePayload,
+  parseLanPreference,
+  type LanPreference,
+} from '../src/devices/lan.js';
 import { createEncryptedGateway } from '../src/devices/encrypted-gateway.js';
 import { createDevicePairing } from '../src/devices/pairing.js';
 import { createDevicesHttp } from '../src/devices/http.js';
@@ -18,14 +24,14 @@ import type { SavedHost } from '@botharness/host-client/hosts';
 import type { HostCarrier } from '@botharness/host-protocol/carrier';
 
 it('opens only after opt-in, never serves operator HTTP, persists its port and releases it on disable', async () => {
-  let saved: number | undefined;
+  let saved: LanPreference | undefined;
   let closed = 0;
   const log = vi.fn();
   const lan = createDeviceLan({
     log,
     read: async () => saved,
-    write: async (port) => {
-      saved = port;
+    write: async (preference) => {
+      saved = preference;
     },
     gateway: () => ({
       upgrade: (_request, socket) => socket.destroy(),
@@ -41,13 +47,15 @@ it('opens only after opt-in, never serves operator HTTP, persists its port and r
     expect(lan.routes()).toEqual([]);
     const enabled = await lan.enable();
     expect(enabled.ok).toBe(true);
-    expect(saved).toBeGreaterThan(0);
+    const port = lan.status().port;
+    expect(port).toBeGreaterThan(0);
+    expect(saved).toEqual({ enabled: true, port });
     expect(lan.routes()).toEqual([
-      { kind: 'lan', ready: true, url: `http://192.168.1.20:${saved}` },
+      { kind: 'lan', ready: true, url: `http://192.168.1.20:${port}` },
     ]);
     for (const path of ['/', '/api', '/botharness-device/pair', '/botharness-device/channel']) {
       const status = await new Promise<number | undefined>((resolve, reject) => {
-        const req = request({ host: '127.0.0.1', port: saved, path }, (res) => {
+        const req = request({ host: '127.0.0.1', port, path }, (res) => {
           res.resume();
           resolve(res.statusCode);
         });
@@ -57,7 +65,7 @@ it('opens only after opt-in, never serves operator HTTP, persists its port and r
       expect(status).toBe(404);
     }
     expect((await lan.disable()).ok).toBe(true);
-    expect(saved).toBeUndefined();
+    expect(saved).toEqual({ enabled: false, port });
     expect(closed).toBe(1);
     expect(lan.routes()).toEqual([]);
     expect(log.mock.calls.map(([event]) => event)).toEqual([
@@ -95,9 +103,12 @@ it.each([undefined, 'http://127.0.0.1:4100', 'https://desktop.example.ts.net', '
       res.end('private-host-feed');
     });
     await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+    let preference: LanPreference | undefined;
     const lan = createDeviceLan({
-      read: async () => undefined,
-      write: async () => {},
+      read: async () => preference,
+      write: async (next) => {
+        preference = next;
+      },
       addresses: () => ['192.168.1.21', '192.168.1.20'],
       gateway: () =>
         createEncryptedGateway({
@@ -123,6 +134,7 @@ it.each([undefined, 'http://127.0.0.1:4100', 'https://desktop.example.ts.net', '
     const wire: string[] = [];
     let saved: SavedHost | undefined;
     let carrier: HostCarrier | undefined;
+    let activeSocket: WebSocket | undefined;
     const post = (path: string, body: object) =>
       http(
         new Request(`http://localhost/api/botharness/devices/${path}`, {
@@ -148,6 +160,7 @@ it.each([undefined, 'http://127.0.0.1:4100', 'https://desktop.example.ts.net', '
             `ws://127.0.0.1:${lan.status().port}/botharness-device/channel`,
             origin ? { origin } : {},
           );
+          activeSocket = ws;
           ws.on('open', events.open);
           ws.on('message', (data) => {
             wire.push(data.toString());
@@ -195,6 +208,14 @@ it.each([undefined, 'http://127.0.0.1:4100', 'https://desktop.example.ts.net', '
       expect(wire.join('')).not.toContain('private-host-feed');
       expect(wire.join('')).not.toContain('private-phone-input');
       expect(wire.join('')).not.toContain(saved!.credential);
+      const port = lan.status().port;
+      const disconnected = once(activeSocket!, 'close');
+      expect((await post('lan', { action: 'disable' })).status).toBe(200);
+      await disconnected;
+      expect(pairing.admit(`Device ${saved!.credential}`).ok).toBe(true);
+      expect((await post('lan', { action: 'enable', confirm: true })).status).toBe(200);
+      expect(lan.status().port).toBe(port);
+      expect(await (await read()).text()).toBe('private-host-feed');
       const unavailable: HostCarrier = {
         request: raw.request,
         openSocket: (_url, events) => {
@@ -262,24 +283,36 @@ it('refuses unrelated browser origins and ambient credentials before the encrypt
   }
 });
 
-it('restores an opted-in port after restart and fails closed when persistence fails', async () => {
-  let saved: number | undefined;
+it('reuses one port across three off/on cycles and restores the enabled or disabled preference on restart', async () => {
+  let saved: LanPreference | undefined;
   const options = {
     read: async () => saved,
-    write: async (port: number | undefined) => {
-      saved = port;
+    write: async (preference: LanPreference) => {
+      saved = preference;
     },
     gateway: () => ({ upgrade: () => {}, close: () => {} }),
   };
   const first = createDeviceLan(options);
   const second = createDeviceLan(options);
+  const third = createDeviceLan(options);
   try {
     await first.enable();
     const port = first.status().port;
+    expect(port).toBeGreaterThan(0);
+    for (let cycle = 0; cycle < 3; cycle++) {
+      expect(await first.disable()).toEqual({ ok: true, status: { state: 'off' } });
+      expect(saved).toEqual({ enabled: false, port });
+      expect(await first.enable()).toEqual({ ok: true, status: { state: 'listening', port } });
+    }
     await first.close();
     await second.start();
     expect(second.status()).toEqual({ state: 'listening', port });
     await second.disable();
+    await second.close();
+    expect(await third.start()).toEqual({ ok: true, status: { state: 'off' } });
+    expect(third.routes()).toEqual([]);
+    expect(await third.enable()).toEqual({ ok: true, status: { state: 'listening', port } });
+    await third.disable();
     const log = vi.fn();
     const failed = createDeviceLan({
       ...options,
@@ -291,6 +324,7 @@ it('restores an opted-in port after restart and fails closed when persistence fa
     try {
       expect(await failed.enable()).toEqual({ ok: false, code: 'lan-storage-unavailable' });
       expect(failed.status().state).toBe('off');
+      expect(saved).toEqual({ enabled: false, port });
       expect(log).toHaveBeenCalledWith({
         initiator: 'operator',
         phase: 'enable',
@@ -303,5 +337,80 @@ it('restores an opted-in port after restart and fails closed when persistence fa
   } finally {
     await first.close();
     await second.close();
+    await third.close();
   }
+});
+
+it('keeps a busy saved port unless the owner explicitly allows a different one', async () => {
+  const blocker = createServer();
+  await new Promise<void>((resolve) => blocker.listen(0, '0.0.0.0', resolve));
+  const port = (blocker.address() as AddressInfo).port;
+  let saved: LanPreference = { enabled: false, port };
+  const lan = createDeviceLan({
+    read: async () => saved,
+    write: async (preference) => {
+      saved = preference;
+    },
+    gateway: () => ({ upgrade: () => {}, close: () => {} }),
+  });
+  try {
+    expect(await lan.enable()).toEqual({ ok: false, code: 'lan-port-in-use' });
+    expect(lan.routes()).toEqual([]);
+    expect(saved).toEqual({ enabled: false, port });
+    const result = await lan.enable({ allowNewPort: true });
+    expect(result).toMatchObject({ ok: true, status: { state: 'listening' } });
+    expect(saved).toEqual({ enabled: true, port: lan.status().port });
+    expect(saved.port).not.toBe(port);
+    await lan.disable();
+    expect(saved).toEqual({ enabled: false, port: result.ok && result.status.port });
+  } finally {
+    await lan.close();
+    await new Promise<void>((resolve) => blocker.close(() => resolve()));
+  }
+});
+
+it('retries the original port after it becomes free and preserves it on other startup failures', async () => {
+  const blocker = createServer();
+  await new Promise<void>((resolve) => blocker.listen(0, '0.0.0.0', resolve));
+  const port = (blocker.address() as AddressInfo).port;
+  let saved: LanPreference = { enabled: true, port };
+  const start = vi.fn(async (): Promise<void> => {
+    throw Object.assign(new Error('collaboration unavailable'), { code: 'EADDRINUSE' });
+  });
+  const lan = createDeviceLan({
+    read: async () => saved,
+    write: async (preference) => {
+      saved = preference;
+    },
+    gateway: () => ({ upgrade: () => {}, close: () => {} }),
+    collaboration: () => ({ start, handle: async () => {}, close: () => {} }),
+  });
+  try {
+    expect(await lan.start()).toEqual({ ok: false, code: 'lan-port-in-use' });
+    await lan.disable();
+    expect(saved).toEqual({ enabled: false, port });
+    await new Promise<void>((resolve) => blocker.close(() => resolve()));
+    expect(await lan.enable({ allowNewPort: true })).toEqual({
+      ok: false,
+      code: 'lan-listen-failed',
+    });
+    expect(start).toHaveBeenCalledExactlyOnceWith(port);
+    expect(saved).toEqual({ enabled: false, port });
+    start.mockResolvedValueOnce(undefined);
+    expect(await lan.enable()).toEqual({ ok: true, status: { state: 'listening', port } });
+  } finally {
+    await lan.close();
+    if (blocker.listening) await new Promise<void>((resolve) => blocker.close(() => resolve()));
+  }
+});
+
+it('reads legacy payloads and only writes port for a preference that legacy Hosts may enable', () => {
+  const port = 2942;
+  expect(parseLanPreference(undefined)).toBeUndefined();
+  expect(parseLanPreference({ port })).toEqual({ enabled: true, port });
+  expect(lanPreferencePayload({ enabled: true, port })).toEqual({ port });
+  const off = lanPreferencePayload({ enabled: false, port });
+  expect(off).toEqual({ lastPort: port });
+  expect(off).not.toHaveProperty('port');
+  expect(parseLanPreference(off)).toEqual({ enabled: false, port });
 });

@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { createTempRoot } from './helpers.js';
+import { serializeSavedHost as serializeMain } from '../../host-client/test/fixtures/saved-host-main';
 const paired = vi.hoisted(() => vi.fn());
 const ownerSignIn = vi.hoisted(() => vi.fn());
 vi.mock('@botharness/host-client/pairing', () => ({ pairHost: paired, revokePairing: vi.fn() }));
@@ -22,9 +23,22 @@ it('writes Owner sign-in credentials to a private file and emits only connection
   ).rejects.toMatchObject({ code: 'confirm-required' });
   expect(readStdin).not.toHaveBeenCalled();
 
+  const host = {
+    hostId: 'studio',
+    hostName: 'Studio',
+    deviceId: 'device',
+    credential: 'private-grant',
+    routes: [args[0]!],
+    encryption: {
+      protocol: 'connect-noise-xk-v1' as const,
+      hostKey: 'a'.repeat(64),
+      deviceKey: 'b'.repeat(64),
+      required: true as const,
+    },
+  };
   ownerSignIn.mockResolvedValueOnce({
     ok: true,
-    value: { hostId: 'studio', deviceId: 'device', credential: 'private-grant', routes: [args[0]] },
+    value: host,
   });
   const result = await runDeviceClientCommand(
     'device-owner-sign-in',
@@ -42,7 +56,7 @@ it('writes Owner sign-in credentials to a private file and emits only connection
     encrypted: true,
     pairing: { path: out },
   });
-  expect(JSON.parse(readFileSync(out, 'utf8'))).toMatchObject({ credential: 'private-grant' });
+  expect(JSON.parse(readFileSync(out, 'utf8'))).toStrictEqual(serializeMain(host));
 });
 
 it('requires trusted-file confirmation and never returns saved device secrets on stdout', async () => {

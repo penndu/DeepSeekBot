@@ -25,7 +25,7 @@ import {
 import { CONNECT_CHANNEL_PATH } from '@botharness/host-protocol/noise/channel';
 import type { Context } from '@deepseek-ai/cordis';
 import { credentialKey, type CredentialProvider } from '@deepseek-ai/dsh-credentials';
-import { createDeviceLan } from '../../devices/lan.js';
+import { createDeviceLan, lanPreferencePayload, parseLanPreference } from '../../devices/lan.js';
 import { hostname, platform } from 'node:os';
 import { createTailnetBotBridge } from '../../devices/bot-tailnet-bridge.js';
 import { createBotNetworkRoutes } from '../../devices/bot-network-routes.js';
@@ -408,21 +408,15 @@ export function mountDevicePairing(
         const credentials = options.credentials?.();
         if (!credentials) throw new Error('lan-storage-unavailable');
         const record = await credentials.readRecord(lanKey);
-        if (record?.kind !== 'grant') return undefined;
-        if (!record.payload || typeof record.payload !== 'object' || !('port' in record.payload))
-          return undefined;
-        const port = record.payload.port;
-        return typeof port === 'number' ? port : undefined;
+        return record?.kind === 'grant' ? parseLanPreference(record.payload) : undefined;
       },
-      write: async (port) => {
+      write: async (preference) => {
         const credentials = options.credentials?.();
         if (!credentials) throw new Error('lan-storage-unavailable');
-        if (port === undefined) await credentials.deleteRecord(lanKey);
-        else
-          await credentials.modifyRecord(lanKey, async () => ({
-            kind: 'grant',
-            payload: { port },
-          }));
+        await credentials.modifyRecord(lanKey, async () => ({
+          kind: 'grant',
+          payload: lanPreferencePayload(preference),
+        }));
       },
       gateway: () =>
         createEncryptedGateway({

@@ -68,6 +68,7 @@ export interface ConnectorRequestPreview {
   service: string;
   name: string;
   access: ConnectorAccess;
+  accessBySignIn?: true;
   reason: string;
   account?: { accountId: string; label: string; identity?: string; holder: 'shared' | 'bot' };
 }
@@ -739,6 +740,9 @@ export class ConnectorService {
       service,
       name: this.appName(service),
       access: account?.provider === 'mcp' ? (account.access ?? asked) : asked,
+      ...(account?.provider === 'mcp' && (account.status !== 'active' || account.access !== 'write')
+        ? { accessBySignIn: true as const }
+        : {}),
       reason,
       ...(account === undefined
         ? {}

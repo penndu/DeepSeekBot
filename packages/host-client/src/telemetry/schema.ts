@@ -18,6 +18,7 @@ export type PairingReason =
   | 'already-paired'
   | 'none'
   | 'host-key-required'
+  | 'local-tunnel-route-required'
   | 'host-key-changed'
   | 'host-key-confirmation-required'
   | 'channel-authentication-failed'
@@ -281,6 +282,7 @@ export const MOBILE_EVENT_FIELDS: Record<
       'lan-permission-denied',
       'none',
       'host-key-required',
+      'local-tunnel-route-required',
       'host-key-changed',
       'host-key-confirmation-required',
       'already-paired',

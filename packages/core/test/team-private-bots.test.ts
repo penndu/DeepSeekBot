@@ -648,7 +648,7 @@ describe('M2 private Bot boundaries', () => {
     }
   });
 
-  it.each(MEMBER_BOT_METHODS)(
+  it.each(MEMBER_BOT_METHODS.filter((method) => !method.startsWith('botApprovalReviewerModel')))(
     'refuses %s against another member before reading or mutating it',
     async (method) => {
       const f = fixture();

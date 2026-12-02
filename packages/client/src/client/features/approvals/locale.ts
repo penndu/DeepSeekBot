@@ -293,12 +293,6 @@ export const zh = {
   'approval.externalCreator':
     'Lark 创建人：{actor}。每次调用前都会确认对方仍获批准、仍能批准和保存规则；失效后不会自动恢复。',
   'approval.ruleDetails': '查看适用范围',
-  'autoApproval.reviewerModel.title': '审批员模型',
-  'autoApproval.reviewerModel.description': '替你回答工具审批的模型，默认跟随每个 Bot。',
-  'autoApproval.reviewerModel.followBot': '跟随每个 Bot',
-  'autoApproval.reviewerModel.missing': '{model}（不可用）',
-  'autoApproval.reviewerModel.unavailable':
-    '这个模型现在不可用，所有审批都会改发卡片给你，不会换用别的模型。',
   'autoApproval.title': '自动审批模板',
   'autoApproval.off': '关闭',
   'autoApproval.none': '无自动审批',
@@ -773,13 +767,6 @@ export const en = {
   'approval.externalCreator':
     'Lark creator: {actor}. Before each call we check they’re still approved and can still approve and save rules; once disabled, the rule doesn’t come back on its own.',
   'approval.ruleDetails': 'View scope',
-  'autoApproval.reviewerModel.title': 'Reviewer model',
-  'autoApproval.reviewerModel.description':
-    "Answers tool approvals for you. Follows each Bot's model by default.",
-  'autoApproval.reviewerModel.followBot': 'Follow each Bot',
-  'autoApproval.reviewerModel.missing': '{model} (unavailable)',
-  'autoApproval.reviewerModel.unavailable':
-    'This model is unavailable now, so every approval goes to you as a card. No other model is used instead.',
   'autoApproval.title': 'Auto approval template',
   'autoApproval.off': 'Off',
   'autoApproval.none': 'No auto approval',

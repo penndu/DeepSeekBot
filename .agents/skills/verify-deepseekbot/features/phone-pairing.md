@@ -5,7 +5,9 @@
 - `apps/mobile/app/pair/{_layout,index,team,tailscale}.tsx`
 - `apps/mobile/src/ui/shell/pair-scanner.tsx`
 - `packages/host-client/src/connect-input.ts`
+- `packages/host-client/src/{hosts,pairing}.ts`
 - `apps/mobile/src/host/{host-session,native-carrier}.ts`
+- `apps/mobile/src/host/saved-host.ts`
 - `apps/mobile/app/member-pairing.tsx`
 - `apps/mobile/src/host/{account-pairing,pairing-image}.ts`
 - `apps/mobile/src/ui/pairing-failure.ts`
@@ -18,6 +20,14 @@
 - `deploy/private-relay/edge.go`
 - `packages/core/src/devices/private-relay.ts`
 - `deploy/private-relay/conformance.mjs`
+
+## Save a LAN route on a private pairing (#6002)
+
+Use the assigned iPhone and Android QA lanes with a task-owned Host. Start with LAN unavailable on the phone. On the Host, open **Connections & devices**, generate a private-route code, and pair the phone. Compare the fingerprint, approve the device, and open the Host Feed. Record the approved device ID privately from Devices or `deepseekbot devices`.
+
+Join the Host's Wi-Fi and enable the Host's **Same Wi-Fi** route. From the phone's Environment picker, choose **Add computer** and scan a fresh LAN code for that same Host. Check for one Environment row and the original approved device ID. Force-quit the app on iPhone or force-stop on Android, relaunch on Wi-Fi, and open the same Host Feed. In connection details, test each saved route. Switch to cellular with Wi-Fi disabled, relaunch, and verify the private route reads a fresh Feed event with the same approved device ID. Return to Wi-Fi and verify the LAN route still works. Clear any manual route pin before testing automatic failover.
+
+For recovery, reproduce with a previously affected build on a disposable pairing. Upgrade in place before any unrelated save can remove the old record. The pairing and device ID must survive the first relaunch without approval. If all saved addresses are unusable, the Environment remains visible offline, and a fresh LAN code for the same Host restores access. Keep iPhone and Android evidence separate and redact QR payloads and credentials.
 
 ## Private relay revocation
 
@@ -113,6 +123,8 @@ Use the existing pairing → fingerprint comparison → exact-device approval �
 6. Qualify actual LAN and actual Tailscale separately through the same approval/content flow. Preserve existing service mappings, pairings and phone data. Revoke only task-owned test devices and restore task-owned network changes. An expired code shows **New code**; a failed LAN enable remains retryable, and a listener without a local address explains how to recover.
 
 ## Encrypted LAN (#2599)
+
+In a disposable Host Profile, enable and disable LAN three times through `device-lan` and compare the returned ports. Restart once while enabled and once while off. While off, occupy the saved port with a task-owned listener. In Connections → Same Wi-Fi and in the LAN management card, enable and check that the port-in-use message explains the phone route update before offering **Use a different port**. Retry after freeing the port, and repeat with explicit replacement while it is still occupied. Exercise `device-lan enable --confirm --allow-new-port` against the same Host. Close every owned listener and confirm that disabling LAN closes a currently paired phone connection while retaining its grant.
 
 Reserve the native QA lane before starting a Host, build or device. New native builds are required for `LanChannel`; record iOS and Android separately.
 

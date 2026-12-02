@@ -608,7 +608,7 @@ deepseekbot failure-alerts-test <bot-id>
 deepseekbot failure-alerts-retry <bot-id> --delivery <delivery-id>
 ```
 
-`groupInteractions` 决定 Bot 的提问或执行审批发到哪里：适用于提问或审批的这一轮正在处理来自同一账号 IM 群（飞书、Slack 或 Discord）的消息时。未设置时，提问作为该群里的回复发出，审批发到选定的管理 DM，并写明来自哪个群；`true` 时两者都发到群里；`false` 时两者都发到管理 DM。在群里，任何持有已批准管理配对且具备相应权限的人都能回答或审批。Binding 自己的值优先于平台默认值。`messaging-group-interactions` 为单个 Binding 设置（`--enabled`、`--disabled`），`--inherit` 恢复跟随平台默认值；`messaging-defaults-set` 接受 `true`、`false`，或用 `null` 恢复为未设置；保存时省略该字段会保留原值。`messaging-defaults`、`messaging-grants` 和两个设置命令会输出 `groupPlacement`：提问和审批现在发到哪里，以及该值来自 Binding、平台默认值还是内置默认值。更改只影响新的请求：已发到群里的请求仍按当前权限在该群处理，因此关闭后会在那里被拒绝。群卡片不提供保存精确规则（[#5244](https://github.com/BotHarness/DeepSeekBot/issues/5244)、[#5236](https://github.com/BotHarness/DeepSeekBot/issues/5236)）。
+`groupInteractions` 决定 Bot 的提问或执行审批发到哪里：适用于提问或审批的这一轮正在处理来自同一账号 IM 群（飞书、Slack 或 Discord）的消息时。未设置时，提问作为该群里的回复发出，审批发到选定的管理 DM，并写明来自哪个群；`true` 时两者都发到群里；`false` 时两者都发到管理 DM。在群里，任何持有已批准管理配对且具备相应权限的人都能回答或审批。Binding 自己的值优先于平台默认值。`messaging-group-interactions` 为单个 Binding 设置（`--enabled`、`--disabled`），`--inherit` 恢复跟随平台默认值；`messaging-defaults-set` 接受 `true`、`false`，或用 `null` 恢复为未设置；保存时省略该字段会保留原值。`messaging-defaults`、`messaging-grants` 和两个设置命令会输出 `groupPlacement`：提问和审批现在发到哪里，以及该值来自 Binding、平台默认值还是内置默认值。更改只影响新的请求：已发到群里的请求仍按当前权限在该群处理。明确关闭（`--disabled` 或 `false`）后，已在群里的提问或审批不能在该群处理：会一直待处理，直到更改该设置、在 Web 客户端处理，或过期。群卡片不提供保存精确规则（[#5244](https://github.com/BotHarness/DeepSeekBot/issues/5244)、[#5236](https://github.com/BotHarness/DeepSeekBot/issues/5236)）。
 
 对于已核验的微信私聊连接器，update JSON 支持独立的 `dmMirror` 与 `dmForward` 布尔值，两者默认均为 `false`。先读取 `channel-bridges`，再携带当前 Grant／route revision 提交设置。同一 Binding 与会话的入口共享偏好；离线时仍可关闭，关闭停止未提交操作，不清除历史、不撤销正常回复权限。转发需要同一账户中已有的主动发送目标。例如，在其他字段不变的 update payload 中加入 `"dmMirror":true,"dmForward":false`，即可只开启本地镜像。
 
@@ -732,7 +732,7 @@ deepseekbot session-send <native-session-id> [--] <text>
 deepseekbot session-model --session <native-session-id> [--set <Model-Choice-JSON> | --clear]
 ```
 
-这些命令通过已认证的在线 Host 执行。`session-list` 默认按最近的 Human 消息时间降序列出根会话。用 `--sort created` 按创建时间降序排列，或用 `--sort last-activity` 按最近活动排序。`--search` 匹配会话标题和 Human 发送的消息，可与 `--source native` 或 `--source bot:<slug>` 组合。默认来源为 `all`。列表包含来源、已有标题、文件夹名称、运行状态、`lastPromptAt` 和 `updatedAt`。传 `--limit` 时只返回一页和 `nextCursor`，把它作为 `--cursor` 传入即可读取下一页。`session-list-changes` 不带 `--since` 时返回当前变更游标（`reset: true`）。带上之前游标中的 `--since` 和 `--epoch` 时，返回变化的行、被删除会话的 ID 和新游标；如果 Host 已重启或变更记录已不包含该游标，则返回 `reset: true`，此时需重新读取完整列表。Host Owner 可以查看原生会话。团队成员可以查看自己的 Bot 会话，仍受现有会话隐私规则约束。读取原生会话、查看实时输出、发送消息和选择模型均需要 Host Owner 权限。DSH 接收原生会话消息后，命令返回 `requestId`。操作 Bot 会话时仍需传入 Bot ID。原生会话可选择 API 模型，`--clear` 恢复会话的原始模型。
+这些命令通过已认证的在线 Host 执行。`session-list` 默认按最近的 Human 消息时间降序列出根会话。用 `--sort created` 按创建时间降序排列，或用 `--sort last-activity` 按最近活动排序。`--search` 匹配会话标题和 Human 发送的消息，可与 `--source native` 或 `--source bot:<slug>` 组合。默认来源为 `all`。列表包含来源、已有标题、文件夹名称、运行状态、`lastPromptAt` 和 `updatedAt`。传 `--limit` 时只返回一页和 `nextCursor`，把它作为 `--cursor` 传入即可读取下一页。`session-list-changes` 不带 `--since` 时返回当前变更游标（`reset: true`）。带上之前游标中的 `--since` 和 `--epoch` 时，返回变化的行、被删除会话的 ID 和新游标；如果 Host 已重启、变更记录已不包含该游标，或团队成员可见的 Bot 会话范围有变化（Bot 转给或转出该成员，或其他 Human 的私信让这个 Bot 的会话对其变为私密），则返回 `reset: true`，此时需重新读取完整列表。Host Owner 可以查看原生会话。团队成员可以查看自己的 Bot 会话，仍受现有会话隐私规则约束。读取原生会话、查看实时输出、发送消息和选择模型均需要 Host Owner 权限。DSH 接收原生会话消息后，命令返回 `requestId`。操作 Bot 会话时仍需传入 Bot ID。原生会话可选择 API 模型，`--clear` 恢复会话的原始模型。
 
 Host Owner 可以从 `session-transcript` 和 `session-live` 的 `pendingInput` 读取原生审批和提问卡片。原生审批带有 `preview`，即待执行工具调用的主要参数（`bash` 时为命令），与 DSH 的 `reason` 并列；`activity --source all` 中的 `nativeSession.request` 是同一张卡片。用相应命令回答，并传入卡片的 `requestId`。回答提问时，通过 stdin 提交 JSON，例如 `{"answers":[{"id":"format","selected":["Compact"]}]}`，每个问题对应一项。自由文本答案使用 `"selected":[]` 和 `custom` 字符串。使用空的 `selected` 并省略 `custom` 可跳过单个问题。已结束的请求返回 `session-input-not-pending`。
 
@@ -1145,7 +1145,18 @@ deepseekbot approval-reviewer-model-set deepseek/<model> [--effort <effort>]
 deepseekbot approval-reviewer-model-set bot
 ```
 
-两个命令都返回 `{follows, model}`：`follows` 为 `bot`（跟随每个 Bot 自己的模型，`model` 为 `null`）、`model`（所有审批都用指定模型）或 `invalid`（设置文件读不出来）。指定模型时还会返回 `available`，为 `false` 时附带 `unavailableReason`。不在模型目录里、或服务商没有可用密钥的模型仍会保存，但之后每次审批都会改发普通的人类审批卡片，并在 `logs.db` 里写入 `fallback=model-unavailable` 和原因；审批员绝不会自己换用别的模型。`logs.db` 里每条 `approval-review` 记录都写明这次用的 `model` 和 `reviewSession`。Bot 在自己的 Shell 里运行 `approval-reviewer-model-set` 时，这次调用需要人类决定，或在独立管理范围中显式保存的授权规则；模型审批员不能代答。拒绝时带错误码：`usage`（没有 `<provider>/<model>`，或对 `bot` 加了 `--effort`）和 `invalid-input`。
+Host 命令要求 Owner 身份或 `approvals.reviewer` 权限。返回 `{ follows, model, available?, unavailableReason? }`。当 Host 选择的模型不可用时，审批回到人类确认卡片。
+
+有同一权限且能管理目标 Bot 的人类，也可以使用以下命令。
+
+```sh
+deepseekbot bot-approval-reviewer-model <bot>
+deepseekbot bot-approval-reviewer-model-set <bot> <provider>/<model> [--effort <effort>]
+deepseekbot bot-approval-reviewer-model-set <bot> bot
+deepseekbot bot-approval-reviewer-model-reset <bot>
+```
+
+Bot 命令返回 `{ override, effective }`。覆盖项可为模型路由、代表 Bot 自身模型的 `"bot"`，或代表跟随 Host 的 `null`。生效值的 `source` 为 `host` 或 `bot`。覆盖项不可用时回退到 Host 设置。转移 Bot 时清除覆盖项。Bot Shell 发起的写入需要人类决定，或人类显式保存的管理授权规则。
 
 ### 配装（Loadout）
 
@@ -1209,7 +1220,7 @@ deepseekbot settings-catalog [--as <member>] [--client-id <id>]
 deepseekbot bot-overrides approvals|prompts|voice|connectors|loadouts
 ```
 
-返回 `{section, bots: [{slug, displayName}]}`：你自己的 Bot 中没有跟随 Host 默认值的那些，与 Host 设置页的「单独设置的 Bot」是同一份列表，不会出现其他人的 Bot。`approvals` 包含明确关闭的 Bot；应用连接没有 Host 默认值，`connectors` 列出有长期授权的 Bot。仅 Host Owner 可用，`loadouts` 也接受有 `models.configure` 的成员。其他调用者得到 `permission-required`，未知分区得到 `invalid-input`。单个 Bot 的值用 `approval-template list --bot`、`bot-prompt`、`voice-providers`、`bot-connectors` 或 `loadouts <bot-id>` 读取。
+返回 `{section, bots: [{slug, displayName}]}`：你自己的 Bot 中没有跟随 Host 默认值的那些，与 Host 设置页的「单独设置的 Bot」是同一份列表，不会出现其他人的 Bot。`approvals` 包含明确关闭的 Bot 和单独设了审批模型的 Bot；应用连接没有 Host 默认值，`connectors` 列出有长期授权的 Bot。仅 Host Owner 可用，`loadouts` 也接受有 `models.configure` 的成员。其他调用者得到 `permission-required`，未知分区得到 `invalid-input`。单个 Bot 的值用 `approval-template list --bot`、`bot-prompt`、`voice-providers`、`bot-connectors` 或 `loadouts <bot-id>` 读取。
 
 ### 局域网 Bot 协作
 
@@ -1226,7 +1237,9 @@ deepseekbot bot-overrides approvals|prompts|voice|connectors|loadouts
 无需模型的设备侧验收使用 `device-pair --link-file <可信私有链接文件> --out <新私有配对.json> --confirm`，执行与手机相同的加密注册。等待批准时，配对进程向标准错误输出一条 `device-key-confirmation-required` JSON 状态，只包含本端公钥指纹。在另一个 CLI 进程将其与 `devices.pendingKeys[].fingerprint` 完整逐位比较，再用 `device-approve-key` 批准该条目的准确公钥；不得只按设备名或列表位置批准。最终标准输出只有 Host/设备 ID 和输出路径，密钥及凭据只写入新私有文件。之后用 `device-probe --device-file <私有配对.json>` 通过手机连接模块读取真实 Host Feed，只报告路由类型与列表数量，不发送 DM，也不需要模型。配对链接和凭据不得放入命令参数。
 `device-account-pair --account-file <私有账号会话.json> --host-id <Connect注册ID> --out <新私有配对.json> --confirm` 复用手机的账号授权、客户端 HTTPS 身份读取和加密配对，无需指纹确认。会话文件是 Connect 会话的私有副本（`clientId`、`subject`、`refreshToken`、可选 `sessionId`），刷新只更新该文件；不要与运行中的客户端共用，token 不得放在参数中。默认使用官方 Relay，`DEEPSEEKBOT_CONNECT_RELAY` 可指定隔离测试服务。服务端观察到的离线状态不会阻止尝试；随后用 `device-probe` 验证真实 Host Feed 读取。
 
-`deepseekbot device-lan enable --confirm` 开启受限的加密入口。`device-lan disable` 关闭 LAN 连接并移除启用记录，不撤销设备，也不关闭 Connect。两者只返回一个 JSON 状态（`off` 或带端口的 `listening`）。`devices` 增加 `lan` 状态和可用路由。拒绝码包括 `confirm-required`、`lan-action-invalid`、`lan-listen-failed`、`lan-storage-unavailable`。LAN 默认关闭；启用后端口在普通 Host 重启时保留。
+`deepseekbot device-lan enable --confirm` 开启受限的加密入口。`device-lan disable` 断开局域网连接，并保留端口供下次开启使用。设备授权和 Connect 继续有效。两条命令各返回一个 JSON 状态（`off` 或带端口的 `listening`）。`devices` 显示 `lan` 状态和可用线路。局域网默认关闭，Host 重启后会保留开关状态和上次使用的端口。
+
+如果开启时返回 `lan-port-in-use`，可以释放原端口后重试，也可以运行 `device-lan enable --confirm --allow-new-port`，允许在原端口仍被占用时换用其他端口。端口变更后，需要在手机上更新线路。其他拒绝码包括 `confirm-required`、`lan-action-invalid`、`lan-listen-failed` 和 `lan-storage-unavailable`。
 
 继续使用现有配对命令 `device-offer --out <新私有文件>` 和 `device-approve-key --confirm -- <receipt> <公钥>`。已安装的 App 扫描可信 Host 上显示的二维码，然后等待电脑批准准确的手机公钥。公钥可作为参数；链接和凭据只放在受保护文件中。原生构建与网络要求见 [LAN 协议](architecture/lan-phone-v1.md)。
 
@@ -1485,7 +1498,7 @@ printf '%s\n' '{"members":[{"kind":"engine","engine":"codex","model":"gpt-5.4","
 
 DSH Subagent 从已授权组内的第一个可用 DSH 成员启动。`list_bot_subagent_models` 在 `groups` 中列出这些成员，`bot_subagent` 和 `bot_subagent_fork` 接受组 ID。Subagent 在运行期间保留选中的路由。
 
-在线模式下，`home-model-set`、路由组和模型预设的写入、`loadouts` / `loadout-default-set` / `loadout-template-save` / `loadout-template-delete` 以及 `idle-compaction` / `idle-compaction-set` / `compaction-threshold-set` 均由 Host 校验 `models.configure`；`messaging-defaults` / `messaging-defaults-set` 校验 `team.settings`。`host-preferences`、`host-preferences-set`、`settings-set botharness-client`、`approval-reviewer-model` 和 `approval-reviewer-model-set` 仍只有 Owner 能用。内置 Admin 默认拥有此权限。`model-presets --include-usage` 返回使用数量以及调用者可见的 Bot 名称。删除时请提供列表中的预设版本和 `--confirm`。使用该预设的 Bot 改用默认预设，单独设置的位置保留。应用预设仍遵循既有 Bot 管理和模型使用权限。
+在线模式下，`home-model-set`、路由组和模型预设的写入、`loadouts` / `loadout-default-set` / `loadout-template-save` / `loadout-template-delete` 以及 `idle-compaction` / `idle-compaction-set` / `compaction-threshold-set` 均由 Host 校验 `models.configure`；`messaging-defaults` / `messaging-defaults-set` 校验 `team.settings`。内置 Admin 默认拥有这两项权限。`host-preferences`、`host-preferences-set` 和 `settings-set botharness-client` 仍只有 Owner 能用。审批员模型命令需要 `approvals.reviewer` 权限，只有 Owner 能授予，内置 Admin 不能拥有。`model-presets --include-usage` 返回使用数量以及调用者可见的 Bot 名称。删除时请提供列表中的预设版本和 `--confirm`。使用该预设的 Bot 改用默认预设，单独设置的位置保留。应用预设仍遵循既有 Bot 管理和模型使用权限。
 
 用 `deepseekbot model-default` 查看置顶的「默认」预设。升级前对旧 Host 运行 `deepseekbot model-default --migration-dry-run`，可预览迁移且不会写入。升级后返回 `already-migrated`。迁移仅执行一次，回退需恢复升级前的 Profile 备份。
 

@@ -26,14 +26,36 @@ const SLACK_ID = /^[CDGUW][A-Z0-9]{7,}$/u;
 
 const scalar = (value: unknown): boolean =>
   typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
-const off = (value: unknown): boolean => value === false;
+const only =
+  (expected: unknown) =>
+  (value: unknown): boolean =>
+    value === expected;
+const off = only(false);
+const replyId = (value: unknown): boolean =>
+  typeof value === 'number' || (typeof value === 'string' && value.trim() !== '');
 
 const REPLY_KEYS: ReadonlySet<string> = new Set(['message_id', 'fail_if_not_exists']);
 const reply = (value: unknown): boolean =>
   typeof value === 'object' &&
   value !== null &&
+  'message_id' in value &&
+  replyId(value.message_id) &&
   Object.entries(value).every(([name, part]) => REPLY_KEYS.has(name) && scalar(part));
-const mentions = (value: unknown): boolean => typeof value === 'object';
+
+const ids = (value: unknown): boolean =>
+  Array.isArray(value) && value.every((id) => typeof id === 'string' || typeof id === 'number');
+const MENTION_KEYS: ScenePlain = {
+  parse: ids,
+  roles: ids,
+  users: ids,
+  replied_user: (value) => typeof value === 'boolean',
+};
+const mentions = (value: unknown): boolean =>
+  typeof value === 'object' &&
+  value !== null &&
+  Object.entries(value).every(
+    ([name, part]) => Object.hasOwn(MENTION_KEYS, name) && MENTION_KEYS[name]!(part),
+  );
 
 const EVENT_FACTS = {
   calendar_id: 'calendar',
@@ -55,10 +77,14 @@ const EVENT_PLAIN = {
   send_updates: scalar,
   transparency: scalar,
   create_meeting_room: scalar,
+  visibility: only('default'),
+  eventType: only('default'),
+  exclude_organizer: off,
+  guestsCanModify: off,
   'attendees.optional': scalar,
 };
 const SLACK_PLAIN = {
-  thread_ts: scalar,
+  thread_ts: replyId,
   unfurl_links: scalar,
   unfurl_media: scalar,
   reply_broadcast: off,
@@ -122,7 +148,7 @@ export const SCENES: Readonly<Record<string, EventSpec | ChatSpec>> = {
     text: ['text'],
     reply: 'reply_to_message_id',
     plain: {
-      reply_to_message_id: scalar,
+      reply_to_message_id: replyId,
       parse_mode: scalar,
       disable_notification: scalar,
       disable_web_page_preview: scalar,

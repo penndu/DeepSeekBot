@@ -26,7 +26,6 @@ import { SettingsRow, SettingsSection } from '../ds/settings-row.js';
 import { space } from '../ds/tobs.stylex.js';
 import { Tooltip } from '../ds/tooltip.js';
 import type { BotHarnessTranslate } from '../locale.js';
-import { observeHumanAttention } from '../messaging-defaults-live.js';
 import { useMountedResource } from '../mounted-resource.js';
 import { loadTeamMode } from '../team-bridge.js';
 import { BotContactsTab } from './bot-contacts-tab.js';
@@ -55,7 +54,7 @@ import {
   type PendingPairingRequest,
 } from './pairing-request-model.js';
 import { openTeamWorkbenchSection, type TeamSectionFocus } from './section-request.js';
-import { followRosterRead } from './roster-read.js';
+import { followAttention, followRosterRead } from './roster-read.js';
 import { canManageContacts, type TeamSectionId } from './sections.js';
 
 export const BOT_CONTACTS_PANEL = 'botharness-bot-contacts';
@@ -251,7 +250,7 @@ function ExternalContactsPane({
       });
     };
     read();
-    const stop = observeHumanAttention(read);
+    const stop = followAttention(call, read);
     return () => {
       stop();
       current?.abort();
@@ -650,7 +649,7 @@ export function registerBotContactsPanel(
     release?.();
     release = undefined;
   };
-  const stop = followRosterRead((signal) => {
+  const stop = followRosterRead(call, (signal) => {
     loadTeamMode(call, signal).then(
       (view) => {
         if (signal.aborted) return;

@@ -458,9 +458,11 @@ function Call({ label, onPress }: { label: string; onPress(): void }) {
 
 export function ConnectorMail({
   view,
+  surface,
   onShowCall,
 }: {
   view: ConnectorMailView;
+  surface?: string;
   onShowCall?(): void;
 }) {
   const t = useStrings();
@@ -560,7 +562,12 @@ export function ConnectorMail({
         </Text>
       ) : (
         mail.bodies.map((body, index) => (
-          <Message key={index} body={body} {...(onShowCall === undefined ? {} : { onShowCall })} />
+          <Message
+            key={index}
+            body={body}
+            {...(surface === undefined ? {} : { surface })}
+            {...(onShowCall === undefined ? {} : { onShowCall })}
+          />
         ))
       )}
       {attachments === undefined ? null : (

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { fakeBotDetail } from '../../host-client/test/fake-host.js';
+import { fakeTeamMode } from '../../host-client/test/reader-fixtures.js';
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
@@ -8,6 +9,7 @@ import {
 } from '../../core/src/workspaces/approval-template-guidance.js';
 import type { BridgeCall } from '../src/client/bridge.js';
 import { zhTranslate as t } from '../src/client/locale.js';
+import { refreshTeamMode } from '../src/client/team-state.js';
 import { createStore } from '../src/client/store.js';
 import {
   customTemplate,
@@ -661,3 +663,16 @@ it.each([false, true])(
     expect(writes).toBe(1);
   },
 );
+
+it('shows a member with the reviewer permission no template library', async () => {
+  const call: BridgeCall = async (endpoint) =>
+    endpoint === 'teamMode'
+      ? {
+          ok: true,
+          value: fakeTeamMode({ kind: 'member', permissions: ['approvals.reviewer'] }),
+        }
+      : { ok: true, value: { templates, globalDefault: 'cautious' } };
+  await refreshTeamMode(call);
+  await render(call);
+  expect(host.textContent).toBe('');
+});

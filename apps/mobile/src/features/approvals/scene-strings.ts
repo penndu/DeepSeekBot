@@ -9,6 +9,7 @@ export const en = {
     allDay: 'All day',
     exclusive: (date: string) => `${date} (not included)`,
     early: 'Ends before it starts',
+    none: 'The end date is not included, so this covers no day',
     local: (time: string) => `Your time: ${time}`,
     issue: {
       date: 'Not readable as a date, so the source is shown.',
@@ -82,6 +83,7 @@ export const zh: typeof en = {
     allDay: '全天',
     exclusive: (date: string) => `${date}（不含当天）`,
     early: '结束早于开始',
+    none: '不含结束当天，这段时间没有一天',
     local: (time: string) => `你的时间：${time}`,
     issue: {
       date: '无法读成日期，显示原文。',

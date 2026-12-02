@@ -1,3 +1,5 @@
+import { PrivateAudit } from './audit.js';
+import { resetTransferredReviewerOverrides } from '../workspaces/approval-reviewer-settings.js';
 import { z } from 'zod';
 import type { DatabaseSync } from 'node:sqlite';
 import { privateChannelRecipients } from './private-content.js';
@@ -293,6 +295,13 @@ export async function transfer(
       humanId,
       humanId,
       transferredBots,
+    );
+    resetTransferredReviewerOverrides(
+      db,
+      new PrivateAudit(this.db),
+      transferredBots,
+      human.humanId,
+      this.now(),
     );
     db.prepare(`UPDATE persona_bots SET owner_human_id = ?, body = json_set(body, '$.ownerHumanId', ?)
           WHERE slug IN (SELECT value FROM json_each(?)) AND owner_human_id = ?`).run(

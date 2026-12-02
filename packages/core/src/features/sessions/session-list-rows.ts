@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   hostSessionStatus,
   type HostSessionAttention,
@@ -8,6 +9,7 @@ import {
 } from '@botharness/host-protocol/host-sessions';
 import type { SessionsBridgeDeps } from './bridge-deps.js';
 import { botAvatarUrl } from '../../bots/avatar-http.js';
+import type { PersonaBotRecord } from '../../bots/persona-bot.js';
 import type { HumanContext } from '../../humans/context.js';
 import type { AssignmentReport } from '@botharness/host-protocol/wire';
 import type { AssignmentSummary } from '../assignments/runtime-types.js';
@@ -83,15 +85,42 @@ export type SessionRowScope = {
   owner: boolean;
 };
 
-export function mayKnowSession(
-  { human, deps, owner }: SessionRowScope,
-  sessionId: string,
-): boolean {
-  if (owner) return true;
-  const record = deps.ownership.resolve(sessionId);
+function visibleBotFilter({
+  human,
+  deps,
+  owner,
+}: SessionRowScope): (bot: Pick<PersonaBotRecord, 'slug'>) => boolean {
+  const hidden = owner ? undefined : deps.team?.bots.privateSessions(human);
+  return (bot) => hidden?.has(bot.slug) !== true;
+}
+
+export function mayKnowSession(scope: SessionRowScope, sessionId: string): boolean {
+  if (scope.owner) return true;
+  const record = scope.deps.ownership.resolve(sessionId);
   if (record === undefined || record.parentSessionId !== undefined) return false;
-  const bot = deps.registry.getHistorical(record.botSlug);
-  return bot !== undefined && deps.team?.bots.privateSessions(human)?.has(bot.slug) !== true;
+  const bot = scope.deps.registry.getHistorical(record.botSlug);
+  return bot !== undefined && visibleBotFilter(scope)(bot);
+}
+
+export function visibleSourceFilter(
+  scope: SessionRowScope,
+): (source: Pick<HostSessionSourceOption, 'kind'> & { botSlug?: string }) => boolean {
+  if (scope.owner) return () => true;
+  const visibleBot = visibleBotFilter(scope);
+  return ({ botSlug }) => {
+    const bot = botSlug === undefined ? undefined : scope.deps.registry.getHistorical(botSlug);
+    return bot !== undefined && visibleBot(bot);
+  };
+}
+
+export function sessionAccessKey(scope: SessionRowScope): string | undefined {
+  if (scope.owner) return undefined;
+  const slugs = scope.deps.registry
+    .listHistorical()
+    .filter(visibleBotFilter(scope))
+    .map((bot) => bot.slug)
+    .sort();
+  return createHash('sha256').update(JSON.stringify(slugs)).digest('base64url').slice(0, 22);
 }
 
 function currentReport(
@@ -107,18 +136,19 @@ function currentReport(
 }
 
 export async function readVisibleSessionRows(
-  { human, deps, globalRegistry, owner }: SessionRowScope,
+  scope: SessionRowScope,
   {
     source,
     includeArchived,
     withSources,
   }: { source: HostSessionFilter; includeArchived: boolean; withSources: boolean },
 ): Promise<VisibleSessionRows | undefined> {
+  const { deps, globalRegistry, owner } = scope;
   const service = deps.nativeSessions;
   if (service === undefined) return undefined;
   const rows = await service.list().catch(() => undefined);
   if (rows === undefined) return undefined;
-  const privateSessions = owner ? undefined : deps.team?.bots.privateSessions(human);
+  const visibleBot = visibleBotFilter(scope);
   const ownership = new Map(deps.ownership.list().map((record) => [record.sessionId, record]));
   const sessions: HostSessionRow[] = [];
   const sources = new Map<string, HostSessionSourceOption>();
@@ -169,7 +199,7 @@ export async function readVisibleSessionRows(
       continue;
     }
     const bot = (owner ? globalRegistry : deps.registry).getHistorical(record.botSlug);
-    if (bot === undefined || privateSessions?.has(bot.slug)) continue;
+    if (bot === undefined || !visibleBot(bot)) continue;
     const avatar = bot.avatar?.startsWith('data:image/')
       ? botAvatarUrl(bot.slug, bot.avatar)
       : bot.avatar;

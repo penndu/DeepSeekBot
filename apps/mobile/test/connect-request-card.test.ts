@@ -182,6 +182,26 @@ describe('connecting an app', () => {
     },
   );
 
+  it.each(['read', 'write'])(
+    'never reads as Read only for a remote MCP account signed in with %s',
+    async (access) => {
+      act(() => interfacePreferences.setLanguage('en'));
+      const { view } = await render(
+        app({
+          service: 'mcp_ledgerly',
+          name: 'Ledgerly',
+          access,
+          account: { accountId: 'm', label: 'Books', holder: 'shared' },
+        }),
+      );
+      expect(part(view, 'connector-request-access')?.textContent).toBe(
+        access === 'write'
+          ? 'AccessRead and writeLook things up, send, create and change'
+          : 'AccessSet by sign-inThe sign-in decides, and it can include writing.',
+      );
+    },
+  );
+
   it('keeps the subject on an expired card', async () => {
     act(() => interfacePreferences.setLanguage('en'));
     const { view } = await render(app(held), { status: 'expired' });

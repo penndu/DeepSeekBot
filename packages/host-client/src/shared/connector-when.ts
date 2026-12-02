@@ -18,6 +18,7 @@ export interface ConnectorEventWhen {
   zone?: string;
   local?: string;
   early?: true;
+  none?: true;
 }
 
 export interface ConnectorWhenSource {
@@ -159,21 +160,27 @@ function sceneDate(action: ConnectorAction, key: 'startDate' | 'endDate'): Part 
   };
 }
 
-function sources(parts: readonly (readonly [string, Part, boolean])[]): ConnectorWhenSource[] {
-  const labelled = parts.some(([, { labels }]) => labels !== undefined);
-  return parts.flatMap(([name, { labels, values }, last]) =>
-    values.map((value, index) =>
-      labelled ? { value, label: labels?.[index] ?? name } : { value: last ? `– ${value}` : value },
-    ),
+function sources(
+  parts: readonly { part: Part; name?: string; last?: true }[],
+): ConnectorWhenSource[] {
+  const given = parts.filter(({ part }) => part.values.length > 0);
+  const labelled =
+    given.some(({ part }) => part.labels !== undefined) ||
+    (given.some(({ name }) => name === undefined) && given.some(({ name }) => name !== undefined));
+  return given.flatMap(({ part, name, last }) =>
+    part.values.map((value, index) => {
+      const label = labelled ? (part.labels?.[index] ?? name) : undefined;
+      const shown = last === true && label === undefined ? `– ${value}` : value;
+      return label === undefined ? { value: shown } : { value: shown, label };
+    }),
   );
 }
 
-function ends(first: Written, last: Written, exclusive: boolean): boolean {
-  const [from, to] =
-    first.offset === undefined || last.offset === undefined
-      ? [first.raw.slice(0, 16), last.raw.slice(0, 16)]
-      : [Date.parse(first.raw), Date.parse(last.raw)];
-  return exclusive ? to <= from : to < from;
+function order(first: Written, last: Written): number {
+  return first.offset === undefined || last.offset === undefined
+    ? Number(last.raw.slice(0, 16) > first.raw.slice(0, 16)) -
+        Number(last.raw.slice(0, 16) < first.raw.slice(0, 16))
+    : Math.sign(Date.parse(last.raw) - Date.parse(first.raw));
 }
 
 export function connectorWhen(action: ConnectorAction, locale: string | undefined): ConnectorWhen {
@@ -183,10 +190,10 @@ export function connectorWhen(action: ConnectorAction, locale: string | undefine
   const startDate = sceneDate(action, 'startDate');
   const endDate = sceneDate(action, 'endDate');
   const raw = sources([
-    ['start', start, false],
-    ['start_date', startDate, false],
-    ['end', end, true],
-    ['end_date', endDate, true],
+    { part: start },
+    { part: startDate, name: 'start_date' },
+    { part: end, last: true },
+    { part: endDate, name: 'end_date', last: true },
   ]);
   const timed = start.values.length + end.values.length > 0;
   const dates = startDate.values.length + endDate.values.length > 0;
@@ -232,6 +239,7 @@ export function connectorWhen(action: ConnectorAction, locale: string | undefine
           ? last.clock
           : `${fullDate(last, locale)} ${last.clock}`;
   const local = localTime(first, locale);
+  const span = last === undefined ? 1 : order(first, last);
   return {
     raw,
     when: {
@@ -243,7 +251,8 @@ export function connectorWhen(action: ConnectorAction, locale: string | undefine
       ...(dates ? { allDay: true as const } : {}),
       ...(zones === '' ? {} : { zone: zones }),
       ...(local === undefined ? {} : { local }),
-      ...(last !== undefined && ends(first, last, !timed) ? { early: true as const } : {}),
+      ...(span < 0 ? { early: true as const } : {}),
+      ...(span === 0 && !timed ? { none: true as const } : {}),
     },
   };
 }

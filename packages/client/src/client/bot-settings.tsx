@@ -2,11 +2,22 @@ import { settingsAccessAllowed } from '@botharness/host-client/shared/settings-c
 import { SettingsSearch, searchSettings } from './settings-search.js';
 import { SettingsReadOnly } from './settings-read-only.js';
 import { useMountedResource } from './mounted-resource.js';
-import { useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
+import {
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 
 import type { SettingsSectionSlots } from './bot-settings-slot.js';
 import * as stylex from '@stylexjs/stylex';
 import type { BridgeCall } from './bridge.js';
+import {
+  chooseEnvironment,
+  currentEnvironment,
+  subscribeCurrentEnvironment,
+} from './current-environment.js';
 import { currentTeamMode, refreshTeamMode, useTeamMember, useTeamMode } from './team-state.js';
 import { Icon } from './ds/icon.js';
 import { SettingsDialog } from './ds/settings-dialog.js';
@@ -333,11 +344,18 @@ export function BotSettingsView({
   const team = useTeamMode(call)?.viewer;
   const thisHost = useThisHost();
   const [query, setQuery] = useState('');
-  const [chosenHost, setChosenHost] = useState<{
-    hostId: string;
-    hostName: string;
-  }>();
+  const shared = useSyncExternalStore(
+    subscribeCurrentEnvironment,
+    currentEnvironment,
+    currentEnvironment,
+  );
+  const [chosenHost, setChosenHost] = useState(shared);
+  const [followed, setFollowed] = useState(shared);
   const [applied, setApplied] = useState(requested);
+  if (shared !== followed && !applied.open) {
+    setFollowed(shared);
+    setChosenHost(shared);
+  }
   const held =
     requested !== applied &&
     requested.open &&
@@ -358,6 +376,10 @@ export function BotSettingsView({
       ? (remotes.find((entry) => entry.host.hostId === chosen.hostId)?.host ?? chosen)
       : undefined;
   const guard = useHostDraftGuard(remote?.hostId, t);
+  useLayoutEffect(() => {
+    chooseEnvironment(chosenHost);
+    setFollowed(currentEnvironment());
+  }, [chosenHost]);
   const heldRequest = useMountedResource<HTMLSpanElement>(() => {
     if (!held) return;
     botSettings.restore(applied);
@@ -472,6 +494,9 @@ export function BotSettingsView({
   const active =
     navRows.find((row) => row.id === wanted) ??
     settingsPageTabs(wanted ?? '', remote ? remoteRows : rows).find((row) => row.id === wanted) ??
+    (wanted === undefined || wanted === SETTINGS_HOME
+      ? undefined
+      : navRows.find((row) => row.id === sectionForHost(wanted, remote !== undefined))) ??
     (home
       ? homeRow
       : remote

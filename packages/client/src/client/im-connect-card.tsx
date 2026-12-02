@@ -63,7 +63,8 @@ export function ImConnectSubject({
         ) : (
           <PersonaBotAvatar
             personaBotId={bot.slug}
-            name={botName ?? bot.slug}
+            name={bot.displayName}
+            label={botName ?? bot.slug}
             src={bot.avatar}
             appearance={bot.appearance}
             avatarSeed={bot.avatarSeed}
