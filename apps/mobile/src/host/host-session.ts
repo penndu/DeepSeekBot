@@ -38,6 +38,7 @@ import { watchDisbandedGroups } from './disbanded-groups';
 import { conversationFilter } from './native-conversation-filter';
 import { computerEnvironmentKey } from './conversation-environments';
 import { nativeCarrier } from './native-carrier';
+import { mobileTransportLog } from './mobile-transport-log';
 import { nativeNotifications } from './native-notifications';
 import { notificationAvatars } from './native-notification-avatars';
 import { avatarInputs } from './notification-avatars';
@@ -250,7 +251,9 @@ let stored: SavedHosts = { hosts: [] };
 let selectionIntent = 0;
 let sourceChangeRevision = 0;
 
-export const hostPush = createHostPush(nativeCarrier());
+export const hostPush = createHostPush(nativeCarrier(), undefined, (work) =>
+  mobileTransportLog('push', work),
+);
 export const pushSession = createPushSession({
   notifications: nativeNotifications(t.notificationsChannel, {
     always: t.alwaysAllow,
@@ -372,6 +375,7 @@ function connect(saved: SavedHost, trigger: ConnectionTrigger) {
     routes: saved.routes,
     credential: saved.credential,
     carrier: nativeCarrier(),
+    direct: true,
     localStore: () => (hostStoreAvailable() ? hostStore(saved.hostId) : Promise.resolve(undefined)),
     telemetry: createConnectionTelemetry(mobileTelemetry, trigger),
   });

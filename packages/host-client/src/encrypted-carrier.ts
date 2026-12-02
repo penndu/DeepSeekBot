@@ -385,24 +385,67 @@ async function relayAdmissionRefused(
 
 export const DIRECT_RETRY_MIN_MS = 3_000;
 export const DIRECT_RETRY_MAX_MS = 300_000;
+export const DIRECT_STABLE_MS = 60_000;
+
+interface DirectRetryBudget {
+  failures: number;
+  retryAt: number;
+  retryDelay: number;
+  recoveryAfter: number;
+  blocked: boolean;
+}
+
+export function createDirectRetryHistory() {
+  const origins = new Map<string, DirectRetryBudget>();
+  return (origin: string) => {
+    let budget = origins.get(origin);
+    if (!budget) {
+      budget = { failures: 0, retryAt: 0, retryDelay: 0, recoveryAfter: 0, blocked: false };
+      origins.set(origin, budget);
+    }
+    return budget;
+  };
+}
 
 interface DirectRetry {
-  running: boolean;
-  blocked: boolean;
-  failures: number;
+  budget: DirectRetryBudget;
+  attempt: AbortController | undefined;
+  admittedAt: number | undefined;
+  retryOnDropUntil: number;
   timer: ReturnType<typeof setTimeout> | undefined;
 }
 
-export function encryptedCarrier(options: {
+interface EncryptedTransportOptions {
   requireEncryption?: boolean;
+  direct?: boolean;
+  directRetryHistory?: ReturnType<typeof createDirectRetryHistory>;
+  canOpenDirect?(): boolean;
   trustedHttpsOrigins?: readonly string[];
   raw: HostCarrier;
   hostId: string;
   credential: string;
   encryption?: HostEncryption;
-}): HostCarrier {
-  if (options.raw.custody && isCustodyHandle(options.credential))
-    return options.raw.custody({ hostId: options.hostId, credential: options.credential });
+}
+
+interface DirectControls {
+  retryNow(origin: string): void;
+  retire(): void;
+  resume(): void;
+}
+
+export function encryptedCarrier(options: EncryptedTransportOptions): HostCarrier {
+  return createEncryptedTransport(options).carrier;
+}
+
+export function createEncryptedTransport(options: EncryptedTransportOptions): {
+  carrier: HostCarrier;
+  direct?: DirectControls;
+} {
+  if (options.raw.custody && isCustodyHandle(options.credential)) {
+    return {
+      carrier: options.raw.custody({ hostId: options.hostId, credential: options.credential }),
+    };
+  }
   const needsEncryption = (origin: string) =>
     options.encryption?.required === true ||
     (isEncryptedRoute(origin, options.encryption) &&
@@ -417,6 +460,8 @@ export function encryptedCarrier(options: {
   const retries = new Map<string, DirectRetry>();
   const migratedRelays = new Set<string>();
   let next = 0;
+  const retryHistory = options.directRetryHistory ?? createDirectRetryHistory();
+  let retired = false;
   let closedCarrier = false;
   const session = (origin: string): Session => {
     const existing = sessions.get(origin);
@@ -463,9 +508,17 @@ export function encryptedCarrier(options: {
         : {}),
       closed: (reason, opened, token) => {
         if (registry.get(origin) === current) registry.delete(origin);
-        if (registry === directs) {
+        if (registry === directs && !closedCarrier && !retired) {
           if (HOST_KEY_REJECTIONS.has(reason)) blockDirect(origin);
-          else retryDirect(origin);
+          else {
+            const state = retryState(origin);
+            qualifyStableDirect(state);
+            retryDirect(origin);
+            if (state.retryOnDropUntil > Date.now()) {
+              state.retryOnDropUntil = 0;
+              queueMicrotask(() => upgrade(origin, true));
+            }
+          }
         }
         clearTimeout(deadline);
         clearInterval(heartbeat);
@@ -501,8 +554,10 @@ export function encryptedCarrier(options: {
           current.admitted = true;
           clearTimeout(deadline);
           resolve();
-          if (registry === sessions) upgrade(origin);
-          else retryState(origin).failures = 0;
+          if (registry === directs) retryState(origin).admittedAt = Date.now();
+          else if (options.direct !== false && options.raw.openDirect) {
+            upgrade(origin, true);
+          }
           return;
         }
         if (value['type'] === 'pong') return;
@@ -572,34 +627,67 @@ export function encryptedCarrier(options: {
   const retryState = (origin: string): DirectRetry => {
     let state = retries.get(origin);
     if (!state) {
-      state = { running: false, blocked: false, failures: 0, timer: undefined };
+      state = {
+        budget: retryHistory(origin),
+        attempt: undefined,
+        admittedAt: undefined,
+        retryOnDropUntil: 0,
+        timer: undefined,
+      };
       retries.set(origin, state);
     }
     return state;
   };
   const blockDirect = (origin: string) => {
-    if (closedCarrier) return;
+    if (closedCarrier || retired) return;
     const state = retryState(origin);
-    state.blocked = true;
+    state.budget.blocked = true;
     clearTimeout(state.timer);
     state.timer = undefined;
   };
-  const retryDirect = (origin: string) => {
-    const state = retryState(origin);
-    if (state.blocked || state.timer || closedCarrier) return;
-    const delay = Math.min(DIRECT_RETRY_MAX_MS, DIRECT_RETRY_MIN_MS * 2 ** state.failures);
-    state.failures = Math.min(state.failures + 1, 16);
-    state.timer = setTimeout(() => {
-      state.timer = undefined;
-      upgrade(origin);
-    }, delay);
+  const backOffDirect = (budget: DirectRetryBudget) => {
+    const ceiling = Math.min(DIRECT_RETRY_MAX_MS, DIRECT_RETRY_MIN_MS * 2 ** budget.failures);
+    const delay = Math.round(
+      ceiling + Math.random() * (ceiling === DIRECT_RETRY_MAX_MS ? -15_000 : ceiling / 4),
+    );
+    budget.failures = Math.min(budget.failures + 1, 16);
+    budget.retryDelay = delay;
+    budget.retryAt = Date.now() + delay;
   };
-  const upgrade = (origin: string) => {
+  const qualifyStableDirect = (state: DirectRetry) => {
+    const { budget, admittedAt } = state;
+    if (
+      admittedAt !== undefined &&
+      Date.now() - admittedAt >= Math.max(DIRECT_STABLE_MS, budget.retryDelay * 2)
+    )
+      budget.failures = 0;
+    state.admittedAt = undefined;
+  };
+  const retryDirect = (origin: string) => {
+    if (closedCarrier || retired) return;
+    const state = retryState(origin);
+    if (state.budget.blocked || state.timer) return;
+    backOffDirect(state.budget);
+    scheduleDirect(origin, state);
+  };
+  const scheduleDirect = (origin: string, state: DirectRetry) => {
+    state.timer ??= setTimeout(
+      () => {
+        state.timer = undefined;
+        upgrade(origin);
+      },
+      Math.max(0, state.budget.retryAt - Date.now()),
+    );
+  };
+  const upgrade = (origin: string, immediate = false) => {
     const openDirect = options.raw.openDirect;
     if (
+      options.direct === false ||
       options.credential.startsWith('member.') ||
       !openDirect ||
       closedCarrier ||
+      retired ||
+      options.canOpenDirect?.() === false ||
       isLanRoute(origin)
     )
       return;
@@ -607,32 +695,48 @@ export function encryptedCarrier(options: {
     const relay = sessions.get(origin);
     const ice = relay?.directIce;
     if (
-      state.blocked ||
-      state.running ||
+      state.budget.blocked ||
+      state.attempt ||
       directs.has(origin) ||
       !relay?.admitted ||
       ice?.kind !== 'enabled'
     )
       return;
+    const now = Date.now();
+    if (state.budget.retryAt > now) {
+      if (!immediate || state.budget.recoveryAfter > now) {
+        scheduleDirect(origin, state);
+        return;
+      }
+      state.budget.recoveryAfter = now + Math.max(DIRECT_STABLE_MS, state.budget.retryDelay);
+    }
     clearTimeout(state.timer);
     state.timer = undefined;
-    state.running = true;
+    const attempt = new AbortController();
+    state.attempt = attempt;
     void (async () => {
-      const factory = await openDirect(async (offer) => {
-        const response = await relayRequest(relay, origin + '/botharness-device/direct', {
-          method: 'POST',
-          body: JSON.stringify({ offer }),
-          signal: AbortSignal.timeout(15_000),
-        });
-        const value = JSON.parse(await response.text()) as { ok?: boolean; answer?: unknown };
-        if (!value.ok || typeof value.answer !== 'string') throw new Error('direct-refused');
-        return value.answer;
-      }, ice.stunServers);
+      const factory = await openDirect(
+        async (offer) => {
+          const response = await relayRequest(relay, origin + '/botharness-device/direct', {
+            method: 'POST',
+            body: JSON.stringify({ offer }),
+            signal: AbortSignal.any([attempt.signal, AbortSignal.timeout(15_000)]),
+          });
+          const value = JSON.parse(await response.text()) as { ok?: boolean; answer?: unknown };
+          if (!value.ok || typeof value.answer !== 'string') throw new Error('direct-refused');
+          return value.answer;
+        },
+        ice.stunServers,
+        attempt.signal,
+      );
       if (!factory) {
         blockDirect(origin);
         return;
       }
-      if (closedCarrier) return;
+      if (closedCarrier || retired) {
+        factory({ open() {}, message() {}, closed() {} }).close();
+        return;
+      }
       const direct = open(
         origin,
         { ...options.raw, openSocket: (_url, events) => factory(events) },
@@ -646,7 +750,7 @@ export function encryptedCarrier(options: {
         else retryDirect(origin);
       })
       .finally(() => {
-        state.running = false;
+        state.attempt = undefined;
       });
   };
   const relayRequest = async (
@@ -719,11 +823,42 @@ export function encryptedCarrier(options: {
       }
     });
   };
-  return {
+  const direct: DirectControls = {
+    retire() {
+      if (closedCarrier || retired) return;
+      retired = true;
+      for (const [origin, state] of retries) {
+        const direct = directs.get(origin);
+        if (!state.timer && (direct || state.attempt)) {
+          qualifyStableDirect(state);
+          backOffDirect(state.budget);
+        }
+        if (!direct?.admitted) state.attempt?.abort();
+        clearTimeout(state.timer);
+      }
+    },
+    resume() {
+      for (const origin of sessions.keys()) upgrade(origin, true);
+    },
+    retryNow(origin) {
+      if (closedCarrier || retired || options.direct === false || !options.raw.openDirect) return;
+      if (directs.get(origin)?.admitted) {
+        const state = retryState(origin);
+        if (state.budget.recoveryAfter <= Date.now()) state.retryOnDropUntil = Date.now() + 5_000;
+        return;
+      }
+      upgrade(origin, true);
+    },
+  };
+  const carrier: HostCarrier = {
     randomBytes: () => secureRandom(options.raw),
     close: () => {
+      if (closedCarrier) return;
       closedCarrier = true;
-      for (const state of retries.values()) clearTimeout(state.timer);
+      for (const state of retries.values()) {
+        state.attempt?.abort();
+        clearTimeout(state.timer);
+      }
       retries.clear();
       for (const current of sessions.values()) current.close();
       for (const current of directs.values()) current.close();
@@ -731,6 +866,7 @@ export function encryptedCarrier(options: {
       directs.clear();
     },
     async request(url, init) {
+      if (closedCarrier) throw new Error('channel-disconnected');
       const parsed = requestUrl(url, options.encryption, options.trustedHttpsOrigins);
       if (!options.requireEncryption && !needsEncryption(parsed.origin))
         return options.raw.request(url, init);
@@ -750,6 +886,7 @@ export function encryptedCarrier(options: {
       const id = String(++next);
       void (async () => {
         try {
+          if (closedCarrier) throw new Error('channel-disconnected');
           current = pick(parsed.origin);
           await current.ready;
           if (done) return;
@@ -776,5 +913,6 @@ export function encryptedCarrier(options: {
       };
     },
   };
+  return { carrier, direct };
 }
 import { deviceRelayToken, PRIVATE_RELAY_V3 } from '@botharness/host-protocol/private-relay';

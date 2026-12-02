@@ -199,6 +199,7 @@ export async function changeTeamDevicePassword(options: {
     ? AbortSignal.any([options.signal, AbortSignal.timeout(30_000)])
     : AbortSignal.timeout(30_000);
   const carrier = encryptedCarrier({
+    direct: false,
     raw: options.carrier,
     hostId: options.host.hostId,
     credential: options.host.credential,
