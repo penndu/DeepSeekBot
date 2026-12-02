@@ -23,7 +23,7 @@ const BUILT_IN = 'built-in';
 export function PromptPresetSettings({ port }: { port: PromptPresetSettingsPort }) {
   const t = useStrings();
   const [library, setLibrary] = useState<PromptLibrary>();
-  const [loadError, setLoadError] = useState<string>();
+  const [loadError, setLoadError] = useState<{ cause: unknown }>();
   const [saving, setSaving] = useState<string>();
   const [failure, setFailure] = useState<string>();
 
@@ -36,7 +36,7 @@ export function PromptPresetSettings({ port }: { port: PromptPresetSettingsPort 
         if (seq === reads.current) setLibrary(next);
       },
       (reason: unknown) => {
-        if (seq === reads.current) setLoadError(errorText(reason));
+        if (seq === reads.current) setLoadError({ cause: reason });
       },
     );
   }, [port]);
@@ -70,7 +70,7 @@ export function PromptPresetSettings({ port }: { port: PromptPresetSettingsPort 
       <SettingsForm testID="prompt-preset-settings">
         {loadError === undefined ? null : (
           <SettingsFormItem>
-            <LoadFailed error={loadError} onRetry={() => void load()} />
+            <LoadFailed error={loadError.cause} onRetry={() => void load()} />
           </SettingsFormItem>
         )}
         {library === undefined && loadError === undefined ? (

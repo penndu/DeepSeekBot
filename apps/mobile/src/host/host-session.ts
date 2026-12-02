@@ -8,7 +8,11 @@ import type { ConnectHost } from '@botharness/host-client/connect-account';
 import { followConnectHosts } from './connect-follow';
 import { sourceDrafts } from './native-source-drafts';
 import { use, useMemo, useSyncExternalStore } from 'react';
-import { markMemberClient, refreshMemberPermissions } from './member-permissions';
+import {
+  markMemberClient,
+  refreshMemberPermissions,
+  watchViewerAccess,
+} from './member-permissions';
 import { HostScope } from './host-scope';
 import { AppState, Platform } from 'react-native';
 import {
@@ -380,6 +384,7 @@ function connect(saved: SavedHost, trigger: ConnectionTrigger) {
     telemetry: createConnectionTelemetry(mobileTelemetry, trigger),
   });
   clientHosts.set(client, saved.hostId);
+  watchViewerAccess(client);
   if (saved.member !== undefined) {
     clientSelves.set(client, saved.member.humanId);
     markMemberClient(client);
