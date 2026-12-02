@@ -28,3 +28,12 @@ export function followConnection(client: HostClient, run: () => Promise<unknown>
     if (client.getSnapshot().connection.status === 'connected') load();
   });
 }
+
+export function onConnected(client: HostClient, listener: () => void): () => void {
+  let connected = client.getSnapshot().connection.status === 'connected';
+  return client.subscribe(() => {
+    const now = client.getSnapshot().connection.status === 'connected';
+    if (now && !connected) listener();
+    connected = now;
+  });
+}

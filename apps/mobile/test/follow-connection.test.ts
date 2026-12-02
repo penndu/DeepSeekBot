@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { HostClient } from '@botharness/host-client/client';
-import { followConnection } from '../src/host/follow-connection';
+import { followConnection, onConnected } from '../src/host/follow-connection';
 
 const fakeClient = () => {
   const listeners = new Set<() => void>();
@@ -53,4 +53,18 @@ it('waits for the next connected report after a failure with none pending', asyn
   expect(run).toHaveBeenCalledTimes(1);
   report('connected');
   expect(run).toHaveBeenCalledTimes(2);
+});
+
+it('reports only the moves into connected', () => {
+  const { client, report, listeners } = fakeClient();
+  const listener = vi.fn();
+  const stop = onConnected(client, listener);
+  report('connected');
+  report('connected');
+  expect(listener).toHaveBeenCalledTimes(1);
+  report('reconnecting');
+  report('connected');
+  expect(listener).toHaveBeenCalledTimes(2);
+  stop();
+  expect(listeners.size).toBe(0);
 });

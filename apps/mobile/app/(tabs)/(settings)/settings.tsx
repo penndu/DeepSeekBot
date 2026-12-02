@@ -3,6 +3,7 @@ import { useCallback, useMemo } from 'react';
 
 import { accountProfile } from '../../../src/account/native-account-profile';
 import type { SettingsSectionId } from '@botharness/host-client/shared/settings-catalog';
+import { onConnected } from '../../../src/host/follow-connection';
 import { useHostSession } from '../../../src/host/host-session';
 import { useSettingsAccess } from '../../../src/host/settings-access';
 import { loadHumanIdentity, useHumanIdentity } from '../../../src/host/human-profile';
@@ -48,6 +49,10 @@ export default function SettingsScreen() {
     () => (client === undefined ? undefined : () => loadUsage(client, 'week')),
     [client],
   );
+  const rereadUsage = useMemo(
+    () => (client === undefined ? undefined : (read: () => void) => onConnected(client, read)),
+    [client],
+  );
   return (
     <SettingsTabPage>
       <SettingsView
@@ -79,6 +84,7 @@ export default function SettingsScreen() {
         key={saved?.hostId}
         loadUsage={usage}
         hostStorage={access('environment-storage') !== 'hidden'}
+        rereadUsage={rereadUsage}
         version={appBuildLabel(currentAppBuild())}
         actions={{
           onUsage: () => router.push('/settings/usage'),
