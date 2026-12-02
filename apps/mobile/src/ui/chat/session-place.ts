@@ -58,6 +58,12 @@ export function breakablePath(path: string): string {
   return path.replace(/([\\/_-])(?=.)/gu, '$1\u200b');
 }
 
+export function breakableAddress(text: string): string {
+  return text.replace(/[^\s<>()]+@[^\s<>()]+/gu, (address) =>
+    address.replace(/([@._-])(?=.)/gu, '$1​'),
+  );
+}
+
 export function sessionMenuHeader(title: string, place: SessionPlace | undefined): string {
   const path = place?.path === undefined ? undefined : breakablePath(place.path);
   return [title, place?.hostName, path, place?.engine].filter(Boolean).join('\n');

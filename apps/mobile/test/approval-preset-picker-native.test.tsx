@@ -129,6 +129,16 @@ describe('Native Auto approval preset pickers', () => {
     expect(trigger.getAttribute('aria-label')).toBe('Auto approval · Off');
   });
 
+  it('Android keeps the note inside the preset menu group', () => {
+    const { view } = render(AndroidPicker);
+    const groups = [...view.querySelectorAll('[data-testid="action-menu-group"]')];
+    const presets = groups.find((group) =>
+      group.querySelector('[data-testid="approval-preset-option-@off"]'),
+    );
+    expect(presets?.textContent).toContain('Applies next time');
+    expect(view.textContent?.split('Applies next time')).toHaveLength(2);
+  });
+
   it('Android sends a pick of the shown preset', () => {
     const { view, onSelect } = render(AndroidPicker);
     act(() =>

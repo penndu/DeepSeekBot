@@ -4,6 +4,7 @@ import {
 } from '@botharness/host-protocol/wire';
 import type { PushKind, PushPreferences } from '@botharness/host-client/push';
 import { requestRef, type QuickApproval, type RequestRef } from '@botharness/host-client/requests';
+import { isDmChannel } from './attention-focus';
 import { APPROVAL_ONCE_CATEGORY } from './push-actions';
 import { createQuickApprovals } from './quick-approvals';
 
@@ -319,9 +320,7 @@ export function createDeviceAlerts(port: DeviceAlertPort, source?: DeviceAlertSo
           return [
             {
               title:
-                item.channelName && item.channelId !== `dm:${item.botSlug}`
-                  ? `#${item.channelName}`
-                  : sender,
+                item.channelName && !isDmChannel(item.channelId) ? `#${item.channelName}` : sender,
               body,
               ...(quick?.allowed === true ? { categoryId: APPROVAL_ONCE_CATEGORY } : {}),
               data: {

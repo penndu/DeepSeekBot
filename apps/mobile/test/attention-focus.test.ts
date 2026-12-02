@@ -92,6 +92,107 @@ describe('attention focus', () => {
     ]);
   });
 
+  it('shows no in-app banner for any request in the chat on screen', () => {
+    const focus = createAttentionFocus();
+    const banners = createAlertBanners((entry) => focus.shows(entry.data));
+    const alert = (itemId: string, channelId: string, kind: string) => ({
+      title: 'Helper',
+      body: itemId,
+      data: {
+        v: 1 as const,
+        hostId: 'studio',
+        itemId,
+        kind,
+        botSlug: 'helper',
+        channelId,
+        messageId: itemId,
+        sender: 'Helper',
+        text: itemId,
+      },
+    });
+    focus.hold({ hostId: 'studio', channelId: 'dm-helper' });
+    expect(focus.shows(reply('dm-helper', 'tool-approval'))).toBe(true);
+    banners.reconcile('studio', ['a'], [alert('a', 'dm-helper', 'tool-approval')]);
+    banners.present(alert('q', 'dm-helper', 'user-question'));
+    expect(banners.getSnapshot()).toBeUndefined();
+    banners.reconcile('studio', ['a', 'b'], [alert('b', 'ops', 'tool-approval')]);
+    expect(banners.getSnapshot()?.data.itemId).toBe('b');
+  });
+
+  it('does not show a banner again after relaunch once it was seen or hidden', () => {
+    const alert = (itemId: string) => ({
+      title: 'Helper',
+      body: itemId,
+      data: {
+        v: 1 as const,
+        hostId: 'studio',
+        itemId,
+        kind: 'tool-approval',
+        botSlug: 'helper',
+        channelId: 'ops',
+        messageId: itemId,
+        sender: 'Helper',
+        text: itemId,
+      },
+    });
+    let saved: unknown;
+    const store = {
+      read: () => saved,
+      write: (keys: readonly string[]) => {
+        saved = [...keys];
+      },
+    };
+    const first = createAlertBanners();
+    first.remember(store);
+    first.reconcile('studio', ['a', 'b'], [alert('a'), alert('b')]);
+    first.dismiss();
+    const relaunched = createAlertBanners();
+    relaunched.remember(store);
+    relaunched.reconcile('studio', ['a', 'b', 'c'], [alert('a'), alert('b'), alert('c')]);
+    relaunched.present(alert('a'));
+    const shown: string[] = [];
+    while (relaunched.getSnapshot()) {
+      shown.push(relaunched.getSnapshot()!.data.itemId);
+      relaunched.dismiss();
+    }
+    expect(shown).toEqual(['c']);
+  });
+
+  it('titles a DM alert with the Bot, not a #Channel name', async () => {
+    const snapshots: AlertSnapshot[] = [];
+    const owner = createDeviceAlerts({
+      reconcile: async (snapshot) => {
+        snapshots.push(snapshot);
+      },
+      forget: async () => {},
+    });
+    const base = {
+      hostId: 'studio',
+      connected: true,
+      foreground: true,
+      approvalsEnabled: true,
+      preferences: { approval: true, question: true, 'private-input': true, reply: true },
+      botName: () => 'QA Cards',
+      approvalText: 'Approval',
+    };
+    const item = (id: string, channelId: string, channelName: string) => ({
+      id,
+      kind: 'tool-approval',
+      category: 'action' as const,
+      botSlug: 'qa-cards',
+      channelId,
+      channelName,
+      messageId: `m-${id}`,
+      summary: id,
+      createdAt: '2026-12-02T00:00:00.000Z',
+    });
+    await owner.update({
+      ...base,
+      items: [item('dm', dmChannel('qa-cards'), 'QA Cards'), item('group', 'ops', 'Ops')],
+    });
+    expect(snapshots.at(-1)?.alerts.map((entry) => entry.title)).toEqual(['QA Cards', '#Ops']);
+  });
+
   it('drops queued in-app banners once their chat comes into focus', () => {
     const focus = createAttentionFocus();
     const banners = createAlertBanners();

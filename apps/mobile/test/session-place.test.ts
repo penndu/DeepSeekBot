@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import {
+  breakableAddress,
   breakablePath,
   folderName,
   sessionMenuHeader,
@@ -91,5 +92,14 @@ it('names the engine and plan of an engine Session, never an email or account id
   expect(sessionPlaceLabel('Launch plan', place)).toBe('Launch plan, Studio Mac, app, Codex · Pro');
   expect(sessionMenuHeader('Launch plan', place)).toBe(
     'Launch plan\nStudio Mac\n/\u200bUsers/\u200bada/\u200bapp\nCodex · Pro',
+  );
+});
+
+it('lets an email address wrap after @ and its separators, leaving other text alone', () => {
+  expect(breakableAddress('qa-gmail@example.for.wrapping.test')).toBe(
+    'qa-\u200bgmail@\u200bexample.\u200bfor.\u200bwrapping.\u200btest',
+  );
+  expect(breakableAddress('Ann <ann@ex.com>, see notes.txt')).toBe(
+    'Ann <ann@\u200bex.\u200bcom>, see notes.txt',
   );
 });

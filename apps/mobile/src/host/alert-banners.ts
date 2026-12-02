@@ -1,3 +1,4 @@
+import { attentionFocus } from './attention-focus';
 import type { LocalApprovalAlert } from './device-alerts';
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -34,20 +35,57 @@ export function alertFromPush(
   };
 }
 
-export function createAlertBanners() {
+const SEEN_LIMIT = 200;
+
+export interface SeenBannerStore {
+  read(): unknown;
+  write(keys: readonly string[]): void;
+}
+
+export function createAlertBanners(hidden: (alert: LocalApprovalAlert) => boolean = () => false) {
   let queue: LocalApprovalAlert[] = [];
   let enabled = true;
   const dismissed = new Set<string>();
+  let earlier = new Set<string>();
+  let seen: string[] = [];
+  let store: SeenBannerStore | undefined;
   const key = (alert: LocalApprovalAlert) => JSON.stringify([alert.data.hostId, alert.data.itemId]);
+  const note = (alert: LocalApprovalAlert) => {
+    const id = key(alert);
+    if (seen.includes(id)) return;
+    seen = [...seen, id].slice(-SEEN_LIMIT);
+    try {
+      store?.write(seen);
+    } catch {}
+  };
+  const blocked = (alert: LocalApprovalAlert) => {
+    if (dismissed.has(key(alert)) || earlier.has(key(alert))) return true;
+    if (!hidden(alert)) return false;
+    note(alert);
+    return true;
+  };
   const retire = (alert: LocalApprovalAlert | undefined) => {
     if (alert?.members) dismissed.add(key(alert));
   };
   const listeners = new Set<() => void>();
   const taps = new Set<(data: unknown) => void>();
   const publish = () => {
+    if (queue[0] !== undefined) note(queue[0]);
     for (const listener of listeners) listener();
   };
   return {
+    remember(next: SeenBannerStore) {
+      store = next;
+      let stored: unknown;
+      try {
+        stored = next.read();
+      } catch {}
+      const keys = Array.isArray(stored)
+        ? stored.filter((value): value is string => typeof value === 'string')
+        : [];
+      earlier = new Set(keys);
+      seen = [...new Set([...keys, ...seen])].slice(-SEEN_LIMIT);
+    },
     setEnabled(next: boolean) {
       if (enabled === next) return;
       enabled = next;
@@ -81,18 +119,19 @@ export function createAlertBanners() {
           (entry) => entry.data.hostId === host && entry.data.itemId === alert.data.itemId,
         );
         if (index >= 0) queue[index] = alert;
-        else if (!dismissed.has(key(alert))) queue.push(alert);
+        else if (!blocked(alert)) queue.push(alert);
       }
       queue = queue.slice(-20);
       publish();
     },
     present(alert: LocalApprovalAlert): void {
-      if (!enabled || dismissed.has(key(alert))) return;
+      if (!enabled) return;
       const index = queue.findIndex(
         (entry) =>
           entry.data.hostId === alert.data.hostId && entry.data.itemId === alert.data.itemId,
       );
       if (index >= 0) queue[index] = alert;
+      else if (blocked(alert)) return;
       else queue.push(alert);
       queue = queue.slice(-20);
       publish();
@@ -128,4 +167,4 @@ export function createAlertBanners() {
   };
 }
 
-export const alertBanners = createAlertBanners();
+export const alertBanners = createAlertBanners((alert) => attentionFocus.shows(alert.data));

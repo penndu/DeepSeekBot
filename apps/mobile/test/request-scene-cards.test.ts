@@ -164,7 +164,7 @@ describe('request scenes on the phone', () => {
       'Bring notes',
       t.action.other('send_updates'),
     ])
-      expect(view.textContent).toContain(shown);
+      expect(view.textContent?.replaceAll('​', '')).toContain(shown);
     expect(view.textContent).not.toContain('Only reads');
   });
 
@@ -197,6 +197,19 @@ describe('request scenes on the phone', () => {
     ])
       expect(view.textContent).toContain(shown);
     expect(view.textContent).not.toContain('Safe page');
+  });
+
+  it('gives the path its own wrapping line on Android so its end stays readable', async () => {
+    const platform = (await import('react-native')).Platform as { OS: string };
+    platform.OS = 'android';
+    try {
+      const view = await card(site);
+      expect(at(view, 'scene-address')?.textContent).toBe('⁦https://login.bank.example⁩');
+      expect(at(view, 'scene-path')?.textContent).toBe('⁨/x⁩');
+      expect(at(view, 'scene-path')?.getAttribute('data-lines')).toBeNull();
+    } finally {
+      platform.OS = 'web';
+    }
   });
 
   it('shows the same scenes in the full request view', async () => {
