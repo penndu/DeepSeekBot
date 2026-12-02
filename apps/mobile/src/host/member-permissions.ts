@@ -16,6 +16,7 @@ const creation = new WeakMap<HostCall, CreationPermissions>();
 const members = new WeakSet<HostClient>();
 const enginePolicies = new WeakMap<HostCall, MemberEngines>();
 const settingsViewers = new WeakMap<HostCall, SettingsViewer>();
+const reads = new WeakMap<HostCall, number>();
 const watched = new WeakSet<HostClient>();
 const listeners = new Set<() => void>();
 
@@ -26,6 +27,20 @@ function subscribe(listener: () => void): () => void {
 
 export function markMemberClient(client: HostClient): void {
   members.add(client);
+}
+
+export const MEMBER_ACCESS_FOLLOW_MS = 5_000;
+
+export function followMemberAccess(
+  client: HostClient,
+  everyMs = MEMBER_ACCESS_FOLLOW_MS,
+): () => void {
+  if (!members.has(client)) return () => undefined;
+  const timer = setInterval(
+    () => void refreshMemberPermissions(client).catch(() => undefined),
+    everyMs,
+  );
+  return () => clearInterval(timer);
 }
 
 export function watchViewerAccess(client: HostClient): void {
@@ -45,11 +60,15 @@ function sameViewer(left: SettingsViewer | undefined, right: SettingsViewer): bo
 }
 
 export async function refreshMemberPermissions(client: HostCall): Promise<void> {
+  const read = (reads.get(client) ?? 0) + 1;
+  reads.set(client, read);
+  const mode = await readTeamMode(client);
+  if (reads.get(client) !== read) return;
   const {
     enabled,
     memberEnginePolicy,
     viewer: { permissions, owner },
-  } = await readTeamMode(client);
+  } = mode;
   const next = {
     bots: owner || BOT_CREATION.some((permission) => permissions.includes(permission)),
     channels: owner || permissions.includes('channels.create'),
@@ -86,10 +105,12 @@ export function useMemberEngines(client: HostCall | undefined): MemberEngines | 
   );
 }
 
+export function settingsViewerOf(client: HostCall | undefined): SettingsViewer | undefined {
+  return client === undefined ? undefined : settingsViewers.get(client);
+}
+
 export function useSettingsViewer(client: HostCall | undefined): SettingsViewer | undefined {
-  return useSyncExternalStore(subscribe, () =>
-    client === undefined ? undefined : settingsViewers.get(client),
-  );
+  return useSyncExternalStore(subscribe, () => settingsViewerOf(client));
 }
 
 export function useCreateFolder(client: HostClient | undefined) {

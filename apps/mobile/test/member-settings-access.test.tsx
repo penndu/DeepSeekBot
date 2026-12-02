@@ -96,7 +96,14 @@ vi.mock('../src/ui/primitives/sheet-page', () => ({
 import { MethodRefused } from '@botharness/host-client/client';
 import SettingsScreen from '../app/(tabs)/(settings)/settings';
 import { ModelConfigurationScreen } from '../src/ui/chat/model-configuration-screen';
-import { refreshMemberPermissions, watchViewerAccess } from '../src/host/member-permissions';
+import { readTeamMode } from '@botharness/host-client/people';
+import {
+  MEMBER_ACCESS_FOLLOW_MS,
+  markMemberClient,
+  refreshMemberPermissions,
+  settingsViewerOf,
+  watchViewerAccess,
+} from '../src/host/member-permissions';
 import { settingsAccess } from '../src/host/settings-access';
 import { ImAppsScreen } from '../src/ui/messaging/im-apps';
 import { LoadFailed, errorText } from '../src/ui/request-parts';
@@ -160,6 +167,7 @@ async function signIn(kind: 'owner' | 'member', permissions: string[] = []) {
       ...(kind === 'member' ? { member: { humanId: 'human-ada', role: 'member' } } : {}),
     },
   };
+  if (kind === 'member') markMemberClient(fake.client as never);
   watchViewerAccess(fake.client as never);
   await refreshMemberPermissions(fake.client as never);
   return fake;
@@ -211,6 +219,51 @@ describe('member Settings follow the Host access data', () => {
     team.permissions = ['im.bind'];
     const view = await render(<SettingsScreen />);
     expect(button(view, rows.imApps)).not.toBeNull();
+  });
+
+  it('picks up added access on an open Settings screen without a push', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await signIn('member');
+      const view = await render(<SettingsScreen />);
+      expect(button(view, rows.imApps)).toBeNull();
+      team.permissions = ['im.bind'];
+      await act(async () => vi.advanceTimersByTimeAsync(MEMBER_ACCESS_FOLLOW_MS));
+      expect(button(view, rows.imApps)).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the newest access read when an older one answers last', async () => {
+    const fake = await signIn('member');
+    let answerOld: () => void = () => undefined;
+    vi.mocked(readTeamMode).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answerOld = () =>
+            resolve({ enabled: true, viewer: { permissions: [], owner: false } } as never);
+        }),
+    );
+    const old = refreshMemberPermissions(fake.client as never);
+    team.permissions = ['im.bind'];
+    await refreshMemberPermissions(fake.client as never);
+    answerOld();
+    await old;
+    expect(settingsViewerOf(fake.client as never)?.team?.permissions).toContain('im.bind');
+  });
+
+  it('does not keep re-reading access for the Owner', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await signIn('owner');
+      await render(<SettingsScreen />);
+      const reads = vi.mocked(readTeamMode).mock.calls.length;
+      await act(async () => vi.advanceTimersByTimeAsync(MEMBER_ACCESS_FOLLOW_MS * 3));
+      expect(vi.mocked(readTeamMode).mock.calls.length).toBe(reads);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps every row for the Owner', async () => {
