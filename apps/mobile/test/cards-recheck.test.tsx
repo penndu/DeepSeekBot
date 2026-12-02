@@ -21,7 +21,7 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 
 import { approvalContent, type QuestionRequest } from '@botharness/host-client/requests';
-import { connectorLogoSvg } from '@botharness/host-client/shared/connector-logos';
+import { phoneConnectorLogoSvg } from '@botharness/host-client/shared/connector-logos-phone';
 import { ApprovalCard } from '../src/ui/chat/approval-card';
 import { Message } from '../src/ui/chat/connector-mail';
 import { ApprovalView, QuestionView } from '../src/ui/request-views';
@@ -117,8 +117,8 @@ it('shows each Docs and Sheets action with its logo, title, text, range and rows
   expect(text).not.toContain('title, text');
   const logos = [...view.querySelectorAll('[data-testid="action-title-logo"] [data-svg]')];
   expect(logos.map((logo) => logo.getAttribute('data-svg'))).toEqual([
-    connectorLogoSvg('googledocs'),
-    connectorLogoSvg('googlesheets'),
+    phoneConnectorLogoSvg('googledocs'),
+    phoneConnectorLogoSvg('googlesheets'),
   ]);
 });
 

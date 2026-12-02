@@ -2,7 +2,7 @@ import { View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 
 import type { ConnectorActionSummary } from '@botharness/host-protocol/connector-action';
-import { connectorLogoSvg } from '@botharness/host-client/shared/connector-logos';
+import { phoneConnectorLogoSvg } from '@botharness/host-client/shared/connector-logos-phone';
 
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
@@ -41,7 +41,7 @@ export function ConnectorActionDetails({
   return (
     <>
       {connectorActionLines(summary, part).map(({ key, label, value, service, mail, scene }) => {
-        const svg = service === undefined ? undefined : connectorLogoSvg(service);
+        const svg = service === undefined ? undefined : phoneConnectorLogoSvg(service);
         return mail !== undefined ? (
           <CardEmbed key={key}>
             <ConnectorMail view={mail} {...(onShowCall === undefined ? {} : { onShowCall })} />

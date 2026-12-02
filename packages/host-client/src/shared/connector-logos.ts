@@ -49,6 +49,10 @@ export function connectorLogoService(service: string): string {
   return Object.hasOwn(ALIASES, service) ? ALIASES[service]! : service;
 }
 
+export function connectorLogoServices(): readonly string[] {
+  return Object.keys(SVG);
+}
+
 export function connectorLogoSvg(service: string): string | undefined {
   const key = connectorLogoService(service);
   return Object.hasOwn(SVG, key) ? SVG[key] : undefined;
