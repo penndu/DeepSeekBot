@@ -151,6 +151,7 @@ describe('Tool approval screen', () => {
     const view = await render(createElement(ApprovalView, { port }));
     expect(part(view, 'action-card')).not.toBeNull();
     expect(view.textContent).toContain('ls /tmp/mobile-fixture');
+    expect(view.textContent).not.toContain('/home/qa');
     expect(view.textContent).not.toContain(t.wantsToRun('Inbox QA', 'bash'));
     expect(view.textContent).toContain(t.needsYou);
     for (const id of ['approval-allow-once', 'approval-always-allow', 'approval-deny'])

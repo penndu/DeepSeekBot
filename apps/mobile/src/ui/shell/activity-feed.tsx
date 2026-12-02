@@ -30,6 +30,7 @@ import {
   type DecisionResult,
   type RequestRef,
 } from '@botharness/host-client/requests';
+import { connectorPreviewSubject } from '@botharness/host-client/shared/connector-action';
 import {
   activityKey,
   activityBotKey,
@@ -97,9 +98,11 @@ const SUMMARY_PREVIEW_LIMIT = 512;
 const ROW_LAYOUT = springy(LinearTransition.springify(), spring.spatial.default);
 const ROW_EXIT = springy(FadeOut.springify(), spring.effects.fast);
 
-function itemSummary(item: HumanAttentionItem): string {
+function itemSummary(item: HumanAttentionItem, t: ReturnType<typeof useStrings>): string {
   const tool = item.kind === 'tool-approval' ? approvalSummaryTool(item.summary) : undefined;
-  return tool ?? item.summary;
+  if (tool === undefined) return item.summary;
+  if (connectorPreviewSubject(tool) !== undefined) return t.approvalPreview(tool);
+  return tool === 'browser_open' ? t.scene.open.here : tool;
 }
 
 function summaryPreview(summary: string): string {
@@ -140,7 +143,7 @@ const Row = memo(function Row({
         ? (item.channelName ?? t.otherKind)
         : (bot?.displayName ?? item.botSlug);
   const name = item.activitySource ? `${localName} · ${item.activitySource.label}` : localName;
-  const summary = summaryPreview(itemSummary(item));
+  const summary = summaryPreview(itemSummary(item, t));
   const preview =
     native !== undefined
       ? nativeSessionPreview(native, summary, t)
@@ -302,7 +305,11 @@ function Post({
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t.openPost(t.kind[item.kind] ?? t.otherKind, name, itemSummary(item))}
+          accessibilityLabel={t.openPost(
+            t.kind[item.kind] ?? t.otherKind,
+            name,
+            itemSummary(item, t),
+          )}
           onPress={() => onOpen(item)}
           {...swipeActionProps(t.rowTitle(t.kind[item.kind] ?? t.otherKind, name), actions)}
           style={({ pressed }) => ({

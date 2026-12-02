@@ -31,6 +31,7 @@ import { approvalCountdown } from './approval-countdown.js';
 import { ApprovalInput } from './approval-input.js';
 import { approvalMemoryEdit, approvalSummary } from '@botharness/host-client/shared/approval-diff';
 import { InfoTip } from './ds/info-tip.js';
+import { homeShortPath } from '@botharness/host-client/shared/host-place';
 import { imConnectPlatform } from '@botharness/host-client/shared/im-connect';
 import { ImConnectAction } from './im-connect-action.js';
 import { ImConnectSubject, type RequestBot } from './im-connect-card.js';
@@ -556,7 +557,7 @@ export function ToolApprovalCard({
       : memoryEdit === undefined
         ? [
             origin,
-            t('approval.cwd', { path: request.cwd }),
+            t('approval.cwd', { path: homeShortPath(request.cwd) }),
             effects,
             review,
             secretRisk === undefined ? scope : undefined,

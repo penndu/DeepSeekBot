@@ -36,6 +36,7 @@ const item = (tool: string): HumanAttentionItem => ({
 it.each([
   ['mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL', 'Asks to use an app', '请求使用一个应用'],
   ['google_gmail_send', 'Asks to use your Gmail', '请求使用你的 Gmail'],
+  ['browser_open', 'Open a site', '打开网站'],
 ])('shows %s as a sentence in the Activity row', (tool, expected, chinese) => {
   const actions = createActions(async () => ({ ok: true, value: { items: [] } }), store);
   for (const [t, sentence] of [

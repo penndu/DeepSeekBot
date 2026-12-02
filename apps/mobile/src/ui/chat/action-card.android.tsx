@@ -39,6 +39,7 @@ import type {
   CardField as SharedCardField,
   CardNote as SharedCardNote,
   CardPreview as SharedCardPreview,
+  DetailRow as SharedDetailRow,
 } from './action-card';
 
 type Props<T extends (...args: never[]) => unknown> = Parameters<T>[0];
@@ -93,7 +94,11 @@ function Details({
   const theme = useDesignTheme();
   return (
     <Column verticalArrangement={{ spacedBy: space.x2 }} modifiers={[fillMaxWidth()]}>
-      <TextButton onClick={onToggle} modifiers={[composeTestID('action-card-details')]}>
+      <TextButton
+        onClick={onToggle}
+        contentPadding={{ start: 0, top: space.x3, end: space.x4, bottom: space.x3 }}
+        modifiers={[composeTestID('action-card-details')]}
+      >
         <Row horizontalArrangement={{ spacedBy: space.x2 }} verticalAlignment="center">
           <Text>{t.details}</Text>
           <Icon
@@ -107,7 +112,7 @@ function Details({
   );
 }
 
-export function DetailRow({ label, value }: { label: string; value: string }) {
+export function DetailRow({ label, value, mono = true }: Props<typeof SharedDetailRow>) {
   const theme = useDesignTheme();
   return (
     <Column verticalArrangement={{ spacedBy: space.x1 }}>
@@ -116,7 +121,14 @@ export function DetailRow({ label, value }: { label: string; value: string }) {
           {label}
         </Text>
       )}
-      <Text style={{ typography: materialType.meta, fontFamily: 'monospace' }}>{value}</Text>
+      <Text
+        style={{
+          typography: materialType.meta,
+          ...(mono ? { fontFamily: 'monospace' as const } : {}),
+        }}
+      >
+        {value}
+      </Text>
     </Column>
   );
 }

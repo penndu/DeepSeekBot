@@ -53,6 +53,7 @@ export function approvalSummaryText(
   t: BotHarnessTranslate,
 ): string {
   const tool = item.kind === 'tool-approval' ? approvalSummaryTool(item.summary) : undefined;
+  if (tool === 'browser_open') return t('approval.browser.open');
   const app = tool === undefined ? undefined : connectorPreviewSubject(tool);
   if (app === undefined) return item.summary;
   return app === '' ? t('approval.preview.useApp') : t('approval.preview.use', { name: app });

@@ -390,6 +390,21 @@ describe('connector action card', () => {
     }
   });
 
+  it('ends an email at its message or attachments, with no empty section after them', async () => {
+    for (const patch of [{}, { attachments: { values: ['agenda.pdf'] } }]) {
+      const view = await mailCard(patch);
+      try {
+        const mail = view.container.querySelector('[data-mail]')!;
+        expect(mail.lastElementChild?.getAttribute('aria-hidden')).not.toBe('true');
+        expect(mail.querySelectorAll(':scope > [aria-hidden="true"]')).toHaveLength(
+          patch.attachments === undefined ? 2 : 3,
+        );
+      } finally {
+        await view.dispose();
+      }
+    }
+  });
+
   it('keeps the account apart from an address the call asks to send from', async () => {
     const view = await mailCard({
       from: { values: ['ceo@northwind.example'], labels: ['from_email'] },

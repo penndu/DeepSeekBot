@@ -461,11 +461,13 @@ export function ConnectorMail({
         ))
       )}
       {attachments === undefined ? null : (
-        <dl {...stylex.props(mailStyles.rows)}>
-          <MailFact label={t('approval.mail.field.attachments')} row={attachments} t={t} />
-        </dl>
+        <>
+          {divider}
+          <dl {...stylex.props(mailStyles.rows)}>
+            <MailFact label={t('approval.mail.field.attachments')} row={attachments} t={t} />
+          </dl>
+        </>
       )}
-      {divider}
     </section>
   );
 }

@@ -77,6 +77,19 @@ function timeValues(
   return formatted === raw ? [raw] : [formatted, raw];
 }
 
+const DURATION = /^(?:(\d+) h)?(?: ?(\d+) min)?$/u;
+
+export function durationText(value: string, locale: string | undefined): string {
+  const parts = DURATION.exec(value);
+  if (parts === null || value === '' || locale?.toLowerCase().startsWith('zh') !== true)
+    return value;
+  const [, hours, minutes] = parts;
+  return [
+    ...(hours === undefined ? [] : [`${hours} 小时`]),
+    ...(minutes === undefined ? [] : [`${minutes} 分钟`]),
+  ].join(' ');
+}
+
 export function connectorActionRows(
   action: ConnectorAction,
   locale: string | undefined,
@@ -100,7 +113,8 @@ export function connectorActionRows(
         return [
           {
             key,
-            values,
+            values:
+              key === 'duration' ? values.map((value) => durationText(value, locale)) : values,
             omitted: omitted ?? 0,
             marked: marked ?? [],
             hidden: hidden === true,
