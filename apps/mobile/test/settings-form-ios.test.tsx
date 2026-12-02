@@ -349,6 +349,37 @@ it('shows a trailing value as labeled content, read as the row value', async () 
   expect(rows[1]!.querySelector('progress')).not.toBeNull();
 });
 
+it('puts a trailing value under the title at accessibility sizes', async () => {
+  vi.spyOn(Dimensions, 'get').mockReturnValue({
+    width: 390,
+    height: 844,
+    scale: 3,
+    fontScale: 3.1,
+  });
+  const host = await render(
+    <SettingsForm>
+      <SettingsSection>
+        <SettingsRow
+          title="Environment"
+          icon="computer"
+          control={{ kind: 'value', text: 'Sample Studio', chevron: true }}
+          testID="settings-environment"
+          onPress={() => {}}
+        />
+      </SettingsSection>
+    </SettingsForm>,
+  );
+  vi.restoreAllMocks();
+  const button = host.querySelector('[data-testid="settings-environment"]')!;
+  expect(button.querySelector('[data-native="labeled-content"]')).toBeNull();
+  const column = [...button.querySelectorAll('[data-native="vstack"]')].find((node) =>
+    node.textContent?.endsWith('Sample Studio'),
+  )!;
+  expect(column.textContent).toBe('EnvironmentSample Studio');
+  expect(button.getAttribute('data-value')).toBe('Sample Studio');
+  expect(button.querySelector('[data-symbol="chevron.right"]')).not.toBeNull();
+});
+
 it('marks a destructive row with the destructive role', async () => {
   const host = await render(
     <SettingsForm>
