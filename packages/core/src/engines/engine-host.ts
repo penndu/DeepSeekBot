@@ -404,6 +404,10 @@ export class EngineHost extends EngineHostOperations {
         const stop = new AbortController();
         live.stop = stop;
         const signal = AbortSignal.any([request.signal, stop.signal]);
+        const broker = live.cli?.env.broker;
+        const cli =
+          broker &&
+          new EngineCliScope(live.dsh.session, signal, broker.endpoint.startsWith('file:'));
         const scope: TurnScope = {
           channelId: request.channelId,
           canUseChannel: request.canUseChannel,
@@ -413,9 +417,7 @@ export class EngineHost extends EngineHostOperations {
             return request.execute(...args);
           },
           signal,
-          ...(live.cli?.env.broker === undefined
-            ? {}
-            : { cli: new EngineCliScope(live.dsh.session, signal) }),
+          ...(cli === undefined ? {} : { cli }),
         };
         live.turn = scope;
         this.#setState(
@@ -487,7 +489,6 @@ export class EngineHost extends EngineHostOperations {
               },
               onEvent: (raw) => {
                 scope.cli?.observe(raw);
-                const broker = live.cli?.env.broker;
                 const event = broker === undefined ? raw : redactEngineCliOutput(raw, broker);
                 observeTarget();
                 log.accept(event);
@@ -892,6 +893,7 @@ export class EngineHost extends EngineHostOperations {
         sessionId,
         role: request.role ?? 'orchestrator',
         mode,
+        cwd,
         capture: (callId) => holder.live?.turn?.cli?.capture(callId),
       });
       const contextSeed = () => holder.live?.seed;

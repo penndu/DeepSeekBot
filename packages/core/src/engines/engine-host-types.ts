@@ -57,6 +57,7 @@ export interface EngineHostOptions {
     sessionId: string;
     role: EngineRole;
     mode: EngineWorkspaceMode;
+    cwd: string;
     capture(callId: string): EngineCliCall | undefined;
   }): Promise<{ env: EngineCliEnvironment; close(): Promise<void> }>;
   memberEngineBlocked?(botSlug: string): boolean;

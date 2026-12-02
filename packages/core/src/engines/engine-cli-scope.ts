@@ -5,6 +5,22 @@ import type { EngineCliEnvironment, EngineEvent, EngineSubagentStep } from './en
 const SHELL_TOOLS = new Set(['shell', 'Bash', 'PowerShell']);
 const CLI_COMMAND = /\bdeepseekbot\b/iu;
 
+function mentionsCli(argumentsText: string, codexFileTransport: boolean): boolean {
+  if (!codexFileTransport) return CLI_COMMAND.test(argumentsText);
+  try {
+    const input: unknown = JSON.parse(argumentsText);
+    return (
+      typeof input === 'object' &&
+      input !== null &&
+      'command' in input &&
+      typeof input.command === 'string' &&
+      CLI_COMMAND.test(input.command)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export interface EngineCliCall {
   session: Session;
   callId: string;
@@ -18,6 +34,7 @@ export class EngineCliScope {
   constructor(
     private readonly session: Session,
     private readonly signal: AbortSignal,
+    private readonly codexFileTransport = false,
   ) {}
 
   capture(callId: string): EngineCliCall | undefined {
@@ -37,7 +54,7 @@ export class EngineCliScope {
         if (
           SHELL_TOOLS.has(event.name) &&
           event.callId !== '' &&
-          CLI_COMMAND.test(event.arguments) &&
+          mentionsCli(event.arguments, this.codexFileTransport) &&
           !this.#shells.has(event.callId)
         ) {
           this.#shells.set(event.callId, new AbortController());
