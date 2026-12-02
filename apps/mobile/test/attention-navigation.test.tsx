@@ -42,6 +42,7 @@ vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
+vi.mock('../src/ui/bot-avatar', () => ({ BotPortrait: () => null }));
 vi.mock('../src/ui/primitives/keyboard-form', () => ({
   KeyboardFormScroll: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));

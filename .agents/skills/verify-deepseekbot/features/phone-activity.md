@@ -4,6 +4,7 @@
 
 - `apps/mobile/app/(tabs)/(activity)/*.tsx`
 - `apps/mobile/app/{request-activity,inbox/[[]id]}.tsx`
+- `apps/mobile/src/ui/request-views.tsx`
 - `apps/mobile/src/host/{activity-sources,native-activity-sources,bot-activity,bot-inbox}.ts`
 - `apps/mobile/src/ui/chat/{activity-row,activity-detail,activity-text,request-activity-action,request-activity-control}.{ts,tsx}`
 
@@ -100,6 +101,13 @@ On a native build, check each step on iOS and Android separately:
    `dismissed` support shows the update error under Cleared.
 5. Vertical scrolling, pull-to-refresh and rightward drags never open a row. Newest action is first
    by default.
+6. Open a pending request's page (`/inbox/[id]`, from a notification or the row). It shows the same
+   card as the inline one in chat and Activity, with the same pill actions: an email with its
+   attachment chip, a calendar event, a chat message, an address, connect an app (logo, account,
+   access, Turn on for this Bot / Just this once / No) and a chat platform, a Skill install and a
+   shell command. A question shows lettered options with a radio (single choice) or checkbox
+   (multiple), its text is a TalkBack/VoiceOver heading and the badge asks for an answer. Decide
+   the request elsewhere while the page is open: it re-reads and says it was decided elsewhere.
 
 ## Gotchas
 

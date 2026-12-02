@@ -27,7 +27,7 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 
 import { approvalContent } from '@botharness/host-client/requests';
-import { ApprovalView } from '../src/ui/approval-view';
+import { ApprovalView } from '../src/ui/request-views';
 import { ApprovalCard } from '../src/ui/chat/approval-card';
 import { RevealScope } from '../src/ui/chat/reveal-scope';
 import { useDesignTheme } from '../src/ui/design/theme';
@@ -173,11 +173,16 @@ it('keeps the approval and the raw preview when the summary is unavailable', asy
   expect(button(view, t.allowOnce).disabled).toBe(false);
 });
 
-it('lists the whole action on the Activity request screen', async () => {
-  const view = await render(createElement(ApprovalView, { port, botName: 'Ada' }));
-  expect(view.textContent).toContain(t.wantsToRun('Ada', t.action.several(5)));
-  for (const shown of ['p7@example.com', 'Renewal', 'Slack · Step 3', t.action.other('is_html +1')])
-    expect(view.textContent).toContain(shown);
+it('shows the connector action card on the Activity request screen', async () => {
+  const view = await render(createElement(ApprovalView, { port }));
+  const text = view.textContent ?? '';
+  expect(text).toContain(t.action.several(5));
+  expect(text).toContain(`Gmail · ${t.action.verb['send-email']}`);
+  expect(text).toContain('p0@example.com');
+  expect(text).not.toContain(t.wantsToRun('Ada', t.action.several(5)));
+  expect(view.querySelector('[data-testid="approval-allow-once"]')).not.toBeNull();
+  await act(async () => button(view, t.details).click());
+  expect(view.textContent).toContain('Slack · Step 3');
 });
 
 it('escapes hidden characters in the argument names of a connector call', async () => {
@@ -189,7 +194,7 @@ it('escapes hidden characters in the argument names of a connector call', async 
   const load = vi.fn(async () => ({ ...(await port.load()), ...hidden }));
   for (const element of [
     createElement(ApprovalCard, { port: { load, decide: vi.fn() }, content: hidden }),
-    createElement(ApprovalView, { port: { load, decide: vi.fn() }, botName: 'Ada' }),
+    createElement(ApprovalView, { port: { load, decide: vi.fn() } }),
   ]) {
     const view = await render(element);
     const details = view.querySelector<HTMLButtonElement>(`button[aria-label="${t.details}"]`);
@@ -349,16 +354,14 @@ it('keeps the ordinary rows for an older Host or details it cannot read', async 
   }
 });
 
-it('shows the whole email on the Activity request screen', async () => {
+it('shows the email card with its attachment on the Activity request screen', async () => {
   const request = mailRequest(mail);
-  const view = await render(
-    createElement(ApprovalView, {
-      port: { load: vi.fn(async () => ({ ...(await port.load()), ...request })), decide: vi.fn() },
-      botName: 'Ada',
-    }),
-  );
-  for (const shown of ['Agenda', 'Hi Ann,', 'https://evil.example/pay', 'agenda.pdf', 'RAW_BODY'])
+  const load = vi.fn(async () => ({ ...(await port.load()), ...request }));
+  const view = await render(createElement(ApprovalView, { port: { load, decide: vi.fn() } }));
+  expect(view.querySelector('[data-testid="mail"]')).not.toBeNull();
+  for (const shown of ['Agenda', 'Hi Ann,', 'agenda.pdf'])
     expect(view.textContent).toContain(shown);
+  expect(view.textContent).not.toContain(t.arguments);
 });
 
 it('collapses a long message, expands it in place and opens the full call at its end', async () => {
@@ -492,7 +495,7 @@ it.each([
   }
 });
 
-it('fades a folded email into the surface it sits on', async () => {
+it('fades a folded email into the card on both the chat and the request screen', async () => {
   const request = mailRequest({
     ...mail,
     bodies: [{ parts: [{ text: 'line\n'.repeat(60) }] }],
@@ -508,15 +511,13 @@ it('fades a folded email into the surface it sits on', async () => {
     view.remove();
     return new Set(colors);
   };
-  const page = await stops(
-    createElement(ApprovalView, { port: { load, decide: vi.fn() }, botName: 'Ada' }),
-  );
+  const page = await stops(createElement(ApprovalView, { port: { load, decide: vi.fn() } }));
   const card = await stops(
     createElement(ApprovalCard, { port: { load, decide: vi.fn() }, content: request }),
   );
   const Base = () => createElement('b', null, useDesignTheme().color.base);
   const base = (await render(createElement(Base))).textContent;
-  expect(page).toEqual(new Set([base]));
   expect(card.size).toBe(1);
-  expect(card).not.toEqual(page);
+  expect(card).not.toEqual(new Set([base]));
+  expect(page).toEqual(card);
 });

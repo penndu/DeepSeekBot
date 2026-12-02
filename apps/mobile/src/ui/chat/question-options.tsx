@@ -4,6 +4,8 @@ import { toggleOption, type QuestionDraft } from '@botharness/host-client/reques
 import type { QuestionItem } from '@botharness/host-protocol/wire';
 import { useDesignTheme } from '../design/theme';
 import { edge, radius, space } from '../design/tokens';
+import { CheckboxMark } from '../primitives/checkbox-mark';
+import { RadioMark } from '../primitives/radio-mark';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import { letter } from './question-letter';
@@ -28,7 +30,7 @@ function Option({
   const t = useStrings();
   const theme = useDesignTheme();
   const well = theme.layer.well;
-  const badge = theme.type.body.line * theme.fontScale + space.x2;
+  const slot = theme.type.meta.line * theme.fontScale;
   return (
     <Pressable
       accessibilityRole={multiple ? 'checkbox' : 'radio'}
@@ -51,29 +53,17 @@ function Option({
         backgroundColor: chosen ? well.chosen : pressed && !disabled ? well.pressed : well.fill,
       })}
     >
-      <View
+      <Text
         testID="question-option-letter"
         accessible={false}
-        style={{
-          width: badge,
-          height: badge,
-          borderRadius: radius.round,
-          alignItems: 'center',
-          justifyContent: 'center',
-          ...(chosen
-            ? { backgroundColor: theme.color.accent, borderWidth: 0 }
-            : {
-                borderWidth: edge.hairline,
-                borderColor: theme.color.muted,
-                borderStyle: 'dashed',
-              }),
-        }}
+        variant="meta"
+        strong
+        tone="muted"
+        style={{ minWidth: slot, textAlign: 'center' }}
       >
-        <Text variant="meta" strong tone={chosen ? 'onAccent' : 'fg'}>
-          {letter(index)}
-        </Text>
-      </View>
-      <View style={{ flexShrink: 1, gap: space.x1 }}>
+        {letter(index)}
+      </Text>
+      <View style={{ flex: 1, gap: space.x1 }}>
         <Text>{label}</Text>
         {description === undefined ? null : (
           <Text variant="meta" tone="muted">
@@ -81,6 +71,7 @@ function Option({
           </Text>
         )}
       </View>
+      {multiple ? <CheckboxMark selected={chosen} /> : <RadioMark selected={chosen} />}
     </Pressable>
   );
 }

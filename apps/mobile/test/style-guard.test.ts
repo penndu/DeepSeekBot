@@ -8,9 +8,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 
 const LEGACY = new Set([
   'app/inbox/[id].tsx',
-  'src/ui/approval-view.tsx',
   'src/ui/floating-exit.tsx',
-  'src/ui/question-view.tsx',
   'src/ui/request-parts.tsx',
 ]);
 
@@ -119,7 +117,7 @@ describe('mobile style guard', () => {
   });
   it('keeps secondary text off the body role', () => {
     const owned =
-      /src\/ui\/(?:chat\/(?:action-card|grant-request-card|conversation-request-card|approval-|question-)|approval-view|question-view|request-parts)/;
+      /src\/ui\/(?:chat\/(?:action-card|grant-request-card|conversation-request-card|approval-|question-)|request-parts)/;
     expect(
       files
         .filter((file) => !owned.test(file))
@@ -135,8 +133,6 @@ describe('mobile style guard', () => {
     const exempt = new Set([
       'src/ui/primitives/press.tsx',
       'src/ui/shell/activity-feed.tsx',
-      'src/ui/approval-view.tsx',
-      'src/ui/question-view.tsx',
       'src/ui/request-parts.tsx',
       'src/ui/chat/conversation-row.tsx',
       'src/ui/chat/hidden-chat-row.tsx',

@@ -24,7 +24,7 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 
 import { approvalContent, type ApprovalContent } from '@botharness/host-client/requests';
-import { ApprovalView } from '../src/ui/approval-view';
+import { ApprovalView } from '../src/ui/request-views';
 import { ApprovalCard } from '../src/ui/chat/approval-card';
 import { t } from '../src/ui/strings';
 
@@ -219,9 +219,7 @@ describe('request scenes on the phone', () => {
       [skill('report-writer'), 'scene-skill'],
       [site, 'scene-browser'],
     ] as const) {
-      const view = await render(
-        createElement(ApprovalView, { port: portFor(given), botName: 'Ada' }),
-      );
+      const view = await render(createElement(ApprovalView, { port: portFor(given) }));
       expect(at(view, id)).not.toBeNull();
       act(() => root?.unmount());
       view.remove();
