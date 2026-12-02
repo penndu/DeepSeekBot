@@ -58,6 +58,7 @@ import {
 } from './settings-pages.js';
 import { THIS_HOST } from './remote-hosts.js';
 import { TargetName } from './target-name.js';
+import { distinctHostNames } from './distinct-host-names.js';
 import { PinToggle, SETTINGS_HOME, SettingsHome, type SettingsPins } from './settings-home.js';
 import { useThisHost } from './this-host.js';
 import { remoteHostSettings } from './remote-host-actions.js';
@@ -459,9 +460,16 @@ export function BotSettingsView({
             : row,
         )
     : pages;
-  const hereName = thisHost.name ?? t('remoteHosts.this');
+  const namedHosts = distinctHostNames([
+    { hostId: thisHost.id ?? THIS_HOST, name: thisHost.name ?? t('remoteHosts.this') },
+    ...remotes.map(({ host }) => ({ hostId: host.hostId, name: host.hostName })),
+    ...(remote ? [{ hostId: remote.hostId, name: remote.hostName }] : []),
+  ]);
+  const hostName = (hostId: string, name: string): string => namedHosts.get(hostId) ?? name;
+  const hereName = hostName(thisHost.id ?? THIS_HOST, thisHost.name ?? t('remoteHosts.this'));
   const hereShown = shownHostName(hereLook, hereName);
-  const remoteShown = remote && shownHostName(remoteLook, remote.hostName);
+  const remoteName = remote && hostName(remote.hostId, remote.hostName);
+  const remoteShown = remoteName === undefined ? undefined : shownHostName(remoteLook, remoteName);
   const remoteViewer = remote && {
     member:
       remoteTeam === undefined
@@ -561,7 +569,7 @@ export function BotSettingsView({
   const hostLabel = multi ? (
     <TargetName
       hostId={remote?.hostId ?? thisHost.id ?? THIS_HOST}
-      name={remote?.hostName ?? hereName}
+      name={remoteName ?? hereName}
       glyph={false}
     />
   ) : (
@@ -574,10 +582,10 @@ export function BotSettingsView({
         remotes={[
           ...remotes.map(({ host }) => ({
             hostId: host.hostId,
-            name: host.hostName,
+            name: hostName(host.hostId, host.hostName),
           })),
           ...(remote && !remotes.some((entry) => entry.host.hostId === remote.hostId)
-            ? [{ hostId: remote.hostId, name: remote.hostName }]
+            ? [{ hostId: remote.hostId, name: hostName(remote.hostId, remote.hostName) }]
             : []),
         ]}
         value={remote?.hostId ?? thisHost.id ?? THIS_HOST}
@@ -606,7 +614,7 @@ export function BotSettingsView({
         >
           <TargetName
             hostId={remote?.hostId ?? thisHost.id ?? THIS_HOST}
-            name={remote?.hostName ?? hereName}
+            name={remoteName ?? hereName}
           />
         </span>
       </>
@@ -759,7 +767,10 @@ export function BotSettingsView({
           ) : active.id === HOST_LOOKS_SECTION ? (
             <HostLooksSection
               here={{ hostId: thisHost.id, name: hereName }}
-              remotes={remotes.map(({ host }) => ({ hostId: host.hostId, name: host.hostName }))}
+              remotes={remotes.map(({ host }) => ({
+                hostId: host.hostId,
+                name: hostName(host.hostId, host.hostName),
+              }))}
               t={t}
             />
           ) : active.id === COMPUTER_SECTION && merged ? (
