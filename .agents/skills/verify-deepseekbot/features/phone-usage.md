@@ -19,7 +19,7 @@ A paired phone shows the current Host's token usage for the last 7 days at the t
 ## Sub-features
 
 - `card`: Settings opens with a Usage card: the 7-day total and a bar per day. An idle Host shows an empty week; a failed read shows Try again. When the Host connection moves into connected (after pairing, a restart or a dropped link) the card reads again by itself, so an offline error clears without Try again; switching Host remounts it.
-- `detail`: tapping the card pushes Usage inside the same Settings drawer: a Today / Last 7 days switch, the split by kind, the split by PersonaBot (tapping one opens its profile) and each Bot's Memory changes, with Show more on both lists. Tapping a day's bar shows that day's date and tokens in place of the week total; tapping it again shows the week.
+- `detail`: tapping the card pushes Usage inside the same Settings drawer: a Today / Last 7 days switch, the split by kind, the split by PersonaBot (tapping one opens its profile) and each Bot's Memory changes, with Show more on both lists. Tapping a day's bar shows that day's date and tokens in place of the week total; tapping it again shows the week. Opened before the Host connects, it reads usage, Memory and the Month / Quarter options again by itself once the connection is up.
 - `cli`: `deepseekbot overview-usage --period week` and `deepseekbot overview-memory` read the same Host values without the app.
 
 ## How to get to it (user POV)

@@ -92,6 +92,24 @@ function actions(overrides: Partial<SettingsActions> = {}): SettingsActions {
   };
 }
 
+function hostLink() {
+  const listeners = new Set<() => void>();
+  let status = 'connecting';
+  const client = {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getSnapshot: () => ({ connection: { status } }),
+  } as unknown as HostClient;
+  const report = (next: string) =>
+    act(async () => {
+      status = next;
+      for (const listener of listeners) listener();
+    });
+  return { reread: (read: () => void) => onConnected(client, read), report, listeners };
+}
+
 describe('Usage card in Settings', () => {
   it('names the weekdays in the app language, not the phone language', () => {
     const week = [{ day: '2026-11-09', tokens: 1 }];
@@ -168,24 +186,6 @@ describe('Usage card in Settings', () => {
     expect(load).toHaveBeenCalledTimes(2);
     expect(view.textContent).not.toContain(t.usageFailed);
   });
-  function hostLink() {
-    const listeners = new Set<() => void>();
-    let status = 'connecting';
-    const client = {
-      subscribe: (listener: () => void) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-      getSnapshot: () => ({ connection: { status } }),
-    } as unknown as HostClient;
-    const report = (next: string) =>
-      act(async () => {
-        status = next;
-        for (const listener of listeners) listener();
-      });
-    return { reread: (read: () => void) => onConnected(client, read), report, listeners };
-  }
-
   it('reads again by itself once the Host connects after an offline failure', async () => {
     const link = hostLink();
     const load = vi
@@ -265,6 +265,32 @@ describe('Usage screen', () => {
       ...overrides,
     };
   }
+
+  it('reads usage, Memory and the longer periods again once the Host connects', async () => {
+    const link = hostLink();
+    let online = false;
+    const offline = () => Promise.reject(new Error('offline'));
+    const base = sources();
+    const source = sources({
+      loadUsage: vi.fn((period: UsagePeriod) => (online ? base.loadUsage(period) : offline())),
+      loadMemory: vi.fn(() => (online ? base.loadMemory() : offline())),
+    });
+    const view = await render(
+      <UsageView sources={source} reread={link.reread} roster={[]} onOpenBot={vi.fn()} />,
+    );
+    expect(view.textContent).toContain(`${t.usageFailed} offline`);
+    expect(button(view, t.usageMonth)).toBeNull();
+    online = true;
+    await link.report('connected');
+    await act(async () => undefined);
+    expect(view.textContent).not.toContain(t.usageFailed);
+    expect(view.textContent).toContain(tokenAmount(active.overviewUsage.week.totals.totalTokens));
+    expect(source.loadMemory).toHaveBeenCalledTimes(2);
+    expect(button(view, t.usageMonth)).not.toBeNull();
+    await act(async () => root!.unmount());
+    root = undefined;
+    expect(link.listeners.size).toBe(0);
+  });
 
   it('splits the week by kind and by Bot, and lists Memory changes', async () => {
     const onOpenBot = vi.fn();

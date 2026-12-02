@@ -26,7 +26,7 @@ import { SettingsGroupItem, SettingsRow, SettingsSection } from './primitives/se
 import { Text } from './primitives/text';
 import { DayBars } from './primitives/day-bars';
 import { dayLabel } from '../host/usage-days';
-import { tokenAmount, UsageBars, useLoaded, type Loaded } from './shell/usage-card';
+import { tokenAmount, UsageBars, useLoaded, type Loaded, type Reread } from './shell/usage-card';
 import { dateLocale, useStrings, t } from './strings';
 import { LoadingIndicator } from './primitives/loading-indicator';
 
@@ -297,10 +297,12 @@ function UsageRow({
 
 export function UsageView({
   sources,
+  reread,
   roster,
   onOpenBot,
 }: {
   sources: UsageSources;
+  reread?: Reread | undefined;
   roster: readonly RosterBot[];
   onOpenBot(slug: string): void;
 }) {
@@ -311,16 +313,20 @@ export function UsageView({
   const extended = extendedSource === sources;
   const capability = useMounted<SectionList<Framed>>(() => {
     let live = true;
-    void sources.loadUsage('month').then(
-      (value) => {
-        if (live && value.period === 'month') setExtendedSource(sources);
-      },
-      () => undefined,
-    );
+    const probe = () =>
+      void sources.loadUsage('month').then(
+        (value) => {
+          if (live && value.period === 'month') setExtendedSource(sources);
+        },
+        () => undefined,
+      );
+    probe();
+    const unsubscribe = reread?.(probe);
     return () => {
       live = false;
+      unsubscribe?.();
     };
-  }, [sources]);
+  }, [sources, reread]);
   const selectedPeriod = extended || period === 'today' ? period : 'week';
   const loadUsage = useMemo(
     () => async () => {
@@ -342,8 +348,8 @@ export function UsageView({
     [sources, selectedPeriod],
   );
   const loadMemory = useMemo(() => () => sources.loadMemory(), [sources]);
-  const usage = useLoaded<OverviewUsage, ViewInstance>(loadUsage);
-  const memory = useLoaded<OverviewMemory, ViewInstance>(loadMemory);
+  const usage = useLoaded<OverviewUsage, ViewInstance>(loadUsage, reread);
+  const memory = useLoaded<OverviewMemory, ViewInstance>(loadMemory, reread);
   const current = forPeriod(usage.state, selectedPeriod);
 
   const sections = [
