@@ -5,7 +5,7 @@ import type { OverviewUsage } from '@botharness/host-client/usage';
 import { SHEET_GROUP } from './chat/sheet';
 import { SettingsForm, SettingsFormItem } from './primitives/settings-form';
 import { SettingsRow, SettingsSection } from './primitives/settings-row';
-import { UsageCard } from './shell/usage-card';
+import { UsageCard, type Reread } from './shell/usage-card';
 import {
   AppearanceSetting,
   AccentDepthSetting,
@@ -37,6 +37,7 @@ export function SettingsView({
   environmentFooter,
   profile,
   loadUsage,
+  rereadUsage,
   version,
   actions,
   statistics,
@@ -53,6 +54,7 @@ export function SettingsView({
   environmentFooter?: string | undefined;
   profile?: ReactNode;
   loadUsage?: (() => Promise<OverviewUsage>) | undefined;
+  rereadUsage?: Reread | undefined;
   version: string;
   actions: SettingsActions;
   statistics?: ReactNode;
@@ -76,7 +78,12 @@ export function SettingsView({
         </SettingsSection>
       )}
       <SettingsFormItem>
-        <UsageCard load={loadUsage} on={SHEET_GROUP} onOpen={actions.onUsage} />
+        <UsageCard
+          load={loadUsage}
+          reread={rereadUsage}
+          on={SHEET_GROUP}
+          onOpen={actions.onUsage}
+        />
       </SettingsFormItem>
       <SettingsSection on={SHEET_GROUP} footer={environmentFooter}>
         <SettingsRow
