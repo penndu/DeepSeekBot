@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import type { ApprovalContent } from '@botharness/host-client/requests';
 import { browserSiteView, type BrowserSiteView } from '@botharness/host-client/shared/browser-site';
@@ -134,6 +134,7 @@ function BrowserScene({ view }: { view: BrowserSiteView }) {
   const t = useStrings();
   const theme = useDesignTheme();
   const { address, profile } = view;
+  const ownPathLine = Platform.OS === 'android';
   return (
     <View testID="scene-browser" style={{ gap: space.x4 }}>
       {address === undefined ? null : (
@@ -165,8 +166,13 @@ function BrowserScene({ view }: { view: BrowserSiteView }) {
                 {address.strong}
               </InlineText>
               <InlineText style={{ color: theme.color.fg }}>{address.after}</InlineText>
-              {`${address.rest}\u2069`}
+              {`${ownPathLine ? '' : address.rest}\u2069`}
             </Text>
+            {ownPathLine && address.rest !== '' ? (
+              <Text testID="scene-path" selectable variant="support" tone="muted">
+                {isolated(address.rest)}
+              </Text>
+            ) : null}
           </View>
         </View>
       )}

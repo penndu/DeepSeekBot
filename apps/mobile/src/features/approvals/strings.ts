@@ -114,6 +114,7 @@ export const en = {
   submitChoice: 'Submit',
   inFolder: (folder: string) => `In ${folder}`,
   needsYou: 'Needs you',
+  needsAnswer: 'Needs your answer',
   toolCategory: (tool: string) =>
     ({ shell: 'Terminal', browser: 'Browser', files: 'Files', other: 'Tool' })[toolGroup(tool)],
   runTool: (tool: string) => (toolGroup(tool) === 'shell' ? 'Run this command' : `Use ${tool}`),
@@ -445,6 +446,7 @@ export const zh: typeof en = {
   submitChoice: '提交',
   inFolder: (folder: string) => `在 ${folder}`,
   needsYou: '需要你确认',
+  needsAnswer: '需要你回答',
   toolCategory: (tool: string) =>
     ({ shell: '终端', browser: '浏览器', files: '文件', other: '工具' })[toolGroup(tool)],
   runTool: (tool: string) => (toolGroup(tool) === 'shell' ? '运行这条命令' : `使用 ${tool}`),

@@ -64,6 +64,7 @@ export const zh = {
   'environment.settings.deviceGroup': '此设备',
   'environment.settings.hostLooks': '环境外观',
   'environment.settings.deviceScope': '只保存在这台设备',
+  'environment.settings.connectionHere': '这台设备怎样连接 {name}。在这台设备的「连接」页打开。',
   'environment.settings.savedOn': '保存在',
   'environment.settings.clientScope': '偏好只保存在当前设备。',
   'environment.settings.loadingIdentity': '正在加载此环境，稍后可设置名称和图标。',
@@ -318,6 +319,8 @@ export const en = {
   'environment.settings.deviceGroup': 'This device',
   'environment.settings.hostLooks': 'Host looks',
   'environment.settings.deviceScope': 'Saved on this device only',
+  'environment.settings.connectionHere':
+    "How this device reaches {name}. Opens on this device's Connections page.",
   'environment.settings.savedOn': 'Saved on',
   'environment.settings.clientScope': 'Preferences stay on this device.',
   'environment.settings.loadingIdentity':

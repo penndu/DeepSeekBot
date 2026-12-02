@@ -227,8 +227,9 @@ export function QuestionCard({
     <View ref={mount}>
       <ActionCard
         category={questionCategory(single, category)}
-        status={answered ? t.cardAnswered : t.needsYou}
+        status={answered ? t.cardAnswered : t.needsAnswer}
         title={single?.question ?? t.asks(botName)}
+        heading={single !== undefined}
         busy={singleAnswer && busy}
         focused={focused}
         wide={wide}

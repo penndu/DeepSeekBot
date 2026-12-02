@@ -24,7 +24,7 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 
 import { approvalContent, type ApprovalContent } from '@botharness/host-client/requests';
-import { ApprovalView } from '../src/ui/approval-view';
+import { ApprovalView } from '../src/ui/request-views';
 import { ApprovalCard } from '../src/ui/chat/approval-card';
 import { t } from '../src/ui/strings';
 
@@ -199,6 +199,19 @@ describe('request scenes on the phone', () => {
     expect(view.textContent).not.toContain('Safe page');
   });
 
+  it('gives the path its own wrapping line on Android so its end stays readable', async () => {
+    const platform = (await import('react-native')).Platform as { OS: string };
+    platform.OS = 'android';
+    try {
+      const view = await card(site);
+      expect(at(view, 'scene-address')?.textContent).toBe('⁦https://login.bank.example⁩');
+      expect(at(view, 'scene-path')?.textContent).toBe('⁨/x⁩');
+      expect(at(view, 'scene-path')?.getAttribute('data-lines')).toBeNull();
+    } finally {
+      platform.OS = 'web';
+    }
+  });
+
   it('shows the same scenes in the full request view', async () => {
     for (const [given, id] of [
       [event, 'scene-event'],
@@ -206,9 +219,7 @@ describe('request scenes on the phone', () => {
       [skill('report-writer'), 'scene-skill'],
       [site, 'scene-browser'],
     ] as const) {
-      const view = await render(
-        createElement(ApprovalView, { port: portFor(given), botName: 'Ada' }),
-      );
+      const view = await render(createElement(ApprovalView, { port: portFor(given) }));
       expect(at(view, id)).not.toBeNull();
       act(() => root?.unmount());
       view.remove();

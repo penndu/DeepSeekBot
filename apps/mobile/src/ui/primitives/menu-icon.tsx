@@ -34,6 +34,7 @@ export const menuSymbols = {
   channel: { ios: 'bubble.left.and.bubble.right', android: 'chat' },
   back: { ios: 'chevron.left', android: 'arrow_back' },
   check: { ios: 'checkmark', android: 'check' },
+  command: { ios: 'terminal', android: 'terminal' },
   pin: { ios: 'pin', android: 'push_pin' },
   unpin: { ios: 'pin.slash', android: 'keep_off' },
   mute: { ios: 'bell.slash', android: 'notifications_off' },

@@ -15,6 +15,7 @@ import { typeCustom } from '@botharness/host-client/requests';
 import { materialType } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { edge, radius, space } from '../design/tokens';
+import { Text as NativeText } from '../primitives/text';
 import { useStrings } from '../strings';
 import { CardField } from './action-card';
 import type { QuestionFields as SharedQuestionFields } from './question-fields';
@@ -48,9 +49,11 @@ export function QuestionFields({
               {question.header}
             </Text>
           )}
-          <Text style={{ typography: materialType.body, fontWeight: 'bold' }}>
-            {question.question}
-          </Text>
+          <RNHostView matchContents={{ vertical: true }} modifiers={[fillMaxWidth()]}>
+            <NativeText strong accessibilityRole="header" textBreakStrategy="balanced">
+              {question.question}
+            </NativeText>
+          </RNHostView>
           {question.detail === undefined ? null : (
             <Text color={theme.color.muted} style={{ typography: materialType.meta }}>
               {question.detail}

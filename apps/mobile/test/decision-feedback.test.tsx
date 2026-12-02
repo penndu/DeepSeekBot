@@ -17,13 +17,13 @@ import type {
   DecisionResult,
   QuestionRequest,
 } from '@botharness/host-client/requests';
-import { ApprovalView, type ApprovalPort } from '../src/ui/approval-view';
+import { ApprovalView, type ApprovalPort } from '../src/ui/request-views';
 import type { HumanAttentionItem } from '@botharness/host-protocol/wire';
 import { JoinRequestView } from '../src/ui/attention-view';
 import { ApprovalCard } from '../src/ui/chat/approval-card';
 import { GrantRequestCard, type GrantRequestPort } from '../src/ui/chat/grant-request-card';
 import { QuestionCard } from '../src/ui/chat/question-card';
-import { QuestionView, type QuestionPort } from '../src/ui/question-view';
+import { QuestionView, type QuestionPort } from '../src/ui/request-views';
 import { t } from '../src/ui/strings';
 import { setHapticsEnabled } from '../src/ui/haptics';
 import { played } from './expo-haptics-shim';
@@ -87,7 +87,7 @@ function button(label: string) {
 const approvalSurfaces = [
   {
     name: 'approval screen',
-    element: (port: ApprovalPort) => createElement(ApprovalView, { port, botName: 'Ada' }),
+    element: (port: ApprovalPort) => createElement(ApprovalView, { port }),
   },
   { name: 'approval card', element: (port: ApprovalPort) => createElement(ApprovalCard, { port }) },
 ];
@@ -143,13 +143,7 @@ for (const surface of approvalSurfaces) {
         await act(async () => response.resolve(result));
         expect(played).toEqual([]);
         expect(container.textContent).toContain(
-          result === 'expired'
-            ? surface.name === 'approval screen'
-              ? t.expired
-              : t.cardExpired
-            : surface.name === 'approval screen'
-              ? t.alreadyDecided
-              : t.cardDecided,
+          result === 'expired' ? t.cardExpired : t.cardDecided,
         );
       });
     }
@@ -160,12 +154,8 @@ for (const surface of approvalSurfaces) {
         decide: vi.fn(async () => 'accepted' as const),
       };
       await render(surface.element(port));
-      expect(container.textContent).toContain(
-        surface.name === 'approval screen' ? t.stopped : t.cardStopped,
-      );
-      expect(container.textContent).not.toContain(
-        surface.name === 'approval screen' ? t.expired : t.cardExpired,
-      );
+      expect(container.textContent).toContain(t.cardStopped);
+      expect(container.textContent).not.toContain(t.cardExpired);
     });
 
     it('reports a decision refused because the Session stopped as stopped', async () => {
@@ -179,9 +169,7 @@ for (const surface of approvalSurfaces) {
       await act(async () => button(t.allowOnce).click());
       await act(async () => response.resolve('expired'));
       expect(played).toEqual([]);
-      expect(container.textContent).toContain(
-        surface.name === 'approval screen' ? t.stopped : t.cardStopped,
-      );
+      expect(container.textContent).toContain(t.cardStopped);
     });
 
     it('keeps failure visible and permits a single retry', async () => {
@@ -244,10 +232,8 @@ const questionSurfaces = [
   {
     name: 'question screen',
     element: (port: QuestionPort) => createElement(QuestionView, { port, botName: 'Ada' }),
-    prepare: async () => {
-      await act(async () => button('Project').click());
-    },
-    label: t.submit,
+    prepare: async () => undefined,
+    label: t.option('A', 'Project'),
   },
   {
     name: 'question card',
@@ -265,8 +251,7 @@ for (const surface of questionSurfaces) {
         const response = deferred();
         const port = { load: vi.fn(async () => question), answer: vi.fn(() => response.promise) };
         await render(surface.element(port));
-        if (surface.name === 'question card')
-          await act(async () => button(`${t.otherAnswer}: Choose a folder`).click());
+        await act(async () => button(`${t.otherAnswer}: Choose a folder`).click());
         const field = container.querySelector<HTMLTextAreaElement>('textarea')!;
         await act(async () => {
           Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
@@ -275,7 +260,7 @@ for (const surface of questionSurfaces) {
           );
           field.dispatchEvent(new Event('input', { bubbles: true }));
         });
-        const target = button(surface.name === 'question card' ? t.send : t.submit);
+        const target = button(t.send);
         await act(async () => {
           target.click();
           target.click();
@@ -302,13 +287,11 @@ for (const surface of questionSurfaces) {
         });
         expect(port.answer).toHaveBeenCalledTimes(1);
         expect(target.disabled).toBe(true);
-        if (surface.name === 'question card') {
-          expect(target.getAttribute('aria-checked')).toBe('true');
-          expect(target.querySelector('[data-testid="question-option-letter"]')?.textContent).toBe(
-            'A',
-          );
-          expect(container.querySelector('[data-testid="question-submit"]')).toBeNull();
-        }
+        expect(target.getAttribute('aria-checked')).toBe('true');
+        expect(target.querySelector('[data-testid="question-option-letter"]')?.textContent).toBe(
+          'A',
+        );
+        expect(container.querySelector('[data-testid="question-submit"]')).toBeNull();
         expect(played).toEqual([]);
         expect(container.querySelector('[role="progressbar"]')).not.toBeNull();
         await act(async () => response.resolve(result));

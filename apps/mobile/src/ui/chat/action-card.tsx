@@ -110,6 +110,7 @@ export function ActionCard({
   category,
   status,
   title,
+  heading = false,
   preview,
   details,
   detailsOpen,
@@ -123,6 +124,7 @@ export function ActionCard({
   category: string;
   status?: string;
   title: string;
+  heading?: boolean;
   preview?: ReactNode;
   details?: ReactNode;
   detailsOpen?: boolean;
@@ -165,7 +167,13 @@ export function ActionCard({
             </Text>
             {status === undefined ? null : <StatusPill label={status} />}
           </View>
-          <Text selectable>{title}</Text>
+          <Text
+            selectable
+            lineBreakStrategyIOS="standard"
+            {...(heading ? { accessibilityRole: 'header' as const } : {})}
+          >
+            {title}
+          </Text>
         </View>
         {preview}
         {details === undefined ? null : (

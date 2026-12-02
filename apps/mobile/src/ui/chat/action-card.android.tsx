@@ -30,6 +30,7 @@ import { useDesignTheme } from '../design/theme';
 import { edge, radius, space } from '../design/tokens';
 import { ComposeTreeContext } from '../primitives/compose-tree';
 import { LoadingIndicator } from '../primitives/loading-indicator';
+import { Text as NativeText } from '../primitives/text';
 import { ROW_ICON_SOURCES } from '../primitives/row-icon-source.android';
 import { useStrings } from '../strings';
 import { stacksCardButtons } from './card-buttons';
@@ -252,6 +253,7 @@ export function ActionCard({
   category,
   status,
   title,
+  heading = false,
   preview,
   details,
   detailsOpen,
@@ -295,7 +297,19 @@ export function ActionCard({
                   <Text style={{ typography: 'titleSmall', fontWeight: 'bold' }}>{category}</Text>
                   {status === undefined ? null : <StatusPill label={status} />}
                 </FlowRow>
-                <Text style={{ typography: 'bodyLarge' }}>{title}</Text>
+                {heading ? (
+                  <CardEmbed>
+                    <NativeText
+                      accessibilityRole="header"
+                      textBreakStrategy="balanced"
+                      style={{ color: theme.tone.bubbleBot.ink }}
+                    >
+                      {title}
+                    </NativeText>
+                  </CardEmbed>
+                ) : (
+                  <Text style={{ typography: 'bodyLarge', lineBreak: 'heading' }}>{title}</Text>
+                )}
               </Column>
               {preview}
               {details === undefined ? null : (

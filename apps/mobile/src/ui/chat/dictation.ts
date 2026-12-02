@@ -27,6 +27,15 @@ export function composerActions(input: {
   ];
 }
 
+export function composerExpanded(
+  draft: string,
+  placeholder: string,
+  wraps: boolean,
+  largeText: boolean,
+): boolean {
+  return draft === '' ? largeText && placeholder !== '' : largeText || wraps;
+}
+
 export function composerStacked(actions: ComposerAction[], files: number, wraps: boolean): boolean {
   return wraps || files > 0 || actions.length > 1;
 }

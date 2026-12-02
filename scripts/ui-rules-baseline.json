@@ -1490,8 +1490,6 @@
     "apps/mobile/src/ui/primitives/participant-choice.tsx": ["Pressable"],
     "apps/mobile/src/ui/primitives/plus-menu-button.tsx": ["Pressable", "Pressable", "Pressable"],
     "apps/mobile/src/ui/primitives/swipe-row.tsx": ["Pressable", "Pressable"],
-    "apps/mobile/src/ui/question-view.tsx": ["Pressable"],
-    "apps/mobile/src/ui/request-parts.tsx": ["Pressable"],
     "apps/mobile/src/ui/shell/marketplace-daily-picks.tsx": ["Pressable"]
   },
   "fixedIconScale": {},

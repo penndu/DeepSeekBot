@@ -7,6 +7,7 @@ export function RadioMark({ selected }: { selected: boolean }) {
   const theme = useDesignTheme();
   return (
     <View
+      testID={selected ? 'radio-mark-on' : 'radio-mark-off'}
       style={{
         width: theme.type.body.line,
         height: theme.type.body.line,

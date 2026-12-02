@@ -64,6 +64,7 @@ import { showActionMenu } from '../primitives/app-dialog';
 import {
   shellScopeActions,
   shellScopeErrorText,
+  shellScopeMenu,
   type CustomShellScope,
 } from './shell-scope-actions';
 import { ShellScopeSheet } from './shell-scope-sheet';
@@ -394,14 +395,7 @@ function ApprovalCardContent({
         : {
             onLongPress: () => {
               haptic('menu');
-              showActionMenu(
-                t.shellScope.title,
-                scopeActions.map((action) => ({
-                  text: action.label,
-                  icon: action.key === 'custom' ? ('edit' as const) : ('check' as const),
-                  onPress: action.run,
-                })),
-              );
+              showActionMenu(t.shellScope.title, shellScopeMenu(scopeActions));
             },
           })}
     />

@@ -200,7 +200,7 @@ function scheduleAlerts(): void {
 }
 if (localAlerts) notificationPreferences.subscribe(scheduleAlerts);
 attentionFocus.subscribe(() => {
-  alertBanners.discard((alert) => attentionFocus.covers(alert.data));
+  alertBanners.discard((alert) => attentionFocus.shows(alert.data));
   scheduleAlerts();
 });
 let previousMode = connectionMode.getSnapshot();
