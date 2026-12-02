@@ -47,6 +47,7 @@ import type { SettingsRowProps, SettingsSectionProps } from './settings-form-row
 import type { SettingsRowControl } from './settings-row-model';
 import { Text as RowText } from './text';
 import { Toggle, type ToggleProps } from './toggle';
+import { systemGlass } from '../surface/system-surface';
 
 type Trailing =
   | { kind: 'none' }
@@ -137,7 +138,7 @@ export function FormSection({ title, footer, children }: SettingsSectionProps) {
   const system = useContext(SystemSheet);
   return (
     <Section
-      modifiers={system ? [] : [listRowBackground(theme.layer.raised.fill)]}
+      modifiers={system && systemGlass() ? [] : [listRowBackground(theme.layer.raised.fill)]}
       {...(title === undefined ? {} : { title })}
       {...(footer === undefined ? {} : { footer: <Text>{footer}</Text> })}
     >
