@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fakeTeamMode } from '../../host-client/test/reader-fixtures.js';
 import type { BridgeCall } from '../src/client/bridge-transport.js';
 import { ConnectionsDialog, ConnectionsPage } from '../src/client/connections-dialog.js';
-import { EnvironmentAddAction } from '../src/client/environment-panel.js';
+import { EnvironmentAddAction, EnvironmentJoinDialog } from '../src/client/environment-panel.js';
 import { PairedDevicesSettings } from '../src/client/paired-devices.js';
 import { zhTranslate as t } from '../src/client/locale.js';
 
@@ -590,7 +590,14 @@ it('keeps Same Wi-Fi off on Back and resumes it after installation is confirmed'
 });
 
 it('opens the shared join field from the environment panel plus', async () => {
-  await act(async () => root.render(<EnvironmentAddAction t={t} />));
+  await act(async () =>
+    root.render(
+      <>
+        <EnvironmentAddAction t={t} />
+        <EnvironmentJoinDialog t={t} />
+      </>,
+    ),
+  );
   await click(t('remoteHosts.add'));
   const dialog = document.querySelector('[role="dialog"]');
   expect(dialog?.textContent).toContain(t('connections.joinHint'));
