@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { HookCallback, Options } from '@anthropic-ai/claude-agent-sdk';
 
 import { engineLaunch } from './engine-launch.js';
+import { ENGINE_PROCESS_GROUP, ownEngineProcessGroup } from './engine-process-group.js';
 import { quotaEmail, quotaTime, quotaWindow, type ProviderQuota } from './engine-quota.js';
 import {
   type EngineAccount,
@@ -177,10 +178,12 @@ export function spawnClaudeProcess(
     env,
     signal: options.signal,
     stdio: ['pipe', 'pipe', 'pipe'],
+    detached: ENGINE_PROCESS_GROUP,
     ...(target.windowsVerbatimArguments === true ? { windowsVerbatimArguments: true } : {}),
     shell: false,
     windowsHide: true,
   });
+  ownEngineProcessGroup(child);
   child.stderr.on('data', (chunk: Buffer) => onStderr(chunk.toString('utf8')));
   child.on('error', () => undefined);
   return child;

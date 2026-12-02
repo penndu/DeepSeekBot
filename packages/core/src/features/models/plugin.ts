@@ -35,6 +35,7 @@ import { TeamError } from '../../team-policy/error.js';
 import { allowsEngineAccount, allowsModel } from '../../team-policy/permissions.js';
 import { createEngineGateway } from '../../engines/engine-gateway.js';
 import { EngineHost } from '../../engines/engine-host.js';
+import { recordEngineGroups } from '../../engines/engine-process-group.js';
 import type {
   EngineSessionPersistence,
   EngineSessionStore,
@@ -193,8 +194,13 @@ export function mountEngines(
 ) {
   const engineGateway = createEngineGateway();
   const localEngines = subscriptionEnginesAllowed(config, process.env);
+  const enginesRoot = join(dshHome, 'botharness', 'engines');
+  if (localEngines) {
+    const reaped = recordEngineGroups(join(enginesRoot, 'engine-groups.json'));
+    if (reaped.length > 0) ctx.logger.warn('engine-groups-reaped %j', { groups: reaped });
+  }
   const engineHost = new EngineHost({
-    root: join(dshHome, 'botharness', 'engines'),
+    root: enginesRoot,
     local: localEngines,
     memberEngineBlocked: (slug) =>
       memberEngineBlockedForBot(core().team, core().registry.get(slug)),

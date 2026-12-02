@@ -1,7 +1,12 @@
-import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { stripVTControlCharacters } from 'node:util';
 
 import { engineLaunch } from './engine-launch.js';
+import {
+  ENGINE_PROCESS_GROUP,
+  killWindowsTree,
+  ownEngineProcessGroup,
+} from './engine-process-group.js';
 import { EngineRefusal, engineEnvironment } from './engine-session.js';
 
 export interface EngineCommand {
@@ -18,32 +23,51 @@ function launch(target: EngineCommand, args: string[]) {
   };
 }
 
+const COMMAND_TIMEOUT_MS = 15_000;
+const COMMAND_OUTPUT_LIMIT = 1024 * 1024;
+
 export function runEngineCommand(
   target: EngineCommand,
   args: string[],
 ): Promise<{ ok: boolean; output: string; stdout: string; missing: boolean }> {
   const spec = launch(target, args);
   return new Promise((resolve) => {
-    execFile(
-      spec.file,
-      spec.args,
-      {
-        env: spec.env,
-        timeout: 15_000,
-        ...(spec.windowsVerbatimArguments === true ? { windowsVerbatimArguments: true } : {}),
-        shell: false,
-        windowsHide: true,
-      },
-      (error, stdout, stderr) => {
-        const code = error !== null && 'code' in error ? error.code : undefined;
-        resolve({
-          ok: error === null,
-          output: `${stdout}\n${stderr}`,
-          stdout,
-          missing: code === 'ENOENT',
-        });
-      },
+    const child = spawn(spec.file, spec.args, {
+      env: spec.env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: ENGINE_PROCESS_GROUP,
+      ...(spec.windowsVerbatimArguments === true ? { windowsVerbatimArguments: true } : {}),
+      shell: false,
+      windowsHide: true,
+    });
+    ownEngineProcessGroup(child);
+    let stdout = '';
+    let stderr = '';
+    const collect = (append: (text: string) => void) => (chunk: Buffer) => {
+      if (stdout.length + stderr.length < COMMAND_OUTPUT_LIMIT) append(chunk.toString('utf8'));
+    };
+    child.stdout.on(
+      'data',
+      collect((text) => (stdout += text)),
     );
+    child.stderr.on(
+      'data',
+      collect((text) => (stderr += text)),
+    );
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGTERM');
+    }, COMMAND_TIMEOUT_MS);
+    let settled = false;
+    const finish = (ok: boolean, missing = false) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ ok, output: `${stdout}\n${stderr}`, stdout, missing });
+    };
+    child.once('error', (error: NodeJS.ErrnoException) => finish(false, error.code === 'ENOENT'));
+    child.once('close', (code) => finish(code === 0 && !timedOut));
   });
 }
 
@@ -69,14 +93,7 @@ export function engineLoginUrl(line: string): string | undefined {
 function stopLoginProcessTree(child: ChildProcess): void | Promise<void> {
   const { pid } = child;
   if (pid === undefined) return;
-  if (process.platform === 'win32') {
-    return new Promise((resolve) => {
-      execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, (error) => {
-        if (error) child.kill('SIGKILL');
-        resolve();
-      });
-    });
-  }
+  if (process.platform === 'win32') return killWindowsTree(pid, () => child.kill('SIGKILL'));
   try {
     process.kill(-pid, 'SIGKILL');
   } catch {
