@@ -14,7 +14,7 @@ import type { HostClient } from '@botharness/host-client/client';
 import type { MessageAttachment } from '@botharness/host-client/conversation';
 import { retainHostActivity, useHostSession, useHostSnapshot } from '../../host/host-session';
 import { shareAttachment } from '../../host/share-attachment';
-import { channelMedia, edge, space } from '../design/tokens';
+import { channelMedia, edge, rowFill, space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
 import { Button } from '../primitives/button';
 import { ActionMenuButton, type MenuAction } from '../primitives/action-menu-button';
@@ -265,7 +265,7 @@ export function useChannelFilesList(
             attachment.kind === 'image' ? setPreviewKey(item.key) : void share(attachment)
           }
           style={({ pressed }) => ({
-            flex: 1,
+            ...rowFill,
             flexDirection: 'row',
             alignItems: 'center',
             gap: space.x4,
@@ -281,7 +281,7 @@ export function useChannelFilesList(
           ) : (
             <FileTypeIcon attachment={attachment} />
           )}
-          <View style={{ flex: 1, gap: space.x2 }}>
+          <View style={{ ...rowFill, gap: space.x2 }}>
             <Text strong numberOfLines={2}>
               {attachment.name}
             </Text>

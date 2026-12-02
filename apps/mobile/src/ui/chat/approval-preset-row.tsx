@@ -3,7 +3,7 @@ import { AccessibilityInfo, Platform, View, type ViewInstance } from 'react-nati
 
 import type { ApprovalTemplates } from '@botharness/host-client/bot-settings';
 import { useDesignTheme } from '../design/theme';
-import { space } from '../design/tokens';
+import { rowFill, space } from '../design/tokens';
 import { useMounted } from '../mounted';
 import { appNotices } from '../primitives/app-notice';
 import { Text } from '../primitives/text';
@@ -113,7 +113,7 @@ export function ApprovalPresetRow({ port }: { port: ApprovalPresetPort }) {
               {error}
             </Text>
           )}
-          <View style={{ flex: 1, alignItems: 'flex-end' }}>
+          <View style={{ ...rowFill, alignItems: 'flex-end' }}>
             <ApprovalPresetPicker
               label={t.autoApprovalPresetTrigger(
                 presetMenu(presets, t.autoApprovalFollowGlobal).name,

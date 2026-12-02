@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { Pressable } from './press';
-import { radius, space } from '../design/tokens';
+import { radius, rowFill, space } from '../design/tokens';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { controlCase } from '../platform-copy';
 import { BackIcon } from '../shell/back-icon';
@@ -77,7 +77,7 @@ export function DrawerHeader({
           accessibilityRole="header"
           accessibilityLabel={title}
           style={{
-            flex: 1,
+            ...rowFill,
             minWidth: 0,
             minHeight: theme.touch,
             flexDirection: 'row',

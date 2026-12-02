@@ -2,7 +2,7 @@ import { Platform, ScrollView, View, type ViewInstance } from 'react-native';
 import { Pressable } from '../primitives/press';
 import type { MarketplaceSort } from '../../../../../packages/core/src/marketplace/client';
 import { marketplace, useCatalogueResource } from '../../marketplace/native-catalogue';
-import { marketplaceDiscovery, space } from '../design/tokens';
+import { marketplaceDiscovery, rowFill, space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
 import { Text } from '../primitives/text';
 import { CheckIcon } from './icons';
@@ -66,7 +66,7 @@ export function MarketplaceDiscovery({
                   backgroundColor: pressed ? theme.layer.raised.pressed : theme.layer.raised.fill,
                 })}
               >
-                <Text style={{ flex: 1 }}>{option.label}</Text>
+                <Text style={rowFill}>{option.label}</Text>
                 {sort === option.value ? (
                   <CheckIcon color={theme.color.fg} size={theme.type.body.line} />
                 ) : null}

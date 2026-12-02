@@ -9,7 +9,7 @@ import {
   type HostLook,
 } from '@botharness/host-client/ui/design/host-look';
 import { useDesignTheme, type DesignTheme } from '../design/theme';
-import { edge, radius, space, workspaceStack } from '../design/tokens';
+import { edge, radius, rowFill, space, workspaceStack } from '../design/tokens';
 import { DrawerListItem } from '../primitives/drawer-list-item';
 import { SettingsRow } from '../primitives/settings-row';
 import { ActionMenuButton, type MenuAction } from '../primitives/action-menu-button';
@@ -80,7 +80,7 @@ export function ComputerRowLabel({
 }) {
   const theme = useDesignTheme();
   return (
-    <View style={{ flex: 1, minWidth: 0, gap: space.x1 }}>
+    <View style={{ ...rowFill, minWidth: 0, gap: space.x1 }}>
       <Text strong numberOfLines={theme.largeText ? undefined : 1} ellipsizeMode="tail">
         {name}
       </Text>
@@ -164,7 +164,7 @@ export function AccountComputerRow({
   if (Platform.OS === 'android')
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: space.x4 }}>
-        <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={{ ...rowFill, minWidth: 0 }}>
           <DrawerListItem
             label={name}
             detail={status}
@@ -189,7 +189,7 @@ export function AccountComputerRow({
         onPress={onPress}
         onLongPress={openMenu}
         style={({ pressed }) => ({
-          flex: 1,
+          ...rowFill,
           minWidth: 0,
           minHeight: theme.touch + space.x3,
           padding: space.x4,

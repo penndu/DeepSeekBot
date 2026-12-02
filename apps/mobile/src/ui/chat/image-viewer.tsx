@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { MessageAttachment } from '@botharness/host-client/conversation';
 import { decelerateCurve, spring } from '../design/motion';
-import { radius, space } from '../design/tokens';
+import { radius, rowFill, space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
 import { Text } from '../primitives/text';
 import { CloseIcon, ShareIcon } from '../shell/icons';
@@ -259,7 +259,11 @@ function ZoomableImage({
             <RoundButton label={t.closeViewer} onPress={onClose}>
               <CloseIcon color={theme.color.fg} size={theme.type.title.line} />
             </RoundButton>
-            <Text numberOfLines={1} ellipsizeMode="middle" style={{ flex: 1, textAlign: 'center' }}>
+            <Text
+              numberOfLines={1}
+              ellipsizeMode="middle"
+              style={{ ...rowFill, textAlign: 'center' }}
+            >
               {attachment.name}
             </Text>
             <RoundButton

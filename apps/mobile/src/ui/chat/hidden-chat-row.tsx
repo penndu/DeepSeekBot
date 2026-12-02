@@ -1,6 +1,6 @@
 import { Pressable } from 'react-native';
 
-import { space } from '../design/tokens';
+import { rowFill, space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
@@ -40,7 +40,7 @@ export function HiddenChatRow({
         backgroundColor: pressed ? theme.layer.canvas.pressed : theme.layer.canvas.fill,
       })}
     >
-      <Text style={{ flex: 1, minWidth: 0 }}>{name}</Text>
+      <Text style={{ ...rowFill, minWidth: 0 }}>{name}</Text>
       <Text tone={unavailable ? 'muted' : 'accent'}>{t.hiddenChats.unhide}</Text>
     </Pressable>
   );

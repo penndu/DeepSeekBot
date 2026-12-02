@@ -10,7 +10,7 @@ import { RowStatusGlyph } from '../../ui/chat/row-status-glyph';
 import { useHostLook } from '../../host/native-host-look';
 import { HostGlyph } from '../../ui/shell/host-tile';
 import { pressTint, useDesignTheme } from '../../ui/design/theme';
-import { radius, rowGlyph, space } from '../../ui/design/tokens';
+import { radius, rowFill, rowGlyph, space } from '../../ui/design/tokens';
 import { clampScaledIconSize } from '../../ui/design/scaled-icon-size';
 import { showActionMenu } from '../../ui/primitives/app-dialog';
 import { Text } from '../../ui/primitives/text';
@@ -160,12 +160,12 @@ export function SessionDrawerRow({
           </View>
         ) : null}
       </View>
-      <View style={{ flex: 1, minWidth: 0, gap: space.x1 }}>
+      <View style={{ ...rowFill, minWidth: 0, gap: space.x1 }}>
         <View
           testID={`session-title-line-${row.sessionId}`}
           style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.x3 }}
         >
-          <Text strong numberOfLines={2} ellipsizeMode="tail" style={{ flex: 1, minWidth: 0 }}>
+          <Text strong numberOfLines={2} ellipsizeMode="tail" style={{ ...rowFill, minWidth: 0 }}>
             {title}
           </Text>
           {theme.largeText ? null : statusLine}
@@ -177,7 +177,7 @@ export function SessionDrawerRow({
           <View
             testID={`session-place-${row.sessionId}`}
             style={{
-              flex: 1,
+              ...rowFill,
               flexDirection: 'row',
               alignItems: 'center',
               gap: space.x2,
@@ -196,7 +196,7 @@ export function SessionDrawerRow({
               tone="muted"
               numberOfLines={1}
               ellipsizeMode="tail"
-              style={{ flex: 1, minWidth: 0 }}
+              style={{ ...rowFill, minWidth: 0 }}
             >
               {place.length === 0 ? row.hostName : place.join(' · ')}
             </Text>

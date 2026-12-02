@@ -10,7 +10,7 @@ import {
   type AssignmentTimelineRound,
 } from '../../host/assignment-timeline';
 import { useDesignTheme } from '../design/theme';
-import { edge, radius, rowGlyph, space } from '../design/tokens';
+import { edge, radius, rowFill, rowGlyph, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import { AssignmentActivityIcon, assignmentTone, StepMark, STEP_MARK } from './assignment-marks';
@@ -86,7 +86,7 @@ function Step({ entry, last }: { entry: AssignmentTimelineEntry; last: boolean }
       <View style={{ paddingTop: (theme.type.body.line - STEP_MARK) / 2 }}>
         <StepMark status={entry.status} />
       </View>
-      <View style={{ flex: 1, gap: space.x1 }}>
+      <View style={{ ...rowFill, gap: space.x1 }}>
         <View
           style={{
             flexDirection: 'row',
@@ -94,7 +94,7 @@ function Step({ entry, last }: { entry: AssignmentTimelineEntry; last: boolean }
             gap: space.x3,
           }}
         >
-          <Text numberOfLines={1} style={{ flex: 1 }}>
+          <Text numberOfLines={1} style={rowFill}>
             {summary}
           </Text>
           <Text variant="meta" tone="muted">
@@ -132,7 +132,7 @@ function Lane({ lane }: { lane: AssignmentTimelineLane }) {
           {laneLabel(lane)}
         </Text>
         {lane.role === 'main' || lane.title === undefined ? null : (
-          <Text variant="meta" tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+          <Text variant="meta" tone="muted" numberOfLines={1} style={rowFill}>
             {lane.title}
           </Text>
         )}
@@ -299,7 +299,7 @@ export function AssignmentDetail({
                         ? 'warning'
                         : 'muted'
                   }
-                  style={{ flex: 1 }}
+                  style={rowFill}
                 >
                   {t.assignmentDetail.reportState[report.state]}
                 </Text>

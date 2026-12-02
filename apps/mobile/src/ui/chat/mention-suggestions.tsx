@@ -4,7 +4,7 @@ import { Pressable } from '../primitives/press';
 import { BotAvatar } from '../bot-avatar';
 import { useDesignTheme } from '../design/theme';
 import { floatingFill, surfaceEdge } from '../design/surface-edge';
-import { radius, space } from '../design/tokens';
+import { radius, rowFill, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import { ComposerFieldMaterial } from './composer-chrome';
@@ -87,7 +87,7 @@ export function MentionSuggestions({
               {name}
             </Text>
             {detail === undefined ? null : (
-              <Text variant="meta" tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+              <Text variant="meta" tone="muted" numberOfLines={1} style={rowFill}>
                 {detail}
               </Text>
             )}

@@ -7,7 +7,7 @@ import { usageWeek, type OverviewUsage } from '@botharness/host-client/usage';
 import { useDesignTheme } from '../design/theme';
 import { chart } from '../design/chart';
 import type { LayerName } from '../design/layers';
-import { androidSettings, radius, space } from '../design/tokens';
+import { androidSettings, radius, rowFill, space } from '../design/tokens';
 import { useMounted } from '../mounted';
 import { Text } from '../primitives/text';
 import { DayBars, type DayBar } from '../primitives/day-bars';
@@ -165,7 +165,7 @@ export function UsageCard({
             gap: space.x3,
           }}
         >
-          <Text strong style={theme.largeText ? undefined : { flex: 1 }}>
+          <Text strong style={theme.largeText ? undefined : rowFill}>
             {t.usage}
           </Text>
           <Text variant="meta" tone="muted">
@@ -206,7 +206,7 @@ export function UsageCard({
             paddingHorizontal: space.x5,
           }}
         >
-          <Text variant="meta" tone="danger" style={{ flex: 1 }}>
+          <Text variant="meta" tone="danger" style={rowFill}>
             {load === undefined ? t.usageUnavailable : `${t.usageFailed} ${state.error}`}
           </Text>
           {load === undefined ? null : (

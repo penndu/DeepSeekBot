@@ -4,7 +4,7 @@ import { Platform, View } from 'react-native';
 import { Pressable } from './press';
 import type { LayerName } from '../design/layers';
 import { settingsColors } from '../design/controls';
-import { androidSettings, edge, radius, space } from '../design/tokens';
+import { androidSettings, edge, radius, rowFill, space } from '../design/tokens';
 import { accessibilityTextSize } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';
 import { ChevronRightIcon, PlusIcon } from '../shell/icons';
@@ -142,7 +142,9 @@ function ReactNativeSettingsRow({
   const text = (
     <View
       style={
-        stacked ? { alignSelf: 'stretch', gap: space.x1 } : { flex: 1, minWidth: 0, gap: space.x1 }
+        stacked
+          ? { alignSelf: 'stretch', gap: space.x1 }
+          : { ...rowFill, minWidth: 0, gap: space.x1 }
       }
     >
       <Text variant="body" tone={tone} strong={strong} {...(oneLine ? { numberOfLines: 1 } : {})}>
@@ -199,7 +201,7 @@ function ReactNativeSettingsRow({
       })}
     >
       {stacked ? (
-        <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-start', gap: space.x3 }}>
+        <View style={{ ...rowFill, minWidth: 0, alignItems: 'flex-start', gap: space.x3 }}>
           {glyph}
           {text}
         </View>

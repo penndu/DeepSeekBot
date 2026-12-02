@@ -18,7 +18,7 @@ import { avatarFamilyOptions } from '../../host/avatar-customization';
 import { pickAvatarImage } from '../../host/pick-avatar-image';
 import { avatarBackdrop } from '../avatar-backdrop';
 import { useDesignTheme, type DesignTheme } from '../design/theme';
-import { creationAvatar, edge, radius, space } from '../design/tokens';
+import { creationAvatar, edge, radius, rowFill, space } from '../design/tokens';
 import { Button } from '../primitives/creation-button';
 import { Segmented } from '../primitives/segmented';
 import { SettingsFormItem } from '../primitives/settings-form';
@@ -219,7 +219,7 @@ function PresetGrid({
             />
           ))}
           {Array.from({ length: columns - row.length }, (_, index) => (
-            <View key={'gap-' + index} style={{ flex: 1 }} />
+            <View key={'gap-' + index} style={rowFill} />
           ))}
         </View>
       ))}

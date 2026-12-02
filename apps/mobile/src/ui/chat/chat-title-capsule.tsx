@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { useDesignTheme } from '../design/theme';
-import { radius, space } from '../design/tokens';
+import { radius, rowFill, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { titleChipFill } from './header-chrome';
 import { HeaderTitleButton, type HeaderTitleControl } from './header-title-button';
@@ -46,7 +46,7 @@ export function ChatTitleCapsule({
       })}
     >
       {leading}
-      <View style={{ flex: 1, minWidth: 0 }}>
+      <View style={{ ...rowFill, minWidth: 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.x2 }}>
           <Text
             {...(control.kind === 'button' ? barLabelProps : {})}

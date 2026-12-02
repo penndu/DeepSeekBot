@@ -3,7 +3,7 @@ import { Platform, View, type ViewInstance } from 'react-native';
 
 import { Pressable } from './press';
 import { headerLabelScaleCeiling } from '../design/capped-text';
-import { radius, space } from '../design/tokens';
+import { radius, rowFill, space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
 import { controlCase } from '../platform-copy';
 import { BackIcon } from '../shell/back-icon';
@@ -105,7 +105,7 @@ export function DrawerHeader({
             </HeaderButton>
           ) : null}
         </View>
-        <View style={{ flex: 1, minWidth: 0, alignItems: 'center' }}>
+        <View style={{ ...rowFill, minWidth: 0, alignItems: 'center' }}>
           <View
             ref={headingRef}
             accessible

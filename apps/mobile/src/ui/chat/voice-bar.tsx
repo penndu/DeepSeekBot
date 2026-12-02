@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import type { MessageVoice } from '@botharness/host-client/conversation';
 import { Pressable } from '../primitives/press';
 import { tint } from '../design/layers';
-import { radius, space, voiceRow } from '../design/tokens';
+import { radius, rowFill, space, voiceRow } from '../design/tokens';
 import { bubbleTone } from '../design/resolve-theme';
 import { useDesignTheme } from '../design/theme';
 import { LoadingIndicator } from '../primitives/loading-indicator';
@@ -116,7 +116,7 @@ export function VoiceBar({ voice, human = false }: { voice: MessageVoice; human?
           <PlayIcon color={glyph} size={theme.type.meta.line} />
         )}
       </View>
-      <View style={{ flex: 1, gap: space.x1 }}>
+      <View style={{ ...rowFill, gap: space.x1 }}>
         <VoiceProgress
           seed={audio.key}
           progress={progress}

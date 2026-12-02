@@ -6,7 +6,7 @@ import { ConnectionProgress } from '../primitives/connection-progress';
 
 import type { RosterBot, RosterChannel } from '@botharness/host-client/client';
 import { useDesignTheme } from '../design/theme';
-import { radius, space } from '../design/tokens';
+import { radius, rowFill, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import { titleChipFill } from './header-chrome';
@@ -85,7 +85,7 @@ export function ChannelTitle({
         labelScale={contentScale}
         corner={radius.round}
       />
-      <View style={{ flex: 1, minWidth: 0 }}>
+      <View style={{ ...rowFill, minWidth: 0 }}>
         <Text
           {...barLabelProps}
           strong
@@ -104,7 +104,7 @@ export function ChannelTitle({
               tone="muted"
               numberOfLines={1}
               ellipsizeMode="tail"
-              style={{ flex: 1, minWidth: 0 }}
+              style={{ ...rowFill, minWidth: 0 }}
             >
               {subtitle}
             </Text>

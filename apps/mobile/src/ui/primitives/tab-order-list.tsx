@@ -14,7 +14,7 @@ import type { LayerName } from '../design/layers';
 import { spring } from '../design/motion';
 import { segmentCorners } from '../design/segment-corners';
 import { useDesignTheme } from '../design/theme';
-import { androidSettings, edge, radius, space } from '../design/tokens';
+import { androidSettings, edge, radius, rowFill, space } from '../design/tokens';
 import { SettingsFooter, SettingsHeading } from './settings-row';
 import { useSheetGroupFill } from './sheet-group-fill';
 import { SystemSymbol } from './system-symbol';
@@ -184,7 +184,7 @@ function TabOrderRow({
         />
       )}
       <Text
-        style={{ flex: 1, paddingVertical: space.x3 }}
+        style={{ ...rowFill, paddingVertical: space.x3 }}
         {...(theme.largeText ? {} : { numberOfLines: 1 })}
       >
         {item.label}

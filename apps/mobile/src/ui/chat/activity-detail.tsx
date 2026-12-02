@@ -19,7 +19,7 @@ import type { ProfileActivity } from '@botharness/host-protocol/wire';
 import { botColor } from '../bot-color';
 import { chart, heatTones, seriesTones } from '../design/chart';
 import { AccentProvider, useDesignTheme } from '../design/theme';
-import { edge, radius, space } from '../design/tokens';
+import { edge, radius, rowFill, space } from '../design/tokens';
 import { useMounted } from '../mounted';
 import { DayBars } from '../primitives/day-bars';
 import { DayHeat } from '../primitives/day-heat';
@@ -95,7 +95,7 @@ function LegendRow({ color, label, value }: { color: string; label: string; valu
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.x3 }}>
       <Swatch color={color} />
-      <Text variant="meta" tone="muted" style={{ flex: 1 }}>
+      <Text variant="meta" tone="muted" style={rowFill}>
         {label}
       </Text>
       <Text variant="meta" strong>
@@ -135,7 +135,7 @@ function ModelRow({ model, last }: { model: ModelUsage; last: boolean }) {
         borderBottomColor: theme.color.divider,
       }}
     >
-      <View style={{ flex: 1, gap: space.x1 }}>
+      <View style={{ ...rowFill, gap: space.x1 }}>
         <Text numberOfLines={1}>{model.model === '' ? t.activityUnknown : model.model}</Text>
         <Text variant="meta" tone="muted" numberOfLines={2}>
           {[
@@ -279,7 +279,7 @@ function EventsCard({ detail, range }: { detail: ActivityDetail; range: string }
                   gap: space.x3,
                 }}
               >
-                <Text variant="meta" tone="muted" style={{ flex: 1 }}>
+                <Text variant="meta" tone="muted" style={rowFill}>
                   {t.activityReason[entry.reason] ?? entry.reason}
                 </Text>
                 <Text variant="meta" strong>
@@ -380,7 +380,7 @@ function Detail({
           disabled={reachedStart}
           onPress={() => onQuery({ weeks, before: olderWindow(activity) })}
         />
-        <Text strong style={{ flex: 1, textAlign: 'center' }}>
+        <Text strong style={{ ...rowFill, textAlign: 'center' }}>
           {range}
         </Text>
         <PageButton

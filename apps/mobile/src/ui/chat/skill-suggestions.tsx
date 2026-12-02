@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../primitives/press';
 import { useDesignTheme } from '../design/theme';
 import { floatingFill, surfaceEdge } from '../design/surface-edge';
-import { radius, space } from '../design/tokens';
+import { radius, rowFill, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import { useContext } from 'react';
@@ -79,7 +79,7 @@ export function SkillSuggestions({
               })}
             >
               <SkillOwnerMark option={option} size={ICON} />
-              <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={{ ...rowFill, minWidth: 0 }}>
                 <View
                   style={{
                     flexDirection: 'row',

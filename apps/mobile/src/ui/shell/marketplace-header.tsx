@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import { Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDesignTheme } from '../design/theme';
-import { space } from '../design/tokens';
+import { rowFill, space } from '../design/tokens';
 import { ItemMenu, type ItemMenuAction } from '../primitives/item-menu';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
@@ -129,7 +129,7 @@ export function MarketplaceHeader({
                 testID={`${prefix}-back`}
                 onPress={onBack}
               />
-              <Text variant="title" strong accessibilityRole="header" style={{ flex: 1 }}>
+              <Text variant="title" strong accessibilityRole="header" style={rowFill}>
                 {title}
               </Text>
               {showControls ? (

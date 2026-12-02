@@ -9,7 +9,7 @@ import { Pressable } from '../primitives/press';
 import { BotAvatar } from '../bot-avatar';
 import { clampScaledIconSize } from '../design/scaled-icon-size';
 import { useDesignTheme } from '../design/theme';
-import { motion, radius, space } from '../design/tokens';
+import { motion, radius, rowFill, space } from '../design/tokens';
 import { haptic } from '../haptics';
 import { Text } from '../primitives/text';
 import {
@@ -139,7 +139,7 @@ export function ActivityRow({
             tone="muted"
             numberOfLines={theme.largeText || names ? 2 : 1}
             ellipsizeMode="tail"
-            style={{ flex: 1 }}
+            style={rowFill}
           >
             {summary.replace(/\s+/gu, ' ')}
           </Text>

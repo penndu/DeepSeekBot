@@ -9,7 +9,7 @@ import {
 import { Pressable } from '../primitives/press';
 import { SHEET_GROUP, Sheet } from '../chat/sheet';
 import { useDesignTheme } from '../design/theme';
-import { androidSettings, space } from '../design/tokens';
+import { androidSettings, rowFill, space } from '../design/tokens';
 import { SheetHeader } from '../primitives/sheet-header';
 import { RadioMark } from '../primitives/radio-mark';
 import { segmentCorners } from '../design/segment-corners';
@@ -312,7 +312,7 @@ export function ActivityFilterContent({
                   backgroundColor: group.fill,
                 }}
               >
-                <Text style={{ flex: 1 }}>{t.activityUnreadOnly}</Text>
+                <Text style={rowFill}>{t.activityUnreadOnly}</Text>
                 <Toggle
                   label={t.activityUnreadOnly}
                   value={filter.unreadOnly === true}
@@ -343,7 +343,7 @@ export function ActivityFilterContent({
               })}
             >
               <RadioMark selected={choice.selected} />
-              <Text style={{ flex: 1 }}>{choice.label}</Text>
+              <Text style={rowFill}>{choice.label}</Text>
             </Pressable>
           );
         }}

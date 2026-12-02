@@ -24,7 +24,7 @@ import type { PickSource, PickedFile } from '../../host/pick-files';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { spring } from '../design/motion';
 import { clampScaledIconSize } from '../design/scaled-icon-size';
-import { edge, radius, space } from '../design/tokens';
+import { edge, radius, rowFill, space } from '../design/tokens';
 import { HardwareSend } from '../primitives/hardware-send';
 import { Text } from '../primitives/text';
 import {
@@ -513,7 +513,7 @@ export function Composer({
           onLayout={(event) => sharedPill?.layout(event.nativeEvent.layout.height)}
           style={[
             {
-              flex: 1,
+              ...rowFill,
               borderRadius: corner,
               overflow: 'hidden',
               boxShadow: composerPillShadow(theme),
@@ -589,7 +589,7 @@ export function Composer({
                   {integratedLeading ? leading : null}
                   {expand}
                   {trailing.length === 0 ? null : stop}
-                  <View pointerEvents="none" style={{ flex: 1 }} />
+                  <View pointerEvents="none" style={rowFill} />
                   {sessionControls?.model}
                   {trailing.length === 0 ? stop : trailing}
                 </View>

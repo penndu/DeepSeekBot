@@ -11,7 +11,7 @@ import {
   digestShortDate,
 } from '../../marketplace/digest';
 import { useDesignTheme } from '../design/theme';
-import { marketplaceHome, radius, space } from '../design/tokens';
+import { marketplaceHome, radius, rowFill, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { MarketplaceAvatarImage, MarketplaceBannerImage } from './marketplace-art';
 
@@ -122,16 +122,16 @@ export function DigestCover({
         {layout === 'one' || layout === 'two' ? shown.map(tile) : null}
         {layout === 'three' ? (
           <>
-            <View style={{ flex: 2, flexDirection: 'row' }}>{tile(shown[0]!)}</View>
-            <View style={{ flex: 1, gap: space.x1 }}>{shown.slice(1).map(tile)}</View>
+            <View style={{ flex: 2, flexShrink: 1, flexDirection: 'row' }}>{tile(shown[0]!)}</View>
+            <View style={{ ...rowFill, gap: space.x1 }}>{shown.slice(1).map(tile)}</View>
           </>
         ) : null}
         {layout === 'four' ? (
           <>
-            <View style={{ flex: 1, flexDirection: 'row', gap: space.x1 }}>
+            <View style={{ ...rowFill, flexDirection: 'row', gap: space.x1 }}>
               {shown.slice(0, 2).map(tile)}
             </View>
-            <View style={{ flex: 1, flexDirection: 'row', gap: space.x1 }}>
+            <View style={{ ...rowFill, flexDirection: 'row', gap: space.x1 }}>
               {shown.slice(2).map(tile)}
             </View>
           </>

@@ -53,7 +53,7 @@ import { approvalCardPort } from '../chat/approval-port';
 import { QuestionCard } from '../chat/question-card';
 import { useDesignTheme } from '../design/theme';
 import { spring, springy } from '../design/motion';
-import { chatList, conversationType, space, undoBar } from '../design/tokens';
+import { chatList, conversationType, rowFill, space, undoBar } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { Notice } from '../request-parts';
 import { useChatHeaderHeight } from '../chat/header-chrome';
@@ -184,7 +184,7 @@ const Row = memo(function Row({
         </AvatarSlot>
         <View
           key={`${theme.scheme}:${theme.fontScale}:${name}`}
-          style={{ flex: 1, minWidth: 0, gap: space.x1 }}
+          style={{ ...rowFill, minWidth: 0, gap: space.x1 }}
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.x3 }}>
             <SourceName
@@ -312,7 +312,7 @@ function Post({
           <View
             key={`${theme.scheme}:${theme.fontScale}:${name}`}
             style={{
-              flex: 1,
+              ...rowFill,
               minWidth: 0,
               flexDirection: theme.largeText ? 'column' : 'row',
               alignItems: theme.largeText ? 'flex-start' : 'center',

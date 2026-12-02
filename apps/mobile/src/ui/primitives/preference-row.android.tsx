@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
-import { materialMenu, radius } from '../design/tokens';
+import { materialMenu, radius, rowFill } from '../design/tokens';
 import { MaterialMenu, MaterialMenuGroup } from './material-menu.android';
 import { SettingsRow } from './settings-row';
 import { RowIcon } from './row-icon';
@@ -52,7 +52,7 @@ export function PreferenceRow<T extends string>({
                       }}
                     >
                       {option.swatch.map((color) => (
-                        <View key={color} style={{ flex: 1, backgroundColor: color }} />
+                        <View key={color} style={{ ...rowFill, backgroundColor: color }} />
                       ))}
                     </View>
                   ) : option.icon === undefined ? undefined : (

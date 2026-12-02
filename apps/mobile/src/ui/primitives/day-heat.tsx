@@ -2,7 +2,7 @@ import { View } from 'react-native';
 
 import { shiftDay, weekStart } from '../../host/usage-days';
 import { chart } from '../design/chart';
-import { radius } from '../design/tokens';
+import { radius, rowFill } from '../design/tokens';
 
 const LEVELS = [1, 3, 6, 11] as const;
 
@@ -38,7 +38,7 @@ export function DayHeat({
       style={{ flexDirection: 'row', gap: chart.gap }}
     >
       {heatWeeks(first, last).map((week) => (
-        <View key={week[0]} style={{ flex: 1, maxWidth: chart.cell, gap: chart.gap }}>
+        <View key={week[0]} style={{ ...rowFill, maxWidth: chart.cell, gap: chart.gap }}>
           {week.map((day) => (
             <View
               key={day}

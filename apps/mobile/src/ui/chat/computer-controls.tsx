@@ -17,7 +17,7 @@ import { Pressable } from '../primitives/press';
 import { buttonColors } from '../design/controls';
 import { useDesignTheme } from '../design/theme';
 import { spring } from '../design/motion';
-import { radius, space } from '../design/tokens';
+import { radius, rowFill, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import {
   ControlsIcon,
@@ -185,7 +185,7 @@ export function ComputerKeyBar({
         showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="always"
         contentContainerStyle={{ gap: space.x3 }}
-        style={{ flex: 1 }}
+        style={rowFill}
       >
         {modifierLabels().map(([name, glyph, label]) => {
           const on = modifiers.includes(name);
@@ -264,7 +264,7 @@ export function ComputerDock({
             accessibilityState={{ selected: on }}
             onPress={() => onTool(name)}
             style={{
-              flex: 1,
+              ...rowFill,
               minHeight: theme.touch,
               alignItems: 'center',
               justifyContent: 'center',

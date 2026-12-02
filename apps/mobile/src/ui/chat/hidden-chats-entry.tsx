@@ -1,6 +1,6 @@
 import { Pressable } from 'react-native';
 
-import { space } from '../design/tokens';
+import { rowFill, space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
 import { MenuIcon } from '../primitives/menu-icon';
 import { Text } from '../primitives/text';
@@ -40,7 +40,7 @@ export function HiddenChatsEntry({
       })}
     >
       <MenuIcon icon="hide" color={theme.color.muted} size={glyph} />
-      <Text variant="meta" tone="muted" style={{ flex: 1, minWidth: 0 }}>
+      <Text variant="meta" tone="muted" style={{ ...rowFill, minWidth: 0 }}>
         {title}
       </Text>
       <Text variant="meta" tone="subtle">

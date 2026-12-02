@@ -3,7 +3,7 @@ import { ScrollView, View, type ScrollViewInstance } from 'react-native';
 
 import type { MessageAttachment } from '@botharness/host-client/conversation';
 import { Pressable } from '../primitives/press';
-import { edge, space } from '../design/tokens';
+import { edge, rowFill, space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
 import { LoadingIndicator } from '../primitives/loading-indicator';
 import { SheetFramed, SheetHeader } from '../primitives/sheet-header';
@@ -86,7 +86,7 @@ export function MessageAttachmentPicker({
               ) : (
                 <FileTypeIcon attachment={attachment} />
               )}
-              <View style={{ flex: 1, minWidth: 0, gap: space.x2 }}>
+              <View style={{ ...rowFill, minWidth: 0, gap: space.x2 }}>
                 <Text strong>{attachment.name}</Text>
                 <Text variant="meta" tone="muted">
                   {[

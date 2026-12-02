@@ -15,7 +15,7 @@ import Animated, {
 import type { RosterBot } from '@botharness/host-client/client';
 import { BotAvatar } from '../bot-avatar';
 import { spring } from '../design/motion';
-import { popScale, space } from '../design/tokens';
+import { popScale, rowFill, space } from '../design/tokens';
 import { useMounted } from '../mounted';
 import { Text } from '../primitives/text';
 import { AVATAR_CORNER, SPEAKER_AVATAR } from './bubble-shape';
@@ -160,7 +160,7 @@ export function SpeakerRow({
             />
           ) : null}
         </Animated.View>
-        <View style={{ flex: 1, gap: space.x1 }}>
+        <View style={{ ...rowFill, gap: space.x1 }}>
           {speaker.first ? <AuthorName name={speaker.name} entering={entering} /> : null}
           <Animated.View
             ref={surface}

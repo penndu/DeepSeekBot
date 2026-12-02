@@ -11,6 +11,7 @@ import {
   edge,
   environmentBadge,
   radius,
+  rowFill,
   space,
 } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
@@ -307,7 +308,7 @@ export function ConversationRowFrame({
       </View>
       <View
         key={`${theme.scheme}:${theme.fontScale}:${title}`}
-        style={{ flex: 1, minWidth: 0, gap: space.x1 }}
+        style={{ ...rowFill, minWidth: 0, gap: space.x1 }}
       >
         <View
           style={{
@@ -349,7 +350,7 @@ export function ConversationRowFrame({
             tone={unread ? 'fg' : 'muted'}
             numberOfLines={1}
             ellipsizeMode="tail"
-            style={[conversationType.preview, { flex: 1 }]}
+            style={[conversationType.preview, rowFill]}
           >
             {preview}
           </Text>
