@@ -178,7 +178,6 @@ export function PairedDevicesSettings({
     section,
     initialPairing,
     initialQuick,
-    page,
     pairedDeviceId,
     onDevicePaired,
     onFeedRead,
@@ -201,6 +200,7 @@ export function PairedDevicesSettings({
     setLanDetails,
     setup,
     setSetup,
+    leaveSetup,
     preparingRelationshipRoute,
     reviewing,
     setReviewing,
@@ -298,13 +298,16 @@ export function PairedDevicesSettings({
       <Button
         variant="outline"
         icon={<ChannelSidebarIcon name="arrow-left" size={16} />}
-        onClick={() =>
-          setSetup(
-            page || setup === 'method' || setup === 'app' || setup === 'quick'
-              ? 'closed'
-              : 'method',
-          )
-        }
+        onClick={() => {
+          if (setup === 'app' && standalone && !page && (initialQuick || initialPairing)) {
+            leaveSetup();
+            onClose?.();
+          } else if (page || setup === 'method' || setup === 'app' || setup === 'quick') {
+            leaveSetup();
+          } else {
+            setSetup('method');
+          }
+        }}
       >
         {t('connections.back')}
       </Button>
@@ -657,7 +660,6 @@ export function PairedDevicesSettings({
         ? renderPairedDeviceSetup({
             t,
             standalone,
-            pairedDeviceId,
             state,
             setupBack,
             connectControls: (

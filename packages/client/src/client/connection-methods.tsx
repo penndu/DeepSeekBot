@@ -71,7 +71,9 @@ export function ConnectionMethods({
   state: ReturnType<typeof usePairedDevices>;
   management?: boolean;
 }): ReactElement {
-  const { snapshot, routes, freshSnapshot, busy, setSetup, setTunnelStep, setError } = state;
+  const { snapshot, routes, freshSnapshot, busy, chooseMethod, setTunnelStep, setError } = state;
+  const select = (method: Parameters<typeof chooseMethod>[0]): void =>
+    chooseMethod(method, management);
   const quick = quickRoute(snapshot);
   const direct = snapshot?.privateRoutes?.find((route) => route.id === 'direct');
   const custom =
@@ -98,7 +100,7 @@ export function ConnectionMethods({
   );
   const tunnel = (step: 'named' | 'ingress' | 'direct'): void => {
     setTunnelStep(step);
-    setSetup('private');
+    select('private');
   };
 
   const recommended: ConnectionMethod[] = [
@@ -111,14 +113,14 @@ export function ConnectionMethods({
         quick?.origin !== undefined && routeReady('private', quick.origin),
       ),
       recommended: true,
-      select: () => setSetup('quickStart'),
+      select: () => select('quickStart'),
     },
     {
       title: 'Tobs Connect',
       icon: 'plug',
       facts: ['anyNetwork', 'signIn', 'fixed'],
       status: methodStatus(snapshot?.connect?.state, routeReady('connect')),
-      select: () => setSetup('connect'),
+      select: () => select('connect'),
     },
     {
       title: t('connections.lan'),
@@ -127,7 +129,7 @@ export function ConnectionMethods({
       status: lan,
       select: () => {
         if (state.lanReady && state.preparingRelationshipRoute.current) state.open();
-        else setSetup('lan');
+        else select('lan');
       },
     },
   ];
@@ -147,7 +149,7 @@ export function ConnectionMethods({
       icon: 'shield-check',
       facts: ['anyNetwork', 'tailscale', 'fixed'],
       status: tailscale,
-      select: () => setSetup('tailscale'),
+      select: () => select('tailscale'),
     },
     {
       title: t('connections.method.domain'),
@@ -180,7 +182,7 @@ export function ConnectionMethods({
       icon: 'server',
       facts: ['anyNetwork', 'server', 'fixed'],
       status: relay,
-      select: () => setSetup('privateRelay'),
+      select: () => select('privateRelay'),
     },
   ];
   const row = (method: ConnectionMethod): ReactElement => (

@@ -157,6 +157,8 @@ A Human pairs the phone app with their Host by a one-time QR code, and the phone
 
 ## How to get to it (user POV)
 
+- Installation gate (#6080): On a fresh isolated Web Host, enter Bot mode and choose onboarding → Phone → Quick connect. The shared iOS/Android guide must appear while `deepseekbot private-route list` has no enabled Quick route. Back returns to Phone with Quick still off. Reopen and acknowledge installation to start the selected Quick route. Repeat from Bot settings → Connections & devices → Same Wi-Fi. Back leaves LAN off, and acknowledging installation reaches Same Wi-Fi with LAN still off until Enable and continue. Control Rail → Mobile app → Start pairing shows the same guide and then offers the methods when the Host has no ready route. Capture light and dark and use `deepseekbot devices` to confirm LAN state. Stop any task-owned route started during verification.
+
 - Computer: Bot mode → settings → Connections → Same Wi-Fi → Enable and continue. The dialog shows the QR code, full Host fingerprint and exact pending device approval. Ready routes skip preparation. Existing connections retains the route and account controls. The paired-device list has Revoke.
 - Phone: first use opens "Pair with your computer". From an existing session: Workspaces → Computers → Pair a new computer. Scan the code or paste the link, then tap Pair. Cloud → Join by link or QR is the separate cloud invitation path; its preview identifies organization membership versus one-channel guest access. The category tabs are the first drawer row; swipe, backdrop, Android Back and accessibility escape dismiss it.
 

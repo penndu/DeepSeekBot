@@ -17,13 +17,7 @@ import {
   TailscaleStaleRoutes,
   type PhoneRouteStatus,
 } from './phone-route-steps.js';
-import {
-  hasPhoneRoute,
-  onTailnet,
-  quickReady,
-  quickRoute,
-  type usePairedDevices,
-} from './use-paired-devices.js';
+import { quickReady, quickRoute, type usePairedDevices } from './use-paired-devices.js';
 
 export function portOf(routes: PhoneRouteStatus): string {
   const loopback = routes.routes.find((route) => route.kind === 'loopback');
@@ -51,13 +45,12 @@ export function ConnectionPanel({
 export function renderPairedDeviceSetup({
   t,
   standalone,
-  pairedDeviceId,
   state,
   setupBack,
   connectControls,
   pairingProps,
   metaProps,
-}: Pick<PairedDevicesSettingsProps, 't' | 'pairedDeviceId'> & {
+}: Pick<PairedDevicesSettingsProps, 't'> & {
   standalone: boolean;
   state: ReturnType<typeof usePairedDevices>;
   setupBack: ReactElement | undefined;
@@ -74,8 +67,8 @@ export function renderPairedDeviceSetup({
     setSetup,
     tunnelStep,
     setTunnelStep,
-    phoneAppReady,
-    preparingRelationshipRoute,
+    confirmApp,
+    leaveSetup,
     readState,
     load,
     publish,
@@ -128,10 +121,7 @@ export function renderPairedDeviceSetup({
       secondary={setupBack}
       closeLabel={t('common.close')}
       size="small"
-      onClose={() => {
-        preparingRelationshipRoute.current = false;
-        setSetup('closed');
-      }}
+      onClose={leaveSetup}
     >
       <div {...pairingProps}>
         {readState === 'loading' ? <Note>{t('devices.list.loading')}</Note> : null}
@@ -176,15 +166,7 @@ export function renderPairedDeviceSetup({
               icon={<Icon name="smartphone" />}
               data-modal-autofocus
               disabled={!freshSnapshot || busy !== undefined}
-              onClick={() => {
-                phoneAppReady.current = true;
-                if (pairedDeviceId) {
-                  setSetup('closed');
-                  void load();
-                } else if (snapshot && (hasPhoneRoute(snapshot.routes) || onTailnet())) {
-                  open();
-                } else setSetup('method');
-              }}
+              onClick={confirmApp}
             >
               {t('connections.phoneApp.ready')}
             </Button>
