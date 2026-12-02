@@ -28,7 +28,9 @@ import {
   connectorActionUnread,
   visibleInput,
 } from '@botharness/host-client/shared/connector-action';
+import { homeShortPath, toolDisplayName } from '@botharness/host-client/shared/host-place';
 import { imConnectPlatform } from '@botharness/host-client/shared/im-connect';
+import { breakablePath } from './session-place';
 import { ConnectorActionDetails } from './connector-action-details';
 import { RequestSceneSubject, requestScene, requestSceneTitle } from './request-scene';
 import {
@@ -540,16 +542,16 @@ function ApprovalCardContent({
         busy={phase.kind === 'loading' && resolution === undefined}
         {...(platform !== undefined
           ? { preview: <ImConnectBlock platform={platform} asker={asker} /> }
-          : mailed || scene !== undefined || raw !== undefined
+          : action !== undefined || scene !== undefined || raw !== undefined
             ? {
                 preview: (
                   <>
-                    {mailed ? (
+                    {action === undefined ? null : (
                       <ConnectorActionDetails
                         summary={action}
-                        onShowCall={() => setDetailsOpen(true)}
+                        {...(mailed ? { onShowCall: () => setDetailsOpen(true) } : {})}
                       />
-                    ) : null}
+                    )}
                     {scene === undefined ? null : (
                       <CardEmbed>
                         <RequestSceneSubject scene={scene} />
@@ -564,11 +566,16 @@ function ApprovalCardContent({
         onDetails={setDetailsOpen}
         details={
           <>
-            {action === undefined || (mailed && !connectorActionFolded(action)) ? null : (
-              <ConnectorActionDetails summary={action} full />
+            {action === undefined || !connectorActionFolded(action) ? null : (
+              <ConnectorActionDetails summary={action} part="folded" />
             )}
-            <DetailRow label={t.tool} value={request.toolName} />
-            {request.cwd === '' ? null : <DetailRow label={t.workingFolder} value={request.cwd} />}
+            <DetailRow label={t.tool} value={toolDisplayName(request.toolName)} mono={false} />
+            {request.cwd === '' ? null : (
+              <DetailRow
+                label={t.workingFolder}
+                value={breakablePath(homeShortPath(request.cwd))}
+              />
+            )}
             {change !== undefined ? (
               <FileDiff change={change} />
             ) : (
@@ -596,7 +603,6 @@ function ApprovalCardContent({
           </>
         }
       >
-        {action === undefined || mailed ? null : <ConnectorActionDetails summary={action} />}
         {request.effects?.changes !== 'irreversible' || effects === undefined ? null : (
           <CardNote testID="approval-effects">{effects}</CardNote>
         )}

@@ -17,6 +17,7 @@ import {
   type DecisionResult,
 } from '@botharness/host-client/requests';
 import { visibleInput } from '@botharness/host-client/shared/connector-action';
+import { homeShortPath } from '@botharness/host-client/shared/host-place';
 import { alwaysNote, executionNote, expiryLabel, riskNote } from './approval-note';
 import {
   ActionButton,
@@ -201,7 +202,7 @@ export function ApprovalView({
           </Text>
           {request.connectorAction === undefined
             ? null
-            : connectorActionLines(request.connectorAction, true).map(
+            : connectorActionLines(request.connectorAction, 'all').map(
                 ({ key, label, value, mail, scene }) =>
                   mail !== undefined ? (
                     <ConnectorMail key={key} view={mail} surface={theme.background} />
@@ -229,7 +230,7 @@ export function ApprovalView({
               {t.workingFolder}
             </Text>
             <Text selectable style={{ color: theme.ink, fontFamily: MONO, fontSize: 13 }}>
-              {request.cwd}
+              {homeShortPath(request.cwd)}
             </Text>
           </View>
           <View style={{ gap: 8 }}>

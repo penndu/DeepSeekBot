@@ -1,22 +1,22 @@
 import type { ConnectorActionSummary } from '@botharness/host-protocol/connector-action';
 
 import { CardEmbed, CardNote, DetailRow } from './action-card';
-import { connectorActionLines } from './connector-action-lines';
+import { connectorActionLines, type ConnectorActionPart } from './connector-action-lines';
 import { ConnectorMail } from './connector-mail';
 import { ConnectorScene } from './connector-scene';
 
 export function ConnectorActionDetails({
   summary,
-  full = false,
+  part = 'card',
   onShowCall,
 }: {
   summary: ConnectorActionSummary;
-  full?: boolean;
+  part?: ConnectorActionPart;
   onShowCall?(): void;
 }) {
   return (
     <>
-      {connectorActionLines(summary, full).map(({ key, label, value, mail, scene }) =>
+      {connectorActionLines(summary, part).map(({ key, label, value, mail, scene }) =>
         mail !== undefined ? (
           <CardEmbed key={key}>
             <ConnectorMail view={mail} {...(onShowCall === undefined ? {} : { onShowCall })} />
@@ -30,7 +30,7 @@ export function ConnectorActionDetails({
             {value}
           </CardNote>
         ) : (
-          <DetailRow key={key} label={label} value={value} />
+          <DetailRow key={key} label={label} value={value} mono={false} />
         ),
       )}
     </>

@@ -126,6 +126,32 @@ it('shows what a connector action will do before the buttons and counts what it 
   expect(view.textContent).toContain('Slack · Step 3');
 });
 
+it('shows each action once, before Details, and keeps only the folded ones in Details', async () => {
+  const view = await render(createElement(ApprovalCard, { port, content }));
+  const before = view.textContent ?? '';
+  expect(before.indexOf('Slack · Step 2')).toBeLessThan(before.indexOf(t.details));
+  await act(async () => button(view, t.details).click());
+  const text = view.textContent ?? '';
+  for (const once of ['p0@example.com', 'Slack · Step 0', 'Slack · Step 2', 'Slack · Step 3'])
+    expect(text.split(once), once).toHaveLength(2);
+});
+
+it('names the tool for people and keeps the home folder out of Details', async () => {
+  const placed = approvalContent({ ...content, cwd: '/Users/vain/code/qa' })!;
+  const view = await render(
+    createElement(ApprovalCard, {
+      port: { load: vi.fn(async () => ({ ...(await port.load()), ...placed })), decide: vi.fn() },
+      content: placed,
+    }),
+  );
+  await act(async () => button(view, t.details).click());
+  const text = (view.textContent ?? '').replaceAll('​', '');
+  expect(text).toContain('Composio · Multi execute tool');
+  expect(text).toContain('~/code/qa');
+  expect(text).not.toContain('COMPOSIO_MULTI_EXECUTE_TOOL');
+  expect(text).not.toContain('vain');
+});
+
 it('keeps the raw preview when an action could not be read', async () => {
   const unread = approvalContent({
     ...content,
@@ -312,6 +338,22 @@ it('shows an email as it reads, before the other fields and the buttons', async 
   await act(async () => button(view, t.details).click());
   expect(view.textContent).toContain('RAW_BODY');
   expect(view.textContent?.split('work@northwind.example')).toHaveLength(2);
+});
+
+it('ends an email without attachments at its message, with no empty section before Details', async () => {
+  const { attachments: _, ...bare } = mail;
+  for (const [shape, sections] of [
+    [bare, 2],
+    [mail, 3],
+  ] as const) {
+    const view = await cardOf(mailRequest(shape));
+    const card = view.querySelector('[data-testid="mail"]')!;
+    expect(card.lastElementChild?.getAttribute('data-testid')).not.toBe('mail-divider');
+    expect(card.querySelectorAll(':scope > [data-testid="mail-divider"]')).toHaveLength(sections);
+    act(() => root?.unmount());
+    root = undefined;
+    view.remove();
+  }
 });
 
 it('says what an email call does not carry instead of guessing it', async () => {

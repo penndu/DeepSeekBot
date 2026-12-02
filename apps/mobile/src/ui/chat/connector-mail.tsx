@@ -79,7 +79,12 @@ function Toggle({ open, onPress }: { open: boolean; onPress(): void }) {
 
 function Divider() {
   const theme = useDesignTheme();
-  return <View style={{ height: edge.hairline, backgroundColor: theme.layer.raised.divider }} />;
+  return (
+    <View
+      testID="mail-divider"
+      style={{ height: edge.hairline, backgroundColor: theme.layer.raised.divider }}
+    />
+  );
 }
 
 export function Labelled({ label, children }: { label: string; children: ReactNode }) {
@@ -571,9 +576,11 @@ export function ConnectorMail({
         ))
       )}
       {attachments === undefined ? null : (
-        <Fact label={t.action.mail.attachments} row={attachments} />
+        <>
+          <Divider />
+          <Fact label={t.action.mail.attachments} row={attachments} />
+        </>
       )}
-      <Divider />
     </View>
   );
 }

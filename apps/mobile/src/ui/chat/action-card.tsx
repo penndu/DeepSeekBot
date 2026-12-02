@@ -82,7 +82,15 @@ function Details({
   );
 }
 
-export function DetailRow({ label, value }: { label: string; value: string }) {
+export function DetailRow({
+  label,
+  value,
+  mono = true,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
   const theme = useDesignTheme();
   return (
     <View style={{ gap: space.x1 }}>
@@ -91,7 +99,7 @@ export function DetailRow({ label, value }: { label: string; value: string }) {
           {label}
         </Text>
       )}
-      <Text selectable variant="meta" style={{ fontFamily: theme.mono }}>
+      <Text selectable variant="meta" {...(mono ? { style: { fontFamily: theme.mono } } : {})}>
         {value}
       </Text>
     </View>

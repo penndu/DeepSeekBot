@@ -14,6 +14,7 @@ import {
   connectorSceneUsed,
   type ConnectorActionRow,
 } from '@botharness/host-client/shared/connector-action';
+import { connectorActionName } from '@botharness/host-client/shared/connector-action-names';
 import { connectorSceneView } from '@botharness/host-client/shared/connector-scene';
 
 import { ConnectorMail } from './connector-mail.js';
@@ -51,7 +52,7 @@ export function connectorActionTitle(action: ConnectorAction, t: BotHarnessTrans
       ? t(`approval.action.verb.${action.verb}`)
       : connectorSceneUsed(action)?.kind === 'chat'
         ? t('approval.scene.sendMessage')
-        : action.action;
+        : connectorActionName(action.action, documentLocale());
   return `${action.app} · ${name}`;
 }
 

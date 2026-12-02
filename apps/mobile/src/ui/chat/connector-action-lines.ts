@@ -16,6 +16,7 @@ import {
   connectorSceneUsed,
   type ConnectorMailView,
 } from '@botharness/host-client/shared/connector-action';
+import { connectorActionName } from '@botharness/host-client/shared/connector-action-names';
 import {
   connectorSceneView,
   type ConnectorSceneView,
@@ -40,7 +41,9 @@ function actionTitle(action: ConnectorAction): string {
 }
 
 export function connectorRuleTitle(rule: ConnectorRuleName): string {
-  return `${rule.app} · ${rule.verb === undefined ? rule.action : t.action.verb[rule.verb]}`;
+  return `${rule.app} · ${
+    rule.verb === undefined ? connectorActionName(rule.action, locale) : t.action.verb[rule.verb]
+  }`;
 }
 
 export function connectorRuleText(rule: ConnectorRuleName): string {
@@ -100,16 +103,19 @@ export function connectorActionFolded(summary: ConnectorActionSummary): boolean 
   return summary.actions.length > ACTIONS_SHOWN;
 }
 
+export type ConnectorActionPart = 'card' | 'folded' | 'all';
+
 export function connectorActionLines(
   summary: ConnectorActionSummary,
-  full: boolean,
+  part: ConnectorActionPart,
 ): ConnectorActionLine[] {
-  const actions = full ? summary.actions : summary.actions.slice(0, ACTIONS_SHOWN);
+  const from = part === 'folded' ? ACTIONS_SHOWN : 0;
+  const actions =
+    part === 'card' ? summary.actions.slice(0, ACTIONS_SHOWN) : summary.actions.slice(from);
   const titled = connectorActionCount(summary) > 1;
-  const folded = summary.actions.length - actions.length;
-  const other = othersText(summary);
-  return [
-    ...actions.flatMap((action, index): ConnectorActionLine[] => [
+  const lines = actions.flatMap((action, at): ConnectorActionLine[] => {
+    const index = from + at;
+    return [
       ...(titled ? [{ key: `${index}-title`, value: actionTitle(action) }] : []),
       ...(action.accountUnclear === true
         ? [{ key: `${index}-account-unclear`, value: t.action.accountUnclear }]
@@ -118,7 +124,13 @@ export function connectorActionLines(
       ...(othersText(action) === ''
         ? []
         : [{ key: `${index}-other`, value: t.action.other(othersText(action)) }]),
-    ]),
+    ];
+  });
+  if (part === 'folded') return lines;
+  const folded = summary.actions.length - actions.length;
+  const other = othersText(summary);
+  return [
+    ...lines,
     ...(folded === 0 ? [] : [{ key: 'folded', value: t.action.moreInDetails(folded) }]),
     ...(summary.omitted === 0
       ? []

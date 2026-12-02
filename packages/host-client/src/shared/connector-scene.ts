@@ -71,6 +71,30 @@ function factRow(fact: ConnectorScene['facts'][number]): ConnectorSceneRow {
   };
 }
 
+const MARKUP =
+  /(^|[\s([{"'“‘*_~])(\*\*|__|~~|\*|_|~)(?=[^\s*_~])([^\n]*?[^\s*_~])\2(?=$|[\s)\]}"'”’.,!?;:，。！？；：、*_~])/gu;
+
+export function plainChatText(text: string): string {
+  let plain = text;
+  for (let pass = 0; pass < 3; pass++) {
+    const next = plain.replace(MARKUP, '$1$3');
+    if (next === plain) break;
+    plain = next;
+  }
+  return plain;
+}
+
+function plainBody(body: ConnectorMailBody): ConnectorMailBody {
+  return {
+    ...body,
+    parts: body.parts.map((part) =>
+      part.link === undefined && part.image !== true && part.control !== true
+        ? { ...part, text: plainChatText(part.text) }
+        : part,
+    ),
+  };
+}
+
 export function connectorSceneView(
   action: ConnectorAction,
   locale: string | undefined,
@@ -90,7 +114,7 @@ export function connectorSceneView(
       reply: scene.reply === true,
       rows: rows.filter(({ key }) => key !== 'account').map((row) => ({ ...row, unnamed: 0 })),
       ...accountOf(action, scene),
-      body,
+      body: plainBody(body),
     };
   }
   const change =

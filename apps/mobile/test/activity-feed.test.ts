@@ -395,38 +395,48 @@ describe('Activity feed', () => {
       vi.restoreAllMocks();
     },
   );
-  it('names a tool approval by its tool, not the Host’s stored Chinese line', async () => {
-    const approval: HumanAttentionItem = {
-      ...question,
-      id: 'approval:e7',
-      kind: 'tool-approval',
-      summary: '请求批准执行 secret_cli',
-    };
-    const handled: HandledAttention = {
-      ...approval,
-      id: 'handled:e7',
-      category: 'handled',
-      responseMessageId: 'decision',
-      responseSourceEventId: 'decision-source',
-    };
-    const view = await feed(host(), {
-      status: 'ready',
-      sections: { action: [approval], replies: [], unread: [], handled: [handled] },
-    });
-    expect(post(view, approval)!.textContent).not.toContain('请求批准执行');
-    expect(
-      post(view, approval)!.querySelector('[role=button]')!.getAttribute('aria-label'),
-    ).toContain('secret_cli');
-    await press(button(view, t.activityOptions));
-    await press(button(view, t.inboxSections.handled));
-    await press(button(view, t.cancel));
-    const row = view.querySelector<HTMLElement>('[data-testid="inbox-row-handled:e7"]')!;
-    expect(row.textContent).toContain('secret_cli');
-    expect(row.textContent).not.toContain('请求批准执行');
-    expect(row.textContent).toContain(' · secret_cli');
-    expect(row.textContent).not.toContain(t.runTool('secret_cli'));
-    expect(row.getAttribute('aria-label')).toContain('secret_cli');
-  });
+  it.each([
+    ['secret_cli', 'secret_cli'],
+    ['mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL', t.approvalPreview('connector_request')],
+    ['connector_request', t.approvalPreview('connector_request')],
+    ['google_gmail_send', t.approvalPreview('google_gmail_send')],
+    ['browser_open', t.scene.open.here],
+  ])(
+    'names a %s approval with the card’s words, not the Host’s stored line',
+    async (tool, title) => {
+      const approval: HumanAttentionItem = {
+        ...question,
+        id: `approval:${tool}`,
+        kind: 'tool-approval',
+        summary: `请求批准执行 ${tool}`,
+      };
+      const handled: HandledAttention = {
+        ...approval,
+        id: `handled:${tool}`,
+        category: 'handled',
+        responseMessageId: 'decision',
+        responseSourceEventId: 'decision-source',
+      };
+      const view = await feed(host(), {
+        status: 'ready',
+        sections: { action: [approval], replies: [], unread: [], handled: [handled] },
+      });
+      const shown = (text: string | null) => {
+        expect(text).toContain(title);
+        expect(text).not.toContain('请求批准执行');
+        if (title !== tool) expect(text).not.toContain(tool);
+      };
+      shown(post(view, approval)!.querySelector('[role=button]')!.getAttribute('aria-label'));
+      await press(button(view, t.activityOptions));
+      await press(button(view, t.inboxSections.handled));
+      await press(button(view, t.cancel));
+      const row = view.querySelector<HTMLElement>(`[data-testid="inbox-row-handled:${tool}"]`)!;
+      shown(row.textContent);
+      shown(row.getAttribute('aria-label'));
+      expect(row.textContent).toContain(` · ${title}`);
+      expect(row.textContent).not.toContain(t.runTool(tool));
+    },
+  );
   it('preserves the search when editing ends and clears it on close', async () => {
     const fake = host();
     const queries: Record<string, unknown>[] = [];

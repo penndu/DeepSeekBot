@@ -234,6 +234,32 @@ describe('ActionCard on Android', () => {
     expect(all(toggle, 'Icon')[0]!.getAttribute('data-source')).toBe('collapse.xml');
   });
 
+  it('lines Details up with the card text and keeps plain values in the body face', async () => {
+    const view = await mount(
+      <ActionCard
+        category="App connection"
+        title="Run 2 app actions"
+        details={
+          <>
+            <DetailRow label={t.workingFolder} value="~/qa" />
+            <DetailRow label={t.action.field.account} value="Work" mono={false} />
+          </>
+        }
+      />,
+    );
+    const toggle = all(view, 'TextButton')[0]!;
+    expect(JSON.parse(toggle.getAttribute('data-contentpadding')!)).toMatchObject({ start: 0 });
+    await act(async () => (toggle as HTMLElement).click());
+    const style = (value: string) =>
+      JSON.parse(
+        all(view, 'Text')
+          .find((text) => text.textContent === value)!
+          .getAttribute('data-style')!,
+      );
+    expect(style('~/qa')).toMatchObject({ fontFamily: 'monospace' });
+    expect(style('Work')).not.toHaveProperty('fontFamily');
+  });
+
   it('shows the native loading indicator inside the card while loading, and the error', async () => {
     const view = await mount(
       <ActionCard category="Tool" title="Run" busy error="Could not load">
@@ -459,7 +485,7 @@ it.each(['allowed-once', 'allowed-always-tool', 'rejected'] as const)(
     const chosen = controls.find(({ id }) => id === chosenID)!.control;
     await act(async () => chosen.click());
     expect(decide).toHaveBeenCalledExactlyOnceWith(outcome);
-    expect(texts(view)).toContain('/qa/workspace');
+    expect(texts(view).map((text) => text?.replaceAll('​', ''))).toContain('/qa/workspace');
     const result = all(view, 'Text').find((node) =>
       modifiers(node).some((modifier) => modifier.testID === 'approval-result'),
     );
