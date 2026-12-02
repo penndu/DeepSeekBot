@@ -134,15 +134,27 @@ class TextBubbleView(context: Context) : View(context) {
 
   override fun onTouchEvent(event: MotionEvent): Boolean {
     val layout = layout ?: return false
+    return track(event, event.x + layout.frame.left, event.y + layout.frame.top, pressable = true)
+  }
+
+  /**
+   * A touch on the row beside the bubble, in row coordinates: the whole row owns its swipe left,
+   * so it may start a reply, but only the bubble itself is pressed or held.
+   */
+  fun rowTouch(event: MotionEvent): Boolean {
+    if (actions?.swipeEnabled != true && !tracking) return false
+    return track(event, event.x, event.y, pressable = false)
+  }
+
+  private fun track(event: MotionEvent, x: Float, y: Float, pressable: Boolean): Boolean {
+    val layout = layout ?: return false
     val touch = layout.tokens.touch ?: return false
     val swipe = touch.swipe
-    val x = event.x + layout.frame.left
-    val y = event.y + layout.frame.top
     val dx = (x - downX) * side / density
     val dy = (y - downY) / density
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
-        if (!layout.bubble.contains(x, y)) return false
+        if (pressable && !layout.bubble.contains(x, y)) return false
         settle?.cancel()
         shift = 0f
         downX = x
@@ -152,9 +164,11 @@ class TextBubbleView(context: Context) : View(context) {
         held = false
         armed = false
         swipeDead = actions?.swipeEnabled != true
-        ripple?.setHotspot(x, y)
-        isPressed = true
-        postDelayed(hold, touch.holdMs)
+        if (pressable) {
+          ripple?.setHotspot(x, y)
+          isPressed = true
+          postDelayed(hold, touch.holdMs)
+        }
       }
       MotionEvent.ACTION_MOVE -> {
         if (!tracking) return false

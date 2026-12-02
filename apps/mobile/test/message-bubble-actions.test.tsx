@@ -66,7 +66,7 @@ const { MENU_REACTIONS, QUICK_REACTIONS } = await import('@botharness/host-clien
 beforeEach(resetNative);
 
 describe('reply swipe touch region', () => {
-  it('leaves the speaker and row space outside the reply gesture', () => {
+  it('lets the whole row, speaker line and space beside the bubble included, own the swipe left', () => {
     const container = document.createElement('div');
     container.innerHTML = renderToStaticMarkup(
       <MessageBubble
@@ -76,10 +76,8 @@ describe('reply swipe touch region', () => {
       />,
     );
     const region = container.querySelector('[data-nativeid="horizontal-swipe-owner"]')!;
-    expect(region).not.toBeNull();
-    expect(region.textContent).not.toContain('Ada');
-    expect(region.parentElement?.textContent).not.toContain('Ada');
-    expect(container.textContent).toContain('Ada');
+    expect(region).toBe(container.firstElementChild);
+    expect(region.textContent).toContain('Ada');
   });
 
   it('keeps a bubble owning its swipe left while replying is unavailable', () => {
@@ -106,7 +104,7 @@ describe('reply swipe touch region', () => {
     expect(container.querySelector('[data-nativeid="horizontal-swipe-owner"]')).toBeNull();
   });
 
-  it('leaves the delivery control beside a human bubble outside the reply gesture', () => {
+  it('includes the delivery control beside a human bubble in the row that owns the swipe', () => {
     const container = document.createElement('div');
     container.innerHTML = renderToStaticMarkup(
       <MessageBubble
@@ -116,9 +114,9 @@ describe('reply swipe touch region', () => {
       />,
     );
     const region = container.querySelector('[data-nativeid="horizontal-swipe-owner"]')!;
+    expect(region).toBe(container.firstElementChild);
     expect(region.textContent).toContain('hello');
-    expect(container.querySelector('[data-accessibilityrole="button"]')).not.toBeNull();
-    expect(region.querySelector('[data-accessibilityrole="button"]')).toBeNull();
+    expect(region.querySelector('[data-accessibilityrole="button"]')).not.toBeNull();
   });
 });
 

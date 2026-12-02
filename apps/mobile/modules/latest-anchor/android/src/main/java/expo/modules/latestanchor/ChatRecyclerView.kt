@@ -33,6 +33,19 @@ class ChatRecyclerCell(context: Context, app: AppContext) : ExpoView(context, ap
   override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = Unit
 }
 
+/**
+ * A native text row at full width. It owns its swipe left like a React row's ReplySwipe, so the
+ * end drawer opens only from blank chat space, and a swipe that starts beside the bubble replies.
+ */
+internal class TextRowBox(context: Context, private val bubble: TextBubbleView) : FrameLayout(context) {
+  init {
+    clipChildren = false
+    setTag(com.facebook.react.R.id.view_tag_native_id, HORIZONTAL_SWIPE_OWNER)
+  }
+  override fun startViewTransition(view: View) = Unit
+  override fun onTouchEvent(event: MotionEvent) = bubble.rowTouch(event)
+}
+
 class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, app) {
   private companion object { const val CELL = 0; const val TEXT = 1; const val AVATAR = "avatar:" }
   private val density get() = resources.displayMetrics.density
@@ -134,15 +147,16 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
     override fun getItemCount() = keys.size
     override fun getItemViewType(position: Int) = if (textLayouts.containsKey(keys[position])) TEXT else CELL
     override fun onCreateViewHolder(parent: ViewGroup, type: Int): Holder {
+      if (type == TEXT) {
+        val bubble = TextBubbleView(context).also { it.actions = bubbleActions }
+        return Holder(TextRowBox(context, bubble).apply { addView(bubble) }, bubble)
+      }
       val box = object : FrameLayout(context) {
         // React cells can move between holders while the outgoing screen is still attached.
         override fun startViewTransition(view: View) = Unit
         init { clipChildren = false }
       }
-      if (type != TEXT) return Holder(box)
-      val bubble = TextBubbleView(context).also { it.actions = bubbleActions }
-      box.addView(bubble)
-      return Holder(box, bubble)
+      return Holder(box)
     }
     override fun onBindViewHolder(holder: Holder, position: Int) {
       holder.box.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heightAt(position))

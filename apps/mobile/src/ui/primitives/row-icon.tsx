@@ -46,6 +46,7 @@ const ROW_ICONS = {
   version: { ios: 'info.circle', android: 'info' },
   open: { ios: 'arrow.up.forward.app', android: 'open_in_new' },
   copy: { ios: 'doc.on.doc', android: 'content_copy' },
+  reply: { ios: 'arrowshape.turn.up.left', android: 'reply' },
   testRoute: { ios: 'antenna.radiowaves.left.and.right', android: 'network_check' },
   chevronUp: { ios: 'chevron.up', android: 'expand_less' },
   chevronDown: { ios: 'chevron.down', android: 'expand_more' },

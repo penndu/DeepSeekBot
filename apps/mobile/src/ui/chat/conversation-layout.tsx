@@ -659,6 +659,7 @@ export function renderConversation({
               }
               onShareText={shareText}
               onShareAttachment={share}
+              onReply={composable && selected === undefined ? startReply : undefined}
             />
             {sourceMessage === undefined ? null : (
               <MessageSourcePage

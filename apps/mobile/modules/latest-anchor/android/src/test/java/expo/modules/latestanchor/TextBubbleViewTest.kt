@@ -108,6 +108,33 @@ class TextBubbleViewTest {
     assertEquals(emptyList<String>(), actions.calls)
   }
 
+  private fun TextRowBox.touch(action: Int, x: Float, y: Float, at: Long = 0) =
+    onTouchEvent(MotionEvent.obtain(start, start + at, action, x, y, 0))
+
+  @Test fun swipingFromBesideTheBubbleRepliesButATapThereDoesNotPress() {
+    val actions = Recorder()
+    val view = bubble(actions)
+    val row = TextRowBox(view.context, view)
+    val density = view.resources.displayMetrics.density
+    val inside = view.layout!!.bubble
+    val x = inside.left - 40 * density
+    val y = inside.centerY()
+    assertTrue(x > 0f)
+    assertEquals("horizontal-swipe-owner", row.getTag(com.facebook.react.R.id.view_tag_native_id))
+    assertTrue(row.touch(MotionEvent.ACTION_DOWN, x, y))
+    row.touch(MotionEvent.ACTION_UP, x, y, 80)
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+    assertEquals(emptyList<String>(), actions.calls)
+    row.touch(MotionEvent.ACTION_DOWN, x, y, 200)
+    row.touch(MotionEvent.ACTION_MOVE, x - 20 * density, y, 216)
+    row.touch(MotionEvent.ACTION_MOVE, x - 60 * density, y, 232)
+    row.touch(MotionEvent.ACTION_UP, x - 60 * density, y, 248)
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+    assertEquals(listOf("arm:item:m", "reply:item:m"), actions.calls)
+    actions.swipeEnabled = false
+    assertFalse(row.touch(MotionEvent.ACTION_DOWN, x, y, 400))
+  }
+
   @Test fun ownsTheSwipeLeftEvenWhileReplyingIsUnavailable() {
     val view = bubble(Recorder(swipeEnabled = false))
     assertEquals("horizontal-swipe-owner", view.getTag(com.facebook.react.R.id.view_tag_native_id))
