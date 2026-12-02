@@ -7,6 +7,7 @@ import { t } from '../strings';
 export function approvalAsk(summary: string): string | undefined {
   const tool = approvalSummaryTool(summary);
   if (tool === undefined) return undefined;
-  if (connectorPreviewSubject(tool) !== undefined) return t.approvalPreview(tool);
+  if (tool === 'im_connect' || connectorPreviewSubject(tool) !== undefined)
+    return t.approvalPreview(tool);
   return tool === 'browser_open' ? t.scene.open.here : t.runTool(toolDisplayName(tool));
 }

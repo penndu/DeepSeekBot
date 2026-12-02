@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Modal, ScrollView, View } from 'react-native';
+import { useRef, type ComponentRef, type ReactNode } from 'react';
+import { Modal, Platform, ScrollView, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -40,12 +40,16 @@ export function DraftEditor({
   const t = useStrings();
   const theme = useDesignTheme();
   const insets = useSafeAreaInsets();
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
   return (
     <Modal
       visible
       presentationStyle="overFullScreen"
       animationType="slide"
       onRequestClose={onClose}
+      onShow={() => {
+        requestAnimationFrame(() => input.current?.focus());
+      }}
     >
       <KeyboardAvoidingView
         accessibilityViewIsModal
@@ -86,7 +90,8 @@ export function DraftEditor({
         )}
         <HardwareSend enabled={canSend} enter={false} onSend={onSend} style={{ flex: 1 }}>
           <TextInput
-            autoFocus
+            ref={input}
+            autoFocus={Platform.OS !== 'android'}
             multiline
             value={value}
             onChangeText={onChange}

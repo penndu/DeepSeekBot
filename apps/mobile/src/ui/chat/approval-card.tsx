@@ -112,6 +112,19 @@ function requestLabel(request: ApprovalContent): string {
   return briefCommand(command);
 }
 
+function loadedPhase(request: ApprovalRequest): Phase {
+  return request.status === 'pending'
+    ? { kind: 'pending', request }
+    : {
+        kind: 'settled',
+        request,
+        status: request.status,
+        mine: false,
+        label: requestLabel(request),
+        ...(request.outcome === undefined ? {} : { outcome: request.outcome }),
+      };
+}
+
 export function approvalCategory(request: ApprovalContent): string {
   if (imConnectPlatform(request.toolName, request.input) !== undefined)
     return t.chatPlatform.category;
@@ -132,14 +145,22 @@ function outcomeTone(outcome: ToolApprovalOutcome | undefined): CardLineTone {
   return outcome === 'rejected' ? 'danger' : 'success';
 }
 
+function outcomeLabel(outcome: ToolApprovalOutcome, chatPlatform: boolean): string {
+  if (!chatPlatform) return t.cardOutcome[outcome];
+  return outcome === 'rejected'
+    ? t.chatPlatform.outcome.declined
+    : t.chatPlatform.outcome.connected;
+}
+
 function settledLine(
   subject: string,
   phase: Phase,
   resolution: Extract<CardResolution, { kind: 'tool-approval' }> | undefined,
   decidedHere: boolean,
+  chatPlatform: boolean,
 ): Line | undefined {
   const state = (outcome: ToolApprovalOutcome | undefined, elsewhere: boolean): Line => {
-    const label = outcome === undefined ? t.cardDecided : t.cardOutcome[outcome];
+    const label = outcome === undefined ? t.cardDecided : outcomeLabel(outcome, chatPlatform);
     return {
       text: t.cardLine(subject, elsewhere && !decidedHere ? t.elsewhere(label) : label),
       tone: outcomeTone(outcome),
@@ -217,18 +238,7 @@ function ApprovalCardContent({
     try {
       const request = await port.load();
       if (!submission.active || current.current !== submission) return;
-      setPhase(
-        request.status === 'pending'
-          ? { kind: 'pending', request }
-          : {
-              kind: 'settled',
-              request,
-              status: request.status,
-              mine: false,
-              label: requestLabel(request),
-              ...(request.outcome === undefined ? {} : { outcome: request.outcome }),
-            },
-      );
+      setPhase(loadedPhase(request));
     } catch {
       if (!submission.active || current.current !== submission) return;
       setPhase({ kind: 'failed' });
@@ -252,9 +262,9 @@ function ApprovalCardContent({
         ? tool
         : briefCommand(command)
       : requestLabel(request);
-  const line = settledLine(label, phase, resolution, decidedHere);
   const action = request?.connectorAction;
   const platform = request === undefined ? undefined : imConnectPlatform(tool, request.input);
+  const line = settledLine(label, phase, resolution, decidedHere, platform !== undefined);
   const scene = request === undefined ? undefined : requestScene(request);
   const category = request === undefined ? t.toolCategory(tool) : approvalCategory(request);
   const title =
@@ -389,12 +399,26 @@ function ApprovalCardContent({
       { rethrow, ...(choice === undefined ? {} : { choice }) },
     );
   const imConnect = port.imConnect;
-  const connectIm = (id: string, confirmMove?: true) =>
-    imConnect === undefined
-      ? Promise.resolve(false)
-      : submit('allowed-once', () => imConnect.use(id, confirmMove), {
-          failure: t.chatPlatform.accountChanged,
-        });
+  const endedIm = async () => {
+    const now = await port.load().catch(() => undefined);
+    if (
+      now === undefined ||
+      now.status === 'pending' ||
+      !submission.active ||
+      current.current !== submission
+    )
+      return false;
+    setPhase(loadedPhase(now));
+    return true;
+  };
+  const connectIm = async (id: string, confirmMove?: true) => {
+    if (imConnect === undefined) return false;
+    const done = await submit('allowed-once', () => imConnect.use(id, confirmMove), {
+      failure: t.chatPlatform.accountChanged,
+    });
+    if (!done) await endedIm();
+    return done;
+  };
   const failIm = (error: string | undefined) =>
     setPhase((now) =>
       now.kind !== 'pending'
@@ -667,6 +691,7 @@ function ApprovalCardContent({
               decision={busy}
               connect={connectIm}
               reject={() => void decide('rejected')}
+              ended={endedIm}
               fail={failIm}
             />
           ) : null

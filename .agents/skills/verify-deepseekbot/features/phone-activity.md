@@ -106,7 +106,9 @@ On a native build, check each step on iOS and Android separately:
    attachment chip, a calendar event, a chat message, an address, connect an app (logo, account,
    access, Turn on for this Bot / Just this once / No) and a chat platform, a Skill install and a
    shell command. A question shows lettered options with a radio (single choice) or checkbox
-   (multiple), its text is a TalkBack/VoiceOver heading and the badge asks for an answer. Decide
+   (multiple), its text is a TalkBack/VoiceOver heading and the badge asks for an answer. Tapping
+   Other answer opens the full-screen editor with the keyboard already up on Android and iOS, here,
+   inline in Activity and in chat; one tap is enough. Decide
    the request elsewhere while the page is open: it re-reads and says it was decided elsewhere.
 
 ## Gotchas
