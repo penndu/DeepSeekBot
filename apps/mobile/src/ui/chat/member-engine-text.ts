@@ -1,4 +1,4 @@
-import { errorText } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import type { HostCall } from '@botharness/host-client/host-answer';
 
 import { useMemberEngines, type MemberEngines } from '../../host/member-permissions';

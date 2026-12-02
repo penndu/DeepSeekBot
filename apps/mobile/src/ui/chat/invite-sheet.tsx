@@ -7,7 +7,7 @@ import { SystemListSheet } from '../primitives/system-list-sheet';
 import { SHEET_GROUP, Sheet, SheetNote } from './sheet';
 import { useRef, useState } from 'react';
 import { useMounted } from '../mounted';
-import { errorText } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import { radius } from '../design/tokens';
 
 export function InviteSheet({ candidates, onInvite, onClose }: InviteSheetProps) {

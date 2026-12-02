@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { RosterBot } from '@botharness/host-client/client';
-import { errorText } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import { t } from '../strings';
 import { useMounted } from '../mounted';
 

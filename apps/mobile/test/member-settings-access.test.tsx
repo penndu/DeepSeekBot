@@ -70,7 +70,7 @@ vi.mock('../src/ui/chat/model-settings-screen', () => ({
   useModels: () => ({
     value: {
       presets: [
-        { id: 'default', name: 'Default' },
+        { id: 'default', name: 'Default', orchestrator: null, sub: { choices: [], default: null } },
         { id: 'fast', name: 'Fast' },
       ],
       groups: [],
@@ -80,6 +80,16 @@ vi.mock('../src/ui/chat/model-settings-screen', () => ({
     busy: false,
     refresh: vi.fn(),
   }),
+}));
+vi.mock('@botharness/host-client/model-plans', async (original) => ({
+  ...(await original<typeof import('@botharness/host-client/model-plans')>()),
+  createModelPreset: vi.fn(),
+}));
+vi.mock('../src/ui/voice/voice-settings-screen', () => ({
+  VoiceSettings: () => <span>voice-page</span>,
+}));
+vi.mock('../src/ui/prompt-preset-settings', () => ({
+  PromptPresetSettings: () => <span>prompts-page</span>,
 }));
 vi.mock('../src/ui/chat/model-route-text', () => ({
   presetDetail: () => 'detail',
@@ -96,6 +106,11 @@ vi.mock('../src/ui/primitives/sheet-page', () => ({
 import { MethodRefused } from '@botharness/host-client/client';
 import SettingsScreen from '../app/(tabs)/(settings)/settings';
 import { ModelConfigurationScreen } from '../src/ui/chat/model-configuration-screen';
+import { ModelPresetNewScreen } from '../src/ui/chat/model-preset-new-screen';
+import { modelErrorText } from '../src/ui/chat/member-engine-text';
+import { createModelPreset } from '@botharness/host-client/model-plans';
+import VoiceRoute from '../app/settings/voice';
+import PromptsRoute from '../app/settings/prompts';
 import { readTeamMode } from '@botharness/host-client/people';
 import {
   MEMBER_ACCESS_FOLLOW_MS,
@@ -308,6 +323,77 @@ describe('member Settings follow the Host access data', () => {
       }),
     ).toBe('write');
     expect(settingsAccess('environment-storage', { member: false, team: undefined })).toBe('write');
+  });
+});
+
+describe('member pages opened directly', () => {
+  beforeEach(() => {
+    team.permissions = [];
+    team.owner = false;
+  });
+
+  async function typeName(view: HTMLElement, name: string) {
+    const field = view.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')!;
+    await act(async () => {
+      const prototype =
+        field instanceof HTMLTextAreaElement
+          ? HTMLTextAreaElement.prototype
+          : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(field, name);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+
+  it('says only the Owner can change it when a new preset is refused', async () => {
+    await signIn('member', ['models.configure']);
+    vi.mocked(createModelPreset).mockRejectedValueOnce(
+      new MethodRefused('permission-required', 'permission-required'),
+    );
+    const view = await render(<ModelPresetNewScreen />);
+    await typeName(view, 'Night');
+    await act(async () => button(view, t.modelConfig.create)!.click());
+    await act(async () => undefined);
+    expect(view.textContent).toContain(t.ownerOnly.change);
+    expect(view.textContent).not.toContain('permission-required');
+  });
+
+  it('turns New preset read-only when the Owner revokes model configuration while it is open', async () => {
+    const fake = await signIn('member', ['models.configure']);
+    const view = await render(<ModelPresetNewScreen />);
+    expect(button(view, t.modelConfig.create)).not.toBeNull();
+    team.permissions = [];
+    await act(async () => fake.push('viewer-access'));
+    await act(async () => undefined);
+    expect(button(view, t.modelConfig.create)).toBeNull();
+    expect(view.querySelector('input, textarea')).toBeNull();
+    expect(view.textContent).toContain(t.ownerOnly.change);
+  });
+
+  it.each([
+    ['Voice', VoiceRoute, 'voice-page'],
+    ['Prompt presets', PromptsRoute, 'prompts-page'],
+  ] as const)('shows %s to a member only as the Owner sentence', async (_name, Route, body) => {
+    await signIn('member');
+    const view = await render(<Route />);
+    expect(view.textContent).toContain(t.ownerOnly.view);
+    expect(view.textContent).not.toContain(body);
+    expect(button(view, t.tryAgain)).toBeNull();
+  });
+
+  it.each([
+    ['Voice', VoiceRoute, 'voice-page'],
+    ['Prompt presets', PromptsRoute, 'prompts-page'],
+  ] as const)('keeps %s for the Owner', async (_name, Route, body) => {
+    await signIn('owner');
+    const view = await render(<Route />);
+    expect(view.textContent).toContain(body);
+    expect(view.textContent).not.toContain(t.ownerOnly.view);
+  });
+
+  it('maps a refused model settings save to the Owner sentence', () => {
+    expect(modelErrorText(new MethodRefused('permission-required', 'x'), 'allowed')).toBe(
+      t.ownerOnly.change,
+    );
   });
 });
 

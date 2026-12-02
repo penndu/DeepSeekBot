@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { ScrollView, View, type ViewInstance } from 'react-native';
 
-import { errorText } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import { providerBrand } from '@botharness/host-client/shared/model-brand';
 import {
   presetsOf,

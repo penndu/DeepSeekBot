@@ -4,7 +4,8 @@ import { View } from 'react-native';
 
 import { KeyboardFormScroll } from '../primitives/keyboard-form';
 import type { KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
-import { errorText, type Loadable } from '@botharness/host-client/bot-settings';
+import { type Loadable } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import {
   newRoutineForm,
   routineFormOf,

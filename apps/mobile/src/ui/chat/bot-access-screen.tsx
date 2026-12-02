@@ -10,7 +10,8 @@ import {
   type ManagementGrants,
 } from '@botharness/host-client/management-grants';
 import { confirmAppDialog } from '../primitives/app-dialog';
-import { errorText, HostAnswerInvalid } from '@botharness/host-client/bot-settings';
+import { HostAnswerInvalid } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import type { HostClient, RosterBot } from '@botharness/host-client/client';
 import { useDesignTheme } from '../design/theme';
 import { edge, space } from '../design/tokens';
