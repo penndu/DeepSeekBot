@@ -135,6 +135,36 @@ class TextBubbleViewTest {
     assertFalse(row.touch(MotionEvent.ACTION_DOWN, x, y, 400))
   }
 
+  @Test fun aSwipeBesideAShortBubbleUnderAWiderNameRepliesThroughTheRow() {
+    val actions = Recorder()
+    val activity = Robolectric.buildActivity(Activity::class.java).setup().visible().get()
+    val view = TextBubbleView(activity).also { it.actions = actions }
+    val density = view.resources.displayMetrics.density
+    val text = TextRow("item:s", false, true, true, "Short reply.", speaker = true, name = "A much longer speaker name")
+    val layout = TextBubbleLayout(text, TextRowStyle.from(style)!!, 1200, density)
+    view.layout = layout
+    val frame = layout.frame
+    val row = TextRowBox(activity, view)
+    row.addView(view, FrameLayout.LayoutParams(frame.width().toInt(), frame.height().toInt()).apply {
+      leftMargin = frame.left.toInt()
+      topMargin = frame.top.toInt()
+    })
+    activity.setContentView(row)
+    row.measure(View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(layout.height, View.MeasureSpec.EXACTLY))
+    row.layout(0, 0, 1200, layout.height)
+    val x = layout.bubble.right + 20 * density
+    val y = layout.bubble.centerY()
+    assertTrue(x < frame.right)
+    fun send(action: Int, px: Float, at: Long) =
+      row.dispatchTouchEvent(MotionEvent.obtain(start, start + at, action, px, y, 0))
+    assertTrue(send(MotionEvent.ACTION_DOWN, x, 0))
+    send(MotionEvent.ACTION_MOVE, x - 20 * density, 16)
+    send(MotionEvent.ACTION_MOVE, x - 60 * density, 32)
+    send(MotionEvent.ACTION_UP, x - 60 * density, 48)
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+    assertEquals(listOf("arm:item:s", "reply:item:s"), actions.calls)
+  }
+
   @Test fun ownsTheSwipeLeftEvenWhileReplyingIsUnavailable() {
     val view = bubble(Recorder(swipeEnabled = false))
     assertEquals("horizontal-swipe-owner", view.getTag(com.facebook.react.R.id.view_tag_native_id))
