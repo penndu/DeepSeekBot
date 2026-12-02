@@ -14,7 +14,7 @@ import {
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PRELOAD = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), 'verifier-trace.mjs'));
-const PARALLELISM = 4;
+const MEMORY_FOR_PARALLEL_TRACE = 10 * 1024 ** 3;
 const TOOL_PACKAGES = { tsc: 'typescript', oxfmt: 'oxfmt', oxlint: 'oxlint' };
 const SOURCE_PATTERN = /\.(?:[cm]?[jt]sx?|css|html|mdx?|astro|py|swift|kt|java|go|c|h|rs)$/;
 
@@ -60,10 +60,17 @@ function run({ argv, cwd }, env) {
   });
 }
 
+export function traceBudget(memoryLimit = process.constrainedMemory()) {
+  if (!memoryLimit || memoryLimit >= MEMORY_FOR_PARALLEL_TRACE) return { parallelism: 4, env: {} };
+  return { parallelism: 1, env: { GOMEMLIMIT: String(Math.floor(memoryLimit / 2)) } };
+}
+
 export async function traceCommands(commands, root = ROOT) {
   const dir = mkdtempSync(join(tmpdir(), 'gate-trace-'));
+  const budget = traceBudget();
   const env = {
     ...process.env,
+    ...budget.env,
     GATE_TRACE_DIR: dir,
     GATE_TRACE_ROOT: root,
     NODE_OPTIONS: `--import=${PRELOAD.href}`,
@@ -72,7 +79,7 @@ export async function traceCommands(commands, root = ROOT) {
     const pending = [...commands];
     const results = [];
     await Promise.all(
-      Array.from({ length: PARALLELISM }, async () => {
+      Array.from({ length: budget.parallelism }, async () => {
         while (pending.length > 0) results.push(await run(pending.shift(), env));
       }),
     );
