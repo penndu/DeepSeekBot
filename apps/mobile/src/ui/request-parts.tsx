@@ -2,7 +2,7 @@ import { ReadFailure } from './primitives/read-failure';
 import { space } from './design/tokens';
 import { Text } from './primitives/system-text';
 import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { useStrings } from './strings';
 import { useTheme } from './theme';
@@ -31,50 +31,6 @@ export function Notice({ tone, children }: { tone: NoticeTone; children: ReactNo
     >
       <Text style={{ color: colors.ink, fontSize: 15 }}>{children}</Text>
     </View>
-  );
-}
-
-export function ActionButton({
-  label,
-  onPress,
-  tone = 'primary',
-  disabled = false,
-  busy = false,
-}: {
-  label: string;
-  onPress: () => void;
-  tone?: 'primary' | 'secondary' | 'danger';
-  disabled?: boolean;
-  busy?: boolean;
-}) {
-  const theme = useTheme();
-  const filled = tone === 'primary';
-  const ink = filled ? theme.onAccent : tone === 'danger' ? theme.danger : theme.accent;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: disabled || busy, busy }}
-      disabled={disabled || busy}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        flex: 1,
-        minHeight: 48,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: 12,
-        paddingHorizontal: 16,
-        backgroundColor: filled ? theme.accent : theme.surface,
-        ...(filled ? {} : surfaceEdge(theme.border)),
-        opacity: disabled ? 0.45 : pressed ? 0.7 : 1,
-      })}
-    >
-      {busy ? (
-        <LoadingIndicator size="control" color={ink} />
-      ) : (
-        <Text style={{ color: ink, fontSize: 16, fontWeight: '600' }}>{label}</Text>
-      )}
-    </Pressable>
   );
 }
 

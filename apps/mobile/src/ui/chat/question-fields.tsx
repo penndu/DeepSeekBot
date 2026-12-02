@@ -44,7 +44,9 @@ export function QuestionFields({
               {question.header}
             </Text>
           )}
-          <Text strong>{question.question}</Text>
+          <Text strong accessibilityRole="header" lineBreakStrategyIOS="standard">
+            {question.question}
+          </Text>
           {question.detail === undefined ? null : (
             <Text selectable variant="meta" tone="muted">
               {question.detail}
