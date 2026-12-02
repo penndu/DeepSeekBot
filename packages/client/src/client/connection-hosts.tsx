@@ -19,6 +19,7 @@ import {
   type ConnectionHostRequest,
 } from './environment-settings-source.js';
 import { useMountedResource } from './mounted-resource.js';
+import { observeHostResource } from './messaging-defaults-live.js';
 import { SettingsSection } from './ds/settings-row.js';
 import { Icon } from './ds/icon.js';
 import { ListCard, ListCardItem } from './ds/list-card.js';
@@ -125,10 +126,13 @@ function HostDetailsSession({
   const mount = useMountedResource<HTMLDivElement>(() => {
     live.current = true;
     abort.current = new AbortController();
-    void load();
+    const stopObserving =
+      client && !member ? observeHostResource('devices', load, client) : undefined;
+    if (!stopObserving) void load();
     return () => {
       live.current = false;
       abort.current?.abort();
+      stopObserving?.();
     };
   }, [remote.host.hostId]);
   const perform = async (input: Record<string, unknown>) => {
@@ -419,18 +423,20 @@ function HostDetailsSession({
         <SettingsSection
           title={t('devices.list.title')}
           action={
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              onClick={() =>
-                remote.host.connectionOperationUnavailable
-                  ? void perform({ action: 'read-operation' })
-                  : void load()
-              }
-            >
-              {t('devices.connection.retry')}
-            </Button>
+            failed || remote.host.connectionOperationUnavailable ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  remote.host.connectionOperationUnavailable
+                    ? void perform({ action: 'read-operation' })
+                    : void load()
+                }
+              >
+                {t('devices.connection.retry')}
+              </Button>
+            ) : undefined
           }
         >
           {devices.length > 0 ? (

@@ -235,6 +235,46 @@ it('refuses a stale private row before planning instead of replacing its display
   expect(sources.getSnapshot().hosts[0]?.host.pendingConnection).toBeUndefined();
 });
 
+it('updates the remote paired devices list from the Host devices event without a manual refresh', async () => {
+  const client = sources.client('target')!;
+  let notify: ((resource: string | undefined, change?: unknown) => void) | undefined;
+  vi.spyOn(client, 'onResource').mockImplementation((listener) => {
+    notify = listener as typeof notify;
+    return () => {
+      notify = undefined;
+    };
+  });
+  await open();
+  const devicesList = () =>
+    [...document.querySelectorAll('ul')].find(
+      (list) => list.getAttribute('aria-label') === t('devices.list.title'),
+    );
+  expect(devicesList()?.textContent).toContain('Test phone');
+  expect(host.textContent).not.toContain(t('devices.connection.retry'));
+  api.mockImplementation(async () => ({
+    status: 200,
+    body: {
+      host: { id: 'target', name: 'Studio' },
+      devices: [
+        { id: 'phone', name: 'Test phone' },
+        { id: 'tablet', name: 'New tablet' },
+      ],
+    },
+  }));
+  expect(notify).toBeDefined();
+  await act(async () => {
+    notify!('devices', { resource: 'devices', revision: 2 });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  });
+  expect(devicesList()?.textContent).toContain('New tablet');
+  api.mockImplementation(async () => ({ status: 503, body: { code: 'unavailable' } }));
+  await act(async () => {
+    notify!('devices', { resource: 'devices', revision: 3 });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  });
+  expect(host.textContent).toContain(t('devices.connection.retry'));
+});
+
 it('removes the Host through the shared removal and keeps it apart from target device revocation', async () => {
   const remove = vi.spyOn(sources, 'remove');
   await open();
