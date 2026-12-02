@@ -17,7 +17,7 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 
 import { approvalContent } from '@botharness/host-client/requests';
-import { connectorLogoSvg } from '@botharness/host-client/shared/connector-logos';
+import { phoneConnectorLogoSvg } from '@botharness/host-client/shared/connector-logos-phone';
 import { imPlatformSvg } from '@botharness/host-client/shared/im-platform-icons';
 import type { RequestAsker } from '../src/ui/chat/request-mark';
 import { ApprovalCard } from '../src/ui/chat/approval-card';
@@ -102,7 +102,7 @@ describe('connecting an app', () => {
   it('shows the Bot, the logo, the account, the access and the reason in order', async () => {
     act(() => interfacePreferences.setLanguage('en'));
     const { view } = await render(app(held));
-    expect(marks(view)).toEqual([connectorLogoSvg('gmail')]);
+    expect(marks(view)).toEqual([phoneConnectorLogoSvg('gmail')]);
     const text = view.textContent ?? '';
     const order = [
       `${iso('Ada')} wants to use ${iso('Gmail')}`,

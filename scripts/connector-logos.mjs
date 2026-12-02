@@ -5,6 +5,12 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const catalog = readFileSync(`${root}packages/core/src/connectors/catalog.ts`, 'utf8');
 const services = [...catalog.matchAll(/service: '([a-z0-9_]+)'/g)].map((match) => match[1]);
+const PHONE_UNSUPPORTED = /<(?:mask|filter)\b|\b(?:mask|filter)=/i;
+const phone = readFileSync(
+  `${root}packages/host-client/src/shared/connector-logos-phone.ts`,
+  'utf8',
+);
+const phoneServices = new Set([...phone.matchAll(/^  ([a-z0-9_]+):$/gm)].map((match) => match[1]));
 const UNSAFE = /<script|<foreignObject|<image|\bon[a-z]+=|(?:xlink:)?href="(?!#)/i;
 
 const entries = [];
@@ -15,6 +21,10 @@ for (const service of services) {
     throw new Error(`${service}: ${response.status} ${type}`);
   const svg = (await response.text()).replace(/\s+/g, ' ').trim();
   if (UNSAFE.test(svg)) throw new Error(`${service}: the logo contains active or external content`);
+  if (PHONE_UNSUPPORTED.test(svg) && !phoneServices.has(service))
+    console.warn(
+      `${service}: uses mask or filter; add a phone version to connector-logos-phone.ts`,
+    );
   entries.push(`  ${service}: ${JSON.stringify(svg)},`);
 }
 

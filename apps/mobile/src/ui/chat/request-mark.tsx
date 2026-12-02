@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 
-import { connectorLogoSvg } from '@botharness/host-client/shared/connector-logos';
+import { phoneConnectorLogoSvg } from '@botharness/host-client/shared/connector-logos-phone';
 import { imPlatformSvg } from '@botharness/host-client/shared/im-platform-icons';
 import { useDesignTheme } from '../design/theme';
 import { logoTile, radius, space } from '../design/tokens';
@@ -60,7 +60,7 @@ function Logo({
 export function AppMark({ service }: { service: string | undefined }) {
   return (
     <Logo
-      svg={service === undefined ? undefined : connectorLogoSvg(service)}
+      svg={service === undefined ? undefined : phoneConnectorLogoSvg(service)}
       testID={`request-mark-${service}`}
       fallback={PlugIcon}
     />
