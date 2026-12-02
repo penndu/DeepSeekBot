@@ -29,6 +29,7 @@ import { TeamChannels } from './channels.js';
 import { channelRoleMembershipEntrySql } from '../team-policy/channel-contract.js';
 import type { ContentPurge } from '../purge/contracts.js';
 import { TeamRoles } from './roles.js';
+import { teamViewer, ViewerAccessWatch } from './viewer-access.js';
 import type { DevicePairing } from '../devices/pairing.js';
 import { TeamError } from '../team-policy/error.js';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -71,6 +72,11 @@ export class TeamService {
   readonly channelAccess: TeamChannels;
   readonly channelBots: TeamChannelBots;
   private readonly accessListeners = new Set<() => void>();
+  readonly viewerAccess = new ViewerAccessWatch(
+    (humanId) => this.member(humanId),
+    (human, member) =>
+      teamViewer(human, member, this.roles, () => this.channels.humanIdentity(human)),
+  );
   private readonly ownerListeners = new Set<() => Promise<unknown>>();
   onOwnerTransferred(listener: () => Promise<unknown>): () => void {
     this.ownerListeners.add(listener);
@@ -175,7 +181,11 @@ export class TeamService {
   private readonly peers = new Map<string, PeerScope>();
   private readonly limiter: SignInRateLimit;
   private peerFactory: ((principal: MemberPrincipal) => PeerScope) | undefined;
-  private invalidate: () => void = () => {};
+  private runtimeInvalidate: () => void = () => {};
+  private invalidate(): void {
+    this.runtimeInvalidate();
+    this.viewerAccess.check();
+  }
   private devices:
     | {
         routes(): Promise<string[]>;
@@ -344,14 +354,14 @@ export class TeamService {
     urls: () => string[];
   }): () => Promise<void> {
     this.peerFactory = runtime.createPeer;
-    this.invalidate = runtime.invalidate;
+    this.runtimeInvalidate = runtime.invalidate;
     this.urls = runtime.urls;
     this.log('carrier-ready', { initiator: 'host' });
     return async () => {
       this.peerFactory = undefined;
       await this.disposePeers();
       this.invalidate();
-      this.invalidate = () => {};
+      this.runtimeInvalidate = () => {};
       this.urls = () => [];
     };
   }
@@ -527,6 +537,8 @@ export class TeamService {
     const member = this.member(human.humanId);
     if (!member) throw new TeamError('credentials-invalid');
     const confinement = this.confinement();
+    const viewer = teamViewer(human, member, this.roles, () => this.channels.humanIdentity(human));
+    if (human.caller !== 'bot') this.viewerAccess.seen(viewer);
     return {
       isolation: confinement?.enforcement === 'full' ? 'enforced' : 'trial',
       ...(confinement === undefined || !this.isOwner(human) ? {} : { confinement }),
@@ -540,18 +552,7 @@ export class TeamService {
       ownerPasswordSet: this.hasCredential(this.ownerContext().humanId),
       memberUrls: memberUrls(this.urls()),
       memberSettings: settings.memberSettings,
-      viewer: {
-        humanId: member.humanId,
-        kind: member.owner ? 'owner' : 'member',
-        displayName: member.owner
-          ? this.channels.humanIdentity(human).displayName
-          : member.displayName,
-        mustChangePassword: member.mustChangePassword,
-        permissions: this.roles.permissions(human),
-        models: member.owner ? { all: true } : this.roles.modelsAllowed(human),
-        roleIds: member.roleIds,
-        owner: member.owner,
-      },
+      viewer,
     };
   }
 

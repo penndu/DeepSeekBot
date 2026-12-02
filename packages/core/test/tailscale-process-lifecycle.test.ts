@@ -178,3 +178,50 @@ it('bounds a command independently of feature disposal', async () => {
   await run.close();
   await expect(run.run(process.execPath, [])).rejects.toThrow('cancelled');
 });
+
+it.skipIf(process.platform === 'win32')(
+  'treats an exited group that refuses signals (EPERM, macOS zombies) as gone and still stops a live command',
+  async () => {
+    const kill = process.kill.bind(process);
+    const spy = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      if (pid < 0) throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' });
+      return kill(pid, signal);
+    });
+    try {
+      await expect(
+        runTailscale(process.execPath, ['-e', 'process.stdout.write("ok")']),
+      ).resolves.toBe('ok');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await expect(
+        runTailscale(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { timeoutMs: 100 }),
+      ).rejects.toMatchObject({ code: 'ETIMEDOUT' });
+    } finally {
+      spy.mockRestore();
+    }
+  },
+);
+
+it.skipIf(process.platform === 'win32')(
+  'never throws an unexpected kill error out of cleanup',
+  async () => {
+    const kill = process.kill.bind(process);
+    const warn = vi.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
+    const spy = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      if (pid < 0) throw Object.assign(new Error('kill EINVAL'), { code: 'EINVAL' });
+      return kill(pid, signal);
+    });
+    try {
+      await expect(
+        runTailscale(process.execPath, ['-e', 'process.stdout.write("ok")']),
+      ).resolves.toBe('ok');
+      await expect(
+        runTailscale(process.execPath, ['-e', 'process.stdout.write("again")']),
+      ).resolves.toBe('again');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+      warn.mockRestore();
+    }
+  },
+);
