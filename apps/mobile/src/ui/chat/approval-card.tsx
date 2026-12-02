@@ -67,11 +67,13 @@ import {
   type CustomShellScope,
 } from './shell-scope-actions';
 import { ShellScopeSheet } from './shell-scope-sheet';
+import { ImConnectActions, type ImConnectPort } from './im-connect-actions';
 
 export interface ApprovalCardPort {
   load(): Promise<ApprovalRequest>;
   decide(outcome: ApprovalChoice, rule?: ShellPrefixApproval): Promise<DecisionResult>;
   decideConnector?(choice: ConnectorRequestChoice): Promise<DecisionResult>;
+  imConnect?: ImConnectPort;
 }
 
 type Phase =
@@ -305,11 +307,14 @@ function ApprovalCardContent({
     outcome === 'allowed-always-all'
       ? 'allowed-always-tool'
       : outcome;
-  const decide = async (
+  const submit = async (
     outcome: ApprovalChoice,
-    rule?: ShellPrefixApproval,
-    rethrow = false,
-    choice?: ConnectorRequestChoice,
+    send: () => Promise<DecisionResult>,
+    {
+      rethrow = false,
+      choice,
+      failure,
+    }: { rethrow?: boolean; choice?: ConnectorRequestChoice; failure?: string } = {},
   ): Promise<boolean> => {
     if (
       phase.kind !== 'pending' ||
@@ -322,11 +327,7 @@ function ApprovalCardContent({
     submission.pending = true;
     setPhase({ kind: 'pending', request: phase.request, busy: outcome });
     try {
-      const result = await (choice !== undefined && port.decideConnector !== undefined
-        ? port.decideConnector(choice)
-        : rule === undefined
-          ? port.decide(outcome)
-          : port.decide(outcome, rule));
+      const result = await send();
       if (!submission.active || current.current !== submission) return true;
       if (result === 'accepted') {
         if (choice !== undefined) setConnectorChoice(choice);
@@ -364,13 +365,49 @@ function ApprovalCardContent({
       setPhase({
         kind: 'pending',
         request: phase.request,
-        error: shellScopeErrorText(error) ?? `${t.decideFailed} ${errorText(error)}`,
+        error: failure ?? shellScopeErrorText(error) ?? `${t.decideFailed} ${errorText(error)}`,
       });
       return false;
     }
   };
+  const decide = (
+    outcome: ApprovalChoice,
+    rule?: ShellPrefixApproval,
+    rethrow = false,
+    choice?: ConnectorRequestChoice,
+  ) =>
+    submit(
+      outcome,
+      () =>
+        choice !== undefined && port.decideConnector !== undefined
+          ? port.decideConnector(choice)
+          : rule === undefined
+            ? port.decide(outcome)
+            : port.decide(outcome, rule),
+      { rethrow, ...(choice === undefined ? {} : { choice }) },
+    );
+  const imConnect = port.imConnect;
+  const connectIm = (id: string, confirmMove?: true) =>
+    imConnect === undefined
+      ? Promise.resolve(false)
+      : submit('allowed-once', () => imConnect.use(id, confirmMove), {
+          failure: t.chatPlatform.accountChanged,
+        });
+  const failIm = (error: string | undefined) =>
+    setPhase((now) =>
+      now.kind !== 'pending'
+        ? now
+        : error === undefined
+          ? {
+              kind: 'pending',
+              request: now.request,
+              ...(now.busy === undefined ? {} : { busy: now.busy }),
+            }
+          : { ...now, error },
+    );
+  const offerAlways = alwaysAllow && platform === undefined;
   const scopeActions =
-    actionable && alwaysAllow && busy === undefined && request.allowAlways
+    actionable && offerAlways && busy === undefined && request.allowAlways
       ? shellScopeActions(live?.shellSuggestions, request.toolName, {
           decide: (decision) =>
             void decide(
@@ -586,7 +623,7 @@ function ApprovalCardContent({
             )}
             {effects === undefined ? null : <CardNote>{effects}</CardNote>}
             {highRisk(request.toolName) ? null : <CardNote>{riskNote(request.toolName)}</CardNote>}
-            {alwaysAllow ? <CardNote>{alwaysNote(request)}</CardNote> : null}
+            {offerAlways ? <CardNote>{alwaysNote(request)}</CardNote> : null}
           </>
         }
       >
@@ -616,7 +653,18 @@ function ApprovalCardContent({
             {t.viewOnly}
           </CardNote>
         ) : null}
-        {viewOnly ? null : (
+        {viewOnly ? null : platform !== undefined ? (
+          actionable ? (
+            <ImConnectActions
+              platform={platform}
+              port={imConnect}
+              decision={busy}
+              connect={connectIm}
+              reject={() => void decide('rejected')}
+              fail={failIm}
+            />
+          ) : null
+        ) : (
           <CardButtons stack>
             <Button
               label={t.allowOnce}
@@ -645,7 +693,7 @@ function ApprovalCardContent({
             />
           </CardButtons>
         )}
-        {actionable && preset !== undefined ? (
+        {actionable && preset !== undefined && platform === undefined ? (
           <CardEmbed>
             <ApprovalPresetRow port={preset} />
           </CardEmbed>

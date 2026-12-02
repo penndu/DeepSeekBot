@@ -23,9 +23,6 @@ import { observeInbox, type Inbox, type InboxSnapshot } from '@botharness/host-c
 import {
   answerQuestion,
   approvalSummaryTool,
-  decideApproval,
-  decideConnectorRequest,
-  loadApproval,
   loadQuestion,
   type DecisionResult,
   type RequestRef,
@@ -50,6 +47,7 @@ import { SourceName } from '../chat/source-name';
 import { ApprovalCard } from '../chat/approval-card';
 import { askedBy } from '../chat/request-bot-avatar';
 import { approvalPresetPort } from '../chat/approval-preset-port';
+import { approvalCardPort } from '../chat/approval-port';
 import { QuestionCard } from '../chat/question-card';
 import { useDesignTheme } from '../design/theme';
 import { spring, springy } from '../design/motion';
@@ -260,20 +258,7 @@ function Post({
         throw new Error('activity-source-unavailable');
     };
     return {
-      approval: {
-        load: () => loadApproval(client, stableRef),
-        decide: (
-          outcome: Parameters<typeof decideApproval>[2],
-          rule?: Parameters<typeof decideApproval>[4],
-        ) => {
-          connected();
-          return decideApproval(client, stableRef, outcome, 'app', rule);
-        },
-        decideConnector: (choice: Parameters<typeof decideConnectorRequest>[2]) => {
-          connected();
-          return decideConnectorRequest(client, stableRef, choice);
-        },
-      },
+      approval: approvalCardPort(client, stableRef, { before: connected }),
       preset: approvalPresetPort(client, botSlug, false),
       question: {
         load: () => loadQuestion(client, stableRef),

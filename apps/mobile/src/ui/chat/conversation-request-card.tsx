@@ -8,16 +8,14 @@ import {
 import type { Inbox } from '@botharness/host-client/inbox';
 import {
   answerQuestion,
-  decideApproval,
-  decideConnectorRequest,
   handledHere,
   grantRequestPort,
-  loadApproval,
   loadQuestion,
   type RequestRef,
 } from '@botharness/host-client/requests';
 import { useCreateFolder } from '../../host/member-permissions';
 import { ApprovalCard } from './approval-card';
+import { approvalCardPort } from './approval-port';
 import { approvalPresetPort } from './approval-preset-port';
 import { GrantRequestCard } from './grant-request-card';
 import { requestAsker } from './request-bot-avatar';
@@ -64,22 +62,7 @@ export const RequestCard = memo(function RequestCard({
     [card.channelId, message.id, botSlug],
   );
   const approval = useMemo(
-    () => ({
-      load: () => loadApproval(client, ref),
-      decide: async (
-        outcome: Parameters<typeof decideApproval>[2],
-        rule?: Parameters<typeof decideApproval>[4],
-      ) => {
-        const result = await decideApproval(client, ref, outcome, 'app', rule);
-        void inbox?.refresh();
-        return result;
-      },
-      decideConnector: async (choice: Parameters<typeof decideConnectorRequest>[2]) => {
-        const result = await decideConnectorRequest(client, ref, choice);
-        void inbox?.refresh();
-        return result;
-      },
-    }),
+    () => approvalCardPort(client, ref, { after: () => void inbox?.refresh() }),
     [client, inbox, ref],
   );
   const question = useMemo(
