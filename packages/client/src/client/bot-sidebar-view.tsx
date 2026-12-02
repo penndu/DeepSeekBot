@@ -97,10 +97,11 @@ export function useBotSidebar(
   }: SidebarControls,
 ): ReactElement {
   const state = useClientFields(SIDEBAR_FIELDS);
-  const hostTabs = useChannelDockActive();
+  const docked = useChannelDockActive();
   const teamMode = useTeamMode(actions.teamCall);
   const member = memberPage() || teamMode?.viewer.kind === 'member';
   const remoteHostsState = useRemoteHosts();
+  const hostTabs = docked || (!member && remoteHostsState.hosts.length > 0);
   const remoteOpen = hostTabs && remoteHostsState.open !== undefined;
   const channelUnread = useClientStore(selectChannelUnread);
   const mutedChannelSet = new Set(state.roster.muted);
@@ -607,6 +608,7 @@ export function useBotSidebar(
       ) : null}
       {state.status === 'ready' &&
       state.bots.length === 0 &&
+      (!showSource || (query.length === 0 && visibleCount === 0)) &&
       !(teamMode?.enabled === true && teamMode.viewer.kind === 'member') ? (
         <PanelEmptyState
           icon="hash"
@@ -626,7 +628,7 @@ export function useBotSidebar(
       ) : null}
       {!memberFirstRun &&
       visibleCount === 0 &&
-      (state.bots.length > 0 || state.channels.length > 0) ? (
+      (state.bots.length > 0 || state.channels.length > 0 || (showSource && query.length > 0)) ? (
         <PanelEmptyState icon="hash">
           {query.length === 0 && hiddenItems.length > 0 ? t('hidden.all') : t('roster.noMatch')}
         </PanelEmptyState>
