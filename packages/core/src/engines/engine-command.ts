@@ -1,8 +1,12 @@
-import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { stripVTControlCharacters } from 'node:util';
 
 import { engineLaunch } from './engine-launch.js';
-import { ENGINE_PROCESS_GROUP, ownEngineProcessGroup } from './engine-process-group.js';
+import {
+  ENGINE_PROCESS_GROUP,
+  killWindowsTree,
+  ownEngineProcessGroup,
+} from './engine-process-group.js';
 import { EngineRefusal, engineEnvironment } from './engine-session.js';
 
 export interface EngineCommand {
@@ -89,14 +93,7 @@ export function engineLoginUrl(line: string): string | undefined {
 function stopLoginProcessTree(child: ChildProcess): void | Promise<void> {
   const { pid } = child;
   if (pid === undefined) return;
-  if (process.platform === 'win32') {
-    return new Promise((resolve) => {
-      execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, (error) => {
-        if (error) child.kill('SIGKILL');
-        resolve();
-      });
-    });
-  }
+  if (process.platform === 'win32') return killWindowsTree(pid, () => child.kill('SIGKILL'));
   try {
     process.kill(-pid, 'SIGKILL');
   } catch {
