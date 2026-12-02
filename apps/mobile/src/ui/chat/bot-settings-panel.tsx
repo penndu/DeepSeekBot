@@ -3,7 +3,8 @@ import { useProfileFocusEffect } from './profile-visibility';
 import { useMemo, useCallback, useRef, useState, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 
-import { botSettings, errorText } from '@botharness/host-client/bot-settings';
+import { botSettings } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import { dmChannel } from '../../host/bot-profile';
 import { renameBot } from '../../host/bot-name';
 import type { HostClient, RosterBot } from '@botharness/host-client/client';

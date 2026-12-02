@@ -2,11 +2,12 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { View } from 'react-native';
 
-import { errorText } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import type { HostClient } from '@botharness/host-client/client';
 import { createModelPreset, DEFAULT_MODEL_PRESET_ID } from '@botharness/host-client/model-plans';
 import { presetSubFromLegacy, presetSubWithEngine } from '@botharness/host-protocol/preset-sub';
 import { useHostSession } from '../../host/host-session';
+import { useSettingsAccess } from '../../host/settings-access';
 import { space } from '../design/tokens';
 import { Button } from '../primitives/button';
 import { KeyboardFormScroll } from '../primitives/keyboard-form';
@@ -27,6 +28,7 @@ function ModelPresetNewView({ client }: { client: HostClient }) {
   const t = useStrings();
   const router = useRouter();
   const models = useModels(client, { kind: 'global' });
+  const writable = useSettingsAccess()('environment-models') === 'write';
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -42,7 +44,7 @@ function ModelPresetNewView({ client }: { client: HostClient }) {
   const value = models.value;
   const source = value?.presets.find((preset) => preset.id === DEFAULT_MODEL_PRESET_ID);
   const create = () => {
-    if (source === undefined || busy || name.trim() === '') return;
+    if (!writable || source === undefined || busy || name.trim() === '') return;
     setBusy(true);
     setError(undefined);
     createModelPreset(client, {
@@ -73,7 +75,9 @@ function ModelPresetNewView({ client }: { client: HostClient }) {
   };
   return (
     <SheetPage title={t.modelConfig.newPreset}>
-      {value === undefined ? (
+      {!writable ? (
+        <SheetNote>{t.ownerOnly.change}</SheetNote>
+      ) : value === undefined ? (
         models.error === undefined ? (
           <SheetLoading />
         ) : (

@@ -16,6 +16,7 @@ import {
 } from '@botharness/host-client/voice-templates';
 import { useHostSession } from '../../src/host/host-session';
 import { SheetNote } from '../../src/ui/chat/sheet';
+import { SettingsAccessGate } from '../../src/ui/settings-access-gate';
 import { useStrings } from '../../src/ui/strings';
 import { VoiceSettings, type VoiceSettingsPort } from '../../src/ui/voice/voice-settings-screen';
 
@@ -44,5 +45,9 @@ export default function VoiceSettingsScreen() {
     [client],
   );
   if (port === undefined) return <SheetNote>{t.unreachable}</SheetNote>;
-  return <VoiceSettings key={saved?.hostId} port={port} />;
+  return (
+    <SettingsAccessGate section="environment-voice">
+      <VoiceSettings key={saved?.hostId} port={port} />
+    </SettingsAccessGate>
+  );
 }

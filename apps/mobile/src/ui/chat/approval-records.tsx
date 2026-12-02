@@ -9,7 +9,8 @@ import {
   type ApprovalHistoryEntry,
   type ApprovalRule,
 } from '../../host/approval-records';
-import { errorText, type Loadable } from '@botharness/host-client/bot-settings';
+import { type Loadable } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import type { HostClient } from '@botharness/host-client/client';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';

@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 
-import { errorText, type WorkspaceOption } from '@botharness/host-client/bot-settings';
+import { type WorkspaceOption } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import { newFolderNameProblem, newFolderRefusal } from '@botharness/host-client/new-folder';
 import { space } from '../design/tokens';
 import { Button } from '../primitives/button';

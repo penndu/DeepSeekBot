@@ -5,7 +5,7 @@ import { Platform, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { stopSession } from '@botharness/host-client/bot-control';
 import { archiveHostSession, stopHostSession } from '@botharness/host-client/host-sessions';
-import { errorText } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import type { HostClient } from '@botharness/host-client/client';
 import type { DecisionResult } from '@botharness/host-client/requests';
 import {

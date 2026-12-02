@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Keyboard, View } from 'react-native';
 
-import { errorText } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import { providerBrand } from '@botharness/host-client/shared/model-brand';
 import {
   CUSTOM_CHOICE,

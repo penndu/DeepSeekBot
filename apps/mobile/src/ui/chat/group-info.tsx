@@ -7,7 +7,7 @@ import { confirmDestructive, showActionMenu, showAppDialog } from '../primitives
 import { KeyboardFormScroll } from '../primitives/keyboard-form';
 
 import type { ProfileAssignment, ProfilePart } from '../../host/bot-profile';
-import { errorText } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import {
   GROUP_NAME_MAX,
   memberName,
