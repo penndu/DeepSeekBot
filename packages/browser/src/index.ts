@@ -37,6 +37,7 @@ import {
 } from '../../core/src/system/system-packages.js';
 import { openLogDatabase, type LogDatabase } from '../../core/src/logs/log-db.js';
 import { detectTailnetAddress } from '../../core/src/devices/routes.js';
+import { createTailscaleCommands } from '../../core/src/devices/tailscale-process.js';
 import { injectViewerAdmission } from '../../core/src/http/viewer-admission.js';
 import {
   createSelkiesWebRtc,
@@ -96,6 +97,8 @@ export function apply(
 ): void {
   if (!config.enabled) return;
 
+  const tailscale = createTailscaleCommands();
+  ctx.effect(() => tailscale.close, 'botharness-browser: Tailscale probes');
   const observationChanged = coalesce(() => ctx.get('botharnessResourcePublisher')?.('browser'), {
     delayMs: 25,
     maxWaitMs: 1_000,
@@ -185,7 +188,7 @@ export function apply(
         label: `browser viewer=${viewer}`,
         upstream,
         container: () => container,
-        tailnetAddress: () => detectTailnetAddress(),
+        tailnetAddress: () => detectTailnetAddress(tailscale),
         log: (detail) => diagnostics.record('lifecycle', detail),
       });
       const entry = { calls, touch };
@@ -233,7 +236,7 @@ export function apply(
         throw new Error('The Container Browser viewer requires the DSH Web Host');
       return registerViewer(prefix, upstream, container, touch);
     },
-    tailnetAddress: () => detectTailnetAddress(),
+    tailnetAddress: () => detectTailnetAddress(tailscale),
     installDir: pinnedBrowserDirectory(),
     ...(config.browserPath.trim() === '' ? {} : { browserPath: config.browserPath.trim() }),
     headless: () => computerDesktop.headless(config.headless),

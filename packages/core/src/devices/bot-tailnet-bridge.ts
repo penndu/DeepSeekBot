@@ -828,7 +828,7 @@ export function createTailnetBotBridge(options: {
       closed = true;
       discoveryCancellation?.abort();
       clearInterval(timer);
-      await stopWatching?.();
+      await Promise.all([stopWatching?.(), tailnet.close?.()]);
       stopWatching = undefined;
       await Promise.allSettled(observedPending.values());
       await Promise.allSettled([discovering, refreshing]);

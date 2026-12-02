@@ -41,15 +41,17 @@ class Fixture {
     await writeFile(
       driver,
       `
-import { readFileSync, writeFileSync } from 'node:fs';
-import { stripTypeScriptTypes } from 'node:module';
-import { dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-const sourcePath = process.argv[2];
-let source = readFileSync(sourcePath, 'utf8');
-for (const name of ['lan-address', 'route-targets'])
-  source = source.replace('./' + name + '.js', pathToFileURL(join(dirname(sourcePath), name + '.ts')).href);
-const module = await import('data:text/javascript;base64,' + Buffer.from(stripTypeScriptTypes(source)).toString('base64'));
+import { existsSync, writeFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { registerHooks } from 'node:module';
+registerHooks({ resolve(specifier, context, next) {
+  if (context.parentURL?.startsWith('file:') && specifier.startsWith('.') && specifier.endsWith('.js')) {
+    const source = new URL(specifier.slice(0, -3) + '.ts', context.parentURL);
+    if (existsSync(fileURLToPath(source))) return next(source.href, context);
+  }
+  return next(specifier, context);
+} });
+const module = await import(pathToFileURL(process.argv[2]).href);
 writeFileSync(process.argv[3], JSON.stringify(await module.detectPhoneRoutes({ port: 4100 })));
 `,
     );
