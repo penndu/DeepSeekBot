@@ -8,6 +8,7 @@ import {
   connectionRows,
   manageConnections,
   observedHost,
+  ownGrantRevoked,
   type ManagedHost,
   type ConnectionPlan,
 } from './connection-management.js';
@@ -51,6 +52,7 @@ const APP_COPY = {
   'connections.hosts.remove': 'connections.hosts.removeApp',
   'connections.hosts.removeHint': 'connections.hosts.removeAppHint',
   'connections.hosts.removeOfflineHint': 'connections.hosts.removeAppOfflineHint',
+  'connections.hosts.removeRevokedHint': 'connections.hosts.removeAppRevokedHint',
   'connections.hosts.removeUnconfirmed': 'connections.hosts.removeAppUnconfirmed',
   'connections.hosts.preferenceScope': 'connections.hosts.preferenceAppScope',
   'connections.remote.revokeSelfHint': 'connections.remote.revokeSelfAppHint',
@@ -147,14 +149,15 @@ function HostDetailsSession({
     );
   };
   const member = remote.host.member !== undefined;
+  const grantRevoked = !!client && ownGrantRevoked(client);
   const load = async () => {
-    if (member) return;
+    if (member || (client && ownGrantRevoked(client))) return;
     setFailed(false);
     try {
       const result = await run({ action: 'inspect-host' });
       if (live.current && 'devices' in result) setManaged(result);
     } catch {
-      if (live.current) setFailed(true);
+      if (live.current && !(client && ownGrantRevoked(client))) setFailed(true);
     }
   };
   const mount = useMountedResource<HTMLDivElement>(() => {
@@ -192,7 +195,15 @@ function HostDetailsSession({
         setUnknown('outcome' in result && result.outcome === 'unknown');
         setLockUnavailable(false);
         setConfirm(undefined);
-        if (input.action !== 'select-route' && input.action !== 'order-routes') await load();
+        if (
+          !(
+            'outcome' in result &&
+            (result.outcome === 'revoked' || result.outcome === 'unknown')
+          ) &&
+          input.action !== 'select-route' &&
+          input.action !== 'order-routes'
+        )
+          await load();
       }
     } catch (error) {
       if (live.current) {
@@ -498,14 +509,14 @@ function HostDetailsSession({
         </>
       ) : lockUnavailable ? (
         <Note tone="warning">{t('connections.remote.lockUnavailable')}</Note>
-      ) : failed ? (
+      ) : failed && !grantRevoked ? (
         <Note tone="warning">{t('connections.hosts.failed')}</Note>
       ) : null}
       {member ? null : (
         <SettingsSection
           title={t('devices.list.title')}
           action={
-            failed || remote.host.connectionOperationUnavailable ? (
+            (failed && !grantRevoked) || remote.host.connectionOperationUnavailable ? (
               <Button
                 variant="outline"
                 size="sm"
@@ -607,9 +618,11 @@ function HostDetailsSession({
             confirm.action === 'forget-host'
               ? member
                 ? 'environment.signOut.description'
-                : remote.snapshot.connection.status === 'connected'
-                  ? clientCopy('connections.hosts.removeHint')
-                  : clientCopy('connections.hosts.removeOfflineHint')
+                : grantRevoked
+                  ? clientCopy('connections.hosts.removeRevokedHint')
+                  : remote.snapshot.connection.status === 'connected'
+                    ? clientCopy('connections.hosts.removeHint')
+                    : clientCopy('connections.hosts.removeOfflineHint')
               : plan?.disconnects
                 ? confirm.action === 'revoke-device'
                   ? clientCopy('connections.remote.revokeSelfHint')
