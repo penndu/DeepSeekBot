@@ -33,7 +33,9 @@ function writerModule(file) {
 }
 
 function gitOptions(root) {
-  return { cwd: root, encoding: 'utf8', windowsHide: true, shell: false };
+  // Git translates its messages; readAtBase reads stderr, so force English.
+  const env = { ...process.env, LC_ALL: 'C', LANGUAGE: '' };
+  return { cwd: root, encoding: 'utf8', windowsHide: true, shell: false, env };
 }
 
 function scanSources(sources, owners) {

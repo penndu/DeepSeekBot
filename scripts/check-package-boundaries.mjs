@@ -220,11 +220,13 @@ export function packageBoundaryErrors(file, source, workspaces = new Map()) {
 function readBaselineAtBase(root, path, errors) {
   const requested = process.env.BASELINE_BASE;
   const base = !requested ? 'origin/main' : /^0+$/u.test(requested) ? 'HEAD^' : requested;
+  // Git translates its messages; the missing-path check below reads stderr, so force English.
   const prior = spawnSync('git', ['show', `${base}:${path}`], {
     cwd: root,
     encoding: 'utf8',
     windowsHide: true,
     shell: false,
+    env: { ...process.env, LC_ALL: 'C', LANGUAGE: '' },
   });
   if (prior.status === 0) return { baseline: JSON.parse(prior.stdout), ref: base };
   if (/does not exist in|exists on disk, but not in/u.test(prior.stderr))
