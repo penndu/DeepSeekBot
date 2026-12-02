@@ -316,3 +316,34 @@ it('locks the Host row and explains it when the permission is gone', async () =>
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('你没有管理审批模型的权限');
   expect(option('swift').disabled).toBe(true);
 });
+
+it('shows and removes the Host row as the permission is granted and taken away while open', async () => {
+  viewer = { kind: 'member', permissions: [] };
+  const read = vi.fn(async () => {
+    if (!viewer.permissions.includes('approvals.reviewer'))
+      throw new BridgeCallError('permission-required', 'x', { permission: 'approvals.reviewer' });
+    return { follows: 'bot' as const, model: null };
+  });
+  await act(async () => refreshTeamMode(call));
+  await act(async () =>
+    root.render(
+      createElement(ApprovalReviewerModelSetting, {
+        actions: {
+          approvalReviewerModel: read,
+          setApprovalReviewerModel: async () => ({ follows: 'bot' as const, model: null }),
+          modelCatalog: async () => ({ models: [entry('swift')] }),
+        },
+        call,
+        t,
+      }),
+    ),
+  );
+  expect(host.querySelector('[data-approval-reviewer-model]')).toBeNull();
+  viewer = { kind: 'member', permissions: ['approvals.reviewer'] };
+  await act(async () => refreshTeamMode(call));
+  expect(host.querySelector('[data-approval-reviewer-model]')).not.toBeNull();
+  viewer = { kind: 'member', permissions: [] };
+  await act(async () => refreshTeamMode(call));
+  expect(host.querySelector('[data-approval-reviewer-model]')).toBeNull();
+  expect(read).toHaveBeenCalledTimes(3);
+});

@@ -2,7 +2,7 @@ import { useState, type ReactElement } from 'react';
 
 import { reviewerHidden, reviewerRevoked } from '@botharness/host-client/approval-reviewer';
 import type { BridgeActions } from './actions.js';
-import type { ApprovalReviewerModelView, ModelCatalogEntryView } from './bridge.js';
+import type { ApprovalReviewerModelView, BridgeCall, ModelCatalogEntryView } from './bridge.js';
 import { Callout } from './ds/callout.js';
 import { Icon } from './ds/icon.js';
 import { Note } from './ds/note.js';
@@ -11,6 +11,7 @@ import type { BotHarnessTranslate } from './locale.js';
 import { catalogMenuItems, type ModelMenuItem } from './model-menu.js';
 import { ModelTrigger } from './model-trigger.js';
 import { useMountedResource } from './mounted-resource.js';
+import { useTeamMode } from './team-state.js';
 import {
   choiceItem,
   missingRouteItem,
@@ -21,16 +22,24 @@ import {
 
 const BOT = 'bot';
 
-export function ApprovalReviewerModelSetting({
-  actions,
-  t,
-}: {
+type ReviewerRowProps = {
   actions: Pick<
     BridgeActions,
     'approvalReviewerModel' | 'setApprovalReviewerModel' | 'modelCatalog'
   >;
   t: BotHarnessTranslate;
-}): ReactElement | null {
+};
+
+export function ApprovalReviewerModelSetting({
+  call,
+  ...props
+}: ReviewerRowProps & { call?: BridgeCall | undefined }): ReactElement {
+  const viewer = useTeamMode(call)?.viewer;
+  const access = `${viewer?.owner ?? ''}:${viewer?.permissions.includes('approvals.reviewer') ?? ''}`;
+  return <ReviewerModelRow key={access} {...props} />;
+}
+
+function ReviewerModelRow({ actions, t }: ReviewerRowProps): ReactElement | null {
   const [view, setView] = useState<ApprovalReviewerModelView>();
   const [models, setModels] = useState<ModelCatalogEntryView[]>([]);
   const [busy, setBusy] = useState(false);
