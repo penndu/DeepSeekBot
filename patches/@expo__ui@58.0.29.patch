@@ -1,0 +1,160 @@
+diff --git a/android/build.gradle b/android/build.gradle
+index d525826b5692dc7e24612de9484b54b58bd119c3..d17b08a0b9d204a50ee7e2428ca34d4d9639cf45 100644
+--- a/android/build.gradle
++++ b/android/build.gradle
+@@ -53,6 +53,7 @@ dependencies {
+   testImplementation 'junit:junit:4.13.2'
+   testImplementation 'com.google.truth:truth:1.4.5'
+   testImplementation 'org.robolectric:robolectric:4.16.1'
++  testImplementation 'io.mockk:mockk:1.14.9'
+   testImplementation 'androidx.test:core:1.7.0'
+   testImplementation 'androidx.test:runner:1.7.0'
+   testImplementation 'com.squareup.okhttp3:mockwebserver:4.9.2'
+diff --git a/android/src/main/java/expo/modules/ui/ExpoUIModule.kt b/android/src/main/java/expo/modules/ui/ExpoUIModule.kt
+index 48a0fd7c9d3741b600a400373462809aac731b8c..39a7235d29bd9dbb2bd64ea540b3b2602cce21d0 100644
+--- a/android/src/main/java/expo/modules/ui/ExpoUIModule.kt
++++ b/android/src/main/java/expo/modules/ui/ExpoUIModule.kt
+@@ -203,6 +203,11 @@ class ExpoUIModule : Module() {
+       OnViewDestroys { view: RNHostView ->
+         view.clearPublishedContentOrigin()
+       }
++
++      GroupView<RNHostView> {
++        GetChildCount { view -> view.hostedChildCount }
++        GetChildViewAt { view, index -> view.hostedChildAt(index) }
++      }
+     }
+ 
+     View(SlotView::class) {
+diff --git a/android/src/main/java/expo/modules/ui/RNHostView.kt b/android/src/main/java/expo/modules/ui/RNHostView.kt
+index d1fe94a23ebcbbde6ed629bb7e566d0b6a0f6714..eaed057a29160ac96067a7182a3bf09b0133de42 100644
+--- a/android/src/main/java/expo/modules/ui/RNHostView.kt
++++ b/android/src/main/java/expo/modules/ui/RNHostView.kt
+@@ -145,12 +145,30 @@ internal class RNHostView(context: Context, appContext: AppContext) :
+     }
+   }
+ 
++  /**
++   * The React child lives inside [wrapperState], not in this view, so Android reports no children.
++   * React Native's Fabric mounting checks the child through the view manager before every remove;
++   * without these it logs "view already removed from parent" and skips [removeViewAt] entirely.
++   */
++  internal val hostedChildCount: Int
++    get() = if (childViewState.value == null) 0 else 1
++
++  internal fun hostedChildAt(index: Int): View? = if (index == 0) childViewState.value else null
++
+   override fun removeViewAt(index: Int) {
+-    childViewState.value?.let { child ->
++    val child = childViewState.value
++    val wrapper = wrapperState.value
++    if (child != null) {
+       child.removeOnLayoutChangeListener(childLayoutListener)
+-      wrapperState.value?.removeView(child)
++      wrapper?.removeView(child)
+     }
+     clearPublishedContentOrigin()
++    // react-native-screens calls `startViewTransition` on every view of a screen it pops, and
++    // Android keeps such a child drawn in its parent until the transition ends. Keep the wrapper
++    // composed until then too, or the content goes blank during the pop animation.
++    if (wrapper != null && child?.parent === wrapper) {
++      return
++    }
+     childViewState.value = null
+     wrapperState.value = null
+   }
+diff --git a/android/src/test/java/expo/modules/ui/RNHostViewChildrenTest.kt b/android/src/test/java/expo/modules/ui/RNHostViewChildrenTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..4a51afce65487039bef4a805d9f66cbe7d2fec9c
+--- /dev/null
++++ b/android/src/test/java/expo/modules/ui/RNHostViewChildrenTest.kt
+@@ -0,0 +1,89 @@
++package expo.modules.ui
++
++import android.view.View
++import android.view.ViewGroup
++import androidx.test.core.app.ApplicationProvider
++import com.google.common.truth.Truth.assertThat
++import expo.modules.kotlin.jni.fabric.NativeStatePropsGetter
++import expo.modules.kotlin.views.GroupViewManagerWrapper
++import expo.modules.kotlin.views.ViewManagerWrapperDelegate
++import io.mockk.Runs
++import io.mockk.every
++import io.mockk.just
++import io.mockk.mockk
++import io.mockk.mockkConstructor
++import io.mockk.unmockkAll
++import org.junit.After
++import org.junit.Before
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++
++@RunWith(RobolectricTestRunner::class)
++internal class RNHostViewChildrenTest {
++  private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
++
++  @Before
++  fun setUp() {
++    mockkConstructor(NativeStatePropsGetter::class)
++    every { anyConstructed<NativeStatePropsGetter>().clearContentOrigin(any()) } just Runs
++  }
++
++  @After
++  fun tearDown() {
++    unmockkAll()
++  }
++
++  private fun rnHostViewManager(): GroupViewManagerWrapper {
++    val definition = ExpoUIModule().definition().viewManagerDefinitions.getValue("RNHostView")
++    return GroupViewManagerWrapper(ViewManagerWrapperDelegate(mockk(relaxed = true), definition))
++  }
++
++  @Test
++  fun `the view manager reports the hosted child at its Fabric index`() {
++    val manager = rnHostViewManager()
++    val host = RNHostView(context, mockk(relaxed = true))
++    val child = View(context).apply { id = 41 }
++
++    manager.addView(host, child, 0)
++
++    assertThat(host.childCount).isEqualTo(0)
++    assertThat(manager.getChildCount(host)).isEqualTo(1)
++    assertThat(manager.getChildAt(host, 0)).isSameInstanceAs(child)
++    assertThat(manager.getChildAt(host, 1)).isNull()
++  }
++
++  @Test
++  fun `a Fabric remove detaches the hosted child from its wrapper`() {
++    val manager = rnHostViewManager()
++    val host = RNHostView(context, mockk(relaxed = true))
++    val child = View(context).apply { id = 41 }
++    manager.addView(host, child, 0)
++    assertThat(child.parent).isNotNull()
++
++    manager.removeViewAt(host, 0)
++
++    assertThat(child.parent).isNull()
++    assertThat(manager.getChildCount(host)).isEqualTo(0)
++    assertThat(manager.getChildAt(host, 0)).isNull()
++  }
++
++  @Test
++  fun `a child kept for a screen transition stays hosted until the transition ends`() {
++    val manager = rnHostViewManager()
++    val host = RNHostView(context, mockk(relaxed = true))
++    val child = View(context).apply { id = 41 }
++    manager.addView(host, child, 0)
++    val wrapper = child.parent as ViewGroup
++    wrapper.startViewTransition(child)
++
++    manager.removeViewAt(host, 0)
++
++    assertThat(child.parent).isSameInstanceAs(wrapper)
++    assertThat(manager.getChildAt(host, 0)).isSameInstanceAs(child)
++
++    wrapper.endViewTransition(child)
++
++    assertThat(child.parent).isNull()
++  }
++}
