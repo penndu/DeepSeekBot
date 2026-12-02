@@ -65,10 +65,10 @@ index d1fe94a23ebcbbde6ed629bb7e566d0b6a0f6714..eaed057a29160ac96067a7182a3bf09b
    }
 diff --git a/android/src/test/java/expo/modules/ui/RNHostViewChildrenTest.kt b/android/src/test/java/expo/modules/ui/RNHostViewChildrenTest.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..4a51afce65487039bef4a805d9f66cbe7d2fec9c
+index 0000000000000000000000000000000000000000..a50b4d667c36f4d081e14e040b18c16e2a441a60
 --- /dev/null
 +++ b/android/src/test/java/expo/modules/ui/RNHostViewChildrenTest.kt
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,103 @@
 +package expo.modules.ui
 +
 +import android.view.View
@@ -83,14 +83,17 @@ index 0000000000000000000000000000000000000000..4a51afce65487039bef4a805d9f66cbe
 +import io.mockk.just
 +import io.mockk.mockk
 +import io.mockk.mockkConstructor
++import io.mockk.spyk
 +import io.mockk.unmockkAll
 +import org.junit.After
 +import org.junit.Before
 +import org.junit.Test
 +import org.junit.runner.RunWith
 +import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
 +
 +@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [35])
 +internal class RNHostViewChildrenTest {
 +  private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 +
@@ -106,8 +109,19 @@ index 0000000000000000000000000000000000000000..4a51afce65487039bef4a805d9f66cbe
 +  }
 +
 +  private fun rnHostViewManager(): GroupViewManagerWrapper {
-+    val definition = ExpoUIModule().definition().viewManagerDefinitions.getValue("RNHostView")
++    val module = spyk(ExpoUIModule()) { every { appContext } returns mockk(relaxed = true) }
++    val definition = module.definition().viewManagerDefinitions.getValue("RNHostView")
 +    return GroupViewManagerWrapper(ViewManagerWrapperDelegate(mockk(relaxed = true), definition))
++  }
++
++  // Fabric's SurfaceMountingManager.removeViewAt only removes a child the view manager reports at
++  // that index; otherwise it logs "view already removed from parent" and returns.
++  private fun fabricRemove(manager: GroupViewManagerWrapper, parent: RNHostView, tag: Int): Boolean {
++    if (manager.getChildAt(parent, 0)?.id != tag) {
++      return false
++    }
++    manager.removeViewAt(parent, 0)
++    return true
 +  }
 +
 +  @Test
@@ -132,7 +146,7 @@ index 0000000000000000000000000000000000000000..4a51afce65487039bef4a805d9f66cbe
 +    manager.addView(host, child, 0)
 +    assertThat(child.parent).isNotNull()
 +
-+    manager.removeViewAt(host, 0)
++    assertThat(fabricRemove(manager, host, child.id)).isTrue()
 +
 +    assertThat(child.parent).isNull()
 +    assertThat(manager.getChildCount(host)).isEqualTo(0)
@@ -148,7 +162,7 @@ index 0000000000000000000000000000000000000000..4a51afce65487039bef4a805d9f66cbe
 +    val wrapper = child.parent as ViewGroup
 +    wrapper.startViewTransition(child)
 +
-+    manager.removeViewAt(host, 0)
++    assertThat(fabricRemove(manager, host, child.id)).isTrue()
 +
 +    assertThat(child.parent).isSameInstanceAs(wrapper)
 +    assertThat(manager.getChildAt(host, 0)).isSameInstanceAs(child)
