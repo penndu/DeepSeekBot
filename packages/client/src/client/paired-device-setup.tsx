@@ -1,4 +1,5 @@
 import { type ComponentProps, type ReactElement } from 'react';
+import * as stylex from '@stylexjs/stylex';
 import type { PairedDevicesSettingsProps } from './paired-devices.js';
 import { Button } from './ds/button.js';
 import { Icon } from './ds/icon.js';
@@ -18,6 +19,11 @@ import {
   type PhoneRouteStatus,
 } from './phone-route-steps.js';
 import { quickReady, quickRoute, type usePairedDevices } from './use-paired-devices.js';
+
+const styles = stylex.create({
+  appReady: { width: '100%', justifyContent: 'flex-start', textAlign: 'start' },
+  appReadyLabel: { flex: 1, minWidth: 0 },
+});
 
 export function portOf(routes: PhoneRouteStatus): string {
   const loopback = routes.routes.find((route) => route.kind === 'loopback');
@@ -167,8 +173,11 @@ export function renderPairedDeviceSetup({
               data-modal-autofocus
               disabled={!freshSnapshot || busy !== undefined}
               onClick={confirmApp}
+              xstyle={styles.appReady}
+              data-phone-app-ready=""
             >
-              {t('connections.phoneApp.ready')}
+              <span {...stylex.props(styles.appReadyLabel)}>{t('connections.phoneApp.ready')}</span>
+              <Icon name="chevron-right" />
             </Button>
             <MobileAppDownloads t={t} />
           </div>
