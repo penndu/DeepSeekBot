@@ -87,7 +87,11 @@ const styles = stylex.create({
     display: 'inline-flex',
     flexShrink: { default: 0, ':has(.bh-channel-sidebar-summary)': 1 },
     minWidth: 0,
-    maxWidth: { default: 'none', ':has(.bh-channel-sidebar-summary)': '55%' },
+    maxWidth: {
+      default: 'none',
+      ':has(.bh-channel-sidebar-summary)': '55%',
+      ':has([data-session-meta-chip="engine-account"])': '55%',
+    },
   },
   tabs: {
     display: 'flex',

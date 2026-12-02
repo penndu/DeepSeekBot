@@ -62,9 +62,11 @@ it(
     await once(http, 'listening');
     const port = (http.address() as AddressInfo).port;
     const opened: string[] = [];
+    const diagnostics: string[] = [];
     const directPeers = createDirectPeers({
       port: () => port,
-      log: (phase) => {
+      log: (phase, detail) => {
+        diagnostics.push(phase + ' ' + detail);
         if (phase === 'open') opened.push(phase);
       },
     });
@@ -287,6 +289,15 @@ it(
         );
       expect(await (await viaUpgraded()).text()).toBe('upgraded-sentinel');
       await vi.waitFor(() => expect(opened).toHaveLength(2), { timeout: 15_000 });
+      expect(diagnostics).toEqual([
+        expect.stringMatching(/^answered peer=1 elapsedMs=\d+$/u),
+        expect.stringMatching(/^open peer=1 elapsedMs=\d+$/u),
+        expect.stringMatching(
+          /^closed peer=1 cause=replaced initiator=host prior=open elapsedMs=\d+ replacing=2$/u,
+        ),
+        expect.stringMatching(/^answered peer=2 elapsedMs=\d+$/u),
+        expect.stringMatching(/^open peer=2 elapsedMs=\d+$/u),
+      ]);
       expect(answerDirect).toHaveBeenLastCalledWith(
         expect.objectContaining({ iceServers: ['stun:stun.example.com:3480'] }),
       );

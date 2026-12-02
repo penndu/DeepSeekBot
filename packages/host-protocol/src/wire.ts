@@ -479,6 +479,7 @@ export interface ChannelAssignmentSummary {
   activity: AssignmentActivity;
   latestReport?: AssignmentReport;
   modelRoute?: { provider: string; model: string; reasoningEffort?: string };
+  currentTarget?: TurnTarget;
   subagentCount?: number;
   archivedAt?: string;
   createdAt: string;

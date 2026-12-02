@@ -19,7 +19,7 @@ import { composerControl } from './composer-chrome';
 import { refreshMemberPermissions, useMemberEngines } from '../../host/member-permissions';
 import { useStrings } from '../strings';
 import { memberEngineRefusal, useMemberEngineNote } from './member-engine-text';
-import { ModelBrandIcon } from './model-brand-icon';
+import { ModelTargetIcon } from './model-target-icon';
 import { ModelPickerSheet } from './model-picker-sheet';
 import { engineEffortName } from '@botharness/host-protocol/subscription-engine';
 import { sessionModelKey, sessionModelLabel } from './session-model-label';
@@ -180,7 +180,7 @@ export function useSessionModelMenuLabel(control: Control): string {
 
 export function SessionModelLogo({ control, disabled }: { control: Control; disabled: boolean }) {
   const theme = useDesignTheme();
-  const { brand, accessible } = useSessionModelSummary(control);
+  const { brand, external, accessible } = useSessionModelSummary(control);
   const size = composerControl(theme);
   return (
     <Pressable
@@ -201,7 +201,11 @@ export function SessionModelLogo({ control, disabled }: { control: Control; disa
         backgroundColor: pressed ? theme.layer.raised.inset : undefined,
       })}
     >
-      <ModelBrandIcon brand={brand} color={theme.color.muted} size={theme.type.title.line} />
+      <ModelTargetIcon
+        target={{ brand, external }}
+        color={theme.color.muted}
+        size={theme.type.title.line}
+      />
     </Pressable>
   );
 }
@@ -319,6 +323,7 @@ export function SessionModelPicker({ control }: { control: Control }) {
           key: row.key,
           name: row.name,
           brand: row.brand,
+          external: row.external,
           detail: row.detail,
           tag: row.tag,
           disabled: row.disabled,

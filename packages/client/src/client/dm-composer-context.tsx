@@ -733,7 +733,7 @@ function DmComposerContextView({
           }}
           aria-haspopup="dialog"
           aria-expanded={modelMenuOpen}
-          aria-label={`${t('entry.model')} · ${bot.displayName} · ${subscriptionActive ? chipTitle : chipName}`}
+          aria-label={`${t('entry.model')} · ${bot.displayName} · ${subscriptionActive || executed?.external ? chipTitle : chipName}`}
         />
         {avgPerf === undefined ? null : (
           <ChipButton

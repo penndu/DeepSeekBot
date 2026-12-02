@@ -228,7 +228,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
       requestsDrained?.();
       socket?.close();
       socket = undefined;
-      transport.current.carrier.close?.();
+      transport.close();
       resources.clear();
       options.telemetry?.dispose();
       publish({
@@ -398,7 +398,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
     const disconnect = (reason: string): void => {
       interruptFollowers(reason);
       socket?.close();
-      if (owner.requests === 0 || owner === transport.current) owner.carrier.close?.();
+      if (owner === transport.current && running) transport.replace();
       resolveClosed(reason);
     };
     let opened = false;
@@ -752,7 +752,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
           void recoverPreferred();
         }
       } else if (owner.requests === 0) {
-        owner.carrier.close?.();
+        transport.drained(owner);
       }
     }
   };
@@ -873,6 +873,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
     subscribe: (listener) => subscribe(listeners, listener),
     start() {
       if (running) return;
+      transport.start();
       running = true;
       recovery.reset();
       preferredSwitchAt = -Infinity;
@@ -902,7 +903,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
       requestsDrained?.();
       socket?.close();
       socket = undefined;
-      transport.current.carrier.close?.();
+      transport.close();
       resources.clear();
       publish({ status: 'stopped', route });
       options.telemetry?.dispose();
@@ -912,7 +913,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
       recovery.reset();
       preferredSwitchAt = -Infinity;
       if (snapshot.connection.status === 'connected') {
-        liveWatch?.check();
+        liveWatch?.check(() => transport.current.direct?.retryNow(route));
         void recoverPreferred();
       } else wakeRetry();
     },
@@ -937,6 +938,7 @@ export function createHostClient(options: HostClientOptions): HostClient {
           const current = liveSocket;
           liveWatch?.check(() => {
             options.telemetry?.update('connected');
+            transport.current.direct?.retryNow(route);
             void refreshConnected(async () => {
               await compatibilityProbe.probe();
               if (current === liveSocket && running) await reload();
@@ -946,8 +948,10 @@ export function createHostClient(options: HostClientOptions): HostClient {
         }
         void refreshConnected().then(
           () => {
-            if (running && snapshot.connection.status === 'connected')
+            if (running && snapshot.connection.status === 'connected') {
+              transport.current.direct?.retryNow(route);
               options.telemetry?.update('connected');
+            }
           },
           () => {},
         );

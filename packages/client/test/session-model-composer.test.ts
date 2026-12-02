@@ -62,6 +62,7 @@ it('never shows the raw model id while the engine catalog loads or briefly drops
   await act(async () => root.render(view(opus)));
   expect(trigger()?.textContent).toContain('Opus 5.5');
   expect(trigger()?.textContent).toContain('高');
+  expect(trigger()?.querySelector('[data-external-engine-badge]')).not.toBeNull();
   await act(async () => root.render(view([])));
   expect(trigger()?.textContent).toContain('Opus 5.5');
   expect(trigger()?.textContent).not.toContain('claude-opus-5-5');

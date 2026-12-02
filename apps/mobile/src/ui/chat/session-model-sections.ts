@@ -15,6 +15,7 @@ export interface SessionModelRow {
   name: string;
   source: SessionModelSource;
   brand?: ModelBrand | undefined;
+  external?: true | undefined;
   detail?: string | undefined;
   tag?: string | undefined;
   disabled?: boolean | undefined;
@@ -111,6 +112,7 @@ export function sessionModelSections({
             name: label.short,
             source: 'sub',
             brand: label.brand,
+            external: true,
             detail: engine.accountName,
             tag: strings.sub,
           };
