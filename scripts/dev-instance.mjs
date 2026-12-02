@@ -66,7 +66,7 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 function patchPinnedRuntime(source, runtime, version) {
   if (version !== '0.2.2-rc.1') return source;
   const document = parseDocument(source);
-  for (const name of ['dsh-agent-loop', 'dsh-file-reference-local']) {
+  for (const name of ['dsh-agent-loop', 'dsh-client-ui-deliverables', 'dsh-file-reference-local']) {
     const patch = `patches/@deepseek-ai__${name}@${version}.patch`;
     const destination = join(runtime, patch);
     mkdirSync(dirname(destination), { recursive: true });

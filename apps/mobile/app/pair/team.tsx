@@ -2,6 +2,7 @@ import Constants from 'expo-constants';
 import { useFocusEffect, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Keyboard, Platform, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { computerEnvironmentKey } from '../../src/host/conversation-environments';
 import { hostSession } from '../../src/host/host-session';
@@ -91,6 +92,7 @@ function initialStep(
 export default function TeamSignInScreen() {
   const t = useStrings();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{
     i?: string;
     host?: string;
@@ -347,7 +349,13 @@ export default function TeamSignInScreen() {
     );
 
   return (
-    <KeyboardFormScroll contentContainerStyle={{ padding: space.x5, gap: space.x4 }}>
+    <KeyboardFormScroll
+      contentContainerStyle={{
+        padding: space.x5,
+        paddingBottom: insets.bottom + space.x5,
+        gap: space.x4,
+      }}
+    >
       {step.kind === 'link' ? (
         <>
           <Text variant="support" tone="muted">

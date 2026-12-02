@@ -19,6 +19,7 @@ import { pendingBuilds } from '../gate/dependency-builds.mjs';
 import { containerArgs } from '../gate/jobs.mjs';
 import { openLedger } from '../gate/ledger.mjs';
 import { createPostMerge, foldPostMerge, POST_MERGE_JOBS, readPlan } from '../gate/post-merge.mjs';
+import { testCommands } from '../gate/post-merge-plan.mjs';
 import { foldEntries, unfinishedRuns } from '../gate/queue.mjs';
 import { createGateServer } from '../gate/server.mjs';
 
@@ -453,4 +454,15 @@ it('pins the job image to the repository Node version by digest', () => {
   const version = readFileSync(join(root, '.node-version'), 'utf8').trim().replace('v', '');
   const dockerfile = readFileSync(join(root, 'scripts/gate/Dockerfile'), 'utf8');
   expect(dockerfile).toMatch(new RegExp(`^FROM node:${version}-bookworm@sha256:[0-9a-f]{64}\n`));
+});
+
+it('defers the memory-heavy inventory trace to a run of its own', () => {
+  const heavy = 'scripts/test/gate-verifier-inventory.test.mjs';
+  expect(testCommands({ tests: 'none' })).toEqual([]);
+  for (const plan of [{ tests: 'full' }, { tests: 'affected', related: ['a.ts'] }]) {
+    const [others, alone, ...more] = testCommands(plan);
+    expect(others.env).toEqual({ GATE_DEFER_TRACE: '1' });
+    expect(alone).toEqual({ args: ['vitest', 'run', heavy], env: {} });
+    expect(more).toEqual([]);
+  }
 });

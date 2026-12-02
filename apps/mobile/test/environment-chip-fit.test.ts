@@ -1,4 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('react-native', () => ({
+  Platform: { OS: 'ios', Version: '26.0' },
+  PlatformColor: () => ({}),
+  StyleSheet: { hairlineWidth: 1 },
+  Easing: { bezier: () => 0 },
+}));
 
 import {
   environmentChipShowsName,

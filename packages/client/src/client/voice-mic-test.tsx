@@ -187,14 +187,27 @@ export function VoiceMicTest({
       if (fill.current !== null) fill.current.style.width = '0%';
     };
   }, [running, device]);
+  const saving = useRef(false);
+  const queued = useRef<{ dbfs: number | null }>();
   const commit = (dbfs: number | null) => {
-    if (save === undefined || busy) return;
+    if (save === undefined) return;
+    if (saving.current) {
+      queued.current = { dbfs };
+      return;
+    }
+    saving.current = true;
     setBusy(true);
     setError(undefined);
     void save(dbfs)
-      .then(() => setDraft(undefined))
+      .then(() => setDraft((current) => (dbfs === null || current === dbfs ? undefined : current)))
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
-      .finally(() => setBusy(false));
+      .finally(() => {
+        saving.current = false;
+        setBusy(false);
+        const next = queued.current;
+        queued.current = undefined;
+        if (next !== undefined) commit(next.dbfs);
+      });
   };
   const marker = `${(meterFraction(value) * 100).toFixed(1)}%`;
   const release = () => {
@@ -317,7 +330,7 @@ export function VoiceMicTest({
                 max={threshold.max}
                 step={1}
                 value={value}
-                disabled={save === undefined || busy}
+                disabled={save === undefined}
                 valueLabel={t('voice.mic.dbfs', { value })}
                 onChange={setDraft}
                 onCommit={release}

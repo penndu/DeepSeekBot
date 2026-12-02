@@ -1379,7 +1379,7 @@ deepseekbot connection confirm --client-id <id> --connection-id <attempt> --fing
 deepseekbot connection cancel --client-id <id> --connection-id <attempt>
 ```
 
-`--link-file -` 从 stdin 读取。确认前独立核对完整 Host 指纹。状态到达 `approve-device` 后，在远端核对设备指纹，并用 `device-approve-key` 批准对应的准确 receipt/public key。继续查询直到 `connected`：只有 `saved: true` 不代表完成，目标 Client 必须实际读到 Host Feed；频道列表为空可以成功。凭据只保存在目标浏览器的 origin-local 存储，不会接入其他 Client。
+`--link-file -` 从 stdin 读取。确认前独立核对完整 Host 指纹。状态到达 `approve-device` 后，远端 Host 上出现的是来自当前 Host 的待批准电脑关系，而不是设备请求，所以 `device-requests` 为空。在远端运行 `relationships list`，把状态里的 `deviceFingerprint` 与当前 Host `connect-status` 的加密指纹核对，然后用该关系的 `peer.publicKey` 运行 `relationships approve <id> <peer-public-key> --confirm`。状态回复会在 `nextStep` 中给出这一步。继续查询直到 `connected`：只有 `saved: true` 不代表完成，目标 Client 必须实际读到 Host Feed；频道列表为空可以成功。凭据只保存在目标浏览器的 origin-local 存储，不会接入其他 Client。
 
 状态包括 `connecting`、`verify-host`、`approve-device`、`connected`、`failed` 和 `cancelled`，失败带有 `code`。同一操作 ID 和链接返回原操作状态，换链接则拒绝；每个挂载的 Client 控制会话最多保留 16 次操作。已接受操作最长等待五分钟；关闭或刷新页面、控制登记丢失都会取消未完成接入。过期命令不能启动操作。`saved: true` 后取消会保留已经保存的 Remote Host，需要时应明确移除。离线或失效目标直接拒绝，不回退到 CLI 或 Host 保存。该命令不授予 Tob 判断身份或批准设备的权限。
 
@@ -2402,7 +2402,7 @@ echo '{"botSlug":"<bot-slug>","kind":"posts","visible":false}' | deepseekbot cli
 
    Windows 使用带盘符的绝对路径。可选 `--ssh-config <absolute-file>` 指定已有配置，默认使用系统 OpenSSH 配置。输入必须是私有普通文件（Linux/macOS 权限为 0600）；输出只新建，不覆盖。启动失败可能留下空输出文件，重试时选择新的输出路径。
 
-3. Noise 握手校验 Host 密钥成功后，stdout 输出单个就绪 JSON。在本机 Host 浏览器的“添加远程”中粘贴私有输出文件里的链接。通过可信远端终端核对 Host 指纹，并在远端执行 `device-approve-key --confirm -- <receipt> <公钥>`，批准这个浏览器的准确设备密钥。隧道命令不会自动配对或批准。
+3. Noise 握手校验 Host 密钥成功后，stdout 输出单个就绪 JSON。在本机 Host 浏览器的“添加远程”中粘贴私有输出文件里的链接。通过可信远端终端核对 Host 指纹。随后本机 Host 会向远端 Host 申请电脑关系：在远端运行 `relationships list`，确认待批准的来访关系的 `peer.publicKey` 就是本机 Host `connect-status` 中的加密公钥，再用 `relationships approve <id> <peer-public-key> --confirm` 批准。隧道命令不会自动配对或批准。
 4. 打开远端会话并使用已有 Host 操作。Ctrl+C 只停止隧道，远端 Host 和浏览器配对仍保留。用相同 local port、新的输出文件重启命令即可重连。过期输入链接仍可标识已配对 Host，但不会恢复过期 offer；新浏览器需新建 offer。
 
 隧道只监听 `127.0.0.1`。SSH 配对后的回环请求与流继续使用加密设备通道，端口被替换时不会明文发送设备凭据。吊销使用远端已有的 `device-revoke <device-id> --confirm`；关闭隧道不等于吊销。建立 SSH 配对后不要降级浏览器客户端。

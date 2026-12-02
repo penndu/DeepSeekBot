@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { createTestAppearanceControl } from './fixtures/appearance-control.js';
-import { runConnectionCommand } from '../src/cli/cli-connection.js';
+import { APPROVE_DEVICE_NEXT_STEP, runConnectionCommand } from '../src/cli/cli-connection.js';
 
 it('requires the original plan revision for public private stop and rejects revision on other actions', async () => {
   let contacts = 0;
@@ -314,3 +314,28 @@ async function waitForCommand(poll: () => Promise<Response>) {
     return command;
   });
 }
+
+it('points an approve-device attempt at relationship approval on the Remote Host', async () => {
+  const reply = (state: string) => async () => ({
+    http: async () => ({
+      bytes: new TextEncoder().encode(
+        JSON.stringify({ attemptId: 'attempt-1', state, saved: false, deviceFingerprint: 'f4c5' }),
+      ),
+    }),
+  });
+  const status = (state: string) =>
+    runConnectionCommand(
+      'connection',
+      ['status'],
+      { 'client-id': 'client', 'connection-id': 'attempt-1' },
+      {},
+      reply(state),
+    );
+  const pending = await status('approve-device');
+  expect(pending).toMatchObject({ state: 'approve-device', nextStep: APPROVE_DEVICE_NEXT_STEP });
+  expect(APPROVE_DEVICE_NEXT_STEP).toContain(
+    'relationships approve <id> <peer-public-key> --confirm',
+  );
+  expect(APPROVE_DEVICE_NEXT_STEP).not.toContain('device-approve-key');
+  expect(await status('verify-host')).not.toHaveProperty('nextStep');
+});

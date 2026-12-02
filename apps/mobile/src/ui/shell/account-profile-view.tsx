@@ -22,6 +22,8 @@ export interface AccountProfileActions {
   onEditName(): void;
   onRetry(): void;
   onOpenUploads(): void;
+  onSignOut(): void;
+  onDeleteAccount(): void;
 }
 
 export interface ChatProfile {
@@ -214,6 +216,21 @@ export function AccountProfileView({
           title={copy.uploads}
           control={{ kind: 'chevron' }}
           onPress={actions.onOpenUploads}
+        />
+      </SettingsSection>
+      <SettingsSection on={SHEET_GROUP}>
+        <SettingsRow
+          on={SHEET_GROUP}
+          testID="account-sign-out"
+          title={t.pairAccount.signOut}
+          onPress={actions.onSignOut}
+        />
+        <SettingsRow
+          on={SHEET_GROUP}
+          testID="account-delete"
+          title={t.pairAccount.deleteAccount}
+          tone="danger"
+          onPress={actions.onDeleteAccount}
         />
       </SettingsSection>
     </SettingsForm>

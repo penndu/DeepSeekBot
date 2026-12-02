@@ -8,16 +8,14 @@ import { useHostSession, useHostSnapshot, useInbox } from '../../src/host/host-s
 import { channelDestination, navigateChannel } from '../../src/ui/shell/channel-navigation';
 import {
   answerQuestion,
-  decideApproval,
-  decideConnectorRequest,
   grantRequestPort,
   handledHere,
-  loadApproval,
   loadQuestion,
   type RequestRef,
 } from '@botharness/host-client/requests';
 import { ATTENTION_KINDS, AttentionItemView } from '../../src/ui/attention-item';
 import { approvalPresetPort } from '../../src/ui/chat/approval-preset-port';
+import { approvalCardPort } from '../../src/ui/chat/approval-port';
 import { GrantRequestCard } from '../../src/ui/chat/grant-request-card';
 import { requestAsker } from '../../src/ui/chat/request-bot-avatar';
 import { ApprovalView, QuestionView } from '../../src/ui/request-views';
@@ -70,22 +68,7 @@ export default function InboxItemScreen() {
     () =>
       client === undefined || ref === undefined
         ? undefined
-        : {
-            load: () => loadApproval(client, ref),
-            decide: async (
-              outcome: Parameters<typeof decideApproval>[2],
-              rule?: Parameters<typeof decideApproval>[4],
-            ) => {
-              const result = await decideApproval(client, ref, outcome, 'app', rule);
-              void inbox?.refresh();
-              return result;
-            },
-            decideConnector: async (choice: Parameters<typeof decideConnectorRequest>[2]) => {
-              const result = await decideConnectorRequest(client, ref, choice);
-              void inbox?.refresh();
-              return result;
-            },
-          },
+        : approvalCardPort(client, ref, { after: () => void inbox?.refresh() }),
     [client, inbox, ref],
   );
   const questionPort = useMemo(

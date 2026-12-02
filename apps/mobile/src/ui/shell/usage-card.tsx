@@ -19,7 +19,9 @@ export type Loaded<T> =
   | { status: 'ready'; value: T }
   | { status: 'failed'; error: string; value?: T | undefined };
 
-export function useLoaded<T, N>(load: (() => Promise<T>) | undefined) {
+export type Reread = (read: () => void) => () => void;
+
+export function useLoaded<T, N>(load: (() => Promise<T>) | undefined, reread?: Reread) {
   const [state, setState] = useState<Loaded<T>>(
     load === undefined ? { status: 'failed', error: '' } : { status: 'loading' },
   );
@@ -54,7 +56,16 @@ export function useLoaded<T, N>(load: (() => Promise<T>) | undefined) {
     },
     [load],
   );
-  const mount = useMounted<N>(() => read(), [read]);
+  const mount = useMounted<N>(() => {
+    let stop = read();
+    const unsubscribe = reread?.(() => {
+      stop = read();
+    });
+    return () => {
+      unsubscribe?.();
+      stop();
+    };
+  }, [read, reread]);
   return { state, read, mount };
 }
 
@@ -120,16 +131,18 @@ export function UsageBars({
 
 export function UsageCard({
   load,
+  reread,
   on = 'raised',
   onOpen,
 }: {
   load: (() => Promise<OverviewUsage>) | undefined;
+  reread?: Reread | undefined;
   on?: LayerName;
   onOpen(): void;
 }) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const { state, read, mount } = useLoaded<OverviewUsage, ViewInstance>(load);
+  const { state, read, mount } = useLoaded<OverviewUsage, ViewInstance>(load, reread);
   const week = state.value === undefined ? undefined : usageWeek(state.value);
   const amount = week === undefined ? undefined : tokenAmount(week.total, week.partial);
   return (

@@ -39,6 +39,7 @@ import type { HostClient } from './client';
 import { CredentialRefused, MethodRefused, Unreachable } from './client-errors';
 import type { HostCall } from './host-answer';
 import { decideConnectorRequestCall } from './connectors';
+import { imConnectAccount } from './im-connect-account';
 import { readChannelTimeline, wireTimelineMessage } from './channel-messages';
 import { recordFeature } from './telemetry/features';
 import type { FeatureEntry } from './telemetry/schema';
@@ -331,6 +332,31 @@ export async function decideConnectorRequest(
       decision: choice === 'deny' ? 'reject' : choice === 'once' ? 'allow_once' : 'allow_always',
       entry,
     });
+    return 'accepted';
+  } catch (error) {
+    if (!(error instanceof MethodRefused)) throw error;
+    const now = await loadApproval(client, ref);
+    if (now.status === 'pending') throw error;
+    return now.status === 'stopped' ? 'expired' : now.status;
+  }
+}
+
+export async function connectImAccount(
+  client: HostClient,
+  ref: RequestRef,
+  id: string,
+  confirmMove?: true,
+  entry: FeatureEntry = 'app',
+): Promise<DecisionResult> {
+  try {
+    await imConnectAccount(
+      client,
+      ref.channelId,
+      ref.messageId,
+      confirmMove ? { id, confirmMove } : { id },
+    );
+    markHandled(ref);
+    recordFeature('activity:approval_submit', { decision: 'allow_once', entry });
     return 'accepted';
   } catch (error) {
     if (!(error instanceof MethodRefused)) throw error;

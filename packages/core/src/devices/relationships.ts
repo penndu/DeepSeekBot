@@ -426,6 +426,25 @@ export function createHostRelationships(options: {
       );
       return read(id);
     },
+    discardUnused(id: string): boolean {
+      const removed =
+        Number(
+          database.transaction(
+            (db) =>
+              db
+                .prepare(
+                  `DELETE FROM host_relationships WHERE relationship_id = ? AND state = 'disconnected'
+                   AND peer_revocation_pending = 0 AND automatic_enrollment_suppressed = 0
+                   AND NOT EXISTS (SELECT 1 FROM relationship_device_grants WHERE relationship_id = ?)
+                   AND NOT EXISTS (SELECT 1 FROM relationship_client_enrollments WHERE relationship_id = ?)`,
+                )
+                .run(id, id, id).changes,
+            ['host-relationships'],
+          ),
+        ) > 0;
+      if (removed) options.record?.({ phase: 'discarded', relationshipId: id });
+      return removed;
+    },
     acknowledgeDisconnect(id: string, peerKey: string): HostRelationship {
       const relationship = authenticated(id, peerKey);
       if (relationship.state !== 'disconnected')

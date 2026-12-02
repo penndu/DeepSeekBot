@@ -54,11 +54,38 @@ const actions = () => ({
   onEditName: vi.fn(),
   onRetry: vi.fn(),
   onOpenUploads: vi.fn(),
+  onSignOut: vi.fn(),
+  onDeleteAccount: vi.fn(),
 });
 const byTestId = (view: HTMLElement, id: string) =>
   view.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
 describe('Account Profile screen', () => {
+  it('offers Sign out and Delete account on the signed-in account page', async () => {
+    const handlers = actions();
+    const view = await render(
+      <AccountProfileView
+        state={{ status: 'ready', email: 'qa@example.test', profile: null } as AccountProfileState}
+        avatar={editor}
+        actions={handlers}
+      />,
+    );
+    expect(byTestId(view, 'account-sign-out')?.textContent).toContain(t.pairAccount.signOut);
+    expect(byTestId(view, 'account-delete')?.textContent).toContain(t.pairAccount.deleteAccount);
+    await act(async () => byTestId(view, 'account-sign-out')!.click());
+    await act(async () => byTestId(view, 'account-delete')!.click());
+    expect(handlers.onSignOut).toHaveBeenCalledOnce();
+    expect(handlers.onDeleteAccount).toHaveBeenCalledOnce();
+  });
+
+  it('shows no account actions while signed out', async () => {
+    const view = await render(
+      <AccountProfileView state={{ status: 'signed-out' }} avatar={editor} actions={actions()} />,
+    );
+    expect(byTestId(view, 'account-sign-out')).toBeNull();
+    expect(byTestId(view, 'account-delete')).toBeNull();
+  });
+
   it('edits the Host chat name and photo without a Tobs sign-in', async () => {
     const onEditName = vi.fn();
     const chatEditor = { busy: false, error: undefined, choose: vi.fn(), remove: vi.fn() };
