@@ -172,6 +172,7 @@ it('prepares LAN only after choosing it in Add connection, then shows the invita
   await render(false);
   expect(button(t('devices.lan.enable'))).toBeUndefined();
   await click('添加连接');
+  await click(t('connections.phoneApp.ready'));
   await click(t('connections.lan'));
   expect(posts).toEqual([]);
   await click('开启并继续');
@@ -189,6 +190,7 @@ it.each([false, true])(
     await render(manage);
     if (!manage) {
       await click(t('connections.add'));
+      await click(t('connections.phoneApp.ready'));
       await click(t('connections.lan'));
     }
     expect(button(t('devices.lan.useNewPort'))).toBeUndefined();
@@ -226,6 +228,7 @@ it('prepares an approved relationship return route without phone onboarding or a
   expect(posts.map((item) => item.url)).toEqual(['./api/botharness/devices/lan']);
   expect(host.querySelector('[data-pair-qr]')).toBeNull();
   await click(t('connections.add'));
+  await click(t('connections.phoneApp.ready'));
   expect(host.querySelector('[data-pair-qr]')).not.toBeNull();
   expect(posts.map((item) => item.url)).toEqual([
     './api/botharness/devices/lan',
@@ -516,11 +519,11 @@ it('resumes an existing paired device without creating another invitation and re
   expect(onFeedRead).not.toHaveBeenCalled();
 });
 
-it.each(['phone-entry', 'settings', 'existing-route'] as const)(
+it.each(['phone-entry', 'control-rail', 'existing-route'] as const)(
   'keeps installation guidance inside the dialog before any offer or route write: %s',
   async (entry) => {
     if (entry === 'existing-route') routes = [tail];
-    if (entry === 'settings') {
+    if (entry === 'control-rail') {
       await act(async () =>
         root.render(<ConnectionsPage t={t} call={vi.fn<BridgeCall>()} pairPhone />),
       );
@@ -558,6 +561,32 @@ it('can return from the installation guide without creating an offer', async () 
   expect(button(t('connections.quick'))).toBeDefined();
   expect(posts).toEqual([]);
   expect(host.querySelector('[data-pair-qr]')).toBeNull();
+});
+
+it('keeps Same Wi-Fi off on Back and resumes it after installation is confirmed', async () => {
+  await act(async () => root.render(<ConnectionsPage t={t} call={vi.fn<BridgeCall>()} />));
+  await click(t('connections.lan'));
+  expect(host.querySelector('[data-phone-app-guide]')).not.toBeNull();
+  expect(button(t('connections.enableContinue'))).toBeUndefined();
+  expect(posts).toEqual([]);
+
+  await click(t('connections.back'));
+  expect(host.querySelector('[data-phone-app-guide]')).toBeNull();
+  expect(lanState).toBe('off');
+  expect(posts).toEqual([]);
+
+  await click(t('connections.lan'));
+  await click(t('connections.phoneApp.ready'));
+  expect(host.querySelector('[data-lan-setup="off"]')).not.toBeNull();
+  expect(posts).toEqual([]);
+
+  await click(t('connections.enableContinue'));
+  expect(lanState).toBe('listening');
+  expect(host.querySelector('[data-pair-qr]')).not.toBeNull();
+  expect(posts.map(({ url }) => url)).toEqual([
+    './api/botharness/devices/lan',
+    './api/botharness/devices/offer',
+  ]);
 });
 
 it('opens the shared join field from the environment panel plus', async () => {
@@ -636,6 +665,9 @@ it('puts a ready route above the tiers and opens Owner setup from its switch', a
 it('opens the Quick connect steps before starting a route from Settings', async () => {
   await act(async () => root.render(<ConnectionsPage t={t} call={vi.fn<BridgeCall>()} />));
   await click(t('connections.quick'));
+  expect(host.querySelector('[data-phone-app-guide]')).not.toBeNull();
+  expect(posts).toEqual([]);
+  await click(t('connections.phoneApp.ready'));
   const step = () => host.querySelector('ol [aria-current="step"]')?.textContent;
   expect(step()).toContain(t('privateTunnel.panel.stepStart'));
   expect(host.textContent).toContain(t('connections.quickRequirements'));
@@ -671,9 +703,26 @@ it('keeps route, device and account management below the method list', async () 
   expect(posts.filter(({ url }) => url.endsWith('/lan'))).toEqual([]);
 });
 
-it('starts Quick connect and shows a QR when the route is ready', async () => {
+it('returns to onboarding without starting Quick connect if installation is not confirmed', async () => {
+  vi.useFakeTimers();
+  const onClose = vi.fn();
+  await act(async () => root.render(<ConnectionsDialog t={t} quickConnect onClose={onClose} />));
+  expect(host.querySelector('[data-phone-app-guide]')).not.toBeNull();
+  await act(async () => vi.advanceTimersByTimeAsync(3100));
+  expect(posts).toEqual([]);
+
+  await click(t('connections.back'));
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(privateTunnel).toBeUndefined();
+  expect(posts).toEqual([]);
+});
+
+it('starts the selected Quick route after installation is confirmed and shows a QR when ready', async () => {
   vi.useFakeTimers();
   await act(async () => root.render(<ConnectionsDialog t={t} quickConnect onClose={() => {}} />));
+  expect(host.querySelector('[data-phone-app-guide]')).not.toBeNull();
+  expect(posts).toEqual([]);
+  await click(t('connections.phoneApp.ready'));
   expect(posts).toEqual([
     {
       url: './api/botharness/devices/private-tunnel',
@@ -696,6 +745,7 @@ it('starts Quick connect and shows a QR when the route is ready', async () => {
 const openMethods = async () => {
   await render(false);
   await click('添加连接');
+  await click(t('connections.phoneApp.ready'));
 };
 
 it('offers Quick Tunnel and Connect first and requires an explicit sign-in-and-connect action', async () => {

@@ -323,6 +323,7 @@ async function openTailscaleSetup() {
   vi.useFakeTimers();
   await act(async () => root.render(<PairedDevicesSettings t={zhTranslate} standalone page />));
   await act(async () => button('Tailscale')?.click());
+  await act(async () => button(zhTranslate('connections.phoneApp.ready'))?.click());
 }
 
 function managedIngress(memberSignIn: 'managed-tls' | 'untrusted', ready = true) {
