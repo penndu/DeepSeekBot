@@ -38,6 +38,18 @@ export function SessionPlaceLine({ place }: { place: SessionPlace }) {
           </Text>
         </View>
       )}
+      {place.engine === undefined ? null : (
+        <Text
+          {...barLabelProps}
+          variant="meta"
+          tone="muted"
+          numberOfLines={1}
+          testID="session-header-engine"
+          style={{ flexShrink: 2 }}
+        >
+          {place.engine}
+        </Text>
+      )}
     </View>
   );
 }
