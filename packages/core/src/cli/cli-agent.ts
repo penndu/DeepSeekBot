@@ -4,6 +4,7 @@ import { invokeTobCliFile } from './cli-agent-file.js';
 import { CliLiveError } from './cli-live-error.js';
 import { parseAgentManagement } from './cli-agent-management.js';
 import { parseReviewedSettings } from './cli-live.js';
+import { supportsTobCliFileTransport } from '../kernel/tob-cli-file.js';
 import { TOB_CLI_SHELL_CALL_HEADER, TOB_CLI_TIMEOUT_MS } from '../kernel/tob-cli-request.js';
 
 const TYPED_SETTINGS = new Set(['botharness-client']);
@@ -38,7 +39,8 @@ export async function runAgentCli(
   } catch {
     return refuse('agent-context-invalid', 'The scoped CLI endpoint is invalid.');
   }
-  const fileTransport = process.platform === 'linux' && base.protocol === 'file:' && !base.host;
+  const fileTransport =
+    supportsTobCliFileTransport(process.platform) && base.protocol === 'file:' && !base.host;
   if (
     (!fileTransport &&
       (base.protocol !== 'http:' ||
@@ -156,6 +158,7 @@ export async function runAgentCli(
           callId: callId ?? '',
           body: request,
           timeoutMs,
+          pollResponse: process.platform === 'darwin',
         })
       : await fetch(new URL('/invoke', base), {
           method: 'POST',

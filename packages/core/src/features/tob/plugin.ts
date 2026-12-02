@@ -30,7 +30,8 @@ import { TOB_MODEL_CAPABILITIES } from './cli-model-operations.js';
 import { TOB_MAINTENANCE_CAPABILITIES } from './cli-maintenance-operations.js';
 import { installTobCliShell, makeTobCliShim } from './cli-shell.js';
 import { startTobCliBroker, type TobCliBrokerOptions } from './cli-broker.js';
-import { startTobCliFileTransport } from './cli-file-transport.js';
+import { startTobCliFileTransport, usesTobCliFileTransport } from './cli-file-transport.js';
+import { startTobCliMacFileTransport } from './cli-file-mac.js';
 import type { EngineHostOptions } from '../../engines/engine-host-types.js';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
 import { createTobMemoryLeases } from '../../tob/memory-lease.js';
@@ -442,10 +443,10 @@ const openEngineCli = async (
           });
     const broker =
       httpBroker !== undefined &&
-      process.platform === 'linux' &&
-      options.engine === 'codex' &&
-      options.mode === 'workspace-write'
-        ? await startTobCliFileTransport(options.cwd, httpBroker)
+      usesTobCliFileTransport(process.platform, options.engine, options.mode)
+        ? await (process.platform === 'darwin'
+            ? startTobCliMacFileTransport(options.cwd, httpBroker)
+            : startTobCliFileTransport(options.cwd, httpBroker))
         : httpBroker;
     return {
       env: {
