@@ -34,6 +34,14 @@ export function shellScopeActions(
   });
 }
 
+export function shellScopeMenu(actions: readonly ContextAction[]) {
+  return actions.map((action) => ({
+    text: action.label,
+    icon: action.key === 'custom' ? ('edit' as const) : ('command' as const),
+    onPress: action.run,
+  }));
+}
+
 export function shellScopeProblemText(problem: ShellPrefixProblem): string {
   return problem === 'empty' ? t.shellScope.empty : t.shellScope.trailingStar;
 }

@@ -5,7 +5,9 @@ import { AppState, Appearance, Platform } from 'react-native';
 
 import { interfacePreferences } from './interface-preferences';
 import { alertBanners } from '../host/alert-banners';
+import { rememberSeenBanners } from '../host/native-seen-banners';
 
+rememberSeenBanners();
 const syncAlertPresentation = () => {
   const preferences = interfacePreferences.getSnapshot();
   alertBanners.setEnabled(preferences.loaded && preferences.inAppAlerts);

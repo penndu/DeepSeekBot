@@ -1,4 +1,4 @@
-import { View, useWindowDimensions } from 'react-native';
+import { Platform, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   SlideInUp,
@@ -46,6 +46,7 @@ function AlertCard({
   const { height } = useWindowDimensions();
   const keyboard = useKeyboardState((state) => (state.isVisible ? state.height : 0));
   const reduced = useSystemReducedMotion();
+  const top = insets.top + alertOverlay.headerClearance[Platform.OS === 'ios' ? 'ios' : 'android'];
   const x = useSharedValue(0);
   const y = useSharedValue(0);
   const active = () => {
@@ -131,7 +132,7 @@ function AlertCard({
       testID="device-alert-overlay"
       style={{
         position: 'absolute',
-        top: insets.top + space.x2,
+        top: top + space.x2,
         left: insets.left + space.x4,
         right: insets.right + space.x4,
       }}
@@ -150,7 +151,7 @@ function AlertCard({
                 0,
                 Math.min(
                   (height - insets.top - insets.bottom) * alertOverlay.maxHeightFraction,
-                  height - keyboard - insets.top - insets.bottom - space.x2 * 2,
+                  height - keyboard - top - insets.bottom - space.x2 * 2,
                 ),
               ),
             },

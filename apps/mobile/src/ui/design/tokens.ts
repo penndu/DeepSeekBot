@@ -51,6 +51,7 @@ export const largeTextFallback = {
 
 export const alertOverlay = {
   maxHeightFraction: 0.5,
+  headerClearance: { ios: 44, android: 64 },
   swipeStart: 12,
   swipeCommit: 48,
   swipeFlick: 800,

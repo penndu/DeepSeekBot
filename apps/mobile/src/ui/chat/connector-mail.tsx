@@ -523,16 +523,11 @@ export function ConnectorMail({
             <Text selectable strong>
               {account.label}
             </Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.x2 }}>
-              <Text variant="meta" tone="muted">
-                {t.action.mail.account}
-              </Text>
-              {account.identity === undefined ? null : (
-                <Text selectable variant="meta" tone="muted" style={{ flexShrink: 1 }}>
-                  {account.identity}
-                </Text>
-              )}
-            </View>
+            <Text testID="mail-account" selectable variant="meta" tone="muted">
+              {account.identity === undefined
+                ? t.action.mail.account
+                : `${t.action.mail.account} ${account.identity}`}
+            </Text>
           </View>
         </View>
       )}

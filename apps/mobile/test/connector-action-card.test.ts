@@ -268,6 +268,9 @@ const cardOf = (request: ReturnType<typeof mailRequest>) =>
 it('shows an email as it reads, before the other fields and the buttons', async () => {
   const view = await cardOf(mailRequest(mail));
   const text = view.textContent ?? '';
+  expect(view.querySelector('[data-testid="mail-account"]')?.textContent).toBe(
+    `${t.action.mail.account} work@northwind.example`,
+  );
   const order = [
     'Agenda',
     t.action.mail.thread,

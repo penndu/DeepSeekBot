@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { shellScopeActions } from '../src/ui/chat/shell-scope-actions';
+import { shellScopeActions, shellScopeMenu } from '../src/ui/chat/shell-scope-actions';
 import { ruleDetail } from '../src/ui/chat/approval-records-text';
 import { t } from '../src/ui/strings';
 
@@ -91,6 +91,20 @@ describe('Shell Always allow menu', () => {
       ).map((action) => action.key),
     ).toEqual(['all', 'exact', 'custom']);
     expect(shellScopeActions(undefined, 'bash', handlers)).toEqual([]);
+  });
+
+  it('shows the scopes as actions, none of them checked', () => {
+    const decide = vi.fn();
+    const menu = shellScopeMenu(shellScopeActions(simple, 'bash', { decide, custom: vi.fn() }));
+    expect(menu.map((item) => item.icon)).toEqual([
+      'command',
+      'command',
+      'command',
+      'command',
+      'edit',
+    ]);
+    menu[3]!.onPress();
+    expect(decide).toHaveBeenCalledWith({ outcome: 'allowed-always-exact' });
   });
 
   it('reads a saved prefix rule as its prefix', () => {

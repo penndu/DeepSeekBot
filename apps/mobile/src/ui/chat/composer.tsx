@@ -55,6 +55,7 @@ import { useStrings } from '../strings';
 import { surfaceEdge } from '../design/surface-edge';
 import {
   composerActions,
+  composerExpanded,
   composerFieldHeight,
   composerStacked,
   dictating,
@@ -247,7 +248,17 @@ export function Composer({
   const button = composerControl(theme);
   const inset = (bar - button) / 2;
   const corner = bar / 2;
-  const expanded = theme.largeText || (wraps && value !== '');
+  const listening = dictating(dictation);
+  const placeholder = held
+    ? Platform.OS === 'android' || Platform.OS === 'ios'
+      ? t.dictationReleaseHint
+      : t.dictationHoldHint
+    : dictation === 'starting'
+      ? t.dictationStarting
+      : listening
+        ? t.dictationListening
+        : '';
+  const expanded = composerExpanded(value, placeholder, wraps, theme.largeText);
   const restingHeight = lineHeight + 2 * inset;
   const ownPill = useSharedValue(restingHeight);
   const sharedPill = useContext(ComposerPillContext);
@@ -270,7 +281,6 @@ export function Composer({
     if (pill.height === 0) pillHeight.value = next;
     else pillHeight.value = withSpring(next, spring.spatial.default);
   };
-  const listening = dictating(dictation);
   if (held && !listening) setHeld(false);
   const actions = composerActions({
     text: value,
@@ -332,15 +342,6 @@ export function Composer({
       ]}
     />
   ) : null;
-  const placeholder = held
-    ? Platform.OS === 'android' || Platform.OS === 'ios'
-      ? t.dictationReleaseHint
-      : t.dictationHoldHint
-    : dictation === 'starting'
-      ? t.dictationStarting
-      : listening
-        ? t.dictationListening
-        : '';
   const field = (
     <TextInput
       key="field"
@@ -441,26 +442,26 @@ export function Composer({
         />
       </ComposerActionButton>
     );
+  const canExpand = (expanded || theme.largeText) && !listening;
   const slots = composerSlots({
     model: sessionControls !== undefined,
     slot,
-    leading: leadingWidth,
+    leading: leadingWidth + (canExpand && !stacked ? slot : 0),
     trailing: trailing.length,
     stop: stop !== null,
   });
   const compactWidth = pill.width - 2 * (inset + space.x3) - slots.left - slots.right;
-  const expand =
-    expanded && !listening ? (
-      <ComposerActionButton
-        symbol="chevron.up"
-        testID="composer-expand"
-        label={t.expandDraft}
-        filled={false}
-        onPress={() => setEditing(true)}
-      >
-        <ChevronUpIcon color={theme.color.muted} size={icon} />
-      </ComposerActionButton>
-    ) : null;
+  const expand = canExpand ? (
+    <ComposerActionButton
+      symbol="chevron.up"
+      testID="composer-expand"
+      label={t.expandDraft}
+      filled={false}
+      onPress={() => setEditing(true)}
+    >
+      <ChevronUpIcon color={theme.color.muted} size={icon} />
+    </ComposerActionButton>
+  ) : null;
   return (
     <View
       style={{
