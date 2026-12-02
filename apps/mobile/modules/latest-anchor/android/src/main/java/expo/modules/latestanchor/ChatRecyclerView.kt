@@ -126,7 +126,8 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   private val markdownSpans by lazy { MarkdownSpans(context) }
   /** Speaker avatars of group chats, one React cell per run, placed over the list by [placeAvatars]. */
   private val avatarLayer = object : FrameLayout(context), ReactPointerEventsView {
-    override fun startViewTransition(view: View) = Unit
+    override fun startViewTransition(view: View) = holdForRemoval(view)
+    override fun endViewTransition(view: View) = releaseAfterRemoval(this, view)
     override val pointerEvents = PointerEvents.BOX_NONE
     init { clipChildren = false; clipToPadding = false }
   }
@@ -141,7 +142,8 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
     override fun onCreateViewHolder(parent: ViewGroup, type: Int): Holder {
       val box = object : FrameLayout(context) {
         // React cells can move between holders while the outgoing screen is still attached.
-        override fun startViewTransition(view: View) = Unit
+        override fun startViewTransition(view: View) = holdForRemoval(view)
+        override fun endViewTransition(view: View) = releaseAfterRemoval(this, view)
         init { clipChildren = false }
       }
       if (type != TEXT) return Holder(box)
@@ -332,7 +334,19 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   fun unregister(cell: ChatRecyclerCell) {
     cells.remove(cell)
     avatars.values.remove(cell)
-    (cell.parent as? ViewGroup)?.removeView(cell)
+    if (cell !in removing) (cell.parent as? ViewGroup)?.removeView(cell)
+  }
+
+  /**
+   * A popped screen asks every view to keep its children drawn until its transition ends, and then
+   * Fabric removes each React cell. Android's own transition keeps the old parent set, which would
+   * break moving the cell to another holder, so cells removed meanwhile stay in place instead (#6115).
+   */
+  private val removing = mutableSetOf<View>()
+  private fun holdForRemoval(view: View) { if (view is ChatRecyclerCell) removing.add(view) }
+  private fun releaseAfterRemoval(parent: ViewGroup, view: View) {
+    if (!removing.remove(view)) return
+    if (view.parent === parent && view !in cells) parent.removeView(view)
   }
   fun setSpeakerRows(rows: List<Map<String, Any?>>) {
     val next = rows.mapNotNull(SpeakerSlot::from).associateBy { it.key }
