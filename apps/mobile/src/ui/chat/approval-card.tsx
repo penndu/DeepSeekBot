@@ -30,7 +30,6 @@ import {
 } from '@botharness/host-client/shared/connector-action';
 import { homeShortPath, toolDisplayName } from '@botharness/host-client/shared/host-place';
 import { imConnectPlatform } from '@botharness/host-client/shared/im-connect';
-import { breakablePath } from './session-place';
 import { ConnectorActionDetails } from './connector-action-details';
 import { RequestSceneSubject, requestScene, requestSceneTitle } from './request-scene';
 import {
@@ -571,10 +570,7 @@ function ApprovalCardContent({
             )}
             <DetailRow label={t.tool} value={toolDisplayName(request.toolName)} mono={false} />
             {request.cwd === '' ? null : (
-              <DetailRow
-                label={t.workingFolder}
-                value={breakablePath(homeShortPath(request.cwd))}
-              />
+              <DetailRow label={t.workingFolder} value={homeShortPath(request.cwd)} />
             )}
             {change !== undefined ? (
               <FileDiff change={change} />

@@ -485,7 +485,7 @@ it.each(['allowed-once', 'allowed-always-tool', 'rejected'] as const)(
     const chosen = controls.find(({ id }) => id === chosenID)!.control;
     await act(async () => chosen.click());
     expect(decide).toHaveBeenCalledExactlyOnceWith(outcome);
-    expect(texts(view).map((text) => text?.replaceAll('​', ''))).toContain('/qa/workspace');
+    expect(texts(view)).toContain('/qa/workspace');
     const result = all(view, 'Text').find((node) =>
       modifiers(node).some((modifier) => modifier.testID === 'approval-result'),
     );

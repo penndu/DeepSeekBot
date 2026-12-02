@@ -145,7 +145,7 @@ it('names the tool for people and keeps the home folder out of Details', async (
     }),
   );
   await act(async () => button(view, t.details).click());
-  const text = (view.textContent ?? '').replaceAll('​', '');
+  const text = view.textContent ?? '';
   expect(text).toContain('Composio · Multi execute tool');
   expect(text).toContain('~/code/qa');
   expect(text).not.toContain('COMPOSIO_MULTI_EXECUTE_TOOL');

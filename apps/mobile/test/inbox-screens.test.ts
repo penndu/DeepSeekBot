@@ -120,7 +120,7 @@ describe('Tool approval screen', () => {
     expect(view.textContent).toContain(t.wantsToRun('Inbox QA', 'bash'));
     expect(view.textContent).toContain('command');
     expect(view.textContent).toContain('ls /tmp/mobile-fixture');
-    expect(view.textContent).toContain('/home/qa/.dsh/botharness/bots/');
+    expect(view.textContent).toContain('~/.dsh/botharness/bots/');
 
     await press(button(view, t.allowOnce));
     expect(port.decide).toHaveBeenCalledWith('allowed-once');
