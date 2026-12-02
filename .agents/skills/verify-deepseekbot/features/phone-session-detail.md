@@ -61,3 +61,4 @@ Long-press the text of a Bot message that contains a Session chip. Check that th
 - A historical Orchestrator can be read. The Host only accepts direct sends to the Bot's current Orchestrator.
 - Direct Session commands accept text. The Session composer displays an unavailable attachment control.
 - An iOS Simulator capture only covers that Simulator and its installed binary.
+- On Android, run `adb logcat -c` before opening a chat with approval or question cards, then submit a question card and leave the chat. `adb logcat -d | grep "view already removed from parent"` must print nothing, and reopening the chat must still render the cards ([#6053](https://github.com/BotHarness/DeepSeekBot/issues/6053)).
