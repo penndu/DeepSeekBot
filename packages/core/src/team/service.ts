@@ -29,6 +29,7 @@ import { TeamChannels } from './channels.js';
 import { channelRoleMembershipEntrySql } from '../team-policy/channel-contract.js';
 import type { ContentPurge } from '../purge/contracts.js';
 import { TeamRoles } from './roles.js';
+import { teamViewer, ViewerAccessWatch } from './viewer-access.js';
 import type { DevicePairing } from '../devices/pairing.js';
 import { TeamError } from '../team-policy/error.js';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -71,8 +72,11 @@ export class TeamService {
   readonly channelAccess: TeamChannels;
   readonly channelBots: TeamChannelBots;
   private readonly accessListeners = new Set<() => void>();
-  private readonly viewerListeners = new Set<(humanIds: ReadonlySet<string>) => void>();
-  private readonly viewerStamps = new Map<string, string>();
+  readonly viewerAccess = new ViewerAccessWatch(
+    (humanId) => this.member(humanId),
+    (human, member) =>
+      teamViewer(human, member, this.roles, () => this.channels.humanIdentity(human)),
+  );
   private readonly ownerListeners = new Set<() => Promise<unknown>>();
   onOwnerTransferred(listener: () => Promise<unknown>): () => void {
     this.ownerListeners.add(listener);
@@ -85,31 +89,6 @@ export class TeamService {
     return () => {
       this.accessListeners.delete(listener);
     };
-  }
-  onViewerChanged(listener: (humanIds: ReadonlySet<string>) => void): () => void {
-    this.viewerListeners.add(listener);
-    return () => {
-      this.viewerListeners.delete(listener);
-    };
-  }
-  private viewerStamp(humanId: string): string | undefined {
-    const member = this.member(humanId);
-    if (member === undefined) return undefined;
-    return member.status === 'active'
-      ? JSON.stringify(this.viewer(humanContext(humanId), member))
-      : '';
-  }
-  private viewersChanged(): void {
-    if (this.viewerListeners.size === 0) return;
-    const changed = new Set<string>();
-    for (const [humanId, stamp] of this.viewerStamps) {
-      const next = this.viewerStamp(humanId);
-      if (next === stamp) continue;
-      changed.add(humanId);
-      if (next === undefined) this.viewerStamps.delete(humanId);
-      else this.viewerStamps.set(humanId, next);
-    }
-    if (changed.size > 0) for (const listener of this.viewerListeners) listener(changed);
   }
   private pendingAccess: Promise<void> = Promise.resolve();
   accessSettled(): Promise<void> {
@@ -205,7 +184,7 @@ export class TeamService {
   private runtimeInvalidate: () => void = () => {};
   private invalidate(): void {
     this.runtimeInvalidate();
-    this.viewersChanged();
+    this.viewerAccess.check();
   }
   private devices:
     | {
@@ -558,8 +537,8 @@ export class TeamService {
     const member = this.member(human.humanId);
     if (!member) throw new TeamError('credentials-invalid');
     const confinement = this.confinement();
-    const viewer = this.viewer(human, member);
-    if (human.caller !== 'bot') this.viewerStamps.set(member.humanId, JSON.stringify(viewer));
+    const viewer = teamViewer(human, member, this.roles, () => this.channels.humanIdentity(human));
+    if (human.caller !== 'bot') this.viewerAccess.seen(viewer);
     return {
       isolation: confinement?.enforcement === 'full' ? 'enforced' : 'trial',
       ...(confinement === undefined || !this.isOwner(human) ? {} : { confinement }),
@@ -574,21 +553,6 @@ export class TeamService {
       memberUrls: memberUrls(this.urls()),
       memberSettings: settings.memberSettings,
       viewer,
-    };
-  }
-
-  private viewer(human: HumanContext, member: TeamMember): TeamModeView['viewer'] {
-    return {
-      humanId: member.humanId,
-      kind: member.owner ? 'owner' : 'member',
-      displayName: member.owner
-        ? this.channels.humanIdentity(human).displayName
-        : member.displayName,
-      mustChangePassword: member.mustChangePassword,
-      permissions: this.roles.permissions(human),
-      models: member.owner ? { all: true } : this.roles.modelsAllowed(human),
-      roleIds: member.roleIds,
-      owner: member.owner,
     };
   }
 

@@ -69,7 +69,7 @@ it('tells only the member whose access changed, for a role grant, a permission e
 
     f.team.mode(alice);
     const seen: string[][] = [];
-    const stop = f.team.onViewerChanged((ids) => seen.push([...ids]));
+    const stop = f.team.viewerAccess.on((ids) => seen.push([...ids]));
     f.team.roles.set(owner, alice.humanId, ['member']);
     stop();
     await settle();
@@ -89,7 +89,7 @@ it('tells a member about deactivation and the Host Owner transfer to both sides'
   await f.team.changePassword(bob, created.initialPassword, 'next-password-1', false);
   for (const human of [owner, alice, bob]) f.team.mode(human);
   const seen: string[][] = [];
-  const stop = f.team.onViewerChanged((ids) => seen.push([...ids].sort()));
+  const stop = f.team.viewerAccess.on((ids) => seen.push([...ids].sort()));
   try {
     await f.team.deactivate(owner, alice.humanId);
     expect(seen).toEqual([[alice.humanId]]);

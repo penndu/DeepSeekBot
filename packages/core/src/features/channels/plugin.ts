@@ -176,7 +176,7 @@ export function createLive({
     (human, id) => team.channelAccess.canKnow(human, id),
     (human, value, channelId) => team.approvals.project(human, value, channelId),
   );
-  const offViewer = team.onViewerChanged((humanIds) =>
+  const offViewer = team.viewerAccess.on((humanIds) =>
     hub.publishScopedResourceChanged({ resource: 'viewer-access' }, (human) =>
       humanIds.has(human.humanId),
     ),

@@ -97,7 +97,7 @@ export function useTeamModeRead(call: BridgeCall | undefined): TeamModeRead {
         current.listeners.delete(listener);
         if (current.listeners.size > 0) return;
         current.stopObserving?.();
-        current.stopObserving = undefined;
+        delete current.stopObserving;
       };
     },
     [call],
