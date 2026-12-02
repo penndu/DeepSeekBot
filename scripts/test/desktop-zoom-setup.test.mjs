@@ -329,7 +329,7 @@ it.each([desktopFixture, windowsFixture])(
     for (const entry of ['deepseekbot', 'tobs']) {
       const f = makeFixture(entry);
       const alias = join(f.directory, 'node_modules/@deepseek-ai/dsh-client-ui-theme');
-      for (const version of ['0.2.1-rc.2', '0.2.2-rc.1', '0.2.1-rc.2', '0.2.2-rc.1']) {
+      for (const version of ['0.2.1-rc.2', '0.2.2-rc.1', '0.2.2-rc.5', '0.2.2-rc.2']) {
         f.run.mockReturnValueOnce(version);
         expect(configureDesktopZoom({ ...f, action: 'enable' }).changed).toBe(true);
         expect(realpathSync(alias)).toBe(
@@ -511,6 +511,23 @@ it('gives up without reopening when the Desktop never quits', async () => {
     status: 'failed',
     code: 'desktop-zoom-setup-wait-expired',
   });
+});
+it('records a version refusal without reopening Desktop', async () => {
+  const state = afterQuitState();
+  const code = 'desktop-zoom-setup-version-unsupported';
+  const relaunch = vi.fn();
+  const outcome = await configureDesktopZoomAfterQuit({
+    action: 'enable',
+    state,
+    id: 'r1',
+    configure: () => {
+      throw Object.assign(Error(code), { code });
+    },
+    relaunch,
+  });
+  expect(outcome).toEqual({ status: 'failed', code });
+  expect(JSON.parse(readFileSync(state, 'utf8'))).toMatchObject(outcome);
+  expect(relaunch).not.toHaveBeenCalled();
 });
 it('requires a request id with the after-quit state file', () => {
   expect(() =>

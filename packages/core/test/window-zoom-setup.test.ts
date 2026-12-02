@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -36,6 +44,7 @@ function fixture(link?: string) {
   }));
   let spawnError: ((error: Error) => void) | undefined;
   const alive = vi.fn(() => true);
+  const readDesktopVersion = vi.fn(async () => '0.2.2-rc.5');
   const setup = createWindowZoomSetup({
     dshHome: home,
     profileDir: profile,
@@ -45,8 +54,19 @@ function fixture(link?: string) {
     env: {},
     spawn,
     alive,
+    readDesktopVersion,
   });
-  return { home, profile, app, execPath, spawn, alive, setup, fail: (e: Error) => spawnError?.(e) };
+  return {
+    home,
+    profile,
+    app,
+    execPath,
+    spawn,
+    alive,
+    setup,
+    readDesktopVersion,
+    fail: (e: Error) => spawnError?.(e),
+  };
 }
 const post = (body: unknown) =>
   new Request('http://host/api/botharness/window-zoom-setup', {
@@ -56,7 +76,7 @@ const post = (body: unknown) =>
 
 describe('Desktop window zoom setup after quit', () => {
   it('schedules the same setup command for after the Desktop quits', async () => {
-    const { home, profile, app, execPath, spawn, setup } = fixture();
+    const { home, profile, app, execPath, spawn, setup, readDesktopVersion } = fixture();
     expect(await (await setup.fetch(new Request('http://host/x'))).json()).toEqual({
       supported: true,
       enabled: false,
@@ -86,6 +106,7 @@ describe('Desktop window zoom setup after quit', () => {
       state.id,
     ]);
     expect(options).toMatchObject({ detached: true, env: { ELECTRON_RUN_AS_NODE: '1' } });
+    expect(readDesktopVersion).toHaveBeenCalledTimes(1);
 
     expect(await (await setup.fetch(post({ action: 'cancel' }))).json()).toEqual({
       supported: true,
@@ -96,11 +117,31 @@ describe('Desktop window zoom setup after quit', () => {
     ).toMatchObject({ id: state.id, status: 'cancelled' });
   });
 
+  it('shares the Desktop version gate between status and enable without scheduling a helper', async () => {
+    const { home, readDesktopVersion, setup, spawn } = fixture();
+    readDesktopVersion.mockResolvedValue('0.2.2-rc.6');
+    expect(await (await setup.fetch(new Request('http://host/x'))).json()).toEqual({
+      supported: false,
+      code: 'desktop-zoom-setup-version-unsupported',
+      supportedVersions: ['0.2.1-rc.2', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.5'],
+    });
+    const response = await setup.fetch(post({ action: 'enable' }));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      error: { code: 'desktop-zoom-setup-version-unsupported' },
+    });
+    expect(existsSync(join(home, 'botharness/window-zoom-setup.json'))).toBe(false);
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
   it.each(['desktop-theme', 'desktop-theme-0.2.2-rc.1'])(
     'offers disable for installed %s and refuses repeats',
     async (theme) => {
-      const { setup, spawn } = fixture(`link:node_modules/deepseekbot/${theme}`);
-      expect(setup.status()).toEqual({ supported: true, enabled: true });
+      const { setup, spawn, readDesktopVersion } = fixture(
+        `link:node_modules/deepseekbot/${theme}`,
+      );
+      readDesktopVersion.mockResolvedValue('0.2.2-rc.6');
+      expect(await setup.status()).toEqual({ supported: true, enabled: true });
       const refused = await setup.fetch(post({ action: 'enable' }));
       expect(refused.status).toBe(409);
       expect(await refused.json()).toMatchObject({ error: { code: 'zoom-setup-already-enabled' } });
@@ -113,7 +154,7 @@ describe('Desktop window zoom setup after quit', () => {
     const { setup, fail } = fixture();
     await setup.fetch(post({ action: 'enable' }));
     fail(new Error('EACCES'));
-    expect(setup.status()).toMatchObject({
+    expect(await setup.status()).toMatchObject({
       last: { action: 'enable', status: 'failed', code: 'zoom-setup-helper-spawn-failed' },
     });
   });
@@ -122,7 +163,7 @@ describe('Desktop window zoom setup after quit', () => {
     const { setup, alive } = fixture();
     await setup.fetch(post({ action: 'enable' }));
     alive.mockReturnValue(false);
-    expect(setup.status()).toEqual({
+    expect(await setup.status()).toEqual({
       supported: true,
       enabled: false,
       last: {
@@ -142,7 +183,10 @@ describe('Desktop window zoom setup after quit', () => {
       platform: 'linux',
       execPath,
     });
-    expect(web.status()).toEqual({ supported: false, code: 'zoom-setup-platform-unsupported' });
+    expect(await web.status()).toEqual({
+      supported: false,
+      code: 'zoom-setup-platform-unsupported',
+    });
     mkdirSync(join(home, 'profiles/web'), { recursive: true });
     const other = createWindowZoomSetup({
       dshHome: home,
@@ -150,7 +194,7 @@ describe('Desktop window zoom setup after quit', () => {
       platform: 'darwin',
       execPath,
     });
-    expect(other.status()).toEqual({ supported: false, code: 'zoom-setup-not-desktop' });
+    expect(await other.status()).toEqual({ supported: false, code: 'zoom-setup-not-desktop' });
     const elsewhere = createWindowZoomSetup({
       dshHome: home,
       profileDir: join(home, 'profiles/desktop'),
@@ -158,7 +202,7 @@ describe('Desktop window zoom setup after quit', () => {
       execPath: '/usr/local/bin/node',
       argv: ['/usr/local/bin/node', '/tmp/dsh.js'],
     });
-    expect(elsewhere.status()).toEqual({
+    expect(await elsewhere.status()).toEqual({
       supported: false,
       code: 'zoom-setup-desktop-app-unresolved',
     });

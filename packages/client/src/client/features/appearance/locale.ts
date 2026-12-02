@@ -84,6 +84,8 @@ export const zh = {
   'zoom.numpadUnavailable': '数字小键盘快捷键暂不可用，可使用此处按钮。',
   'zoom.failed': '未能完成缩放或保存设置，请重试。',
   'zoom.setup.enable': '启用窗口缩放',
+  'zoom.setup.title': '窗口缩放',
+  'zoom.setup.versionRequired': '需要 DeepSeek Harness 桌面版 {versions} 中的任一版本。',
   'zoom.setup.enable.description': '缩放整个窗口。需完全退出应用，完成后自动重新打开。',
   'zoom.setup.disable': '关闭窗口缩放',
   'zoom.setup.disable.description': '卸载 Tobs 前请先关闭。需完全退出应用，完成后自动重新打开。',
@@ -262,6 +264,8 @@ export const en = {
     'Number-pad shortcuts are not available yet. Use these buttons instead.',
   'zoom.failed': 'Could not apply zoom or save the preference. Please retry.',
   'zoom.setup.enable': 'Enable window zoom',
+  'zoom.setup.title': 'Window zoom',
+  'zoom.setup.versionRequired': 'Available on DeepSeek Harness Desktop {versions}.',
   'zoom.setup.enable.description':
     'Zoom the whole window. Quit the app fully; it reopens when done.',
   'zoom.setup.disable': 'Turn off window zoom',

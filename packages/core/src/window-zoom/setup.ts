@@ -1,4 +1,4 @@
-import { spawn as spawnProcess, type SpawnOptions } from 'node:child_process';
+import { execFile, spawn as spawnProcess, type SpawnOptions } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
   existsSync,
@@ -10,11 +10,22 @@ import {
 } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { DESKTOP_ZOOM_THEMES } from './theme-paths.mjs';
+import { promisify } from 'node:util';
+import { desktopZoomVersionCommand } from './desktop-platform.mjs';
+import { DESKTOP_ZOOM_THEMES, desktopZoomThemeForVersion } from './theme-paths.mjs';
 
 export const WINDOW_ZOOM_SETUP_PATH = '/api/botharness/window-zoom-setup';
 const THEME = '@deepseek-ai/dsh-client-ui-theme';
 const PNPM = 'runtime/primary-runtime/dependencies/pnpm/bin/pnpm.mjs';
+const VERSION_UNSUPPORTED = 'desktop-zoom-setup-version-unsupported';
+const execDesktopVersion = promisify(execFile);
+type DesktopPlatform = 'darwin' | 'win32';
+
+async function readDesktopVersion(app: string, platform: DesktopPlatform): Promise<string> {
+  const { command, args } = desktopZoomVersionCommand(app, platform);
+  const { stdout } = await execDesktopVersion(command, args, { windowsHide: true, timeout: 15000 });
+  return stdout.trim();
+}
 
 export type WindowZoomSetupAction = 'enable' | 'disable';
 export interface WindowZoomSetupRequest {
@@ -29,7 +40,7 @@ export interface WindowZoomSetupRequest {
   finishedAt?: string;
 }
 export type WindowZoomSetupStatus =
-  | { supported: false; code: string }
+  | { supported: false; code: string; supportedVersions?: string[] }
   | {
       supported: true;
       enabled: boolean;
@@ -51,6 +62,7 @@ export interface WindowZoomSetupOptions {
   env?: NodeJS.ProcessEnv;
   now?: () => Date;
   alive?: (pid: number) => boolean;
+  readDesktopVersion?: typeof readDesktopVersion;
   spawn?: (
     command: string,
     args: readonly string[],
@@ -112,6 +124,15 @@ export function createWindowZoomSetup(options: WindowZoomSetupOptions) {
   const now = options.now ?? (() => new Date());
   const alive = options.alive ?? defaultAlive;
   const spawn = options.spawn ?? spawnProcess;
+  const readVersion = options.readDesktopVersion ?? readDesktopVersion;
+  let versionProbe: Promise<string> | undefined;
+  const requireEnableVersion = async (app: string, platform: DesktopPlatform) => {
+    versionProbe ??= readVersion(app, platform).catch((error: unknown) => {
+      versionProbe = undefined;
+      throw error;
+    });
+    if (!desktopZoomThemeForVersion(await versionProbe)) refuse(VERSION_UNSUPPORTED);
+  };
   const statePath = join(options.dshHome, 'botharness', 'window-zoom-setup.json');
   const record = (phase: string, detail: Record<string, string | number | boolean>) => {
     try {
@@ -173,17 +194,26 @@ export function createWindowZoomSetup(options: WindowZoomSetupOptions) {
     return {
       desktop,
       desktopApp,
+      platform,
       script,
       enabled: Object.values(DESKTOP_ZOOM_THEMES).some(
         (path) => link === `link:node_modules/${entry}/${path}`,
       ),
     };
   };
-  const status = (): WindowZoomSetupStatus => {
+  const status = async (): Promise<WindowZoomSetupStatus> => {
     let enabled: boolean;
     try {
-      enabled = target().enabled;
+      const desktop = target();
+      enabled = desktop.enabled;
+      if (!enabled) await requireEnableVersion(desktop.desktopApp, desktop.platform);
     } catch (error) {
+      if (error instanceof SetupRefusal && error.code === VERSION_UNSUPPORTED)
+        return {
+          supported: false,
+          code: error.code,
+          supportedVersions: Object.keys(DESKTOP_ZOOM_THEMES).sort(),
+        };
       if (error instanceof SetupRefusal) return { supported: false, code: error.code };
       return { supported: false, code: 'zoom-setup-unavailable' };
     }
@@ -215,9 +245,10 @@ export function createWindowZoomSetup(options: WindowZoomSetupOptions) {
         : {}),
     };
   };
-  const schedule = (action: WindowZoomSetupAction) => {
-    const { desktop, desktopApp, script, enabled } = target();
+  const schedule = async (action: WindowZoomSetupAction) => {
+    const { desktop, desktopApp, script, enabled, platform } = target();
     if (enabled === (action === 'enable')) refuse(`zoom-setup-already-${action}d`);
+    if (action === 'enable') await requireEnableVersion(desktopApp, platform);
     const request: WindowZoomSetupRequest = {
       version: 1,
       id: randomUUID(),
@@ -272,7 +303,7 @@ export function createWindowZoomSetup(options: WindowZoomSetupOptions) {
     schedule,
     cancel,
     async fetch(request: Request): Promise<Response> {
-      if (request.method === 'GET') return Response.json(status());
+      if (request.method === 'GET') return Response.json(await status());
       if (request.method !== 'POST') return refusal('zoom-setup-method-not-allowed', 405);
       let input: unknown;
       try {
@@ -282,8 +313,9 @@ export function createWindowZoomSetup(options: WindowZoomSetupOptions) {
       }
       const action = (input as { action?: unknown } | null)?.action;
       try {
-        if (action === 'enable' || action === 'disable') return Response.json(schedule(action));
-        if (action === 'cancel') return Response.json(cancel());
+        if (action === 'enable' || action === 'disable')
+          return Response.json(await schedule(action));
+        if (action === 'cancel') return Response.json(await cancel());
         return refusal('zoom-setup-invalid-request', 400);
       } catch (error) {
         if (error instanceof SetupRefusal) return refusal(error.code);

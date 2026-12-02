@@ -6,27 +6,27 @@ function refuse(code) {
   throw Object.assign(Error(code), { code });
 }
 
+function powerShellArgs(script) {
+  return [
+    '-NoProfile',
+    '-NonInteractive',
+    '-EncodedCommand',
+    Buffer.from(
+      "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; " +
+        script,
+      'utf16le',
+    ).toString('base64'),
+  ];
+}
+
 export function desktopZoomPowerShell(script, run = execFileSync, options = {}) {
-  return run(
-    'powershell.exe',
-    [
-      '-NoProfile',
-      '-NonInteractive',
-      '-EncodedCommand',
-      Buffer.from(
-        "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; " +
-          script,
-        'utf16le',
-      ).toString('base64'),
-    ],
-    {
-      encoding: 'utf8',
-      timeout: 15000,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      ...options,
-    },
-  );
+  return run('powershell.exe', powerShellArgs(script), {
+    encoding: 'utf8',
+    timeout: 15000,
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    ...options,
+  });
 }
 
 export function desktopZoomWindowsProcesses(run = execFileSync) {
@@ -53,6 +53,24 @@ export function desktopZoomWindowsListener(port, run = execFileSync) {
   );
 }
 
+export function desktopZoomVersionCommand(desktopApp, platform) {
+  if (platform === 'darwin')
+    return {
+      command: '/usr/libexec/PlistBuddy',
+      args: ['-c', 'Print :CFBundleShortVersionString', join(desktopApp, 'Contents/Info.plist')],
+    };
+  const app = realpathSync(desktopApp);
+  const executable = lstatSync(app).isDirectory()
+    ? realpathSync(join(app, 'DeepSeek Harness.exe'))
+    : app;
+  const literal = executable.replaceAll("'", "''");
+  return {
+    command: 'powershell.exe',
+    args: powerShellArgs(`(Get-Item -LiteralPath '${literal}').VersionInfo.FileVersion`),
+    executable,
+  };
+}
+
 export function inspectDesktopZoomApp({
   desktopApp,
   platform = process.platform,
@@ -60,35 +78,14 @@ export function inspectDesktopZoomApp({
   options = {},
 }) {
   const app = realpathSync(desktopApp);
-  let pnpm;
-  let version;
-  let executable;
-  if (platform === 'darwin') {
-    pnpm = join(app, 'Contents/Resources/runtime/primary-runtime/dependencies/pnpm/bin/pnpm.mjs');
-    version = String(
-      run(
-        '/usr/libexec/PlistBuddy',
-        ['-c', 'Print :CFBundleShortVersionString', join(app, 'Contents/Info.plist')],
-        options,
-      ),
-    ).trim();
-  } else if (platform === 'win32') {
-    executable = lstatSync(app).isDirectory()
-      ? realpathSync(join(app, 'DeepSeek Harness.exe'))
-      : app;
-    pnpm = join(
-      dirname(executable),
-      'resources/runtime/primary-runtime/dependencies/pnpm/bin/pnpm.mjs',
-    );
-    const literal = executable.replaceAll("'", "''");
-    version = String(
-      desktopZoomPowerShell(
-        `(Get-Item -LiteralPath '${literal}').VersionInfo.FileVersion`,
-        run,
-        options,
-      ),
-    ).trim();
-  } else refuse('desktop-zoom-setup-platform-unsupported');
+  if (platform !== 'darwin' && platform !== 'win32')
+    refuse('desktop-zoom-setup-platform-unsupported');
+  const { command, args, executable } = desktopZoomVersionCommand(app, platform);
+  const resources = executable
+    ? join(dirname(executable), 'resources')
+    : join(app, 'Contents/Resources');
+  const pnpm = join(resources, 'runtime/primary-runtime/dependencies/pnpm/bin/pnpm.mjs');
+  const version = String(run(command, args, options)).trim();
   if (!lstatSync(pnpm).isFile()) refuse('desktop-zoom-setup-package-manager-unavailable');
   return { app, executable, pnpm, version };
 }
