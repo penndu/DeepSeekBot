@@ -164,10 +164,17 @@ describe('member calls pending across a revocation', { timeout: 60_000 }, () => 
     });
 
     it('refuses Channel media resolved while a revocation commits', async () => {
-      for (const kind of [undefined, 'lowered', 'role-deleted', 'deactivated'] as const) {
+      for (const kind of [
+        undefined,
+        'removed',
+        'lowered',
+        'role-deleted',
+        'deactivated',
+      ] as const) {
         const entered = deferred<void>();
         const release = deferred<void>();
         const f = await revocationFixture({
+          named: kind === 'removed',
           bridge: {
             externalMessaging: {
               async readChannelMedia() {
@@ -208,12 +215,13 @@ describe('member calls pending across a revocation', { timeout: 60_000 }, () => 
     ] as const)('drops an assembled %s result from a lost Channel', async (method, shape) => {
       for (const kind of [
         undefined,
+        'removed',
         'lowered',
         'role-deleted',
         'deactivated',
         'team-off',
       ] as const) {
-        const f = await revocationFixture();
+        const f = await revocationFixture({ named: kind === 'removed' });
         await f.post('before', 'channel-content');
         const invoke = f.gateway.invoke.bind(f.gateway);
         const bob = await f.open('bob', carrier);

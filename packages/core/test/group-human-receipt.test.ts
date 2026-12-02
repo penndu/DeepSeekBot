@@ -135,7 +135,11 @@ describe('local Human Group receipts', () => {
       expect(migrate).not.toHaveBeenCalled();
       expect(after).toEqual({
         ...before,
-        members: before.members.map((member) => ({ ...member, membership_basis: 'invited' })),
+        members: before.members.map((member) => ({
+          ...member,
+          membership_basis: 'invited',
+          removed_at: null,
+        })),
       });
     } finally {
       migrate.mockRestore();

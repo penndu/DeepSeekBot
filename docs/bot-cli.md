@@ -2986,6 +2986,19 @@ deepseekbot --as bob channels add-member <channel-id> alice
 
 Candidate listing returns up to 100 active people outside the Channel, with `humanId`, `displayName` and nullable `username`. Search matches names and usernames. Both commands enforce the calling Human's `addMembers` right, including Channel owner/admin and `channels.manageAll`; refusal is `permission-required` with `details.permission: 'addMembers'`. Invitations grant access immediately for every visibility and survive role revocation. Browse-and-join memberships depend on allowed roles and leave when that access is revoked. See [M14 runtime notes](architecture/team-mode.md#m14-runtime-invitations-and-membership-basis) for upgrade classification.
 
+### Removing a person from a private Channel
+
+```sh
+deepseekbot channels remove-member <channel-id> <human> --preview
+deepseekbot --as alice channels remove-member <channel-id> <human> [--operation-key <stable-key>]
+```
+
+`<human>` is a Human ID or a username. The Channel owner, a Channel admin and a Host Owner who joined the Channel can remove a person. The Channel owner cannot be removed (`owner-protected`), only the Channel owner or a joined Host Owner removes an admin or the Host Owner (`permission-required`), and nobody removes themselves (`channel-self-removal`). `channels.manageAll` gives no right in a private Channel. A public or role Channel returns `channel-not-private`, because membership follows its rule there.
+
+`--preview` returns `{ humanId, bots }` with the person's Bots that leave with them. The removal returns `null`. It ends access, admin rights and Bot membership in one step and writes the Channel notice and an audit record. A Bot that leaves can no longer read or post there; its running turn is not stopped, and its open approvals and questions in that Channel are cancelled. Repeat an uncertain removal with the same key; the same key for another person or Channel returns `operation-key-conflict`. The CLI creates a key when you leave it out.
+
+A removed person stays out when the Channel turns public or role-visible, when their roles change and when they are reactivated. Someone who may remove people invites them again with `channels add-member`; an ordinary member gets `channel-member-removed`. Their Bots do not come back with them.
+
 ### Channel access after a removal
 
 ```sh

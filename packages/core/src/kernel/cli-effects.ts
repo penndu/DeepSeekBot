@@ -786,6 +786,7 @@ function familyEffects(
           ].some((flag) => flag in values)
           ? management
           : read;
+      if (action === 'remove-member') return values.preview ? read : destructiveManagement;
       if (['visibility', 'admins', 'add-member', 'set-public'].includes(action)) return management;
       if (['description'].includes(action)) return write;
       return undefined;

@@ -298,6 +298,14 @@ export function mount(
   );
   publishQuestions(userQuestions);
   ctx.effect(() => () => userQuestions.close(), 'botharness: Channel user questions');
+  ctx.effect(
+    () =>
+      core.team.channelAccess.onBotsRemoved((channelId, bots) => {
+        toolApproval.cancelChannel(channelId, bots);
+        userQuestions.cancelChannel(channelId, bots);
+      }),
+    'botharness: requests of Bots removed with a Human',
+  );
   ctx.inject(['sessionProjections', 'sessionQuery', 'userQuestions'], () => {
     void userQuestions
       .recover(core.humanAttention.openTimedQuestionCards())

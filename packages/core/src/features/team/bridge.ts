@@ -33,6 +33,11 @@ const memberSettingsPatchSchema = z
     return inviteLifetimeMinutes !== undefined || defaultRoleId !== undefined;
   });
 
+const channelHumanSchema = z.object({
+  channelId: z.string().min(1),
+  humanId: z.string().min(1),
+});
+
 export function createTeamBridge(
   human: HumanContext,
   team: TeamService | undefined,
@@ -517,6 +522,23 @@ export function createTeamBridge(
           .object({ channelId: z.string().min(1), humanId: z.string().min(1) })
           .parse(payload);
         return service.channelAccess.addMember(human, channelId, humanId);
+      }),
+    channelHumanRemovalPreview: (payload: unknown) =>
+      call((service) => {
+        const { channelId, humanId } = channelHumanSchema.parse(payload);
+        return service.channelAccess.removalPreview(human, channelId, humanId);
+      }),
+    channelHumanRemove: (payload: unknown) =>
+      call((service) => {
+        const { channelId, humanId, operationKey } = channelHumanSchema
+          .extend({
+            operationKey: z
+              .string()
+              .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/u)
+              .optional(),
+          })
+          .parse(payload);
+        return service.channelAccess.removeMember(human, channelId, humanId, operationKey);
       }),
     channelDescriptionSet: (payload: unknown) =>
       call((service) => {

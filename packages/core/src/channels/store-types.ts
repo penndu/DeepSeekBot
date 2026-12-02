@@ -295,6 +295,11 @@ export interface ChannelStore {
     botSlug: string,
     departureType?: 'left' | 'removed',
   ): { record: ChannelRecord; publish: () => void };
+  removeGroupHumanIn?(
+    database: DatabaseSync,
+    channelId: string,
+    human: { humanId: string; displayName: string },
+  ): () => void;
 
   deleteGroup(channelId: string): void;
   appendMemoryCommits(input: {

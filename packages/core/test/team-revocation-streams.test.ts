@@ -8,6 +8,7 @@ import { CARRIERS, pause, revocationFixture } from './team-revocation-fixtures.j
 afterEach(cleanup);
 
 const REVOCATIONS = [
+  'removed',
   'lowered',
   'role-deleted',
   'deactivated',
@@ -20,7 +21,7 @@ describe('member streams open across a revocation', { timeout: 60_000 }, () => {
   describe.each(CARRIERS)('%s', (carrier) => {
     describe.each(['followRoster', 'followChannel'] as const)('%s', (method) => {
       it.each(REVOCATIONS)('carries nothing after %s and everything to others', async (kind) => {
-        const f = await revocationFixture();
+        const f = await revocationFixture({ named: kind === 'removed' });
         const args = method === 'followChannel' ? { channelId: f.group.id, limit: 5 } : {};
         const [bob, alice] = await Promise.all([f.open('bob', carrier), f.open('alice', carrier)]);
         const lost = await bob.follow(method, args);
@@ -56,7 +57,7 @@ describe('member streams open across a revocation', { timeout: 60_000 }, () => {
         const after = lost.text().slice(before);
         for (const text of [...bodies, 'm-lost-', 'Renamed afterwards', 'shared-before'])
           expect(after).not.toContain(text);
-        if (kind === 'deactivated' || kind === 'suspended' || kind === 'signed-out') {
+        if (['deactivated', 'suspended', 'signed-out'].includes(kind)) {
           const history = kept.text();
           if (method === 'followRoster') expect(history).toContain(bodies.at(-1));
           else {
@@ -65,7 +66,7 @@ describe('member streams open across a revocation', { timeout: 60_000 }, () => {
             expect(positions).toEqual([...positions].sort((a, b) => a - b));
           }
         }
-        if (kind === 'lowered' || kind === 'role-deleted') {
+        if (['removed', 'lowered', 'role-deleted'].includes(kind)) {
           const again = await alice.follow(method, args);
           await vi.waitFor(() => expect(again.text()).not.toBe(''), { timeout: 10_000 });
           await pause(300);
@@ -152,67 +153,72 @@ describe('member streams open across a revocation', { timeout: 60_000 }, () => {
     });
   });
 
-  it.each([undefined, 'lowered', 'role-deleted', 'deactivated', 'suspended', 'team-off'] as const)(
-    'drops an event resolved between polls when access is %s',
-    async (kind) => {
-      const f = await revocationFixture();
-      const http = await memberHttp(f);
-      const login = await f.team.signIn('bob', 'member-password-1', 'ip');
-      const cookie = `botharness-member=${login.token}`;
-      const wire = async (command: unknown) => (await http.wire(cookie, command)).json();
-      const next = { op: 'stream-next', id: 1 };
-      await wire({
-        op: 'stream-open',
-        id: 1,
-        endpoint: 'botharness/followRoster',
-        payload: { args: {} },
-      });
-      const real = globalThis.setTimeout;
-      const timers = vi
-        .spyOn(globalThis, 'setTimeout')
-        .mockImplementation(((run: () => void, ms?: number, ...rest: []) =>
-          real(run, ms === 20_000 ? 300 : ms, ...rest)) as typeof setTimeout);
-      for (;;) if ((await wire(next)).pending) break;
-      timers.mockRestore();
-      await f.post('parked', 'parked-body');
-      await pause(50);
-      const body = JSON.stringify(next);
-      const answer = await new Promise<string>((resolve, reject) => {
-        const pending = request(
-          `${http.origin}${TEAM_PATH}/__share/rpc`,
-          {
-            method: 'POST',
-            headers: {
-              cookie,
-              'content-type': 'application/json',
-              'content-length': body.length,
-            },
+  it.each([
+    undefined,
+    'removed',
+    'lowered',
+    'role-deleted',
+    'deactivated',
+    'suspended',
+    'team-off',
+  ] as const)('drops an event resolved between polls when access is %s', async (kind) => {
+    const f = await revocationFixture({ named: kind === 'removed' });
+    const http = await memberHttp(f);
+    const login = await f.team.signIn('bob', 'member-password-1', 'ip');
+    const cookie = `botharness-member=${login.token}`;
+    const wire = async (command: unknown) => (await http.wire(cookie, command)).json();
+    const next = { op: 'stream-next', id: 1 };
+    await wire({
+      op: 'stream-open',
+      id: 1,
+      endpoint: 'botharness/followRoster',
+      payload: { args: {} },
+    });
+    const real = globalThis.setTimeout;
+    const timers = vi
+      .spyOn(globalThis, 'setTimeout')
+      .mockImplementation(((run: () => void, ms?: number, ...rest: []) =>
+        real(run, ms === 20_000 ? 300 : ms, ...rest)) as typeof setTimeout);
+    for (;;) if ((await wire(next)).pending) break;
+    timers.mockRestore();
+    await f.post('parked', 'parked-body');
+    await pause(50);
+    const body = JSON.stringify(next);
+    const answer = await new Promise<string>((resolve, reject) => {
+      const pending = request(
+        `${http.origin}${TEAM_PATH}/__share/rpc`,
+        {
+          method: 'POST',
+          headers: {
+            cookie,
+            'content-type': 'application/json',
+            'content-length': body.length,
           },
-          (response) => {
-            let text = String(response.statusCode);
-            response.on('data', (data) => (text += String(data)));
-            response.on('end', () => resolve(text));
-          },
-        );
-        pending.on('error', reject);
-        pending.write(body.slice(0, 5));
-        setTimeout(() => {
-          void (async () => {
-            if (kind) await f.revocations[kind]();
-            await pause(50);
-            pending.end(body.slice(5));
-          })().catch(reject);
-        }, 100);
-      });
-      if (!kind) expect(answer).toContain('parked-body');
-      else {
-        for (const text of ['parked', f.group.id, 'ownerbot', 'Sender Marker'])
-          expect(answer).not.toContain(text);
-        const fresh = await http.wire(cookie, next);
-        expect(answer).toBe(String(fresh.status) + (await fresh.text()));
-      }
-    },
-  );
+        },
+        (response) => {
+          let text = String(response.statusCode);
+          response.on('data', (data) => (text += String(data)));
+          response.on('end', () => resolve(text));
+        },
+      );
+      pending.on('error', reject);
+      pending.write(body.slice(0, 5));
+      setTimeout(() => {
+        void (async () => {
+          if (kind) await f.revocations[kind]();
+          await pause(50);
+          pending.end(body.slice(5));
+        })().catch(reject);
+      }, 100);
+    });
+    if (!kind) expect(answer).toContain('parked-body');
+    else {
+      for (const text of ['parked', f.group.id, 'ownerbot', 'Sender Marker'])
+        expect(answer).not.toContain(text);
+      const fresh = await http.wire(cookie, next);
+      expect(answer).toBe(String(fresh.status) + (await fresh.text()));
+    }
+  });
 
   it('drops a resolved event from a deleted Channel and continues with the next one', async () => {
     const f = await revocationFixture();

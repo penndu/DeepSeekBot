@@ -26,7 +26,9 @@ const PASSWORD = 'member-password-1';
 export const pause = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function revocationFixture(options: Parameters<typeof teamFixture>[0] = {}) {
+export async function revocationFixture(
+  options: Parameters<typeof teamFixture>[0] & { named?: boolean } = {},
+) {
   const f = await enabledFixture({ hostLive: true, ...options });
   await f.team.changePassword(f.human, f.initialPassword, PASSWORD);
   const second = await f.team.createMember(owner, 'alice', 'Alice');
@@ -37,10 +39,14 @@ export async function revocationFixture(options: Parameters<typeof teamFixture>[
     f.team.roles.set(owner, humanId, [role.roleId, 'member']);
   f.registry.create({ slug: 'ownerbot', displayName: 'Sender Marker' });
   const group = f.channels.createGroup(owner, { name: 'Circle plans', members: ['ownerbot'] });
-  f.team.channelAccess.visibilitySet(owner, group.id, {
-    kind: 'roles',
-    roleIds: [role.roleId],
-  });
+  if (options.named)
+    for (const { humanId } of [f.human, keeper])
+      f.team.channelAccess.addMember(owner, group.id, humanId);
+  else
+    f.team.channelAccess.visibilitySet(owner, group.id, {
+      kind: 'roles',
+      roleIds: [role.roleId],
+    });
   f.registry.create({ slug: 'bobbot', displayName: 'Bob Bot', ownerHumanId: f.human.humanId });
   f.registry.create({ slug: 'alicebot', displayName: 'Alice Bot', ownerHumanId: keeper.humanId });
   for (const [sessionId, botSlug] of [
@@ -195,6 +201,10 @@ export async function revocationFixture(options: Parameters<typeof teamFixture>[
       f.team.roles.set(owner, keeper.humanId, [spare.roleId]);
       f.team.channelAccess.addMember(owner, group.id, keeper.humanId);
       f.team.roles.delete(owner, role.roleId);
+      await f.team.accessSettled();
+    },
+    async removed() {
+      f.team.channelAccess.removeMember(owner, group.id, f.human.humanId);
       await f.team.accessSettled();
     },
     async deactivated() {

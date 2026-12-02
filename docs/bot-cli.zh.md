@@ -2867,6 +2867,19 @@ deepseekbot --as bob channels add-member <channel-id> alice
 
 候选查询最多返回 100 位活跃且未加入该 Channel 的人，包含 `humanId`、`displayName` 和可为空的 `username`，可按显示名或用户名搜索。两个命令都检查调用 Human 的 `addMembers` 权限，包括 Channel owner/admin 和 `channels.manageAll`；缺权返回 `permission-required`，带 `details.permission: 'addMembers'`。姓名邀请对所有可见性立即授予访问，撤销角色后仍保留；浏览后加入的角色成员在角色访问撤销时退出。升级分类见 [M14 运行时说明](architecture/team-mode.zh.md#m14-运行时邀请与成员访问依据)。
 
+### 将人移出私有 Channel
+
+```sh
+deepseekbot channels remove-member <channel-id> <human> --preview
+deepseekbot --as alice channels remove-member <channel-id> <human> [--operation-key <stable-key>]
+```
+
+`<human>` 为 Human ID 或用户名。Channel owner、Channel admin 和已加入该 Channel 的 Host Owner 可以移出成员。不能移出 Channel owner（`owner-protected`）；只有 Channel owner 或已加入的 Host Owner 可以移出 admin 或 Host Owner（`permission-required`）；不能移出自己（`channel-self-removal`）。`channels.manageAll` 在私有 Channel 中不带来此权限。公开或角色 Channel 返回 `channel-not-private`，因为其成员由规则决定。
+
+`--preview` 返回 `{ humanId, bots }`，列出会随之离开的 Bot。移出返回 `null`，一步结束访问、admin 身份和 Bot 成员身份，并写入 Channel 通知和审计记录。离开的 Bot 不能再读取或发言；正在运行的轮次不会被停止，它在该 Channel 中未完成的审批和提问会取消。结果不确定时用同一 key 重试；同一 key 用于其他人或 Channel 返回 `operation-key-conflict`。不传时 CLI 会生成 key。
+
+Channel 改为公开或角色可见、角色变化或重新启用成员，都不会恢复被移出的人。有移出权限的人可用 `channels add-member` 再次邀请；普通成员会收到 `channel-member-removed`。其 Bot 不会随之恢复。
+
 ### 移除后的 Channel 访问状态
 
 ```sh

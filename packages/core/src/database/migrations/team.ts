@@ -439,6 +439,25 @@ export const CHANNEL_HUMAN_ADD_RECEIPTS_MIGRATION: SchemaMigration = {
   },
 };
 
+export const CHANNEL_HUMAN_REMOVAL_RECEIPTS_MIGRATION: SchemaMigration = {
+  id: 'channel-human-removal-receipts',
+  module: 'team',
+  description: 'Replay a Human removal without ending access granted afterwards',
+  migrate(database) {
+    database.exec(`
+      CREATE TABLE team_channel_removal_receipts (
+        actor_human_id TEXT NOT NULL REFERENCES humans(human_id) ON DELETE CASCADE,
+        operation_key TEXT NOT NULL,
+        channel_id TEXT NOT NULL REFERENCES channel_records(channel_id) ON DELETE CASCADE,
+        target_human_id TEXT NOT NULL REFERENCES humans(human_id) ON DELETE CASCADE,
+        PRIMARY KEY (actor_human_id, operation_key)
+      ) STRICT;
+      CREATE INDEX team_channel_removal_receipts_channel_id ON team_channel_removal_receipts(channel_id);
+      CREATE INDEX team_channel_removal_receipts_target_human_id ON team_channel_removal_receipts(target_human_id);
+    `);
+  },
+};
+
 export const ROLE_DENIED_PERMISSIONS_MIGRATION: SchemaMigration = {
   id: 'role-denied-permissions',
   module: 'team',

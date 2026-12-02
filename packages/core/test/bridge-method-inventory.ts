@@ -55,6 +55,8 @@ export const bridgeMethodInventory = [
   'channelAdminsSet',
   'channelPolicySet',
   'channelHumanAdd',
+  'channelHumanRemovalPreview',
+  'channelHumanRemove',
   'channelMemberCandidates',
   'channelDescriptionSet',
   'teamDirectory',
