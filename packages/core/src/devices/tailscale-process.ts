@@ -22,6 +22,13 @@ interface Lifetime {
 const lifetimes = new WeakMap<ChildProcess, Lifetime>();
 const active = new Set<() => void>();
 
+let warned = false;
+function warnOnce(error: unknown): void {
+  if (warned) return;
+  warned = true;
+  process.emitWarning(`Tailscale command cleanup failed: ${String(error)}`, 'TailscaleCleanup');
+}
+
 function killOnExit(): void {
   for (const kill of active) kill();
 }
@@ -44,7 +51,13 @@ function track(child: ChildProcess, group: boolean): Lifetime {
     try {
       return process.kill(-child.pid, signal);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === 'ESRCH') return false;
+      if (code === 'EPERM') {
+        if (signal === 0 || child.exitCode !== null || child.signalCode !== null) return false;
+        return child.kill(signal);
+      }
+      warnOnce(error);
       return false;
     }
   };
