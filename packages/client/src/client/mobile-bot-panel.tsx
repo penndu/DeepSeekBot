@@ -18,10 +18,10 @@ const styles = stylex.create({
   inline: { display: 'contents' },
   narrow: {
     position: 'fixed',
-    top: 'var(--bh-mobile-top, 0px)',
+    top: `calc(var(--bh-mobile-top, 0px) + ${viewportInsets.frameTop})`,
     right: 0,
     left: 0,
-    height: 'var(--bh-mobile-height, 100dvh)',
+    height: `calc(var(--bh-mobile-height, 100dvh) - ${viewportInsets.frameTop})`,
     zIndex: 10,
     display: 'flex',
     flexDirection: 'column',
