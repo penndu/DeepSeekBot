@@ -1,0 +1,109 @@
+diff --git a/lib/client.js b/lib/client.js
+index 01c9531627..c041901669 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -337,14 +337,15 @@ window.__ModuleLoader__.load({
+ 		//#endregion
+ 		//#region lib/types/client/present-open.js
+ 		/** Shared native-open status for delivery cards, the changed-files card, and closing-message file mentions. */
+-		/** One browser plugin's file-open requests, cancelled when that plugin is disposed. */
++		const NATIVE_OPEN_TIMEOUT_MS = 4000;
++		/** One browser plugin's native requests, bound to the current Host connection. */
+ 		var PresentedOpenController = class {
+ 			/** File action URLs key the state across Sessions, turns, and both clickable surfaces. */
+ 			state = (0, _deepseek_ai_dsh_client_store.createSnapshotStore)({});
+ 			/** Native destination metadata, or a retryable read failure. */
+ 			host = (0, _deepseek_ai_dsh_client_store.createSnapshotStore)(null);
+ 			loading;
+-			metadata = new AbortController();
++			generation = new AbortController();
+ 			lifetime = new AbortController();
+ 			pending = /* @__PURE__ */ new Set();
+ 			/**
+@@ -377,10 +378,11 @@ window.__ModuleLoader__.load({
+ 			async openUrl(url, action, application) {
+ 				const phase = this.state.getSnapshot()[url];
+ 				if (this.lifetime.signal.aborted || phase === "opening" || phase === "revealing") return { kind: "skipped" };
++				const generation = this.generation.signal;
+ 				this.state.update((state) => {
+ 					state[url] = action === "open" ? "opening" : "revealing";
+ 				});
+-				const task = this.request(url, action, application);
++				const task = this.request(url, action, application, generation);
+ 				this.pending.add(task);
+ 				try {
+ 					return await task;
+@@ -396,7 +398,7 @@ window.__ModuleLoader__.load({
+ 				if (this.lifetime.signal.aborted) return;
+ 				if (this.loading !== void 0) return this.loading;
+ 				this.host.set(null);
+-				const task = this.readHost(AbortSignal.any([this.lifetime.signal, this.metadata.signal]));
++				const task = this.readHost(AbortSignal.any([this.lifetime.signal, this.generation.signal]));
+ 				this.loading = task;
+ 				this.pending.add(task);
+ 				try {
+@@ -406,12 +408,19 @@ window.__ModuleLoader__.load({
+ 					this.pending.delete(task);
+ 				}
+ 			}
+-			/** Invalidate desktop metadata on connection replacement; mounted cards request the new Host. */
++			/** Release native actions and invalidate desktop metadata on connection replacement. */
+ 			resetHost() {
+ 				const wasLoading = this.loading !== void 0;
+-				this.metadata.abort();
+-				this.metadata = new AbortController();
++				const previous = this.generation;
++				this.generation = new AbortController();
+ 				this.loading = void 0;
++				previous.abort();
++				this.state.update((state) => {
++					for (const [url, phase] of Object.entries(state)) {
++						if (phase === "opening") state[url] = "error";
++						if (phase === "revealing") state[url] = "revealError";
++					}
++				});
+ 				this.host.set(null);
+ 				if (wasLoading) this.loadHost();
+ 			}
+@@ -433,24 +442,35 @@ window.__ModuleLoader__.load({
+ 				this.lifetime.abort();
+ 				await Promise.all(this.pending);
+ 			}
+-			async request(url, action, application) {
++			async request(url, action, application, generation) {
++				if (generation.aborted || this.lifetime.signal.aborted) return { kind: "skipped" };
+ 				const failure = action === "open" ? "error" : "revealError";
++				const deadline = new AbortController();
++				const interruption = AbortSignal.any([generation, deadline.signal]);
++				const signal = AbortSignal.any([interruption, this.lifetime.signal]);
++				const timeout = setTimeout(() => { deadline.abort(); }, NATIVE_OPEN_TIMEOUT_MS);
++				const cancelled = Promise.withResolvers();
++				const cancel = () => { cancelled.reject(interruption.reason); };
++				interruption.addEventListener("abort", cancel, { once: true });
+ 				let phase;
+ 				try {
+ 					const target = action === "reveal" ? `${url}&action=reveal` : application === void 0 ? url : `${url}&application=${encodeURIComponent(application)}`;
+-					const response = await fetch(target, {
++					const response = await Promise.race([cancelled.promise, fetch(target, {
+ 						method: "POST",
+-						signal: this.lifetime.signal
+-					});
++						signal
++					})]);
+ 					if (!response.ok) phase = response.status === 422 ? "nativeUnavailable" : failure;
+ 				} catch {
+ 					phase = failure;
++				} finally {
++					clearTimeout(timeout);
++					interruption.removeEventListener("abort", cancel);
+ 				}
+-				if (!this.lifetime.signal.aborted) this.state.update((state) => {
++				if (generation.aborted || this.lifetime.signal.aborted) return { kind: "skipped" };
++				this.state.update((state) => {
+ 					if (phase === void 0) Reflect.deleteProperty(state, url);
+ 					else state[url] = phase;
+ 				});
+-				if (this.lifetime.signal.aborted) return { kind: "skipped" };
+ 				if (phase === void 0) return { kind: action === "open" ? "opened" : "revealed" };
+ 				return {
+ 					kind: "failed",
