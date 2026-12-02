@@ -272,6 +272,7 @@ export const SETTINGS_DESCRIPTIONS: Partial<Record<BotHarnessKey, BotHarnessKey>
   'team.insecureHttp.title': 'team.insecureHttp.description',
   'zoom.current': 'zoom.current.description',
   'zoom.default': 'zoom.default.description',
+  'zoom.setup.title': 'zoom.setup.versionRequired',
   'zoom.setup.enable': 'zoom.setup.enable.description',
   'zoom.setup.disable': 'zoom.setup.disable.description',
   'wallpaper.title': 'wallpaper.local',
