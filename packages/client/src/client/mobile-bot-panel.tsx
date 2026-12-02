@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
 import { BotPanel } from './bot-main.js';
+import { EnvironmentJoinDialog } from './environment-panel.js';
 import { BotModeSidebar, type BotModeSidebarProps } from './bot-mode-sidebar.js';
 import { Dialog } from './ds/dialog.js';
 import { dimension } from './ds/dimensions.stylex.js';
@@ -154,6 +155,7 @@ export function MobileBotPanel(props: MobileBotPanelProps): ReactElement {
           }
         />
       </div>
+      <EnvironmentJoinDialog t={props.t} />
       {compact && (
         <Dialog
           open={drawerSource !== undefined}

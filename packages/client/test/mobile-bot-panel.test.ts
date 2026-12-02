@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BridgeActions } from '../src/client/actions.js';
 import { BotModePrefs } from '../src/client/bot-mode-prefs.js';
 import { createChannelSidebarRegistry } from '../src/client/channel-sidebar.js';
+import { useChannelDockViewport } from '../src/client/dock-viewport.js';
+import { EnvironmentAddAction } from '../src/client/environment-panel.js';
 
 import {
   CompactNavigationHeader,
@@ -21,7 +23,7 @@ import {
 } from '../src/client/conversation-draft.js';
 import { ComposerDraftStore } from '../src/client/composer-draft-store.js';
 import { store } from '../src/client/store.js';
-import { buttonNamed } from './primitive-mocks.js';
+import { buttonNamed, dialog, fieldNamed, typeInto } from './primitive-mocks.js';
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () =>
   (await import('./primitive-mocks.js')).shellPrimitives(),
@@ -34,8 +36,9 @@ vi.mock('../src/client/bot-main.js', () => ({
   }: {
     openCompactSidebar?: () => void;
     t: BotHarnessTranslate;
-  }) =>
-    createElement(
+  }) => {
+    const docked = useChannelDockViewport();
+    return createElement(
       'div',
       null,
       openCompactSidebar &&
@@ -45,7 +48,9 @@ vi.mock('../src/client/bot-main.js', () => ({
           t,
         }),
       createElement('input', { 'aria-label': 'Message Tob' }),
-    ),
+      docked && createElement(EnvironmentAddAction, { t }),
+    );
+  },
 }));
 
 vi.mock('../src/client/bot-mode-sidebar.js', () => ({
@@ -85,7 +90,8 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('matchMedia', (query: string) => ({
     get matches() {
-      return width >= Number(query.match(/\d+/)?.[0]);
+      const boundary = Number(query.match(/\d+/)?.[0]);
+      return query.startsWith('(max-width:') ? width <= boundary : width >= boundary;
     },
     addEventListener: (_event: string, listener: () => void) => listeners.add(listener),
     removeEventListener: (_event: string, listener: () => void) => listeners.delete(listener),
@@ -174,6 +180,34 @@ it('keeps the same conversation mounted across the compact, medium and expanded 
   expect(composer.value).toBe('Draft');
   resize(400);
   expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it('keeps the Add remote draft and footer across docked and compact layouts', async () => {
+  resize(1050);
+  renderPanel();
+  await act(async () => buttonNamed(t('remoteHosts.add'), container).click());
+  const address = 'https://remote.example.invalid/synthetic-environment';
+  const input = fieldNamed(t('remoteHosts.add.link'), dialog());
+  await typeInto(input, address);
+
+  for (const width of [582, 1050, 582]) {
+    resize(width);
+    expect(
+      container.querySelector('[data-bot-window-class]')?.getAttribute('data-bot-window-class'),
+    ).toBe(width === 582 ? 'compact' : 'expanded');
+    const join = dialog();
+    expect(fieldNamed(t('remoteHosts.add.link'), join)).toBe(input);
+    expect(input.value).toBe(address);
+    expect(buttonNamed(t('remoteHosts.add.submit'), join).disabled).toBe(false);
+    expect(buttonNamed(t('common.cancel'), join).disabled).toBe(false);
+  }
+
+  await act(async () => buttonNamed(t('common.cancel'), dialog()).click());
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  resize(1050);
+  await act(async () => buttonNamed(t('remoteHosts.add'), container).click());
+  expect(fieldNamed(t('remoteHosts.add.link'), dialog()).value).toBe('');
+  await act(async () => buttonNamed(t('common.cancel'), dialog()).click());
 });
 
 it('keeps the compact conversation actions named and operable', () => {

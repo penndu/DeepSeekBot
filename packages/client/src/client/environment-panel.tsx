@@ -411,24 +411,24 @@ function getEnvironmentJoinOpen(): boolean {
 }
 
 export function EnvironmentAddAction({ t }: { t: BotHarnessTranslate }): ReactElement | null {
+  if (memberPage()) return null;
+  return (
+    <Tooltip label={t('remoteHosts.add')} side="bottom">
+      <IconButton aria-label={t('remoteHosts.add')} onClick={() => setEnvironmentJoinOpen(true)}>
+        <ChannelSidebarIcon name="plus" />
+      </IconButton>
+    </Tooltip>
+  );
+}
+
+export function EnvironmentJoinDialog({ t }: { t: BotHarnessTranslate }): ReactElement | null {
   const adding = useSyncExternalStore(
     subscribeEnvironmentJoin,
     getEnvironmentJoinOpen,
     getEnvironmentJoinOpen,
   );
-  if (memberPage()) return null;
-  return (
-    <>
-      <Tooltip label={t('remoteHosts.add')} side="bottom">
-        <IconButton aria-label={t('remoteHosts.add')} onClick={() => setEnvironmentJoinOpen(true)}>
-          <ChannelSidebarIcon name="plus" />
-        </IconButton>
-      </Tooltip>
-      {adding ? (
-        <ConnectionsDialog joinComputer t={t} onClose={() => setEnvironmentJoinOpen(false)} />
-      ) : null}
-    </>
-  );
+  if (!adding || memberPage()) return null;
+  return <ConnectionsDialog joinComputer t={t} onClose={() => setEnvironmentJoinOpen(false)} />;
 }
 
 interface MemberActions {

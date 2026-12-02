@@ -103,6 +103,8 @@ Enter Bot mode, then Environments. Use the header's Add remote plus icon; the li
 
 ## Driving it with verify-app
 
+For #6083, start at 1050 × 623 CSS px and open Environments → Add remote. Type a synthetic HTTPS address under `.invalid`. Resize the same page to 582 × 603 and back. Check the exact input value and confirm Cancel and Continue are hit-testable at each width. Cancel in compact mode, then widen and reopen Add remote to check for an empty field. Capture both widths in light and dark.
+
 Launch two independently named instances with `node scripts/verify-app.mjs launch --name <name>`. Run `doctor` for each. Open both local login URLs. Pair from Host A's browser using the link created on Host B. Verify the new tab, All rows, remote conversation header and canonical device record on Host B. Capture tabs and the Add remote dialog in English and Chinese, light and dark. For the rename baseline, run the pre-change Client with the same browser storage, upgrade, and verify the pairing and selected Host remain without another offer.
 
 Read the browser console and run `node scripts/verify-app.mjs observe --name <name>` after startup and relevant actions. For a reply test select `deepseek-v4-pro`, send a uniquely marked message and compare the visible response to Host B's canonical timeline. Inspect the remote timeline in reverse DOM order: newest is first.
