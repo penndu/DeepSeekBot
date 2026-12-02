@@ -19,6 +19,9 @@ export const CONNECTION_COMMANDS = [
   },
 ] as const;
 
+export const APPROVE_DEVICE_NEXT_STEP =
+  'On the Remote Host, run `deepseekbot relationships list` and find the incoming pending relationship from this Host. Its peer.publicKey must equal this Host’s `connect-status` encryption publicKey, whose fingerprint is deviceFingerprint. Then run `deepseekbot relationships approve <id> <peer-public-key> --confirm` there. `device-requests` stays empty for this pairing.';
+
 export async function runConnectionCommand(
   command: string,
   rest: string[],
@@ -200,5 +203,8 @@ export async function runConnectionCommand(
           },
         },
   );
-  return JSON.parse(new TextDecoder().decode(result.bytes)) as unknown;
+  const reply = JSON.parse(new TextDecoder().decode(result.bytes)) as unknown;
+  return reply && typeof reply === 'object' && 'state' in reply && reply.state === 'approve-device'
+    ? { ...reply, nextStep: APPROVE_DEVICE_NEXT_STEP }
+    : reply;
 }
