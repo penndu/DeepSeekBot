@@ -2819,9 +2819,9 @@
     },
     {
       "path": "scripts/e2e-desktop-zoom-windows.mjs",
-      "sha256": "29019f44609fc637ef29fc5fc60a193a0f532bc32020e6dbc0bc928f94105e93",
+      "sha256": "0dee11084b2d9f4d2910cdb0329fa83fc8a784cb3e8b2213fb143662f61981ef",
       "category": "mapped",
-      "reason": "Release labels are recorded as evidence rather than launch/cleanup gates; platform, ownership and actual protocol checks remain. Audited explicit same-root Windows native lifecycle: exact executable/user-data/PID and loopback listener checks, immutable package checks, closed-app setup and fresh per-boot metadata. Readiness does not qualify keyboard, guests, DPI or Human QA. L-4 makes direct-argv process options explicit.",
+      "reason": "Release labels are recorded as evidence rather than launch/cleanup gates; platform, ownership and actual protocol checks remain. Audited explicit same-root Windows native lifecycle: exact executable/user-data/PID and loopback listener checks, immutable package checks, closed-app setup and fresh per-boot metadata. Readiness does not qualify keyboard, guests, DPI or Human QA. The platform utility moved in #6094 with the launcher classification and behavior intact.",
       "task": 2713,
       "behaviors": ["desktop.window-zoom"]
     },
