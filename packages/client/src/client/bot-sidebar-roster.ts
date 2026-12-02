@@ -189,8 +189,9 @@ export function sidebarRoster({
       ...(bot === undefined ? {} : { bot, activity: personaBotActivity(state, bot) }),
     };
   });
-  const visibleCount =
-    pinnedChannels.length + flatBlocks.reduce((total, block) => total + block.channels.length, 0);
+  const visibleCount = showSource
+    ? environmentChannels.length
+    : pinnedChannels.length + flatBlocks.reduce((total, block) => total + block.channels.length, 0);
   const selectedBot =
     !remoteOpen && state.selection?.kind === 'bot' ? state.selection.slug : undefined;
   const selectedChannel =

@@ -97,7 +97,7 @@ it('retains private admission accepted before the link expires during recovery',
   }
 });
 
-it('opens the already-enrolled Host and shows a failed confirmation inside its dialog', async () => {
+it('selects the paired Environment from Open Channels and keeps disconnect failures in their dialog', async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const item = {
     id: 'r'.repeat(32),
@@ -125,6 +125,7 @@ it('opens the already-enrolled Host and shows a failed confirmation inside its d
       root.render(<RelationshipSettings t={zhTranslate} onPrepareRoute={vi.fn()} />),
     );
     await act(async () => button(zhTranslate('relationships.open')).click());
+    expect(source.select).toHaveBeenCalledTimes(1);
     expect(source.select).toHaveBeenCalledWith('peer');
     expect(source.enrollRelationship).not.toHaveBeenCalled();
     await act(async () => button(zhTranslate('relationships.disconnect')).click());
