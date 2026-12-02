@@ -400,6 +400,7 @@ describe('Activity feed', () => {
     ['mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL', t.approvalPreview('connector_request')],
     ['connector_request', t.approvalPreview('connector_request')],
     ['google_gmail_send', t.approvalPreview('google_gmail_send')],
+    ['im_connect', t.approvalPreview('im_connect')],
     ['browser_open', t.scene.open.here],
   ])(
     'names a %s approval with the card’s words, not the Host’s stored line',

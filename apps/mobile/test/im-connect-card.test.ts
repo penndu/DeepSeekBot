@@ -50,6 +50,8 @@ afterEach(() => {
   root = undefined;
 });
 
+type Status = 'pending' | 'decided' | 'expired';
+
 const listing = (choices: WireImConnectAccount[], reuseUnavailable = false): ImConnectAccounts => ({
   kind: 'accounts',
   platform: 'discord',
@@ -64,12 +66,12 @@ async function render({
   accounts = vi.fn(async () => listing([])),
   use = vi.fn(async (): Promise<DecisionResult> => 'accepted'),
   reconnect = vi.fn(async () => listing([])),
-  status = 'pending' as 'pending' | 'decided',
+  status = 'pending' as Status,
 }: {
   accounts?: ImConnectPort['accounts'];
   use?: ImConnectPort['use'];
   reconnect?: ImConnectPort['reconnect'];
-  status?: 'pending' | 'decided';
+  status?: Status;
 } = {}) {
   const content = approvalContent({
     role: 'orchestrator',
@@ -81,14 +83,15 @@ async function render({
   if (content === undefined) throw new Error('Missing fixture request');
   const decide = vi.fn(async (): Promise<DecisionResult> => 'accepted');
   const imConnect = { accounts, use, reconnect };
+  const host = { status };
   const port = {
     load: vi.fn(async () => ({
       channelId: 'dm-qa',
       messageId: 'card',
       botSlug: 'qa',
       ...content,
-      status,
-      ...(status === 'decided' ? { outcome: 'allowed-once' as const } : {}),
+      status: host.status,
+      ...(host.status === 'decided' ? { outcome: 'allowed-once' as const } : {}),
     })),
     decide,
     imConnect,
@@ -107,7 +110,7 @@ async function render({
       }),
     ),
   );
-  return { view: container, decide, imConnect, preset, port };
+  return { view: container, decide, imConnect, preset, port, host };
 }
 
 const part = (view: HTMLElement, id: string) => view.querySelector(`[data-testid="${id}"]`);
@@ -145,6 +148,49 @@ describe('chat platform card on the phone', () => {
     await press(view, 'approval-deny');
     expect(decide).toHaveBeenCalledExactlyOnceWith('rejected');
     expect(imConnect.use).not.toHaveBeenCalled();
+  });
+
+  it('ends with the words of the action, not a generic denial', async () => {
+    const { view } = await render();
+    await press(view, 'approval-deny');
+    expect(part(view, 'approval-result')?.textContent).toBe('Discord · Not connected');
+    act(() => interfacePreferences.setLanguage('zh'));
+    expect(part(view, 'approval-result')?.textContent).toBe('Discord · 未接入');
+  });
+
+  it('ends as connected once an account is used', async () => {
+    const { view } = await render({
+      accounts: vi.fn(async () => listing([account('a', { state: 'bound-here' })])),
+    });
+    await press(view, 'im-connect-start');
+    expect(part(view, 'approval-result')?.textContent).toBe('Discord · Connected');
+  });
+
+  it('ends the card when the Host no longer has the request pending', async () => {
+    const accounts = vi.fn(async () => listing([]));
+    const { view, host } = await render({ accounts });
+    await press(view, 'im-connect-start');
+    expect(part(view, 'im-connect-start')?.textContent).toBe('Check again');
+    host.status = 'expired';
+    accounts.mockRejectedValueOnce(new Error('A pending IM setup request is required'));
+    await press(view, 'im-connect-start');
+    expect(part(view, 'im-connect-start')).toBeNull();
+    expect(part(view, 'approval-deny')).toBeNull();
+    expect(view.textContent).not.toContain('Couldn’t read the accounts on this Host.');
+    expect(part(view, 'approval-result')?.textContent).toBe('Discord · Expired');
+  });
+
+  it('ends the card when the Host refuses an account for a request that is gone', async () => {
+    const { view, host } = await render({
+      accounts: vi.fn(async () => listing([account('a', { state: 'bound-here' })])),
+      use: vi.fn(async (): Promise<DecisionResult> => {
+        host.status = 'expired';
+        throw new Error('identity-stale');
+      }),
+    });
+    await press(view, 'im-connect-start');
+    expect(part(view, 'im-connect-start')).toBeNull();
+    expect(part(view, 'approval-result')?.textContent).toBe('Discord · Expired');
   });
 
   it('uses the only account already bound to the Bot and settles the card', async () => {

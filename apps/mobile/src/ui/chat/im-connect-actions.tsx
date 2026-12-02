@@ -29,6 +29,7 @@ export function ImConnectActions({
   decision,
   connect,
   reject,
+  ended,
   fail,
 }: {
   platform: ImConnectPlatform;
@@ -36,6 +37,7 @@ export function ImConnectActions({
   decision: ApprovalChoice | undefined;
   connect(id: string, confirmMove?: true): Promise<boolean>;
   reject(): void;
+  ended(): Promise<boolean>;
   fail(text: string | undefined): void;
 }) {
   const t = useStrings();
@@ -54,7 +56,8 @@ export function ImConnectActions({
     try {
       await work(port);
     } catch {
-      fail(failure());
+      const message = failure();
+      if (!(await ended())) fail(message);
     } finally {
       working.current = false;
       setLoading(false);

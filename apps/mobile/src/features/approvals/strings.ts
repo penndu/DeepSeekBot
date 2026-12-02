@@ -120,6 +120,7 @@ export const en = {
   runTool: (tool: string) => (toolGroup(tool) === 'shell' ? 'Run this command' : `Use ${tool}`),
   approvalPreview: (tool: string) => {
     const app = connectorPreviewSubject(tool);
+    if (tool === 'im_connect') return 'Asks to connect a chat platform';
     if (app === undefined) return `Requests approval to run ${tool}`;
     return app === '' ? 'Asks to use an app' : `Asks to use your ${app}`;
   },
@@ -214,6 +215,7 @@ export const en = {
       `Once connected, ${bot ?? 'this Bot'} can receive and answer messages in ${platform}.`,
     connect: (platform: string) => `Connect ${platform}`,
     notNow: 'Not now',
+    outcome: { connected: 'Connected', declined: 'Not connected' },
     pick: (platform: string) => `Choose a ${platform} account`,
     useAccount: (account: string) => `Use ${account}`,
     moveAccount: (account: string, bot: string) => `Move ${account} from ${bot}`,
@@ -478,6 +480,7 @@ export const zh: typeof en = {
   runTool: (tool: string) => (toolGroup(tool) === 'shell' ? '运行这条命令' : `使用 ${tool}`),
   approvalPreview: (tool: string) => {
     const app = connectorPreviewSubject(tool);
+    if (tool === 'im_connect') return '请求接入聊天平台';
     if (app === undefined) return `请求批准执行 ${tool}`;
     return app === '' ? '请求使用一个应用' : `请求使用你的 ${app}`;
   },
@@ -572,6 +575,7 @@ export const zh: typeof en = {
       `接入后，${bot ?? '这个 Bot'} 可以在 ${platform} 收消息和回复。`,
     connect: (platform: string) => `连接 ${platform}`,
     notNow: '暂不接入',
+    outcome: { connected: '已接入', declined: '未接入' },
     pick: (platform: string) => `选择 ${platform} 账号`,
     useAccount: (account: string) => `使用 ${account}`,
     moveAccount: (account: string, bot: string) => `从 ${bot} 换绑 ${account}`,
