@@ -24,6 +24,7 @@ import { ModelPickerSheet } from './model-picker-sheet';
 import { engineEffortName } from '@botharness/host-protocol/subscription-engine';
 import { sessionModelKey, sessionModelLabel } from './session-model-label';
 import { filterAccessibleName } from './session-model-filter-strip';
+import { useHeldProgress } from './use-held-progress';
 import {
   catalogDefaultRoute,
   filterSessionModelSections,
@@ -83,7 +84,8 @@ export function useSessionModelControl({
     (sessionId !== undefined && saved.data === undefined && saved.isError) ||
     (catalog === undefined && catalogResult.isError);
   const ready = state !== undefined && catalog !== undefined;
-  const refreshing = catalogResult.isFetching;
+  const [refreshHeld, holdRefresh] = useHeldProgress();
+  const refreshing = catalogResult.isFetching || refreshHeld;
   const stateKey = JSON.stringify(stateOptions.queryKey);
 
   useLayoutEffect(() => {
@@ -102,6 +104,12 @@ export function useSessionModelControl({
   function retry() {
     setRefused(undefined);
     void modelCatalogCache.refresh(host, hostId).catch(() => {});
+    reloadState();
+  }
+
+  function refresh() {
+    setRefused(undefined);
+    holdRefresh(modelCatalogCache.refresh(host, hostId));
     reloadState();
   }
 
@@ -151,7 +159,7 @@ export function useSessionModelControl({
     refused,
     engineNote,
     retry,
-    refresh: retry,
+    refresh,
     refreshing,
     show,
     close,
