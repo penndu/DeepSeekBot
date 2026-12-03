@@ -80,6 +80,21 @@ export function sourceDraft(
   };
 }
 
+export function submittedDraft(
+  record: Extract<CreationRecord, { kind: 'submitted' }>,
+): BotCreationDraft {
+  const { hostId, input, source } = record.operation;
+  return {
+    hostId,
+    displayName: input.displayName,
+    persona: input.persona ?? '',
+    description: input.description ?? '',
+    tags: input.roles?.join(', ') ?? '',
+    ...(record.avatar ? { avatar: record.avatar } : {}),
+    ...(source ? { source: sourceDraft(source) } : {}),
+  };
+}
+
 function draftSource(value: unknown): GitImportDraft | ZipImportDraft {
   if (object(value) && value.kind === 'zip') {
     const source: ZipImportDraft = {

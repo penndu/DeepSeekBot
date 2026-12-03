@@ -20,6 +20,7 @@ const fixture = vi.hoisted(() => ({
   appState: 'active',
   appStateChanged: undefined as undefined | ((value: string) => void),
   opened: undefined as unknown,
+  switching: Promise.resolve(true),
   screen: vi.fn(),
   back: vi.fn(),
   push: vi.fn(),
@@ -48,6 +49,7 @@ let createError: string | undefined;
 let gate: Promise<void>;
 let applied: unknown[];
 let avatarFailure: boolean;
+let lookupError: string | undefined;
 
 vi.mock('react-native', async () => ({
   ...(await import('./react-native-shim')),
@@ -127,7 +129,7 @@ vi.mock('../src/host/host-session', () => ({
             : 'offline',
       };
     }),
-  hostSession: { getState: () => ({ hosts }), switchTo: async () => true },
+  hostSession: { getState: () => ({ hosts }), switchTo: () => fixture.switching },
 }));
 vi.mock('../src/host/native-conversation-filter', () => ({
   conversationFilter: { ready: Promise.resolve(), set: () => {} },
@@ -193,85 +195,9 @@ function Button({
 }
 vi.mock('../src/ui/primitives/creation-button', () => ({ Button }));
 vi.mock('../src/ui/primitives/button', () => ({ Button }));
-vi.mock('../src/ui/primitives/environment-list', () => ({
-  EnvironmentList: ({
-    value,
-    options,
-    onChange,
-  }: {
-    value: string;
-    options: { value: string; label: string; detail: string; disabled: boolean }[];
-    onChange(value: string): void;
-  }) =>
-    createElement(
-      'ul',
-      null,
-      options.map((option) =>
-        createElement(
-          'button',
-          {
-            key: option.value,
-            'data-testid': `create-bot-host-${option.value}`,
-            'aria-pressed': option.value === value,
-            disabled: option.disabled,
-            onClick: () => onChange(option.value),
-          },
-          `${option.label} ${option.detail}`,
-        ),
-      ),
-    ),
-}));
-vi.mock('../src/ui/primitives/step-bar', () => ({
-  StepBar: ({
-    primary,
-    back,
-    step,
-    note,
-    error,
-  }: {
-    primary: { label: string; testID: string; onPress(): void; disabled?: boolean; busy?: boolean };
-    back?: { label: string; testID: string; onPress(): void };
-    step?: { index: number; total: number };
-    note?: string;
-    error?: string;
-  }) =>
-    createElement(
-      'footer',
-      null,
-      error ? createElement('strong', { role: 'alert' }, error) : null,
-      note ? createElement('em', null, note) : null,
-      back
-        ? createElement('button', { 'data-testid': back.testID, onClick: back.onPress }, back.label)
-        : null,
-      primary.busy ? createElement('span', { role: 'progressbar' }) : null,
-      createElement(
-        'button',
-        {
-          'data-testid': primary.testID,
-          onClick: primary.onPress,
-          disabled: primary.disabled || primary.busy,
-        },
-        step ? `${primary.label} · ${step.index}/${step.total}` : primary.label,
-      ),
-    ),
-}));
-vi.mock('../src/ui/shell/creation-header', () => ({
-  CreationHeader: ({
-    onClose,
-    name,
-    progress,
-  }: {
-    onClose(): void;
-    name: string;
-    progress?: number;
-  }) =>
-    createElement(
-      'header',
-      { 'data-testid': 'create-bot-header', 'data-name': name },
-      createElement('button', { 'data-testid': 'create-bot-close', onClick: onClose }, 'Close'),
-      createElement('progress', { 'data-testid': 'create-bot-progress', value: progress, max: 1 }),
-    ),
-}));
+vi.mock('../src/ui/primitives/environment-list', () => import('./creation-screen-shims'));
+vi.mock('../src/ui/primitives/step-bar', () => import('./creation-screen-shims'));
+vi.mock('../src/ui/shell/creation-header', () => import('./creation-screen-shims'));
 vi.mock('../src/ui/primitives/app-dialog', () => ({
   showAppDialog: (
     title: string,
@@ -380,6 +306,8 @@ beforeEach(() => {
   createError = undefined;
   applied = [];
   avatarFailure = false;
+  lookupError = undefined;
+  fixture.switching = Promise.resolve(true);
   gate = new Promise<void>((resolve) => {
     finish = resolve;
   });
@@ -393,7 +321,10 @@ beforeEach(() => {
     },
     port: {
       deviceId: (id) => hosts.find((host) => host.hostId === id)?.deviceId,
-      lookup: async () => canonical,
+      lookup: async () => {
+        if (lookupError) throw new BotCreationFailure(lookupError);
+        return canonical;
+      },
       preview: async (_target, gitUrl) => {
         await previewWait;
         return { kind: 'git', gitUrl, commit: previewCommit };
@@ -558,16 +489,79 @@ it('goes back one step with the round button and leaves the whole flow from the 
   expect(fixture.close).toHaveBeenCalledTimes(1);
 });
 
-it('shows creation progress in the bar without retry or uncertainty while the request is pending', async () => {
+it('keeps the last step visible and locked while the Create button shows progress', async () => {
   await named('New Bot');
+  await type(t.botCreation.bio, 'A helper');
   await press('create-bot-submit');
   expect(container.querySelector('[role="progressbar"]')).not.toBeNull();
+  expect(button('create-bot-submit')?.disabled).toBe(true);
   expect(button('create-bot-submit')?.textContent).toBe(t.botCreation.creatingShort);
   expect(button('create-bot-retry')).toBeNull();
   expect(button('create-bot-back')).toBeNull();
   expect(container.textContent).not.toContain(t.botCreation.uncertain);
-  expect(container.querySelector('input')).toBeNull();
+  expect(container.textContent).toContain(t.botCreation.prompt.details);
+  const bio = container.querySelector<HTMLInputElement>(`input[aria-label="${t.botCreation.bio}"]`);
+  expect(bio?.value).toBe('A helper');
+  expect(bio?.disabled).toBe(true);
   await act(async () => finish?.());
+});
+
+it('goes from Create straight to the DM without a result page in between', async () => {
+  let switched: ((value: boolean) => void) | undefined;
+  fixture.switching = new Promise<boolean>((resolve) => {
+    switched = resolve;
+  });
+  await named('New Bot');
+  await press('create-bot-submit');
+  await act(async () => finish?.());
+  expect(controller.getSnapshot().receipt?.status).toBe('created');
+  expect(fixture.opened).toBeUndefined();
+  expect(button('create-bot-submit')?.disabled).toBe(true);
+  expect(container.querySelector('[role="progressbar"]')).not.toBeNull();
+  expect(button('create-bot-open')).toBeNull();
+  expect(button('create-bot-another')).toBeNull();
+  expect(container.textContent).not.toContain(t.botCreation.completed);
+  expect(container.querySelector(`input[aria-label="${t.botCreation.bio}"]`)).not.toBeNull();
+  await act(async () => switched?.(true));
+  expect(fixture.opened).toEqual({
+    pathname: '/dm/[slug]',
+    params: { slug: 'new-bot', hostId: 'A' },
+  });
+  expect(fixture.push).not.toHaveBeenCalledWith(
+    expect.objectContaining({ pathname: '/dm/[slug]' }),
+  );
+  expect(controller.getSnapshot().record).toMatchObject({ kind: 'submitted', acknowledged: true });
+});
+
+it('returns a failed Create to the editable form with the error and a working button', async () => {
+  await named('New Bot');
+  lookupError = 'unreachable';
+  await press('create-bot-submit');
+  await act(async () => finish?.());
+  expect(creates).toBe(0);
+  expect(fixture.opened).toBeUndefined();
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+    t.botCreation.errors.unreachable,
+  );
+  expect(container.querySelector('[role="progressbar"]')).toBeNull();
+  expect(button('create-bot-submit')?.disabled).toBe(false);
+  expect(button('create-bot-submit')?.textContent).toBe(t.botCreation.createShort);
+  expect(button('create-bot-edit')).toBeNull();
+  expect(button('create-bot-back')).not.toBeNull();
+  expect(
+    container.querySelector<HTMLInputElement>(`input[aria-label="${t.botCreation.bio}"]`)?.disabled,
+  ).toBe(false);
+  expect(controller.getSnapshot().record.kind).toBe('draft');
+  lookupError = undefined;
+  await type(t.botCreation.bio, 'Second try');
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+  await press('create-bot-submit');
+  expect(operation?.input.description).toBe('Second try');
+  expect(creates).toBe(1);
+  expect(fixture.opened).toEqual({
+    pathname: '/dm/[slug]',
+    params: { slug: 'new-bot', hostId: 'A' },
+  });
 });
 
 it('adds a slow-Environment line after five seconds of waiting', async () => {
