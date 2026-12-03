@@ -21,6 +21,11 @@ export function useChatBottom(): ChatBottom {
   return chatBottom(useSafeAreaInsets().bottom, use(ChatIslandInset));
 }
 
+export function islandKeyboardLift(keyboard: number, progress: number, island: number): number {
+  'worklet';
+  return keyboard + island * (1 - progress);
+}
+
 export function chatKeyboardOffset({ safe, island }: ChatBottom): number {
   return composerKeyboardGap(safe) + island;
 }
