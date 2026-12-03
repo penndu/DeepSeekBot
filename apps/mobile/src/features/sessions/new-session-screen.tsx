@@ -44,7 +44,8 @@ import { useCreateFolder } from '../../host/member-permissions';
 import { lastSessionFolder, rememberSessionFolder } from './last-session-folder';
 import { preselectedComputer } from './session-drawer-model';
 import { HeaderBackButton } from '../../ui/chat/header-chrome';
-import { useSessionsStackFit } from './drawer-root';
+import { useSessionDrawerRoot, useSessionsStackFit } from './drawer-root';
+import { useDrawerRootScreen } from './drawer-session-screen';
 import { SessionDrawerButton } from './session-drawer-button';
 import { enterDrawerRoot } from './session-drawer-state';
 
@@ -86,6 +87,7 @@ export function NewSessionScreen({ stacked = false }: { stacked?: boolean }) {
   const target = computers.find((host) => host.saved.hostId === hostId);
   useFocusEffect(useCallback(() => (stacked ? undefined : enterDrawerRoot()), [stacked]));
   useSessionsStackFit();
+  useDrawerRootScreen(useSessionDrawerRoot() && !stacked);
   if (!enabled) return <Redirect href="/" />;
   return (
     <View style={{ flex: 1, backgroundColor: theme.color.base }} testID="new-session-screen">

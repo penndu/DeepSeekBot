@@ -15,6 +15,10 @@ export function sessionDrawerWidth(windowWidth: number): number {
 
 export const sessionDrawerSwipe = { activeX: DRAG_START, failY: VERTICAL_FAIL } as const;
 
+export function sessionDrawerRefreshOffset(floatingHeader: boolean, headerHeight: number): number {
+  return floatingHeader ? headerHeight : 0;
+}
+
 export function settleSessionDrawer(progress: number, velocityX: number): boolean {
   'worklet';
   if (velocityX > FLING) return true;

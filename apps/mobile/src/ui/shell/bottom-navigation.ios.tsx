@@ -9,6 +9,7 @@ import { NativeTabMenus } from '../../features/pinned-tab/native-tab-menus';
 import type { NativeTabMenuSpec } from '../../features/pinned-tab/native-tab-menus-model';
 import { usePinnedTab } from '../../features/pinned-tab/use-pinned-tab';
 import { landInSessionsTab } from '../../features/sessions/session-drawer-navigation';
+import { SessionDrawerOverlay } from '../../features/sessions/session-drawer';
 import { useSessionDrawer } from '../../features/sessions/session-drawer-state';
 import { uikitSessionDrawer } from '../../features/sessions/uikit-session-drawer';
 import { useActivityCount } from '../../host/native-activity-count';
@@ -124,41 +125,45 @@ function NativeNavigation() {
         <View ref={loadMenus} collapsable={false} />
         {avatar.capture}
         <View ref={quickActions} collapsable={false} style={{ flex: 1 }}>
-          <NativeTabs
-            tintColor={theme.color.fg}
-            disableTransparentOnScrollEdge
-            hidden={hiddenNow || chatHidden || (drawerOpen && !uikitSessionDrawer)}
-            screenListeners={({ route }) => ({
-              focus: () => setFocusedRoute(route.name),
-              tabPress: () => {
-                if (route.name === '(sessions)')
-                  landInSessionsTab(focusedNow.current === route.name, sessionsStack(route));
-              },
-            })}
-          >
-            {order.map((slot) =>
-              slot === 'pinned' ? (
-                <NativeTabs.Trigger
-                  key={slot}
-                  name={tabRoute(slot)}
-                  accessibilityLabel={pinned?.label ?? t.pinnedTab.title}
-                  testID="navigation-pinned"
-                >
-                  {avatar.icons === undefined ? (
-                    <NativeTabs.Trigger.Icon sf={pinnedSymbols} />
-                  ) : (
-                    <NativeTabs.Trigger.Icon src={avatar.icons} renderingMode="original" />
-                  )}
-                  <NativeTabs.Trigger.Label hidden />
-                  {pinned !== undefined && pinned.count > 0 ? (
-                    <NativeTabs.Trigger.Badge>{badgeCount(pinned.count)}</NativeTabs.Trigger.Badge>
-                  ) : null}
-                </NativeTabs.Trigger>
-              ) : (
-                glyphTrigger(tabRoute(slot), slot)
-              ),
-            )}
-          </NativeTabs>
+          <SessionDrawerOverlay>
+            <NativeTabs
+              tintColor={theme.color.fg}
+              disableTransparentOnScrollEdge
+              hidden={hiddenNow || chatHidden || (drawerOpen && !uikitSessionDrawer)}
+              screenListeners={({ route }) => ({
+                focus: () => setFocusedRoute(route.name),
+                tabPress: () => {
+                  if (route.name === '(sessions)')
+                    landInSessionsTab(focusedNow.current === route.name, sessionsStack(route));
+                },
+              })}
+            >
+              {order.map((slot) =>
+                slot === 'pinned' ? (
+                  <NativeTabs.Trigger
+                    key={slot}
+                    name={tabRoute(slot)}
+                    accessibilityLabel={pinned?.label ?? t.pinnedTab.title}
+                    testID="navigation-pinned"
+                  >
+                    {avatar.icons === undefined ? (
+                      <NativeTabs.Trigger.Icon sf={pinnedSymbols} />
+                    ) : (
+                      <NativeTabs.Trigger.Icon src={avatar.icons} renderingMode="original" />
+                    )}
+                    <NativeTabs.Trigger.Label hidden />
+                    {pinned !== undefined && pinned.count > 0 ? (
+                      <NativeTabs.Trigger.Badge>
+                        {badgeCount(pinned.count)}
+                      </NativeTabs.Trigger.Badge>
+                    ) : null}
+                  </NativeTabs.Trigger>
+                ) : (
+                  glyphTrigger(tabRoute(slot), slot)
+                ),
+              )}
+            </NativeTabs>
+          </SessionDrawerOverlay>
           <NativeTabMenus tabs={specs} pill onSelect={select} />
         </View>
       </TabChromeContext>

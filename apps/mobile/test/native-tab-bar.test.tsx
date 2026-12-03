@@ -93,6 +93,10 @@ vi.mock('../src/ui/shell/use-tab-menus', () => ({
 vi.mock('../src/features/sessions/session-drawer-state', () => ({
   useSessionDrawer: () => ({ open: fixture.drawerOpen }),
 }));
+vi.mock('../src/features/sessions/session-drawer', () => ({
+  SessionDrawerOverlay: ({ children }: { children: ReactNode }) =>
+    createElement('div', { 'data-testid': 'session-drawer-overlay' }, children),
+}));
 vi.mock('../src/features/sessions/session-drawer-navigation', () => ({
   landInSessionsTab: vi.fn(),
 }));
@@ -131,6 +135,17 @@ it('hides the native bar while a pushed conversation asks for it', async () => {
     fixture.chatHidden = true;
     await act(async () => root.render(<BottomNavigation key="next" />));
     expect(host.querySelector('ul')?.dataset['hidden']).toBe('true');
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it('puts the native tabs under the Session drawer overlay so the drawer covers the bar', async () => {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<BottomNavigation />));
+    expect(host.querySelector('[data-testid="session-drawer-overlay"] ul')).not.toBeNull();
   } finally {
     act(() => root.unmount());
   }
