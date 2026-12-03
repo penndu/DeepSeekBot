@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { assertDebugApkWorktreePath } from '../android-qa-worktree.mjs';
 
 const script = fileURLToPath(new URL('../android-qa.mjs', import.meta.url));
 const dirs = [];
@@ -29,12 +30,29 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
+describe('Android QA debug APK worktree path', () => {
+  it('enforces the 30-character limit on Windows', () => {
+    const maxLengthRoot = 'D:/bhqa/1'.padEnd(30, 'a');
+    expect(() => assertDebugApkWorktreePath('win32', 'D:/bhqa/1')).not.toThrow();
+    expect(() => assertDebugApkWorktreePath('win32', maxLengthRoot)).not.toThrow();
+    expect(() => assertDebugApkWorktreePath('win32', `${maxLengthRoot}a`)).toThrow(
+      'Use a short physical batch worktree path (at most 30 characters',
+    );
+  });
+
+  it.each(['linux', 'darwin'])('allows a long worktree path on %s', (platform) => {
+    expect(() =>
+      assertDebugApkWorktreePath(platform, '/home/qa/botharness-android-worktree'),
+    ).not.toThrow();
+  });
+});
+
 it.skipIf(process.platform === 'win32')(
   'reuses and installs a verified APK across JS-only checkouts and rebuilds when inputs or bytes change',
   () => {
     const mobileRequire = createRequire(new URL('../../apps/mobile/package.json', import.meta.url));
     const expo = dirname(mobileRequire.resolve('expo/package.json'));
-    const folder = mkdtempSync(join(tmpdir(), 'bhapk-'));
+    const folder = mkdtempSync(join(tmpdir(), 'bh-android-qa-long-checkout-'));
     dirs.push(folder);
     const queue = join(folder, 'queue');
     const sdk = join(folder, 'sdk');
@@ -82,6 +100,7 @@ it.skipIf(process.platform === 'win32')(
       for (const file of [
         'android-qa.mjs',
         'android-qa-apk-cache.mjs',
+        'android-qa-worktree.mjs',
         'dev-package-manager.mjs',
       ]) {
         copyFileSync(join(dirname(script), file), join(scripts, file));

@@ -19,6 +19,7 @@ import { dirname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { androidQaApkIdentity, resolveAndroidQaApk } from './android-qa-apk-cache.mjs';
+import { assertDebugApkWorktreePath } from './android-qa-worktree.mjs';
 import { pnpmCommand } from './dev-package-manager.mjs';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -416,10 +417,7 @@ function deviceAbi(env, adb, serial) {
 }
 
 function buildDebugApk(queueRoot, options, config, env, abi) {
-  if (repoRoot.length > 30)
-    throw new Error(
-      'Use a short physical batch worktree path (at most 30 characters, e.g. D:/bhqa/1). AGP launches prefab_command.bat inside pnpm dependencies; short CMake staging and modern Ninja alone cannot fix that Windows path limit.',
-    );
+  assertDebugApkWorktreePath(process.platform, repoRoot);
   if (!config.javaHome || !config.nativeRoot)
     throw new Error('Set javaHome (JDK 17) and a short nativeRoot in config.json before building.');
   const ninja =
