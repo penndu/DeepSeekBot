@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 type Modifier = {
   click?: () => void;
@@ -41,10 +41,25 @@ vi.mock('../src/ui/design/material-tokens', () => ({
   },
 }));
 vi.mock('../src/ui/shell/floating-tab-inset', () => ({ useFloatingTabInset: () => 0 }));
-vi.mock('../src/ui/shell/icons', () => ({ MoreIcon: () => createElement('i') }));
+const sheetContent = vi.hoisted(() => ({ ready: false, listeners: new Set<() => void>() }));
+vi.mock('../src/ui/primitives/sheet-content', async () => {
+  const { useSyncExternalStore } = await import('react');
+  return {
+    useSheetContent: () => ({
+      ready: useSyncExternalStore(
+        (listener) => {
+          sheetContent.listeners.add(listener);
+          return () => sheetContent.listeners.delete(listener);
+        },
+        () => sheetContent.ready,
+      ),
+      mount: () => {},
+    }),
+  };
+});
 vi.mock('../src/ui/chat/sheet', () => ({ SHEET_GROUP: 'raised' }));
 vi.mock('../src/ui/primitives/row-icon-source.android', () => ({
-  ROW_ICON_SOURCES: { check: 'check', chevron: 'chevron', add: 'add', open: 'open' },
+  ROW_ICON_SOURCES: { check: 'check', chevron: 'chevron', add: 'add', open: 'open', more: 'more' },
 }));
 vi.mock('../src/ui/primitives/loading-indicator', () => ({
   LoadingIndicator: () => createElement('progress', { 'aria-label': 'Loading' }),
@@ -113,7 +128,11 @@ vi.mock('@expo/ui/jetpack-compose', () => {
     Box: box('div'),
     Row: box('div'),
     LazyColumn: box('ul'),
-    BadgedBox: Object.assign(box('div'), { Badge: slot('badge') }),
+    BadgedBox: Object.assign(
+      ({ children, modifiers }: { children?: ReactNode; modifiers?: Modifier[] }) =>
+        createElement('div', { ...attrs(modifiers), 'data-badged': 'true' }, children),
+      { Badge: slot('badge') },
+    ),
     ListItem: Object.assign(box('li'), {
       HeadlineContent: slot('headline'),
       SupportingContent: slot('supporting'),
@@ -155,7 +174,15 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const container = document.createElement('div');
 const root = createRoot(container);
-afterEach(() => act(() => root.render(null)));
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+  sheetContent.ready = false;
+  choose.mockClear();
+});
+afterEach(() => {
+  act(() => root.render(null));
+  vi.useRealTimers();
+});
 
 const hosts = Array.from({ length: 12 }, (_, index) => `host-${index}`);
 const choose = vi.fn();
@@ -193,27 +220,52 @@ function sheet() {
   );
 }
 
-const frames = () => act(async () => new Promise((resolve) => setTimeout(resolve, 80)));
+function openTransitionEnds() {
+  sheetContent.ready = true;
+  act(() => sheetContent.listeners.forEach((listener) => listener()));
+}
+const frame = () => act(() => void vi.advanceTimersToNextFrame());
+const rows = () => container.querySelectorAll('ul > li').length;
+const total = hosts.length + 2;
 
-it('presents the header and the loading indicator on the first frame, then fills the rows in', async () => {
+it('presents the header and the loading indicator until the open transition ends', () => {
   act(() => root.render(sheet()));
   expect(container.querySelector('header')?.textContent).toBe('Environments');
   expect(
     container.querySelector('[data-testid="environment-sheet-loading"] progress'),
   ).not.toBeNull();
-  expect(container.querySelector('li')).toBeNull();
   expect(container.querySelector('[data-host]')).toBeNull();
+  for (let index = 0; index < 5; index++) frame();
+  expect(container.querySelector('[data-host]')).toBeNull();
+  expect(rows()).toBe(0);
 
-  await frames();
+  openTransitionEnds();
   expect(container.querySelector('[data-testid="environment-sheet-loading"]')).toBeNull();
-  expect(container.querySelectorAll('ul[data-testid="environment-sheet"] > li')).toHaveLength(
-    hosts.length + 2,
-  );
+  expect(container.querySelectorAll('[data-host]')).toHaveLength(1);
+  expect(rows()).toBe(0);
 });
 
-it('lays out every row, tile, badge and row menu in one Compose Host, not a Host per row', async () => {
+it('mounts at most three rows per frame after the sheet is up, then every row', () => {
   act(() => root.render(sheet()));
-  await frames();
+  openTransitionEnds();
+  const counts = [rows()];
+  while (counts.at(-1)! < total && counts.length < 20) {
+    frame();
+    counts.push(rows());
+  }
+  expect(counts.at(-1)).toBe(total);
+  counts.slice(1).forEach((count, index) => expect(count - counts[index]!).toBeLessThanOrEqual(3));
+  expect(counts.length).toBeGreaterThan(total / 3);
+});
+
+const settle = () => {
+  act(() => root.render(sheet()));
+  openTransitionEnds();
+  for (let index = 0; index < 20; index++) frame();
+};
+
+it('lays out every row, tile, badge and row menu in one Compose Host, not a Host per row', () => {
+  settle();
   expect(container.querySelectorAll('[data-host]')).toHaveLength(1);
   const first = container.querySelector('[data-testid="drawer-host-host-0"]')!;
   expect(first.getAttribute('aria-label')).toBe('host-0, Online');
@@ -231,4 +283,12 @@ it('lays out every row, tile, badge and row menu in one Compose Host, not a Host
 
   act(() => (first as HTMLElement).click());
   expect(choose).toHaveBeenCalledOnce();
+});
+
+it('draws no badge on a Host with nothing pending or unread', () => {
+  settle();
+  const quiet = container.querySelector('[data-testid="drawer-host-host-1"]')!;
+  expect(quiet.querySelector('[data-testid="drawer-host-badge"]')).toBeNull();
+  expect(quiet.querySelector('[data-badged]')).toBeNull();
+  expect(container.querySelectorAll('[data-badged]')).toHaveLength(1);
 });

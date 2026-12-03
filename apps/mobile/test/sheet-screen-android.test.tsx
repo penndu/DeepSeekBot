@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 type AccessibilityAction = { name: string; label?: string };
 
 const handle = vi.hoisted(() => ({
+  label: undefined as string | undefined,
   actions: undefined as AccessibilityAction[] | undefined,
   perform: undefined as ((event: { nativeEvent: { actionName: string } }) => void) | undefined,
 }));
@@ -15,12 +16,13 @@ vi.mock('react-native', async () => {
   return {
     ...shim,
     Platform: { ...shim.Platform, OS: 'android' },
-    Pressable: (props: Record<string, unknown> & { children?: ReactNode }) => {
+    View: (props: Record<string, unknown> & { children?: ReactNode }) => {
       if (props['testID'] === 'sheet-screen-handle') {
+        handle.label = props['accessibilityLabel'] as string;
         handle.actions = props['accessibilityActions'] as AccessibilityAction[];
         handle.perform = props['onAccessibilityAction'] as typeof handle.perform;
       }
-      return createElement(shim.Pressable, props);
+      return createElement(shim.View, props);
     },
   };
 });
@@ -59,7 +61,7 @@ async function render(element: ReactElement) {
 }
 
 describe('Android bottom sheet dismissal', () => {
-  it('draws no close button in a form-sheet route; the drag handle carries a dismiss action', async () => {
+  it('draws no close button in a form-sheet route; the M3 drag handle closes only through its dismiss action', async () => {
     const close = vi.fn();
     const view = await render(
       <SheetScreen onClose={close}>
@@ -67,7 +69,11 @@ describe('Android bottom sheet dismissal', () => {
       </SheetScreen>,
     );
     expect(view.querySelector('[data-testid="sheet-close"]')).toBeNull();
-    expect(view.querySelector('[data-testid="sheet-screen-handle"]')).not.toBeNull();
+    const grabber = view.querySelector<HTMLElement>('[data-testid="sheet-screen-handle"]')!;
+    expect(grabber.tagName).not.toBe('BUTTON');
+    act(() => grabber.click());
+    expect(close).not.toHaveBeenCalled();
+    expect(handle.label).toBe(t.dragHandle);
     expect(handle.actions).toEqual([{ name: 'dismiss', label: t.close }]);
     await act(async () => handle.perform!({ nativeEvent: { actionName: 'dismiss' } }));
     expect(close).toHaveBeenCalledOnce();

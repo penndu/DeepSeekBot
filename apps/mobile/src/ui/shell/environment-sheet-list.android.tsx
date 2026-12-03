@@ -30,10 +30,12 @@ import {
   createContext,
   isValidElement,
   useContext,
+  useId,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
-import { View } from 'react-native';
+import { View, type ViewInstance } from 'react-native';
 
 import { SHEET_GROUP } from '../chat/sheet';
 import { settingsColors } from '../design/controls';
@@ -43,15 +45,15 @@ import { androidSettings, space } from '../design/tokens';
 import { ActionMenuColumn } from '../primitives/action-menu-button.android';
 import { ComposeTreeContext } from '../primitives/compose-tree';
 import { MaterialCountBadge } from '../primitives/count-badge.android';
-import { DeferredContent } from '../primitives/deferred-content';
 import { InlineLoadingIndicator } from '../primitives/inline-loading-indicator.android';
 import { LoadingIndicator } from '../primitives/loading-indicator';
 import { MaterialMenu } from '../primitives/material-menu.android';
 import { ROW_ICON_SOURCES } from '../primitives/row-icon-source.android';
+import { useSheetContent } from '../primitives/sheet-content';
 import { useSheetGroupFill } from '../primitives/sheet-group-fill';
+import { useMounted } from '../mounted';
 import { useFloatingTabInset } from './floating-tab-inset';
 import { hostRowBadge } from './host-drawer-model';
-import { MoreIcon } from './icons';
 import type {
   EnvironmentListProps,
   EnvironmentNoteProps,
@@ -64,42 +66,94 @@ const ICON = space.x6;
 const INSET = space.x5;
 const TEXT_INSET = space.x5 * 2;
 
+const BATCH = 3;
+
 const Segment = createContext({ first: true, last: true });
 
-export function EnvironmentList({ header, testID, children }: EnvironmentListProps) {
+type Reveal = { frame: number; sizes: Map<string, number> };
+
+const RevealContext = createContext<Reveal>({ frame: Number.POSITIVE_INFINITY, sizes: new Map() });
+
+function useReveal() {
+  const sizes = useRef(new Map<string, number>()).current;
+  const [frame, setFrame] = useState(0);
+  const mount = useMounted<ViewInstance>(() => {
+    let current = 0;
+    let request = requestAnimationFrame(function tick() {
+      const rows = [...sizes.values()].reduce((sum, size) => sum + size, 0);
+      current++;
+      if (current * BATCH >= rows) {
+        setFrame(Number.POSITIVE_INFINITY);
+        return;
+      }
+      setFrame(current);
+      request = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(request);
+  }, []);
+  return { reveal: { frame, sizes }, mount };
+}
+
+function RevealedRows({ children }: { children: ReactNode }) {
   const theme = useDesignTheme();
   const tabInset = useFloatingTabInset();
+  const { reveal, mount } = useReveal();
   return (
-    <View style={{ flex: 1, backgroundColor: theme.overlay.fill }}>
-      {header}
-      <DeferredContent
-        fallback={
-          <View
-            testID="environment-sheet-loading"
-            style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
-          >
-            <LoadingIndicator />
-          </View>
-        }
-      >
-        <Host {...hostTheme(theme)} style={{ flex: 1 }}>
-          <ComposeTreeContext value={{ fill: false }}>
+    <View ref={mount} collapsable={false} style={{ flex: 1 }}>
+      <Host {...hostTheme(theme)} style={{ flex: 1 }}>
+        <ComposeTreeContext value={{ fill: false }}>
+          <RevealContext value={reveal}>
             <LazyColumn
               contentPadding={{ bottom: space.x5 + tabInset }}
-              modifiers={[fillMaxSize(), testTag(testID)]}
+              modifiers={[fillMaxSize()]}
             >
               {children}
             </LazyColumn>
-          </ComposeTreeContext>
-        </Host>
-      </DeferredContent>
+          </RevealContext>
+        </ComposeTreeContext>
+      </Host>
+    </View>
+  );
+}
+
+export function EnvironmentList({ header, testID, children }: EnvironmentListProps) {
+  const theme = useDesignTheme();
+  const { ready, mount } = useSheetContent();
+  return (
+    <View
+      ref={mount}
+      testID={testID}
+      collapsable={false}
+      style={{ flex: 1, backgroundColor: theme.overlay.fill }}
+    >
+      {header}
+      {ready ? (
+        <RevealedRows>{children}</RevealedRows>
+      ) : (
+        <View
+          testID="environment-sheet-loading"
+          style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <LoadingIndicator />
+        </View>
+      )}
     </View>
   );
 }
 
 export function EnvironmentSection({ title, footer, children }: EnvironmentSectionProps) {
   const theme = useDesignTheme();
-  const rows = Children.toArray(children);
+  const id = useId();
+  const reveal = useContext(RevealContext);
+  const all = Children.toArray(children);
+  reveal.sizes.set(id, all.length);
+  let before = 0;
+  for (const [key, size] of reveal.sizes) {
+    if (key === id) break;
+    before += size;
+  }
+  const rows = all.slice(0, Math.max(0, reveal.frame * BATCH - before));
+  if (all.length > 0 && rows.length === 0) return null;
   return (
     <>
       {title === undefined ? (
@@ -116,7 +170,7 @@ export function EnvironmentSection({ title, footer, children }: EnvironmentSecti
       {rows.map((child, index) => (
         <Segment
           key={isValidElement(child) && child.key !== null ? child.key : index}
-          value={{ first: index === 0, last: index === rows.length - 1 }}
+          value={{ first: index === 0, last: index === all.length - 1 }}
         >
           {child}
         </Segment>
@@ -145,42 +199,24 @@ export function EnvironmentNote({ children }: EnvironmentNoteProps) {
   );
 }
 
-function Glyph({ box, children }: { box: number; children: ReactNode }) {
-  return (
-    <RNHostView matchContents>
-      <View
-        importantForAccessibility="no-hide-descendants"
-        style={{ minWidth: box, minHeight: box, alignItems: 'center', justifyContent: 'center' }}
-      >
-        {children}
-      </View>
-    </RNHostView>
-  );
-}
-
 function RowMenu({ menu }: { menu: EnvironmentRowMenu }) {
   const theme = useDesignTheme();
   const [open, setOpen] = useState(false);
-  const glyph = theme.type.title.size + space.x2;
-  return (
-    <MaterialMenu
-      expanded={open}
-      onDismissRequest={() => setOpen(false)}
-      trigger={
-        <IconButton
-          onClick={() => setOpen(true)}
-          modifiers={[
-            defaultMinSize({ minWidth: theme.touch, minHeight: theme.touch }),
-            semantics({ contentDescription: menu.label }),
-            testTag('action-menu-trigger'),
-          ]}
-        >
-          <Glyph box={glyph}>
-            <MoreIcon color={theme.color.muted} size={glyph} />
-          </Glyph>
-        </IconButton>
-      }
+  const button = (
+    <IconButton
+      onClick={() => setOpen(true)}
+      modifiers={[
+        defaultMinSize({ minWidth: theme.touch, minHeight: theme.touch }),
+        semantics({ contentDescription: menu.label }),
+        testTag('action-menu-trigger'),
+      ]}
     >
+      <Icon source={ROW_ICON_SOURCES.more} tint={theme.color.muted} size={ICON} />
+    </IconButton>
+  );
+  if (!open) return button;
+  return (
+    <MaterialMenu expanded onDismissRequest={() => setOpen(false)} trigger={button}>
       <ActionMenuColumn actions={menu.actions} onChoose={() => setOpen(false)} />
     </MaterialMenu>
   );
@@ -231,18 +267,13 @@ export function EnvironmentRow({
       <Icon source={ROW_ICON_SOURCES[icon]} size={ICON} />
     ) : glance === undefined ? (
       face
+    ) : badge === undefined ? (
+      <Box modifiers={[padding(0, space.x2, space.x2, 0)]}>{face}</Box>
     ) : (
-      <BadgedBox
-        modifiers={[
-          padding(0, space.x2, space.x2, 0),
-          ...(badge === undefined ? [] : [testTag('drawer-host-badge')]),
-        ]}
-      >
-        {badge === undefined ? null : (
-          <BadgedBox.Badge>
-            <MaterialCountBadge count={badge.count} tone={badge.tone} />
-          </BadgedBox.Badge>
-        )}
+      <BadgedBox modifiers={[padding(0, space.x2, space.x2, 0), testTag('drawer-host-badge')]}>
+        <BadgedBox.Badge>
+          <MaterialCountBadge count={badge.count} tone={badge.tone} />
+        </BadgedBox.Badge>
         {face}
       </BadgedBox>
     );

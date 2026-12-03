@@ -50,7 +50,7 @@ For inline peer choices, use Material 3 button groups instead of legacy segmente
 - Every interactive element maps to a row of the decision table; menus hold verbs, exposed dropdowns hold state.
 - Menus: sentence-case labels, most-used first, dividers between groups, destructive items confirmed in a dialog.
 - Dialogs: one question, consequence stated, actions as text buttons on the trailing side with the confirming action last; never a menu disguised as a dialog.
-- Bottom sheets: drag handle when resizable, Back and scrim tap dismiss, content scrolls to its last action at 200% text. No close (×) button: the handle (with its dismiss accessibility action), swipe down, scrim tap and Back close the sheet (#6146; lint `androidSheetClose`). Rows share one Compose `Host` (a `LazyColumn`), never a `Host` per row (#6145).
+- Bottom sheets: drag handle when resizable, Back and scrim tap dismiss, content scrolls to its last action at 200% text. No close (×) button: swipe down, scrim tap, Back and the handle's dismiss accessibility action close the sheet (#6146; lint `androidSheetClose`). The M3 drag handle never closes on tap: on a resizable sheet a tap cycles the detents and it offers expand, collapse and dismiss accessibility actions; on a single-detent sheet it only offers dismiss. Rows share one Compose `Host` (a `LazyColumn`), never a `Host` per row, and a long list mounts after the open transition in batches so no frame exceeds ~33 ms (#6145).
 - Insets correct edge-to-edge with the keyboard open; Back closes the topmost surface.
 - No iOS-only visuals; no hard-coded colours outside the design tokens.
 - Drift from `DESIGN.md` named in the PR, with the rule updated in the same change.
