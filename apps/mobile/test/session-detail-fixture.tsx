@@ -1,7 +1,7 @@
 import { act, useLayoutEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, vi } from 'vitest';
-import { createHostClient, MethodRefused } from '@botharness/host-client/client';
+import { createHostClient, MethodRefused, type HostClient } from '@botharness/host-client/client';
 import { FakeHost } from '../../../packages/host-client/test/fake-host.js';
 import type { SessionTranscriptItem } from '@botharness/host-client/session-detail';
 import type { HostSessionPendingInput } from '@botharness/host-protocol/host-sessions';
@@ -338,7 +338,11 @@ export async function open({
   livePendingInput,
   liveGate,
   archiveGate,
+  transcriptGate,
+  beforeRender,
 }: {
+  transcriptGate?: Promise<void>;
+  beforeRender?: (client: HostClient) => void;
   liveGate?: Promise<void>;
   archiveGate?: Promise<void>;
   pendingInput?: HostSessionPendingInput[];
@@ -369,6 +373,7 @@ export async function open({
   let pending = pendingInput;
   const call = vi.spyOn(client, 'call').mockImplementation(async (method, args) => {
     if (method === 'sessionTranscript') {
+      await transcriptGate;
       if (refused) throw new MethodRefused('forbidden', 'Restricted Session');
       return {
         role,
@@ -437,6 +442,7 @@ export async function open({
     }
     return {};
   });
+  beforeRender?.(client);
   await act(async () =>
     root!.render(
       <Body

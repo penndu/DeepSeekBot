@@ -38,6 +38,7 @@ import { SystemListSheet } from '../../ui/primitives/system-list-sheet';
 import { Text } from '../../ui/primitives/text';
 import { canCreateNativeSession } from '../../ui/shell/page-create-actions';
 import { promptPlaceholder } from '../../ui/chat/session-header-title';
+import { seedCreatedSession } from '../../ui/chat/use-session-transcript';
 import { useStrings } from '../../ui/strings';
 import { useCreateFolder } from '../../host/member-permissions';
 import { lastSessionFolder, rememberSessionFolder } from './last-session-folder';
@@ -209,6 +210,7 @@ function NewSessionForm({
       if (!active.current) return;
       rememberSessionFolder(hostId, folder);
       setDraft('');
+      seedCreatedSession(client, created.sessionId, { text, cwd: folder.path });
       router.replace({
         pathname: '/session/[id]',
         params: {

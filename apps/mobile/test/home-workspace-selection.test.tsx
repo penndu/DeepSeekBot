@@ -327,7 +327,7 @@ describe('Search in the Chats header', () => {
     expect(identity().querySelector('[data-testid="connection-progress"]')).toBeNull();
     await act(async () => vi.advanceTimersByTime(CONNECTION_QUIET_MS));
     expect(identity().getAttribute('aria-label')).toContain(t.connecting);
-    expect(view.querySelector('[data-testid="list-skeleton"]')).not.toBeNull();
+    expect(view.querySelector('[data-testid="chats-loading"]')).not.toBeNull();
     expect(identity().querySelector('[data-testid="connection-progress"]')).not.toBeNull();
     expect(view.querySelector('[role="alert"]')).toBeNull();
     await act(async () => {
@@ -341,7 +341,7 @@ describe('Search in the Chats header', () => {
     expect(identity().querySelector('[data-testid="connection-progress"]')).toBeNull();
     await act(async () => vi.advanceTimersByTime(CONNECTION_QUIET_MS));
     expect(identity().getAttribute('aria-label')).toContain(t.reconnecting);
-    expect(view.querySelector('[data-testid="list-skeleton"]')).toBeNull();
+    expect(view.querySelector('[data-testid="chats-loading"]')).toBeNull();
     expect(identity().querySelector('[data-testid="connection-progress"]')).not.toBeNull();
     expect(view.querySelector('[role="alert"]')).toBeNull();
   });
@@ -468,7 +468,7 @@ describe('Search in the Chats header', () => {
     expect(view.textContent).not.toContain(t.hostListLoadFailed);
     expect(view.textContent).toContain(loadedRoster!.bots[0]!.displayName);
   });
-  it('shows cold skeleton, actionable failure, retry and empty through the cloud directory owner', async () => {
+  it('shows cold loading indicator, actionable failure, retry and empty through the cloud directory owner', async () => {
     const source = cloudFixture();
     cloudState.rows = [source];
     hostState.removed = true;
@@ -488,13 +488,13 @@ describe('Search in the Chats header', () => {
     directory.enroll([source]);
     directoryState.live = directory;
     const view = await home();
-    expect(view.querySelector('[data-testid="list-skeleton"]')).not.toBeNull();
+    expect(view.querySelector('[data-testid="chats-loading"]')).not.toBeNull();
     expect(view.textContent).not.toContain(t.cloudChannels.empty);
     await act(async () => {
       release();
       await directory.refresh();
     });
-    expect(view.querySelector('[data-testid="list-skeleton"]')).toBeNull();
+    expect(view.querySelector('[data-testid="chats-loading"]')).toBeNull();
     expect(view.textContent).not.toContain(t.cloudChannels.empty);
     expect(view.textContent).toContain(t.cloudListUnavailable);
     fail = false;
@@ -599,7 +599,7 @@ describe('Search in the Chats header', () => {
       pending = directory.refresh();
     });
     expect(view.textContent).toContain('Cached cloud');
-    expect(view.querySelector('[data-testid="list-skeleton"]')).toBeNull();
+    expect(view.querySelector('[data-testid="chats-loading"]')).toBeNull();
     await act(async () =>
       view
         .querySelector<HTMLButtonElement>(
