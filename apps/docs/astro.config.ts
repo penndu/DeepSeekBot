@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { defineConfig } from "astro/config";
 import react from "@astrojs/react";
 import tailwindcss from "@tailwindcss/vite";
@@ -34,7 +34,27 @@ const nimbusConfig = defineNimbusConfig({
 export default defineConfig({
   output: "static",
   vite: {
-    plugins: [tailwindcss()],
+    plugins: [
+      tailwindcss(),
+      {
+        name: "externalize-satteri-for-prerender",
+        enforce: "pre",
+        apply: "build",
+        async resolveId(source, importer) {
+          if (
+            this.environment.name !== "prerender" ||
+            (source !== "satteri" && source !== "satteri-source-parser")
+          ) {
+            return;
+          }
+
+          const resolved = await this.resolve(source, importer, { skipSelf: true });
+          if (resolved && !resolved.external) {
+            return { id: pathToFileURL(resolved.id).href, external: true };
+          }
+        },
+      },
+    ],
   },
   prefetch: {
     prefetchAll: true,
