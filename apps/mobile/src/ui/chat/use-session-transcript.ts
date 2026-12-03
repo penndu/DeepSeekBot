@@ -7,6 +7,7 @@ import {
   sessionTranscript,
   type SessionLiveSnapshot,
   type SessionTranscript,
+  type SessionTranscriptItem,
 } from '@botharness/host-client/session-detail';
 import type { HostSessionPendingInput } from '@botharness/host-protocol/host-sessions';
 import { sessionReadHost } from '../../host/session-detail';
@@ -17,6 +18,51 @@ const TRANSCRIPT_REFRESH_MS = 15_000;
 const TRANSCRIPT_CACHE_LIMIT = 20;
 
 const transcripts = new WeakMap<HostClient, Map<string, SessionTranscript>>();
+const firstInputs = new WeakMap<HostClient, Map<string, SessionTranscriptItem>>();
+
+export function seedCreatedSession(
+  client: HostClient,
+  id: string,
+  first: { text: string; cwd: string; at?: string },
+): void {
+  const input: SessionTranscriptItem = {
+    kind: 'input',
+    text: first.text,
+    at: first.at ?? new Date().toISOString(),
+    turn: 1,
+    source: 'user',
+  };
+  let seeds = firstInputs.get(client);
+  if (seeds === undefined) {
+    seeds = new Map();
+    firstInputs.set(client, seeds);
+  }
+  seeds.set(`:${id}`, input);
+  rememberTranscript(client, null, id, {
+    role: 'native',
+    cwd: first.cwd,
+    items: [input],
+    omitted: 0,
+    running: true,
+    seq: -1,
+  });
+}
+
+function withFirstInput(
+  client: HostClient,
+  slug: string | null,
+  id: string,
+  transcript: SessionTranscript,
+): SessionTranscript {
+  const key = `${slug ?? ''}:${id}`;
+  const seed = firstInputs.get(client)?.get(key);
+  if (seed === undefined) return transcript;
+  if (transcript.items.some((item) => item.kind === 'input' && item.source === 'user')) {
+    firstInputs.get(client)?.delete(key);
+    return transcript;
+  }
+  return { ...transcript, items: [seed, ...transcript.items], running: true };
+}
 
 export function cachedSessionTranscript(
   client: HostClient,
@@ -123,12 +169,12 @@ export function useSessionTranscript(
         void sessionTranscript(host, slug, id)
           .then((value) => {
             if (abort.signal.aborted) return;
-            durable = value;
+            durable = withFirstInput(client, slug, id, value);
             if (value.pendingInput !== undefined && observed === liveObservations) {
               pending = value.pendingInput;
               transcriptAdoptions += 1;
             }
-            rememberTranscript(client, slug, id, value);
+            rememberTranscript(client, slug, id, durable);
             publish();
           }, fail)
           .finally(() => {

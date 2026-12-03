@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { Button } from '../primitives/button';
-import { ListSkeleton } from '../primitives/list-skeleton';
+import { LoadingIndicator } from '../primitives/loading-indicator';
 import { useStrings } from '../strings';
 import { edge, edgeFade, edgeFadeShape, space } from '../design/tokens';
 import {
@@ -159,10 +159,14 @@ export function ChatTimelineLoading({
         bottom: composerHeight + edgeFade.bottom,
         left: 0,
         right: 0,
-        justifyContent: 'flex-end',
+        justifyContent: 'center',
+        alignItems: 'center',
+        gap: space.x3,
       }}
     >
-      <ListSkeleton layout="messages" />
+      <View testID="history-loading">
+        <LoadingIndicator accessibilityLabel={t.contextLoading} />
+      </View>
       {latest.canRetry ? (
         <Button
           label={t.retry}
