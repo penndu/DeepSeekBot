@@ -1,8 +1,20 @@
 diff --git a/android/build.gradle b/android/build.gradle
-index fb16bb0c96dd92df1c3701c24276d79049ad2916..1a18d3ae3094ae495f58a18b3e092aec4f7831d7 100644
+index fb16bb0c96dd92df1c3701c24276d79049ad2916..ca88b84a95701d04f63d036b04b7a619cdd1dc4c 100644
 --- a/android/build.gradle
 +++ b/android/build.gradle
-@@ -230,4 +230,7 @@ dependencies {
+@@ -169,6 +169,11 @@ android {
+     lintOptions {
+         abortOnError false
+     }
++    testOptions {
++        unitTests {
++            includeAndroidResources = true
++        }
++    }
+     compileOptions {
+         sourceCompatibility JavaVersion.VERSION_1_8
+         targetCompatibility JavaVersion.VERSION_1_8
+@@ -230,4 +235,7 @@ dependencies {
      implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
      implementation 'com.google.android.material:material:1.13.0'
      implementation "androidx.core:core-ktx:1.17.0"
@@ -12,12 +24,13 @@ index fb16bb0c96dd92df1c3701c24276d79049ad2916..1a18d3ae3094ae495f58a18b3e092aec
  }
 diff --git a/android/src/main/java/com/google/android/material/bottomsheet/TouchedScrollBottomSheetBehavior.kt b/android/src/main/java/com/google/android/material/bottomsheet/TouchedScrollBottomSheetBehavior.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..2507ff1febab69363146cc664c9a1d135dfba814
+index 0000000000000000000000000000000000000000..da4876692c647818bda13eb4b0b0080ff50c3e01
 --- /dev/null
 +++ b/android/src/main/java/com/google/android/material/bottomsheet/TouchedScrollBottomSheetBehavior.kt
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,76 @@
 +package com.google.android.material.bottomsheet
 +
++import android.graphics.Rect
 +import android.view.MotionEvent
 +import android.view.View
 +import android.view.ViewGroup
@@ -52,7 +65,7 @@ index 0000000000000000000000000000000000000000..2507ff1febab69363146cc664c9a1d13
 +    event: MotionEvent,
 +  ): Boolean {
 +    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-+      val scroll = verticalScrollContainerAt(child, event.rawX, event.rawY)
++      val scroll = verticalScrollContainerAt(parent, child, event.x.toInt(), event.y.toInt())
 +      if (scroll != null) {
 +        ViewCompat.setNestedScrollingEnabled(scroll, true)
 +      }
@@ -64,9 +77,9 @@ index 0000000000000000000000000000000000000000..2507ff1febab69363146cc664c9a1d13
 +  }
 +
 +  companion object {
-+    /** The outermost visible view under the screen point that can scroll vertically. */
-+    fun verticalScrollContainerAt(view: View, rawX: Float, rawY: Float): View? {
-+      if (view.visibility != View.VISIBLE || !view.containsScreenPoint(rawX, rawY)) {
++    /** The outermost visible view under the point, in [parent]'s coordinates, that can scroll vertically. */
++    fun verticalScrollContainerAt(parent: ViewGroup, view: View, x: Int, y: Int): View? {
++      if (view.visibility != View.VISIBLE || !parent.boundsOf(view).contains(x, y)) {
 +        return null
 +      }
 +      if (view.canScrollVertically(1) || view.canScrollVertically(-1)) {
@@ -76,18 +89,22 @@ index 0000000000000000000000000000000000000000..2507ff1febab69363146cc664c9a1d13
 +        return null
 +      }
 +      for (index in view.childCount - 1 downTo 0) {
-+        verticalScrollContainerAt(view.getChildAt(index), rawX, rawY)?.let { return it }
++        verticalScrollContainerAt(parent, view.getChildAt(index), x, y)?.let { return it }
 +      }
 +      return null
 +    }
 +
-+    private fun View.containsScreenPoint(rawX: Float, rawY: Float): Boolean {
-+      val origin = IntArray(2)
-+      getLocationOnScreen(origin)
-+      return rawX >= origin[0] && rawX < origin[0] + width && rawY >= origin[1] && rawY < origin[1] + height
++    private fun ViewGroup.boundsOf(descendant: View): Rect {
++      val bounds = Rect(0, 0, descendant.width, descendant.height)
++      bounds.offset(descendant.scrollX, descendant.scrollY)
++      if (descendant !== this) {
++        offsetDescendantRectToMyCoords(descendant, bounds)
++      }
++      return bounds
 +    }
 +  }
 +}
+\ No newline at end of file
 diff --git a/android/src/main/java/com/swmansion/rnscreens/Screen.kt b/android/src/main/java/com/swmansion/rnscreens/Screen.kt
 index 2f2133bf28c8e7e0fe0d63f71ba34c6b070ae06e..84ca1245fd1f711826a6c86c0f31cfcd9ec24955 100644
 --- a/android/src/main/java/com/swmansion/rnscreens/Screen.kt
@@ -272,7 +289,7 @@ index 0000000..0000000
 @@ -0,0 +1,169 @@
 +package com.google.android.material.bottomsheet
 +
-+import android.content.Context
++import android.app.Activity
 +import android.os.SystemClock
 +import android.view.MotionEvent
 +import android.view.View
@@ -281,21 +298,19 @@ index 0000000..0000000
 +import android.widget.ScrollView
 +import androidx.coordinatorlayout.widget.CoordinatorLayout
 +import androidx.core.view.ViewCompat
-+import androidx.test.core.app.ApplicationProvider
 +import org.junit.Assert.assertEquals
 +import org.junit.Assert.assertFalse
 +import org.junit.Assert.assertSame
 +import org.junit.Assert.assertTrue
 +import org.junit.Test
 +import org.junit.runner.RunWith
++import org.robolectric.Robolectric
 +import org.robolectric.RobolectricTestRunner
 +import org.robolectric.annotation.Config
 +
 +@RunWith(RobolectricTestRunner::class)
 +@Config(sdk = [35])
 +internal class TouchedScrollBottomSheetBehaviorTest {
-+  private val context = ApplicationProvider.getApplicationContext<Context>()
-+
 +  private class Sheet(
 +    val behavior: BottomSheetBehavior<LinearLayout>,
 +    val parent: CoordinatorLayout,
@@ -305,11 +320,13 @@ index 0000000..0000000
 +  )
 +
 +  private fun mount(behavior: BottomSheetBehavior<LinearLayout>): Sheet {
-+    val parent = CoordinatorLayout(context)
-+    val sheet = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-+    val header = View(context)
-+    val list = ScrollView(context).apply {
-+      addView(View(context).apply { minimumHeight = 6000 })
++    val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
++    val parent = CoordinatorLayout(activity)
++    activity.setContentView(parent)
++    val sheet = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
++    val header = View(activity)
++    val list = ScrollView(activity).apply {
++      addView(View(activity).apply { minimumHeight = 6000 })
 +    }
 +    sheet.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 200))
 +    sheet.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -431,11 +448,11 @@ index 0000000..0000000
 +
 +    assertSame(
 +      sheet.list,
-+      TouchedScrollBottomSheetBehavior.verticalScrollContainerAt(sheet.sheet, 540f, 1000f),
++      TouchedScrollBottomSheetBehavior.verticalScrollContainerAt(sheet.parent, sheet.sheet, 540, 1000),
 +    )
 +    assertEquals(
 +      null,
-+      TouchedScrollBottomSheetBehavior.verticalScrollContainerAt(sheet.sheet, 540f, 50f),
++      TouchedScrollBottomSheetBehavior.verticalScrollContainerAt(sheet.parent, sheet.sheet, 540, 50),
 +    )
 +  }
 +}
