@@ -756,3 +756,27 @@ it('applies one needs-you rule to native and Bot Session rows', async () => {
     ['bot-idle', 'idle', undefined],
   ]);
 });
+
+it('previews the model a new native Session starts with, for the Owner only', async () => {
+  const f = fixture({
+    nativeSessions: {
+      list: async () => [],
+      read: async () => ({ events: [], seq: 0, running: false }),
+      isRoot: async () => true,
+      send: async () => ({ requestId: 'unused' }),
+      defaultModel: () => ({
+        kind: 'model',
+        provider: 'opencode-go',
+        model: 'deepseek-v4.1-flash',
+      }),
+    },
+  });
+  expect(await f.bridge(OWNER_HUMAN_CONTEXT).sessionModel({ slug: null })).toEqual({
+    ok: true,
+    value: {
+      override: null,
+      default: { kind: 'model', provider: 'opencode-go', model: 'deepseek-v4.1-flash' },
+    },
+  });
+  expect(await f.bridge(alice).sessionModel({ slug: null })).toMatchObject({ ok: false });
+});

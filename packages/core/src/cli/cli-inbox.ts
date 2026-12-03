@@ -647,8 +647,8 @@ function prepare(
       );
       const sessionId = values.session;
       if (sessionId === undefined) {
-        if (slug === null || values.set !== undefined || values.clear === true)
-          usage('session-model needs --session, except to read a Bot’s default for a new Session.');
+        if (values.set !== undefined || values.clear === true)
+          usage('session-model needs --session, except to read the default for a new Session.');
         return { method: 'sessionModel', args: { slug } };
       }
       if (values.set !== undefined && values.clear === true)

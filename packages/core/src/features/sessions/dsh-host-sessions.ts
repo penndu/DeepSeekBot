@@ -305,6 +305,10 @@ export function dshHostSessions(
           : sessionRouteChoice(current);
       return { override, default: original === undefined ? null : sessionRouteChoice(original) };
     },
+    defaultModel() {
+      const route = ctx.get('agentDefaultModel')?.currentSelection();
+      return route === undefined ? null : sessionRouteChoice(route);
+    },
     async create(target) {
       const reuse =
         target.sessionId === undefined ? {} : { sessionId: SessionId(target.sessionId) };
