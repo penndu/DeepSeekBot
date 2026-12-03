@@ -29,6 +29,11 @@ describe("built release and Development status surfaces", () => {
         },
       );
 
+      expect(built("docs/overview/index.html")).toContain(
+        "<strong>plugin layer on top of DeepSeek Harness (DSH)</strong>",
+      );
+      expect(built("docs/overview.md")).toContain("## Two products");
+
       const englishFeed = built("changelog/index.html");
       const chineseFeed = built("zh/changelog/index.html");
       expect(englishFeed).toContain("Pre-release development");
