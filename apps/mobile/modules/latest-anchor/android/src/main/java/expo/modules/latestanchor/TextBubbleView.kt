@@ -54,15 +54,11 @@ class TextBubbleView(context: Context) : View(context) {
       ripple = value?.let(::rippleFor)
       invalidate()
     }
-  /**
-   * Marks the view as owning its swipe left, as ReplySwipe's nativeID does for React rows, so the
-   * end drawer does not open from a reply swipe.
-   */
-  var swipeOwner = false
-    set(value) {
-      field = value
-      setTag(com.facebook.react.R.id.view_tag_native_id, if (value) HORIZONTAL_SWIPE_OWNER else null)
-    }
+  init {
+    // A bubble always owns its swipe left, as ReplySwipe's nativeID does for React rows: the end
+    // drawer opens only from blank space, also while replying is unavailable.
+    setTag(com.facebook.react.R.id.view_tag_native_id, HORIZONTAL_SWIPE_OWNER)
+  }
   private val density get() = resources.displayMetrics.density
   private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
   /** +1 when a reply drags right (RTL), -1 when it drags left. */
@@ -138,15 +134,27 @@ class TextBubbleView(context: Context) : View(context) {
 
   override fun onTouchEvent(event: MotionEvent): Boolean {
     val layout = layout ?: return false
+    return track(event, event.x + layout.frame.left, event.y + layout.frame.top, pressable = true)
+  }
+
+  /**
+   * A touch on the row beside the bubble, in row coordinates: the whole row owns its swipe left,
+   * so it may start a reply, but only the bubble itself is pressed or held.
+   */
+  fun rowTouch(event: MotionEvent): Boolean {
+    if (actions?.swipeEnabled != true && !tracking) return false
+    return track(event, event.x, event.y, pressable = false)
+  }
+
+  private fun track(event: MotionEvent, x: Float, y: Float, pressable: Boolean): Boolean {
+    val layout = layout ?: return false
     val touch = layout.tokens.touch ?: return false
     val swipe = touch.swipe
-    val x = event.x + layout.frame.left
-    val y = event.y + layout.frame.top
     val dx = (x - downX) * side / density
     val dy = (y - downY) / density
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
-        if (!layout.bubble.contains(x, y)) return false
+        if (pressable && !layout.bubble.contains(x, y)) return false
         settle?.cancel()
         shift = 0f
         downX = x
@@ -156,9 +164,11 @@ class TextBubbleView(context: Context) : View(context) {
         held = false
         armed = false
         swipeDead = actions?.swipeEnabled != true
-        ripple?.setHotspot(x, y)
-        isPressed = true
-        postDelayed(hold, touch.holdMs)
+        if (pressable) {
+          ripple?.setHotspot(x, y)
+          isPressed = true
+          postDelayed(hold, touch.holdMs)
+        }
       }
       MotionEvent.ACTION_MOVE -> {
         if (!tracking) return false

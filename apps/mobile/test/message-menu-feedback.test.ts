@@ -40,3 +40,29 @@ describe('message feedback and selection menu', () => {
     expect(handlers.onShareText).not.toHaveBeenCalled();
   });
 });
+
+describe('message reply menu', () => {
+  it('offers Reply first when a reply can be composed, and never for an activity row', () => {
+    expect(
+      messageMenuActions(message, undefined, true, false, false, true).map((a) => a.key),
+    ).toEqual(['reply', 'copy', 'share', 'feedback', 'select']);
+    expect(messageMenuActions(message, undefined, true).map((a) => a.key)).not.toContain('reply');
+    expect(
+      messageMenuActions(
+        message,
+        { label: 'Open', onOpen: () => {} },
+        false,
+        false,
+        false,
+        true,
+      ).map((a) => a.key),
+    ).not.toContain('reply');
+  });
+  it('starts a reply from the Reply action', () => {
+    const handlers = { onCopy: vi.fn(), onShareText: vi.fn(), onOpen: vi.fn(), onReply: vi.fn() };
+    runAction({ key: 'reply', label: 'Reply' }, message, handlers);
+    expect(handlers.onReply).toHaveBeenCalledOnce();
+    expect(handlers.onCopy).not.toHaveBeenCalled();
+    expect(handlers.onShareText).not.toHaveBeenCalled();
+  });
+});

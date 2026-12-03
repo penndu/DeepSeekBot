@@ -43,6 +43,7 @@ export const ROW_ICON_SOURCES: Record<
   version: require('../../../assets/row-icons/version.xml'),
   open: require('../../../assets/row-icons/open.xml'),
   copy: require('../../../assets/row-icons/copy.xml'),
+  reply: require('../../../assets/row-icons/reply.xml'),
   testRoute: require('../../../assets/row-icons/testRoute.xml'),
   chevronUp: require('../../../assets/row-icons/collapse.xml'),
   chevronDown: require('../../../assets/row-icons/expand.xml'),

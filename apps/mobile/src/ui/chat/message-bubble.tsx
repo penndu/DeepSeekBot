@@ -75,6 +75,9 @@ import { openMessageMenu } from './message-menu';
 import { ReactionChips } from './message-reactions';
 import { ReplyQuote } from './reply-quote';
 import { ReplySwipe } from './reply-swipe';
+import { replyable } from './reply-swipe-model';
+
+export { replyable } from './reply-swipe-model';
 import { PopIn, usePopIn } from './pop-in';
 import type { Rect } from './menu-placement';
 import { SpeakerRow, type Speaker } from './speaker-row';
@@ -526,16 +529,6 @@ function PressableBubble({
 
 const entered = new Set<string>();
 
-export function replyable(message: ConversationMessage): boolean {
-  return (
-    message.author !== 'system' &&
-    message.delivery === 'committed' &&
-    message.welcome === undefined &&
-    message.card === undefined &&
-    message.activity === undefined
-  );
-}
-
 export function secondTap(last: number | undefined, now: number): boolean {
   return last !== undefined && now - last <= doubleTap.window;
 }
@@ -731,12 +724,7 @@ export const MessageBubble = memo(function MessageBubble({
   } as const;
   const framedContent = (
     <>
-      <ReplySwipe
-        enabled={onReply !== undefined && !streaming && replyable(message)}
-        onReply={() => onReply?.(message)}
-      >
-        {content}
-      </ReplySwipe>
+      {content}
       {badged ? (
         <View
           pointerEvents="box-none"
@@ -854,7 +842,14 @@ export const MessageBubble = memo(function MessageBubble({
     ) : (
       <View style={row}>{surface}</View>
     );
-  return placed;
+  return (
+    <ReplySwipe
+      enabled={onReply !== undefined && !streaming && replyable(message)}
+      onReply={() => onReply?.(message)}
+    >
+      {placed}
+    </ReplySwipe>
+  );
 });
 
 export const DraftBubble = memo(function DraftBubble({
