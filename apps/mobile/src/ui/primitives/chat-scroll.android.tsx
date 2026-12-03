@@ -16,7 +16,7 @@ export function useChatScrollAdapter(keyboard: ChatKeyboardCoordination, held: b
 
 export function useChatOverlayStyle() {
   const lift = useIslandKeyboardLift(useChatBottom().island);
-  return useAnimatedStyle(() => ({ bottom: lift.value }));
+  return useAnimatedStyle(() => ({ transform: [{ translateY: -lift.value }] }));
 }
 
 export function useTimelineIslandFloor(): number {

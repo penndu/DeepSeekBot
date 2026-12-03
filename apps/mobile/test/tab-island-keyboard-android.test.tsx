@@ -77,7 +77,8 @@ function frame(island: number, height: number, target: number) {
   const { offset } = seen.scroll!;
   return {
     composer: -seen.composer!.transform![0]!.translateY,
-    overlay: overlay.bottom!,
+    overlay: -overlay.transform![0]!.translateY,
+    overlayBottom: overlay.bottom,
     list: island + (target === 0 ? 0 : (height * Math.max(0, target - offset)) / target),
   };
 }
@@ -89,6 +90,7 @@ describe('Android chat over the tab island', () => {
     for (const height of [0, 20, 80, 104, 160, 240, 300, 320, 240, 104, 40, 0]) {
       const lifts = frame(island, height, target);
       expect(lifts.overlay).toBeCloseTo(lifts.composer, 6);
+      expect(lifts.overlayBottom).toBeUndefined();
       expect(lifts.list).toBeCloseTo(lifts.composer, 6);
     }
   });
@@ -100,7 +102,7 @@ describe('Android chat over the tab island', () => {
   });
 
   it('follows the keyboard alone without an island', () => {
-    expect(frame(0, 150, 300)).toEqual({ composer: 150, overlay: 150, list: 150 });
+    expect(frame(0, 150, 300)).toMatchObject({ composer: 150, overlay: 150, list: 150 });
     expect(seen.scroll).toEqual({ offset: 0, blankSpace: 0 });
   });
 });

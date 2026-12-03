@@ -22,6 +22,7 @@ const {
   mockSwipeOpen,
   mockConversationTopBar,
   mockHeaderChrome,
+  mockKeyboardController,
   mockKeyboardFrame,
   mockMessageBubble,
   resetConversation,
@@ -217,6 +218,7 @@ vi.mock('../src/ui/chat/conversation-top-bar', mockConversationTopBar);
 vi.mock('../src/ui/chat/header-chrome', mockHeaderChrome);
 
 vi.mock('../src/ui/primitives/keyboard-frame', mockKeyboardFrame);
+vi.mock('react-native-keyboard-controller', mockKeyboardController);
 
 vi.mock('../src/ui/chat/speaker-row', async () => {
   const { createContext } = await import('react');
