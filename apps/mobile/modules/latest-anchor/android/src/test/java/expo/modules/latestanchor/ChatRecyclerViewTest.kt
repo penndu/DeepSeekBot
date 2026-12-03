@@ -45,14 +45,6 @@ class ChatRecyclerViewTest {
     assertSame(box, cell.parent)
     assertSame(list.getChildAt(1), avatar.parent)
 
-    // Native stack removal applies a view transition to each descendant before it is removed.
-    fun startRemoval(parent: ViewGroup) {
-      for (index in 0 until parent.childCount) {
-        val child = parent.getChildAt(index)
-        parent.startViewTransition(child)
-        if (child is ViewGroup) startRemoval(child)
-      }
-    }
     startRemoval(root)
     root.removeView(list)
     assertTrue(list.isAttachedToWindow)
@@ -63,10 +55,89 @@ class ChatRecyclerViewTest {
     assertNull(box.parent)
     assertNull(cell.parent)
     list.unregister(avatar)
-    assertNull(avatar.parent)
+    assertSame(list.getChildAt(1), avatar.parent)
     root.endViewTransition(list)
     assertFalse(list.isAttachedToWindow)
     controller.pause().stop().destroy()
+  }
+
+  @Test fun cellsRemovedByReactStayDrawnUntilTheScreenTransitionEnds() {
+    val controller = Robolectric.buildActivity(Activity::class.java).setup().visible()
+    val activity = controller.get()
+    val react = BridgeReactContext(activity)
+    val modules = object : ModulesProvider { override fun getModulesMap(): Map<Class<out Module>, String?> = emptyMap() }
+    val app = AppContext(modules, ModuleRegistry(emptyList(), emptyList()), WeakReference(react))
+    val root = FrameLayout(activity)
+    val list = ChatRecyclerView(react, app)
+    root.addView(list)
+    activity.setContentView(root)
+    val card = ChatRecyclerCell(react, app).apply { rowKey = "card" }
+    val avatar = ChatRecyclerCell(react, app).apply { rowKey = "avatar:speaker" }
+    list.register(card, 0)
+    list.register(avatar, 1)
+    list.setRows(listOf("card"))
+    list.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY))
+    list.layout(0, 0, 300, 500)
+    val recycler = list.getChildAt(0) as RecyclerView
+    val box = recycler.getChildAt(0) as ViewGroup
+    val layer = list.getChildAt(1) as ViewGroup
+
+    startRemoval(root)
+    list.unregister(card)
+    list.unregister(avatar)
+    shadowOf(Looper.getMainLooper()).idle()
+
+    assertSame(box, card.parent)
+    assertSame(layer, avatar.parent)
+    assertEquals(0, list.cells.size)
+    endRemoval(root)
+    assertNull(card.parent)
+    assertNull(avatar.parent)
+    controller.pause().stop().destroy()
+  }
+
+  @Test fun registeredCellsStayInTheirHolderWhenTheTransitionEnds() {
+    val controller = Robolectric.buildActivity(Activity::class.java).setup().visible()
+    val activity = controller.get()
+    val react = BridgeReactContext(activity)
+    val modules = object : ModulesProvider { override fun getModulesMap(): Map<Class<out Module>, String?> = emptyMap() }
+    val app = AppContext(modules, ModuleRegistry(emptyList(), emptyList()), WeakReference(react))
+    val root = FrameLayout(activity)
+    val list = ChatRecyclerView(react, app)
+    root.addView(list)
+    activity.setContentView(root)
+    val cell = ChatRecyclerCell(react, app).apply { rowKey = "message" }
+    list.register(cell, 0)
+    list.setRows(listOf("message"))
+    list.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY))
+    list.layout(0, 0, 300, 500)
+    val recycler = list.getChildAt(0) as RecyclerView
+
+    startRemoval(root)
+    list.setRows(listOf("first", "message"))
+    shadowOf(Looper.getMainLooper()).idle()
+
+    val holder = recycler.findViewHolderForAdapterPosition(1)!!
+    assertSame(holder.itemView, cell.parent)
+    endRemoval(root)
+    assertSame(holder.itemView, cell.parent)
+    controller.pause().stop().destroy()
+  }
+
+  // react-native-screens keeps each view of a popped screen drawn until its transition ends.
+  private fun startRemoval(parent: ViewGroup) {
+    for (index in 0 until parent.childCount) {
+      val child = parent.getChildAt(index)
+      parent.startViewTransition(child)
+      if (child is ViewGroup) startRemoval(child)
+    }
+  }
+
+  private fun endRemoval(parent: ViewGroup) {
+    for (child in (0 until parent.childCount).map(parent::getChildAt)) {
+      parent.endViewTransition(child)
+      if (child is ViewGroup) endRemoval(child)
+    }
   }
 
   @Test fun longHistoryUsesBoundedNativeHoldersAndStableRowIdentities() {
