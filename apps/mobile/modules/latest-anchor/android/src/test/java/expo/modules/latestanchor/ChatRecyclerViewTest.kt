@@ -86,6 +86,7 @@ class ChatRecyclerViewTest {
     assertEquals(120, recycler.paddingTop)
     assertEquals(rested + 120, box.top)
     assertFalse(list.isLayoutRequested)
+    assertFalse(root.isLayoutRequested)
     controller.pause().stop().destroy()
   }
   @Test fun keyboardFramesTellJavaScriptTheSettledMetricsOnce() {

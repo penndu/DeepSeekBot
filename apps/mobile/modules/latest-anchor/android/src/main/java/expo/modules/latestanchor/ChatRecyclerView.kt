@@ -108,6 +108,7 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   private var imeTarget = 0
   private var keyboardFloor = 0
   private var animatingIme = false
+  private var imeLayout = false
   private var lastWindow = ""
   private var lastContent = -1
   private var jump: Pair<String, Double>? = null
@@ -338,9 +339,14 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   internal fun imeProgress(next: Int) {
     if (next == ime) return
     ime = next
-    applyPadding()
+    imeLayout = true
+    try { applyPadding() } finally { imeLayout = false }
     removeCallbacks(layoutChildren)
-    layoutChildren.run()
+    if (width <= 0 || height <= 0) return
+    recycler.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+    recycler.layout(0, 0, width, height)
+    positionJump()
+    publish()
   }
   private fun applyPadding() {
     val anchor = anchor()
@@ -524,6 +530,8 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
     }
   }
   override fun requestLayout() {
+    // An inset-animation frame lays the list out itself, so the window skips a full measure pass.
+    if (imeLayout) return
     super.requestLayout()
     // RecyclerView requests native relayout; Fabric owns only this outer frame.
     if (isAttachedToWindow) { removeCallbacks(layoutChildren); post(layoutChildren) }
