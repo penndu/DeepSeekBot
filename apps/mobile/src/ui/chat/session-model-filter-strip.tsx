@@ -95,7 +95,7 @@ export function ModelFilterStrip({
             accessibilityLabel={filterAccessibleName(filter, sub)}
             accessibilityState={{ selected: picked }}
             onPress={() => onFilter(picked ? undefined : filter.key)}
-            android_ripple={{ color: pressTint(theme.color.fg), borderless: true }}
+            android_ripple={{ color: pressTint(theme.color.fg), foreground: true }}
             style={({ pressed }) => ({
               width: size,
               height: size,

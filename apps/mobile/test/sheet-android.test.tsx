@@ -6,26 +6,15 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 
 const keyboard = vi.hoisted(() => ({ isVisible: false, height: 0 }));
-const window = vi.hoisted(() => ({ width: 390, height: 844 }));
-type Layout = (event: { nativeEvent: { layout: { width: number } } }) => void;
-const layouts = vi.hoisted(() => [] as Layout[]);
 
 vi.mock('react-native', async () => ({
   ...(await import('./react-native-shim')),
-  View: (props: {
-    accessibilityLabel?: string;
-    style?: unknown;
-    onLayout?: Layout;
-    children?: ReactNode;
-  }) => {
-    if (props.onLayout !== undefined) layouts.push(props.onLayout);
-    return createElement(
+  View: (props: { accessibilityLabel?: string; style?: unknown; children?: ReactNode }) =>
+    createElement(
       'div',
       { 'aria-label': props.accessibilityLabel, 'data-style': JSON.stringify(props.style ?? {}) },
       props.children,
-    );
-  },
-  useWindowDimensions: () => ({ ...window, scale: 3, fontScale: 1 }),
+    ),
   StyleSheet: { absoluteFill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 } },
 }));
 vi.mock('react-native-keyboard-controller', () => ({
@@ -61,24 +50,8 @@ vi.mock('@expo/ui/jetpack-compose', () => ({
       createElement('button', { 'data-testid': 'dismiss', onClick: onDismissRequest }),
       children,
     ),
-  RNHostView: ({
-    children,
-    matchContents,
-    modifiers,
-  }: {
-    children: ReactNode;
-    matchContents?: unknown;
-    modifiers?: unknown;
-  }) =>
-    createElement(
-      'section',
-      { 'data-match': JSON.stringify(matchContents), 'data-modifiers': JSON.stringify(modifiers) },
-      children,
-    ),
-}));
-vi.mock('@expo/ui/jetpack-compose/modifiers', () => ({
-  Shapes: { Rectangle: { type: 'rectangle' } },
-  clip: (shape: unknown) => ({ clip: shape }),
+  RNHostView: ({ children, matchContents }: { children: ReactNode; matchContents?: unknown }) =>
+    createElement('section', { 'data-match': JSON.stringify(matchContents) }, children),
 }));
 vi.mock('../src/ui/design/theme', () => ({
   useDesignTheme: () => ({
@@ -107,8 +80,6 @@ let root: Root | undefined;
 afterEach(() => {
   act(() => root?.unmount());
   Object.assign(keyboard, { isVisible: false, height: 0 });
-  Object.assign(window, { width: 390, height: 844 });
-  layouts.length = 0;
 });
 async function mount(node: ReactNode) {
   const host = document.createElement('div');
@@ -117,10 +88,8 @@ async function mount(node: ReactNode) {
   return host;
 }
 function contentStyle(view: HTMLElement) {
-  const content = view.querySelector('section > div > [aria-label]');
+  const content = view.querySelector('section > [aria-label]');
   return JSON.parse(content?.getAttribute('data-style') ?? '{}') as {
-    width?: number;
-    overflow?: string;
     height?: number;
     maxHeight?: number;
   };
@@ -174,47 +143,9 @@ it('gives a resizable sheet a fixed content height so loaded rows never move its
       <p>body</p>
     </Sheet>,
   );
-  expect(contentStyle(view)).toEqual({
-    width: 390,
-    overflow: 'hidden',
-    height: 844 - 24 - 16 - 48 * 2,
-  });
+  expect(contentStyle(view)).toEqual({ height: 844 - 24 - 16 - 48 * 2 });
 });
 
-it('lays the hosted content out at the sheet width before Compose reports the host width', async () => {
-  const view = await mount(
-    <Sheet visible resizable label="Model" onClose={() => {}}>
-      <p>body</p>
-    </Sheet>,
-  );
-  expect(contentStyle(view).width).toBe(390);
-  await act(async () => layouts.at(-1)!({ nativeEvent: { layout: { width: 0 } } }));
-  expect(contentStyle(view).width).toBe(390);
-  await act(async () => layouts.at(-1)!({ nativeEvent: { layout: { width: 384 } } }));
-  expect(contentStyle(view).width).toBe(384);
-});
-
-it('caps the first content width at the Material sheet width on wide windows', async () => {
-  Object.assign(window, { width: 1280, height: 800 });
-  const view = await mount(
-    <Sheet visible resizable label="Model" onClose={() => {}}>
-      <p>body</p>
-    </Sheet>,
-  );
-  expect(contentStyle(view).width).toBe(640);
-});
-
-it('clips scrolled content to the sheet in React Native and in Compose', async () => {
-  const view = await mount(
-    <Sheet visible resizable label="Model" onClose={() => {}}>
-      <p>body</p>
-    </Sheet>,
-  );
-  expect(contentStyle(view).overflow).toBe('hidden');
-  expect(view.querySelector('section')?.getAttribute('data-modifiers')).toBe(
-    '[{"clip":{"type":"rectangle"}}]',
-  );
-});
 it('calls the caller close for every native dismissal', async () => {
   const onClose = vi.fn();
   const view = await mount(

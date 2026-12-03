@@ -200,7 +200,6 @@ export const androidSettings = {
   sectionGap: space.x4,
   switchWidth: 52,
   switchHeight: 48,
-  sheetMaxWidth: 640,
 } as const;
 
 export type TypeRole = { size: number; line: number };
