@@ -5,6 +5,8 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 
+const sized = vi.hoisted(() => [] as ((box: { width: number; height: number }) => void)[]);
+
 type Modifier = {
   click?: () => void;
   select?: () => void;
@@ -39,7 +41,7 @@ vi.mock('../src/ui/chat/session-model-filter-strip', () => ({
 vi.mock('../src/ui/shell/icons', () => ({ RefreshIcon: () => createElement('i') }));
 vi.mock('../src/ui/chat/sheet', () => ({ SHEET_GROUP: 'raised' }));
 vi.mock('../src/ui/primitives/row-icon-source.android', () => ({
-  ROW_ICON_SOURCES: { check: 'check' },
+  ROW_ICON_SOURCES: { check: 'check', refresh: 'refresh' },
 }));
 vi.mock('../src/ui/primitives/inline-loading-indicator.android', () => ({
   InlineLoadingIndicator: ({ accessibilityLabel }: { accessibilityLabel?: string }) =>
@@ -86,6 +88,11 @@ vi.mock('@expo/ui/jetpack-compose/modifiers', () => {
     size: none,
     weight: none,
     width: none,
+    matchParentSize: none,
+    onSizeChanged: (handler: (box: { width: number; height: number }) => void) => {
+      sized.push(handler);
+      return {};
+    },
     clickable: (click: () => void) => ({ click }),
     selectable: (selected: boolean, select: () => void) => ({ selected, select }),
     semantics: ({ contentDescription }: { contentDescription?: string }) => ({
@@ -158,7 +165,10 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const container = document.createElement('div');
 const root = createRoot(container);
-afterEach(() => act(() => root.render(null)));
+afterEach(() => {
+  act(() => root.render(null));
+  sized.length = 0;
+});
 
 const props = {
   visible: true,
@@ -309,4 +319,50 @@ it('keeps the React Native filter chip ripple inside the chip', () => {
   );
   expect(source).toContain('android_ripple');
   expect(source).not.toMatch(/borderless:\s*true/);
+});
+
+it('keeps the loading indicator up until the first model row has a size', () => {
+  render({ loading: true });
+  expect(container.querySelector('dialog progress')).not.toBeNull();
+  render();
+  expect(container.querySelectorAll('ul li').length).toBeGreaterThan(0);
+  expect(container.querySelector('dialog progress')?.getAttribute('aria-label')).toBe(
+    'Refreshing models',
+  );
+  act(() => sized.at(-1)!({ width: 360, height: 0 }));
+  expect(container.querySelector('dialog progress')).not.toBeNull();
+  act(() => sized.at(-1)!({ width: 360, height: 56 }));
+  expect(container.querySelector('dialog progress')).toBeNull();
+  render({ visible: false });
+  render({ loading: true });
+  render();
+  expect(container.querySelector('dialog progress')).not.toBeNull();
+});
+
+it('drops the loading indicator when the loaded list has no rows', () => {
+  render({ sections: [] });
+  expect(container.querySelector('dialog progress')).toBeNull();
+});
+
+it('draws the refresh glyph in Compose so the tap reaches the button', () => {
+  render();
+  const refresh = container.querySelector<HTMLElement>('[data-testid="session-model-refresh"]')!;
+  expect(refresh.querySelector('[data-rn-host]')).toBeNull();
+  expect(refresh.querySelector('[data-icon="refresh"]')).not.toBeNull();
+  act(() => refresh.click());
+  expect(props.onRefresh).toHaveBeenCalledOnce();
+});
+
+it('lays the filter chip target over its glyph so a tap on the glyph selects the chip', () => {
+  render();
+  const target = container.querySelector<HTMLElement>(
+    '[data-testid="session-model-filter-api:deepseek"]',
+  )!;
+  expect(target.querySelector('[data-rn-host]')).toBeNull();
+  const chip = target.parentElement!;
+  const children = [...chip.children];
+  expect(children.indexOf(target)).toBeGreaterThan(
+    children.findIndex((child) => child.hasAttribute('data-rn-host')),
+  );
+  expect(children.some((child) => child.hasAttribute('data-rn-host'))).toBe(true);
 });
