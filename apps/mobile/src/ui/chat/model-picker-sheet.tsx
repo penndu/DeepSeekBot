@@ -10,7 +10,7 @@ import { SettingsGroupItem, SettingsRow } from '../primitives/settings-row';
 import { Text } from '../primitives/text';
 import { RefreshIcon } from '../shell/icons';
 import { ModelTargetIcon } from './model-target-icon';
-import { ModelFilterStrip, SessionModelSkeletonRows } from './session-model-filter-strip';
+import { ModelFilterStrip } from './session-model-filter-strip';
 import {
   NativeSessionModelSheet,
   type SessionModelSheetProps,
@@ -37,7 +37,6 @@ function FallbackModelPickerSheet({
   note,
   failure,
   sections,
-  skeleton,
   filters,
   filter,
   filterLabel,
@@ -92,7 +91,17 @@ function FallbackModelPickerSheet({
       {failure !== undefined ? (
         <SheetFailed message={failure} on={SHEET_GROUP} onRetry={onRetry} />
       ) : loading ? (
-        <SessionModelSkeletonRows skeleton={skeleton} label={refreshingLabel} />
+        <View
+          testID="sheet-loading"
+          style={{
+            flex: 1,
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingBottom: space.x5,
+          }}
+        >
+          <LoadingIndicator accessibilityLabel={refreshingLabel} />
+        </View>
       ) : (
         <>
           {alert === undefined ? null : <SheetCallout tone="danger">{alert}</SheetCallout>}

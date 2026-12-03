@@ -30,7 +30,6 @@ import {
   sessionModelFilters,
   sessionModelSections,
   sessionModelEffort,
-  sessionModelSkeleton,
   type SessionModelRow,
 } from './session-model-sections';
 
@@ -273,7 +272,6 @@ export function SessionModelPicker({ control }: { control: Control }) {
   const filters = useMemo(() => sessionModelFilters(all, copy.otherProvider), [all, copy]);
   const active = filters.some((entry) => entry.key === filter) ? filter : undefined;
   const sections = useMemo(() => filterSessionModelSections(all, active), [all, active]);
-  const skeleton = sessionModelSkeleton(native, strings);
   const current = sessionModelKey(state?.override ?? null);
   const effort = useMemo(
     () =>
@@ -321,7 +319,6 @@ export function SessionModelPicker({ control }: { control: Control }) {
       current={current}
       saving={saving}
       savingLabel={copy.saving}
-      skeleton={skeleton}
       filters={filters.map((entry) => ({
         ...entry,
         accessible: filterAccessibleName(entry, copy.subscription),
