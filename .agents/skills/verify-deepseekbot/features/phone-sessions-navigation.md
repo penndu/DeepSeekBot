@@ -2,7 +2,7 @@
 
 ## Sources
 
-- `apps/mobile/src/features/sessions/{session-landing,session-drawer-navigation,drawer-root,last-session}.ts`
+- `apps/mobile/src/features/sessions/{session-landing,session-drawer-navigation,drawer-root,drawer-session-screen,last-session}.ts`
 - `apps/mobile/src/features/sessions/{session-list-screen,session-drawer-panel,new-session-screen}.tsx`
 - `apps/mobile/src/features/sessions/session-drawer.{android,ios}.tsx`
 - `apps/mobile/src/ui/shell/{bottom-navigation,bottom-navigation.ios,tab-stack}.tsx`
@@ -24,7 +24,7 @@
 - `settings`: Settings › This phone › Sessions (only while the Sessions tab is on) has Session navigation style (Drawer / Stacked), On launch (New Session / Session list / Last Session) and Returning to Sessions (Stay where you were / New Session / Session list). All are kept on the phone only.
 - `switch`: changing the style needs no restart and keeps the open Session. With Returning to Sessions on Stay where you were, going back to Sessions shows it with the other style's header; with New Session or Session list, that destination is shown instead.
 - `landing`: the first entry to Sessions after a cold launch follows On launch, later entries from another tab follow Returning to Sessions. In Drawer style, Session list is the New Session screen with the drawer open. Re-tapping the selected Sessions tab goes to the root.
-- `drawer pick`: in Drawer style, tapping a Session (or New Session) in the drawer starts the close at once; the picked Session replaces the current one with no slide: instantly on Android, with a 150 ms cross-fade on iOS. No native header with a route name (such as "sessions") ever shows, and the old Session stays visible until the new one draws its content or loading indicator.
+- `drawer pick`: in Drawer style, tapping a Session (or New Session) in the drawer starts the close at once; the picked Session replaces the current one with no slide: instantly on Android, with a 150 ms cross-fade on iOS. Picking another Session from a Session keeps the same screen and switches it in place (header and Composer stay; the body shows the old Session until the new one draws its content or loading indicator), and New Session shows a screen rendered ahead of time. Back from a picked Session behaves as before (it does not walk through earlier picks). No native header with a route name (such as "sessions") ever shows.
 - `drawer layer`: the drawer is a full-screen overlay above the tab bar; its scrim dims the tab island (Android) or tab bar (iOS) and the panel covers it, with no see-through overlap while dragging.
 - `drawer refresh`: the drawer's pull-to-refresh spinner rests under the drawer header, never at the very top of the screen.
 - `android drawer swipe`: a rightward horizontal drag from the leading edge of a wide code block or table opens the drawer. A drag that started with the block or table scrolled can return it to the leading edge. The drawer can take the next swipe after the finger lifts.

@@ -34,6 +34,7 @@ import {
   useSessionsStackFit,
   useSessionDrawerRoot,
 } from '../../features/sessions/drawer-root';
+import { useDrawerSessionScreen } from '../../features/sessions/drawer-session-screen';
 import { forgetLastSession, rememberLastSession } from '../../features/sessions/last-session';
 import { NativeSessionInputCards } from '../../features/sessions/native-session-input-cards';
 import {
@@ -233,6 +234,7 @@ export function SessionDetailScreen() {
   const drawer = useSessionDrawerRoot();
   const inSessions = useInSessionsTab();
   useSessionsStackFit();
+  useDrawerSessionScreen(drawer);
   useFocusEffect(
     useCallback(
       () => (drawer ? enterDrawerRoot(sessionId, hostId ?? openedOn) : undefined),
