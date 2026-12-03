@@ -231,8 +231,7 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
         return bounds
       }
       override fun onProgress(insets: WindowInsetsCompat, running: MutableList<WindowInsetsAnimationCompat>): WindowInsetsCompat {
-        val next = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-        if (next != ime) { ime = next; applyPadding() }
+        imeProgress(insets.getInsets(WindowInsetsCompat.Type.ime()).bottom)
         return insets
       }
       override fun onEnd(animation: WindowInsetsAnimationCompat) {
@@ -332,6 +331,14 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   fun setTop(value: Double) { contentTop = (value * density).roundToInt(); applyPadding() }
   fun setBottom(value: Double) { contentBottom = (value * density).roundToInt(); applyPadding() }
   fun setKeyboardFloor(value: Double) { keyboardFloor = (value * density).roundToInt(); applyPadding() }
+  /** One inset-animation frame: padding and layout land in this frame, before its traversal, like the Composer. */
+  internal fun imeProgress(next: Int) {
+    if (next == ime) return
+    ime = next
+    applyPadding()
+    removeCallbacks(layoutChildren)
+    layoutChildren.run()
+  }
   private fun applyPadding() {
     val anchor = anchor()
     recycler.setPadding(0, contentTop + keyboardLift(ime, imeTarget, keyboardFloor), 0, contentBottom)
@@ -526,4 +533,4 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
 
 /** The list's lift over [ime]: the keyboard covers the [floor] band (the tab bar) as it rises, on the same progress as the Composer. */
 internal fun keyboardLift(ime: Int, target: Int, floor: Int): Int =
-  if (ime <= 0 || target <= 0) 0 else ime - (floor * minOf(ime, target).toFloat() / target).roundToInt()
+  if (ime <= 0) 0 else ime - (floor * ime.toFloat() / maxOf(target, ime)).roundToInt()

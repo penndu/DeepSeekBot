@@ -61,6 +61,33 @@ class ChatRecyclerViewTest {
     controller.pause().stop().destroy()
   }
 
+  @Test fun keyboardFramesMoveTheListInTheSameFrame() {
+    val controller = Robolectric.buildActivity(Activity::class.java).setup().visible()
+    val activity = controller.get()
+    val react = BridgeReactContext(activity)
+    val modules = object : ModulesProvider { override fun getModulesMap(): Map<Class<out Module>, String?> = emptyMap() }
+    val app = AppContext(modules, ModuleRegistry(emptyList(), emptyList()), WeakReference(react))
+    val root = FrameLayout(activity)
+    val list = ChatRecyclerView(react, app)
+    root.addView(list)
+    activity.setContentView(root)
+    val cell = ChatRecyclerCell(react, app).apply { rowKey = "message" }
+    list.register(cell, 0)
+    list.setRows(listOf("message"))
+    list.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY))
+    list.layout(0, 0, 300, 500)
+    shadowOf(Looper.getMainLooper()).idle()
+    val recycler = list.getChildAt(0) as RecyclerView
+    val box = recycler.getChildAt(0)
+    val rested = box.top
+
+    list.imeProgress(120)
+
+    assertEquals(120, recycler.paddingTop)
+    assertEquals(rested + 120, box.top)
+    assertFalse(list.isLayoutRequested)
+    controller.pause().stop().destroy()
+  }
   @Test fun cellsRemovedByReactStayDrawnUntilTheScreenTransitionEnds() {
     val controller = Robolectric.buildActivity(Activity::class.java).setup().visible()
     val activity = controller.get()

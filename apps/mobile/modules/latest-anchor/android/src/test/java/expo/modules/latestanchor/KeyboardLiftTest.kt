@@ -38,4 +38,8 @@ class KeyboardLiftTest {
   @Test fun followsTheKeyboardAloneWhenTheTabBarIsHiddenInChats() {
     for (ime in listOf(0, 300, target)) assertEquals(ime, keyboardLift(ime, target, 0))
   }
+
+  @Test fun stillLiftsWhenTheAnimationTargetIsUnknown() {
+    assertEquals(target - island, keyboardLift(target, 0, island))
+  }
 }
