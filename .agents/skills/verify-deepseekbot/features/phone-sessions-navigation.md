@@ -22,7 +22,7 @@
 - `settings`: Settings › This phone › Sessions (only while the Sessions tab is on) has Session navigation style (Drawer / Stacked), On launch (New Session / Session list / Last Session) and Returning to Sessions (Stay where you were / New Session / Session list). All are kept on the phone only.
 - `switch`: changing the style needs no restart and keeps the open Session. With Returning to Sessions on Stay where you were, going back to Sessions shows it with the other style's header; with New Session or Session list, that destination is shown instead.
 - `landing`: the first entry to Sessions after a cold launch follows On launch, later entries from another tab follow Returning to Sessions. In Drawer style, Session list is the New Session screen with the drawer open. Re-tapping the selected Sessions tab goes to the root.
-- `android drawer swipe`: a rightward horizontal drag from the leading edge of a wide code block or table opens the drawer. A drag that started with the block or table scrolled can return it to the leading edge. The drawer can take the next swipe after the finger lifts. While the drawer is closed, a slow leftward drag on the block scrolls it, and a leftward drag anywhere else stays with the page (#6140).
+- `android drawer swipe`: a rightward horizontal drag from the leading edge of a wide code block or table opens the drawer. A drag that started with the block or table scrolled can return it to the leading edge. The drawer can take the next swipe after the finger lifts.
 
 ## How to get to it (user POV)
 
@@ -39,9 +39,9 @@ Use the designated [shared device QA runner](../../../../docs/agents/device-qa.m
 5. Re-tap the selected Sessions tab from a Session in each style: it returns to the root.
 6. Capture Light/Dark and the maximum text size for the list and the Settings section.
 7. On Android in Drawer style, open a Session with a wide fenced code block, a wide Markdown table, and enough text to scroll vertically. On each block, drag and fling right from the leading edge, then close the drawer with Back. Swipe left to scroll the block, swipe right to return it to the leading edge, and swipe right again to open the drawer. Position a wide block behind the Composer and drag a cursor or selection handle horizontally. The editor retains the drag and the drawer stays closed. Check vertical scroll starting on the block, Copy, the message long-press menu, and right swipes from ordinary message text and the empty New Session page.
-8. On Android in Drawer style, repeat step 7's swipes as slow finger pans with `agent-device` `gesture pan` (small move steps), not `adb shell input swipe`, whose first move jumps past touch slop and hides #6140. A slow left pan on the block scrolls it; a slow right pan on a scrolled block scrolls it back; a slow right pan from its leading edge opens the drawer.
 
 ## Gotchas
 
 - Landing runs from the tab bar press, so a long-press tab menu choice opens its own target and counts as the first entry.
 - Sessions opened outside the Sessions tab (Chats, notifications) are not remembered as the Last Session.
+- Drive the Android drawer swipes in step 7 as slow finger pans (`agent-device` `gesture pan`, small move steps), not `adb shell input swipe`: its first move jumps past touch slop and hid #6140. With the drawer closed, a slow left pan on a wide block scrolls it and a slow left pan elsewhere stays with the page; a slow right pan on a scrolled block scrolls it back, and from its leading edge opens the drawer.
