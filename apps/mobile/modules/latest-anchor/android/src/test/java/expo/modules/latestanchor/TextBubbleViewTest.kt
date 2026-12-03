@@ -135,7 +135,7 @@ class TextBubbleViewTest {
     assertFalse(row.touch(MotionEvent.ACTION_DOWN, x, y, 400))
   }
 
-  @Test fun aSwipeBesideAShortBubbleUnderAWiderNameRepliesThroughTheRow() {
+  @Test fun aSwipeBesideAShortBubbleInAChannelRowRepliesThroughTheRow() {
     val actions = Recorder()
     val activity = Robolectric.buildActivity(Activity::class.java).setup().visible().get()
     val view = TextBubbleView(activity).also { it.actions = actions }
@@ -154,7 +154,8 @@ class TextBubbleViewTest {
     row.layout(0, 0, 1200, layout.height)
     val x = layout.bubble.right + 20 * density
     val y = layout.bubble.centerY()
-    assertTrue(x < frame.right)
+    assertTrue(x < 1200f)
+    assertFalse(layout.bubble.contains(x, y))
     fun send(action: Int, px: Float, at: Long) =
       row.dispatchTouchEvent(MotionEvent.obtain(start, start + at, action, px, y, 0))
     assertTrue(send(MotionEvent.ACTION_DOWN, x, 0))
