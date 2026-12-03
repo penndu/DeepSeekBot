@@ -40,10 +40,11 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class SessionDrawerScrollerTest {
-  // Moves of 300, 100, 20, 12 and 2 px against Robolectric's 16 px touch slop. The fine ones cross
-  // it over several moves, like a finger: the closed drawer then claimed a leftward pan first and
-  // cancelled the code block under it (#6140).
-  private val cadences = listOf(1, 3, 15, 25, 150)
+  // Moves of 100, 20, 12 and 2 px against Robolectric's 16 px touch slop. The fine ones cross it
+  // over several moves, like a finger: the closed drawer then claimed a leftward pan first and
+  // cancelled the code block under it (#6140). The code text takes the down, so the block arms its
+  // drag on the move it intercepts and needs a later move to scroll.
+  private val cadences = listOf(3, 15, 25, 150)
 
   @Test fun leftwardPanOnACodeBlockScrollsItUnderTheClosedDrawer() {
     for (steps in cadences) {
@@ -132,10 +133,29 @@ class SessionDrawerScrollerTest {
         return super.dispatchTouchEvent(event)
       }
       override fun onTouchEvent(event: MotionEvent) = true
+
+      // Like RNHostView's root: forwards the request so Compose learns of it, but never sets its own
+      // flag, so its onInterceptTouchEvent keeps running.
+      override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
+        parent?.requestDisallowInterceptTouchEvent(disallowIntercept)
+      }
     }
     private val screen = FrameLayout(activity)
     val scroller = HorizontalScrollView(activity).apply {
-      addView(FrameLayout(activity).apply { minimumWidth = 3000 }, FrameLayout.LayoutParams(3000, 400))
+      addView(
+        FrameLayout(activity).apply {
+          minimumWidth = 3000
+          // The code text: selectable, as Markdown code is in a Session.
+          addView(
+            android.widget.TextView(activity).apply {
+              text = "const answer = 42; ".repeat(40)
+              setTextIsSelectable(true)
+            },
+            FrameLayout.LayoutParams(3000, 400),
+          )
+        },
+        FrameLayout.LayoutParams(3000, 400),
+      )
     }
     lateinit var drawer: DrawerState
     private val root: View
@@ -171,7 +191,10 @@ class SessionDrawerScrollerTest {
     fun drag(dx: Float, steps: Int, x: Float = 400f, dy: Float = 0f) {
       val down = SystemClock.uptimeMillis()
       fun send(action: Int, fraction: Float) {
-        val pointer = MotionEvent.PointerProperties().apply { toolType = MotionEvent.TOOL_TYPE_FINGER }
+        val pointer = MotionEvent.PointerProperties().apply {
+          id = 0
+          toolType = MotionEvent.TOOL_TYPE_FINGER
+        }
         val coords = MotionEvent.PointerCoords().apply {
           this.x = x + dx * fraction
           this.y = row + dy * fraction
