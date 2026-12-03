@@ -11,13 +11,17 @@ export const sessionRouteOptions = {
   headerBackButtonDisplayMode: 'minimal',
 } as const;
 
-const swapInPlace = { animation: 'fade', animationDuration: 150 } as const;
+const swapInPlace = {
+  android: { animation: 'none' },
+  ios: { animation: 'fade', animationDuration: 150 },
+} as const;
 
 export function sessionsStackOptions<Header extends object>(
   style: SessionNavigationStyle,
   sessionHeader: Header,
+  platform: 'android' | 'ios',
 ) {
-  const swap = style === 'drawer' ? swapInPlace : {};
+  const swap = style === 'drawer' ? swapInPlace[platform] : {};
   const ownHeader = { headerShown: false, title: '' } as const;
   return {
     root: { ...ownHeader, ...swap },

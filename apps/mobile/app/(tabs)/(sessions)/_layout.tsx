@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { Platform } from 'react-native';
 import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
 import { SessionDrawer } from '../../../src/features/sessions/session-drawer';
 import { chatStackOptions } from '../../../src/ui/chat/chat-timeline-chrome';
@@ -13,6 +14,7 @@ export default function SessionsLayout() {
   const options = sessionsStackOptions(
     useSessionNavigationStyle(),
     chatStackOptions(theme.color.base),
+    Platform.OS === 'android' ? 'android' : 'ios',
   );
   return (
     <ThemeProvider value={theme.scheme === 'dark' ? DarkTheme : DefaultTheme}>
