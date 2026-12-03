@@ -11,9 +11,19 @@ export const sessionRouteOptions = {
   headerBackButtonDisplayMode: 'minimal',
 } as const;
 
-export function sessionsStackOptions(style: SessionNavigationStyle) {
-  const root = style === 'drawer' ? ({ animation: 'none' } as const) : {};
-  return { root, session: { ...sessionRouteOptions, ...root } };
+const swapInPlace = { animation: 'fade', animationDuration: 150 } as const;
+
+export function sessionsStackOptions<Header extends object>(
+  style: SessionNavigationStyle,
+  sessionHeader: Header,
+) {
+  const swap = style === 'drawer' ? swapInPlace : {};
+  const ownHeader = { headerShown: false, title: '' } as const;
+  return {
+    root: { ...ownHeader, ...swap },
+    newSession: { ...sessionRouteOptions, ...ownHeader, ...swap },
+    session: { ...sessionRouteOptions, ...sessionHeader, title: '', ...swap },
+  };
 }
 
 export function TabStack({

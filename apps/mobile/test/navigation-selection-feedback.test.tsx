@@ -91,6 +91,10 @@ vi.mock('../src/ui/shell/icons', async () => ({
   ...(await import('./shell-icons-shim')),
   PlusIcon: () => null,
 }));
+vi.mock('../src/features/sessions/session-drawer', () => ({
+  SessionDrawerOverlay: ({ children }: { children: ReactNode }) =>
+    createElement('div', { 'data-testid': 'session-drawer-overlay' }, children),
+}));
 vi.mock('../src/ui/haptics', () => ({ haptic: vi.fn() }));
 
 import { BottomNavigation } from '../src/ui/shell/bottom-navigation';
