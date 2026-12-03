@@ -22,7 +22,13 @@ export default function SessionsLayout() {
         <TabStack>
           <Stack.Screen name="sessions" options={options.root} />
           <Stack.Screen name="new-session" options={options.newSession} />
-          <Stack.Screen name="session/[id]" options={options.session} />
+          <Stack.Screen
+            name="session/[id]"
+            options={options.session}
+            {...(options.sessionSingular === undefined
+              ? {}
+              : { dangerouslySingular: options.sessionSingular })}
+          />
         </TabStack>
       </SessionDrawer>
     </ThemeProvider>

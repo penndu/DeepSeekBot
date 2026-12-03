@@ -16,6 +16,10 @@ const swapInPlace = {
   ios: { animation: 'fade', animationDuration: 150 },
 } as const;
 
+export function sessionRouteId(_name: string, params: Record<string, unknown>): string | undefined {
+  return typeof params['id'] === 'string' && params['id'] !== '' ? params['id'] : undefined;
+}
+
 export function sessionsStackOptions<Header extends object>(
   style: SessionNavigationStyle,
   sessionHeader: Header,
@@ -27,6 +31,7 @@ export function sessionsStackOptions<Header extends object>(
     root: { ...ownHeader, ...swap },
     newSession: { ...sessionRouteOptions, ...ownHeader, ...swap },
     session: { ...sessionRouteOptions, ...sessionHeader, title: '', ...swap },
+    sessionSingular: style === 'drawer' ? sessionRouteId : undefined,
   };
 }
 
