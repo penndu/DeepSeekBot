@@ -267,7 +267,7 @@ export function NativeSessionModelSheet({
         </TextButton>
       </Column>
     ) : (
-      <Box contentAlignment="center" modifiers={[fillMaxWidth(), weight(1)]}>
+      <Box contentAlignment="topCenter" modifiers={[fillMaxWidth(), weight(1)]}>
         {loading ? null : (
           <LazyColumn contentPadding={{ bottom: space.x6 }} modifiers={[fillMaxSize()]}>
             {note === undefined ? null : (
@@ -303,7 +303,9 @@ export function NativeSessionModelSheet({
           </LazyColumn>
         )}
         {pending ? (
-          <InlineLoadingIndicator size="page" accessibilityLabel={refreshingLabel} />
+          <Box modifiers={[padding(0, space.x6, 0, 0), testID('session-model-loading')]}>
+            <InlineLoadingIndicator size="page" accessibilityLabel={refreshingLabel} />
+          </Box>
         ) : null}
       </Box>
     );

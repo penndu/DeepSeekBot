@@ -125,7 +125,15 @@ vi.mock('@expo/ui/jetpack-compose', () => {
     TrailingContent: slot('trailing'),
   });
   return {
-    Box: box('div'),
+    Box: ({
+      children,
+      modifiers,
+      contentAlignment,
+    }: {
+      children?: ReactNode;
+      modifiers?: Modifier[];
+      contentAlignment?: string;
+    }) => createElement('div', { ...attrs(modifiers), 'data-align': contentAlignment }, children),
     Column: box('div'),
     Row: box('div'),
     LazyColumn: box('ul'),
@@ -365,4 +373,17 @@ it('lays the filter chip target over its glyph so a tap on the glyph selects the
     children.findIndex((child) => child.hasAttribute('data-rn-host')),
   );
   expect(children.some((child) => child.hasAttribute('data-rn-host'))).toBe(true);
+});
+
+it('puts the loading indicator at the top of the body so the half-open sheet shows it', () => {
+  render({ loading: true });
+  const loader = container.querySelector('[data-testid="session-model-loading"]')!;
+  expect(loader.querySelector('progress')?.getAttribute('aria-label')).toBe('Refreshing models');
+  expect(loader.parentElement?.getAttribute('data-align')).toBe('topCenter');
+  render();
+  expect(
+    container
+      .querySelector('[data-testid="session-model-loading"]')
+      ?.parentElement?.getAttribute('data-align'),
+  ).toBe('topCenter');
 });
