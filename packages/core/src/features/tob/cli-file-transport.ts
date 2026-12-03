@@ -8,11 +8,13 @@ import {
   TOB_CLI_REQUEST_FILE,
   readTobCliFile,
   sealTobCliFile,
+  supportsTobCliFileTransport,
   unsealTobCliFile,
   writeTobCliFile,
 } from '../../kernel/tob-cli-file.js';
 import { TOB_CLI_SHELL_CALL_HEADER, TOB_CLI_TIMEOUT_MS } from '../../kernel/tob-cli-request.js';
 import type { TobCliBroker } from './cli-broker.js';
+import type { EngineId, EngineWorkspaceMode } from '../../engines/engine-session.js';
 
 const invocation = z.object({
   callId: z.string().max(512),
@@ -21,6 +23,14 @@ const invocation = z.object({
 });
 const spoolFile = /^[0-9a-f-]{36}\.(request|response)(\.tmp)?$/u;
 const MAX_ACTIVE_REQUESTS = 16;
+
+export function usesTobCliFileTransport(
+  platform: NodeJS.Platform,
+  engine: EngineId,
+  mode: EngineWorkspaceMode,
+): boolean {
+  return supportsTobCliFileTransport(platform) && engine === 'codex' && mode === 'workspace-write';
+}
 
 export async function startTobCliFileTransport(
   cwd: string,
@@ -42,6 +52,39 @@ export async function startTobCliFileTransport(
   }
   const spool = `/proc/self/fd/${directory.fd}`;
   const endpoint = pathToFileURL(join(cwd, basename(created))).href;
+  const removeSpool = async () => {
+    try {
+      const [original, current] = await Promise.all([directory.stat(), lstat(created)]);
+      if (original.dev === current.dev && original.ino === current.ino) await rmdir(created);
+    } finally {
+      await Promise.all([directory.close(), parent.close()]);
+    }
+  };
+  try {
+    const relay = watchTobCliFileRelay(spool, broker);
+    const cleanup = async () => {
+      try {
+        await relay.close();
+      } finally {
+        await removeSpool();
+      }
+    };
+    let closed: Promise<void> | undefined;
+    const close = () =>
+      (closed ??= Promise.all([broker.close(), cleanup().catch(() => {})]).then(() => {}));
+    void relay.failed.then(close).catch(() => {});
+    return { token: broker.token, endpoint, close };
+  } catch (error) {
+    await removeSpool().catch(() => {});
+    throw error;
+  }
+}
+
+export function watchTobCliFileRelay(
+  spool: string,
+  broker: Pick<TobCliBroker, 'endpoint' | 'token'>,
+  { watchChanges = false } = {},
+) {
   const invoke = new URL('/invoke', broker.endpoint);
   const lifetime = new AbortController();
   const active = new Map<string, { cancel: AbortController; done: Promise<void> }>();
@@ -73,50 +116,34 @@ export async function startTobCliFileTransport(
     await writeTobCliFile(join(spool, reply), sealTobCliFile(broker.token, reply, payload));
   };
 
-  const cleanup = async () => {
-    lifetime.abort();
-    try {
+  const watcher = watch(spool, { persistent: false }, (event, name) => {
+    if ((event !== 'rename' && !watchChanges) || name === null) return;
+    const id = TOB_CLI_REQUEST_FILE.exec(name)?.[1];
+    if (id === undefined || lifetime.signal.aborted) return;
+    const request = active.get(id);
+    if (request !== undefined) {
+      void lstat(join(spool, name)).catch(() => request.cancel.abort());
+      return;
+    }
+    if (active.size >= MAX_ACTIVE_REQUESTS || (consumed.get(id) ?? 0) > Date.now()) return;
+    const cancel = new AbortController();
+    const signal = AbortSignal.any([cancel.signal, lifetime.signal]);
+    const done = relay(name, id, signal)
+      .catch(() => {})
+      .finally(() => active.delete(id));
+    active.set(id, { cancel, done });
+  });
+  const failed = new Promise<void>((resolve) => watcher.once('error', () => resolve()));
+  return {
+    failed,
+    async close() {
+      watcher.close();
+      lifetime.abort();
       await Promise.all([...active.values()].map(({ done }) => done));
       const files = await readdir(spool);
       await Promise.allSettled(
         files.filter((name) => spoolFile.test(name)).map((name) => unlink(join(spool, name))),
       );
-      const [original, current] = await Promise.all([directory.stat(), lstat(created)]);
-      if (original.dev === current.dev && original.ino === current.ino) await rmdir(created);
-    } finally {
-      await Promise.all([directory.close(), parent.close()]);
-    }
+    },
   };
-
-  try {
-    const watcher = watch(spool, { persistent: false }, (event, name) => {
-      if (event !== 'rename' || name === null) return;
-      const id = TOB_CLI_REQUEST_FILE.exec(name)?.[1];
-      if (id === undefined || lifetime.signal.aborted) return;
-      const request = active.get(id);
-      if (request !== undefined) {
-        void lstat(join(spool, name)).catch(() => request.cancel.abort());
-        return;
-      }
-      if (active.size >= MAX_ACTIVE_REQUESTS || (consumed.get(id) ?? 0) > Date.now()) return;
-      const cancel = new AbortController();
-      const signal = AbortSignal.any([cancel.signal, lifetime.signal]);
-      const done = relay(name, id, signal)
-        .catch(() => {})
-        .finally(() => active.delete(id));
-      active.set(id, { cancel, done });
-    });
-    let closed: Promise<void> | undefined;
-    const close = () => {
-      watcher.close();
-      return (closed ??= Promise.all([broker.close(), cleanup().catch(() => {})]).then(() => {}));
-    };
-    watcher.on('error', () => {
-      void close().catch(() => {});
-    });
-    return { token: broker.token, endpoint, close };
-  } catch (error) {
-    await cleanup().catch(() => {});
-    throw error;
-  }
 }

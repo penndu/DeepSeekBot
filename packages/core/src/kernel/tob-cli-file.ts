@@ -10,6 +10,10 @@ export const TOB_CLI_REQUEST_FILE = /^([0-9a-f-]{36})\.request$/u;
 const NONCE_BYTES = 12;
 const TAG_BYTES = 16;
 
+export function supportsTobCliFileTransport(platform: NodeJS.Platform): boolean {
+  return platform === 'linux' || platform === 'darwin';
+}
+
 export function sealTobCliFile(token: string, name: string, text: string): Buffer {
   const nonce = randomBytes(NONCE_BYTES);
   const cipher = createCipheriv('aes-256-gcm', Buffer.from(token, 'base64url'), nonce);

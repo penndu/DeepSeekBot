@@ -228,6 +228,7 @@ export default defineConfig([
     entry: {
       index: 'packages/core/src/index.ts',
       'folder-browse-worker': 'packages/core/src/workspaces/folder-browse-worker.ts',
+      'tob-cli-file-worker': 'packages/core/src/features/tob/cli-file-worker.ts',
       'genui-diagram-worker': 'packages/core/src/runtime/genui-diagram-worker.ts',
     },
     outDir: 'packages/core/dist',
