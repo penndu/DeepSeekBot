@@ -18,7 +18,11 @@ vi.mock('@botharness/host-client/session-detail', async (original) => ({
   sessionLive: reads.live,
 }));
 
-import { seedCreatedSession, useSessionTranscript } from '../src/ui/chat/use-session-transcript';
+import {
+  prefetchSessionTranscript,
+  seedCreatedSession,
+  useSessionTranscript,
+} from '../src/ui/chat/use-session-transcript';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 let root: Root | undefined;
@@ -113,4 +117,15 @@ it('drops the carried first message once the Host transcript has it', async () =
   seedCreatedSession(client, 'recorded', { text: 'Map the repository', cwd: '/work/app' });
   const view = await mount('recorded');
   expect(view.textContent).toBe('Map the repository|Mapped');
+});
+
+it('opens a Session picked in the drawer with the transcript read while the drawer closed', async () => {
+  reads.transcript.mockResolvedValueOnce(transcript('Read ahead'));
+  await prefetchSessionTranscript(client, null, 'picked', new AbortController().signal);
+  await prefetchSessionTranscript(client, null, 'picked', new AbortController().signal);
+  expect(reads.transcript).toHaveBeenCalledTimes(1);
+  reads.transcript.mockImplementationOnce(() => new Promise(() => undefined));
+  const view = await mount('picked');
+  expect(view.querySelector('p')?.dataset['loaded']).toBe('true');
+  expect(view.textContent).toBe('Read ahead');
 });

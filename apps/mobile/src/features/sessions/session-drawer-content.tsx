@@ -90,7 +90,13 @@ export function SessionDrawerContent({ active }: { active: boolean }) {
           : { hostId: place.hostId ?? saved.hostId, sessionId: place.sessionId }
       }
       canCreate={scope.canCreate}
-      onOpen={(row) => openDrawerSession(row.hostId, row)}
+      onOpen={(row) =>
+        openDrawerSession(
+          row.hostId,
+          row,
+          scope.hosts.find((host) => host.hostId === row.hostId)?.client,
+        )
+      }
       onNew={() => openNewSession()}
     />
   );

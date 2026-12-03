@@ -72,6 +72,18 @@ export function cachedSessionTranscript(
   return transcripts.get(client)?.get(`${slug ?? ''}:${id}`);
 }
 
+export async function prefetchSessionTranscript(
+  client: HostClient,
+  slug: string | null,
+  id: string,
+  signal: AbortSignal,
+): Promise<void> {
+  if (cachedSessionTranscript(client, slug, id) !== undefined) return;
+  const value = await sessionTranscript(sessionReadHost(client, signal), slug, id);
+  if (signal.aborted || cachedSessionTranscript(client, slug, id) !== undefined) return;
+  rememberTranscript(client, slug, id, withFirstInput(client, slug, id, value));
+}
+
 function rememberTranscript(
   client: HostClient,
   slug: string | null,

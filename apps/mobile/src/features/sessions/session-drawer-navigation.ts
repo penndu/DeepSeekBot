@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
+import type { HostClient } from '@botharness/host-client/client';
 import type { HostSessionRow } from '@botharness/host-protocol/host-sessions';
 import { interfacePreferences } from '../../ui/interface-preferences';
 import { focusedDrawerSession, type DrawerSessionParams } from './drawer-session-screen';
 import { lastSession, type LastSession } from './last-session';
+import { prepareSession } from './session-prefetch';
 import { closeSessionDrawer, openSessionDrawer, sessionDrawer } from './session-drawer-state';
 import {
   sessionLandingStep,
@@ -16,14 +18,22 @@ type SessionTarget = Pick<HostSessionRow, 'sessionId' | 'title'> & {
 
 let entered = false;
 let pending: ReturnType<typeof setTimeout> | undefined;
+let turn = 0;
 
-function closeThen(go: () => void): void {
+function closeThen(go: () => void, ready?: () => Promise<void>): void {
   const { open, shown } = sessionDrawer.getSnapshot();
   closeSessionDrawer();
   if (pending !== undefined) clearTimeout(pending);
   pending = undefined;
+  const mine = ++turn;
   if (!open && !shown) {
     go();
+    return;
+  }
+  if (ready !== undefined) {
+    void ready().then(() => {
+      if (mine === turn) go();
+    });
     return;
   }
   pending = setTimeout(() => {
@@ -60,18 +70,28 @@ function swapParams(hostId: string, row: SessionTarget): DrawerSessionParams {
   };
 }
 
-export function openDrawerSession(hostId: string, row: SessionTarget): void {
+export function openDrawerSession(hostId: string, row: SessionTarget, client?: HostClient): void {
   entered = true;
-  closeThen(() => {
-    if (style() === 'stacked') {
-      router.dismissTo('/sessions');
-      router.push(sessionRoute(hostId, row));
-      return;
-    }
-    const screen = focusedDrawerSession();
-    if (screen !== undefined) screen.show(swapParams(hostId, row));
-    else router.replace(sessionRoute(hostId, row));
-  });
+  const drawer = style() !== 'stacked';
+  closeThen(
+    () => {
+      if (!drawer) {
+        router.dismissTo('/sessions');
+        router.push(sessionRoute(hostId, row));
+        return;
+      }
+      if (focusedDrawerSession()?.show(swapParams(hostId, row)) !== true)
+        router.replace(sessionRoute(hostId, row));
+    },
+    drawer
+      ? () =>
+          prepareSession(
+            client,
+            row.sessionId,
+            row.source.kind === 'native' ? null : row.source.botSlug,
+          )
+      : undefined,
+  );
 }
 
 export function openNewSession(from: 'root' | 'session' | 'anywhere' = 'anywhere'): void {
@@ -141,6 +161,7 @@ export function landInSessionsTab(focused: boolean, stack: SessionsStackView | u
 
 export function resetSessionsEntry(): void {
   entered = false;
+  turn += 1;
   if (pending !== undefined) clearTimeout(pending);
   pending = undefined;
 }
