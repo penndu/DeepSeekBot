@@ -13,13 +13,19 @@ import {
 import { readTree, traceVerifier } from '../gate/verifier.mjs';
 
 const inventory = readInventoryFile();
+const GIB = 1024 ** 3;
 
-it('limits the memory of the traced commands only when the memory is limited', () => {
-  for (const unlimited of [0, 2 ** 64])
-    expect(traceBudget(unlimited)).toEqual({ parallelism: 4, env: {} });
-  expect(traceBudget(6 * 1024 ** 3)).toEqual({
+it.each([0, 10 * GIB + 1, 2 ** 64])(
+  'keeps parallel traces with a memory limit of %s bytes',
+  (limit) => {
+    expect(traceBudget(limit)).toEqual({ parallelism: 4, env: {} });
+  },
+);
+
+it.each([6, 10])('runs traces serially with a Go memory budget at %s GiB', (limitGiB) => {
+  expect(traceBudget(limitGiB * GIB)).toEqual({
     parallelism: 1,
-    env: { GOMEMLIMIT: String(3 * 1024 ** 3) },
+    env: { GOMEMLIMIT: String((limitGiB * GIB) / 2) },
   });
 });
 

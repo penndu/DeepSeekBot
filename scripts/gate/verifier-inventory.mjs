@@ -61,7 +61,7 @@ function run({ argv, cwd }, env) {
 }
 
 export function traceBudget(memoryLimit = process.constrainedMemory()) {
-  if (!memoryLimit || memoryLimit >= MEMORY_FOR_PARALLEL_TRACE) return { parallelism: 4, env: {} };
+  if (!memoryLimit || memoryLimit > MEMORY_FOR_PARALLEL_TRACE) return { parallelism: 4, env: {} };
   return { parallelism: 1, env: { GOMEMLIMIT: String(Math.floor(memoryLimit / 2)) } };
 }
 
