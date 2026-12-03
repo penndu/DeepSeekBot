@@ -154,7 +154,15 @@ export function NativeSessionModelSheet({
         key={`${item.key}:${on ? 'on' : 'off'}:${busy ? 'busy' : 'idle'}`}
         colors={{ containerColor: CLEAR }}
         modifiers={[
-          ...(off ? [] : [clickable(() => onChoose(item.key))]),
+          ...(off
+            ? []
+            : [
+                selectable(
+                  on,
+                  () => onChoose(item.key),
+                  selected === undefined ? 'radioButton' : 'checkbox',
+                ),
+              ]),
           semantics({ contentDescription: item.accessible }),
           testID(item.testID ?? `model-sheet-option-${sectionId}-${index}`),
         ]}
