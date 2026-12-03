@@ -20,6 +20,22 @@ class SessionDrawerModelTest {
   }
 
   @Test
+  fun aClosedDrawerLeavesItsOwnSideAndScrollableContentToTheContent() {
+    assertEquals(DragOwner.Content, closedDrawerDragOwner(towardOpening = false, scrollerCanScrollBack = false))
+    assertEquals(DragOwner.Content, closedDrawerDragOwner(towardOpening = false, scrollerCanScrollBack = true))
+    assertEquals(DragOwner.Content, closedDrawerDragOwner(towardOpening = true, scrollerCanScrollBack = true))
+    assertEquals(DragOwner.Drawer, closedDrawerDragOwner(towardOpening = true, scrollerCanScrollBack = false))
+  }
+
+  @Test
+  fun aDragIsSidewaysAtHalfASlopAndVerticalPastOne() {
+    assertEquals(null, dragAxis(dx = 7f, dy = 0f, slop = 16f))
+    assertEquals(DragAxis.Horizontal, dragAxis(dx = -9f, dy = 3f, slop = 16f))
+    assertEquals(null, dragAxis(dx = 9f, dy = 12f, slop = 16f))
+    assertEquals(DragAxis.Vertical, dragAxis(dx = 9f, dy = 17f, slop = 16f))
+  }
+
+  @Test
   fun reportsAnInterruptedOpenThatSettlesClosed() {
     assertEquals(null, sessionSettledReport(animating = true, settledOpen = false, lastReported = true))
     assertEquals(false, sessionSettledReport(animating = false, settledOpen = false, lastReported = true))

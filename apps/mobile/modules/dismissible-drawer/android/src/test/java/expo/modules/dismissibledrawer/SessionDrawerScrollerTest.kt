@@ -25,6 +25,7 @@ import expo.modules.kotlin.modules.Module
 import java.lang.ref.WeakReference
 import java.time.Duration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,13 +36,15 @@ import org.robolectric.annotation.Config
 
 /**
  * The Compose Material 3 drawer, the content gate and a wide code block, with touches dispatched
- * through Compose's `AndroidView` interop as on a phone (#5511). Each drag runs at several event
- * cadences: one large move, a few, and many small ones.
+ * through Compose's `AndroidView` interop as on a phone (#5511, #6140).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class SessionDrawerScrollerTest {
-  private val cadences = listOf(1, 3, 15, 60)
+  // Moves of 300, 100, 20, 12 and 2 px against Robolectric's 16 px touch slop. The fine ones cross
+  // it over several moves, like a finger: the closed drawer then claimed a leftward pan first and
+  // cancelled the code block under it (#6140).
+  private val cadences = listOf(1, 3, 15, 25, 150)
 
   @Test fun leftwardPanOnACodeBlockScrollsItUnderTheClosedDrawer() {
     for (steps in cadences) {
@@ -77,11 +80,34 @@ class SessionDrawerScrollerTest {
   }
 
   @Test fun rightwardPanOnPlainContentOpensTheDrawer() {
-    val fixture = Fixture(row = 1500f)
+    for (steps in cadences) {
+      val fixture = Fixture(row = 1500f)
 
-    fixture.drag(300f, 15)
+      fixture.drag(300f, steps)
 
-    assertEquals(DrawerValue.Open, fixture.drawer.currentValue)
+      assertEquals("steps=$steps", DrawerValue.Open, fixture.drawer.currentValue)
+    }
+  }
+
+  @Test fun leftwardPanOnPlainContentStaysWithTheContent() {
+    for (steps in cadences) {
+      val fixture = Fixture(row = 1500f)
+
+      fixture.drag(-300f, steps)
+
+      assertFalse("steps=$steps ${fixture.hostedEvents}", MotionEvent.ACTION_CANCEL in fixture.hostedEvents)
+      assertEquals(MotionEvent.ACTION_UP, fixture.hostedEvents.last())
+      assertEquals(DrawerValue.Closed, fixture.drawer.currentValue)
+    }
+  }
+
+  @Test fun verticalPanOnTheCodeBlockLeavesTheDrawerClosed() {
+    val fixture = Fixture()
+
+    fixture.drag(0f, 25, dy = 300f)
+
+    assertEquals(DrawerValue.Closed, fixture.drawer.currentValue)
+    assertEquals(0, fixture.scroller.scrollX)
   }
 
   private class Fixture(scrollX: Int = 0, private val row: Float = 200f) {
@@ -95,6 +121,16 @@ class SessionDrawerScrollerTest {
       WeakReference(react),
     )
     private val gate = SessionDrawerContentGate(activity, appContext).apply { drawerSwipeEnabled = true }
+    val hostedEvents = mutableListOf<Int>()
+
+    /** Stands in for the React Native screen: like RNHostView's root, it takes every touch it gets. */
+    private val hostedRoot = object : FrameLayout(activity) {
+      override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked != MotionEvent.ACTION_MOVE) hostedEvents.add(event.actionMasked)
+        return super.dispatchTouchEvent(event)
+      }
+      override fun onTouchEvent(event: MotionEvent) = true
+    }
     val scroller = HorizontalScrollView(activity).apply {
       addView(FrameLayout(activity).apply { minimumWidth = 3000 }, FrameLayout.LayoutParams(3000, 400))
     }
@@ -102,11 +138,16 @@ class SessionDrawerScrollerTest {
     private val root: View
 
     init {
-      gate.addView(scroller, FrameLayout.LayoutParams(1080, 400))
+      hostedRoot.addView(scroller, FrameLayout.LayoutParams(1080, 400))
+      gate.addView(hostedRoot, FrameLayout.LayoutParams(1080, 1920))
       val compose = ComposeView(activity).apply {
         setContent {
           drawer = rememberDrawerState(DrawerValue.Closed)
-          ModalNavigationDrawer(drawerState = drawer, drawerContent = { ModalDrawerSheet { } }) {
+          ModalNavigationDrawer(
+            drawerState = drawer,
+            modifier = Modifier.yieldDragsToContent(drawer, enabled = true) { gate },
+            drawerContent = { ModalDrawerSheet { } },
+          ) {
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { gate })
           }
         }
@@ -115,16 +156,22 @@ class SessionDrawerScrollerTest {
       settle()
       root = compose.getChildAt(0)
       layOut(root, 1080, 1920)
+      layOut(hostedRoot, 1080, 1920)
       layOut(scroller, 1080, 400)
       scroller.scrollTo(scrollX, 0)
       check(scroller.scrollX == scrollX)
     }
 
-    fun drag(dx: Float, steps: Int, x: Float = 400f) {
+    fun drag(dx: Float, steps: Int, x: Float = 400f, dy: Float = 0f) {
       val down = SystemClock.uptimeMillis()
-      fun send(action: Int, at: Float) {
+      fun send(action: Int, fraction: Float) {
         val pointer = MotionEvent.PointerProperties().apply { toolType = MotionEvent.TOOL_TYPE_FINGER }
-        val coords = MotionEvent.PointerCoords().apply { this.x = at; this.y = row; pressure = 1f; size = 1f }
+        val coords = MotionEvent.PointerCoords().apply {
+          this.x = x + dx * fraction
+          this.y = row + dy * fraction
+          pressure = 1f
+          size = 1f
+        }
         val event = MotionEvent.obtain(
           down, SystemClock.uptimeMillis(), action, 1, arrayOf(pointer), arrayOf(coords), 0, 0, 1f, 1f, 0, 0,
           InputDevice.SOURCE_TOUCHSCREEN, 0,
@@ -133,9 +180,9 @@ class SessionDrawerScrollerTest {
         event.recycle()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
       }
-      send(MotionEvent.ACTION_DOWN, x)
-      for (step in 1..steps) send(MotionEvent.ACTION_MOVE, x + dx * step / steps)
-      send(MotionEvent.ACTION_UP, x + dx)
+      send(MotionEvent.ACTION_DOWN, 0f)
+      for (step in 1..steps) send(MotionEvent.ACTION_MOVE, step.toFloat() / steps)
+      send(MotionEvent.ACTION_UP, 1f)
       settle()
     }
 
