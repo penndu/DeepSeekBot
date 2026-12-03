@@ -3,10 +3,12 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 
+type Style = { bottom?: number; transform?: { translateY: number }[] };
+
 const seen = vi.hoisted(() => ({
-  sticky: undefined as { closed: number; opened: number } | undefined,
+  composer: undefined as Style | undefined,
   scroll: undefined as { offset: number; blankSpace: number } | undefined,
-  keyboard: 0,
+  keyboard: { height: 0, progress: 0 },
 }));
 vi.mock('react-native', () => import('./react-native-shim'));
 vi.mock('react-native-safe-area-context', () => ({
@@ -14,28 +16,26 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 vi.mock('react-native-worklets', () => ({ scheduleOnRN: () => undefined }));
 vi.mock('react-native-reanimated', () => ({
-  default: { View: ({ children }: { children?: ReactNode }) => children },
+  default: {
+    View: ({ children, style }: { children?: ReactNode; style: [unknown, Style] }) => {
+      seen.composer = style[1];
+      return children;
+    },
+  },
   useDerivedValue: (compute: () => number) => ({ value: compute() }),
   useAnimatedStyle: (compute: () => unknown) => compute(),
 }));
 vi.mock('react-native-keyboard-controller', () => ({
   KeyboardProvider: ({ children }: { children: ReactNode }) => children,
-  KeyboardStickyView: ({
-    children,
-    offset,
-  }: {
-    children: ReactNode;
-    offset: { closed: number; opened: number };
-  }) => {
-    seen.sticky = offset;
-    return <div data-testid="sticky">{children}</div>;
-  },
   KeyboardChatScrollView: (props: { offset: number; blankSpace: { value: number } }) => {
     seen.scroll = { offset: props.offset, blankSpace: props.blankSpace.value };
     return null;
   },
   useKeyboardHandler: () => undefined,
-  useReanimatedKeyboardAnimation: () => ({ height: { value: -seen.keyboard } }),
+  useReanimatedKeyboardAnimation: () => ({
+    height: { value: -seen.keyboard.height },
+    progress: { value: seen.keyboard.progress },
+  }),
 }));
 
 import { ChatIslandInset } from '../src/ui/primitives/chat-keyboard';
@@ -49,14 +49,15 @@ import {
 
 const keyboard = { onStart: () => {}, onEnd: () => {}, onInsetChange: () => {} };
 
-function Timeline({ overlay }: { overlay: (style: unknown) => void }) {
+function Timeline({ overlay }: { overlay: (style: Style) => void }) {
   const render = useChatScrollAdapter(keyboard, false);
-  overlay(useChatOverlayStyle());
+  overlay(useChatOverlayStyle() as unknown as Style);
   return <>{render({})}</>;
 }
 
-function mount(island: number) {
-  const styles: unknown[] = [];
+function frame(island: number, height: number, target: number) {
+  seen.keyboard = { height, progress: target === 0 ? 0 : height / target };
+  let overlay: Style = {};
   const root = createRoot(document.createElement('div'));
   act(() =>
     root.render(
@@ -67,38 +68,39 @@ function mount(island: number) {
           onMount={() => {}}
           onComposerLayout={() => {}}
         >
-          <Timeline overlay={(style) => styles.push(style)} />
+          <Timeline overlay={(style) => (overlay = style)} />
         </KeyboardChatFrame>
       </ChatIslandInset>,
     ),
   );
-  return { root, styles };
+  act(() => root.unmount());
+  const { offset } = seen.scroll!;
+  return {
+    composer: -seen.composer!.transform![0]!.translateY,
+    overlay: overlay.bottom!,
+    list: island + (target === 0 ? 0 : (height * Math.max(0, target - offset)) / target),
+  };
 }
 
 describe('Android chat over the tab island', () => {
-  it('keeps the timeline full height and lets the keyboard absorb the island band', () => {
-    const { root } = mount(104);
-    expect(seen.sticky).toEqual({ closed: -104, opened: 0 });
-    expect(seen.scroll).toEqual({ offset: 0, blankSpace: 104 });
-    act(() => root.unmount());
+  it('moves the Composer, its overlays and the newest message together on every keyboard frame', () => {
+    const island = 104;
+    const target = 320;
+    for (const height of [0, 20, 80, 104, 160, 240, 300, 320, 240, 104, 40, 0]) {
+      const lifts = frame(island, height, target);
+      expect(lifts.overlay).toBeCloseTo(lifts.composer, 6);
+      expect(lifts.list).toBeCloseTo(lifts.composer, 6);
+    }
   });
 
-  it('keeps overlays above the island until the keyboard is taller than it', () => {
-    seen.keyboard = 0;
-    const closed = mount(104);
-    expect(closed.styles.at(-1)).toEqual({ bottom: 104 });
-    act(() => closed.root.unmount());
-    seen.keyboard = 300;
-    const open = mount(104);
-    expect(open.styles.at(-1)).toEqual({ bottom: 300 });
-    act(() => open.root.unmount());
-    seen.keyboard = 0;
+  it('rests on the island when closed and on the keyboard when open', () => {
+    expect(frame(104, 0, 320).composer).toBe(104);
+    expect(frame(104, 320, 320).composer).toBe(320);
+    expect(seen.scroll).toEqual({ offset: 104, blankSpace: 104 });
   });
 
-  it('is unchanged without an island', () => {
-    const { root } = mount(0);
-    expect(seen.sticky).toEqual({ closed: 0, opened: 0 });
+  it('follows the keyboard alone without an island', () => {
+    expect(frame(0, 150, 300)).toEqual({ composer: 150, overlay: 150, list: 150 });
     expect(seen.scroll).toEqual({ offset: 0, blankSpace: 0 });
-    act(() => root.unmount());
   });
 });

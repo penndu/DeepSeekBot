@@ -8,6 +8,7 @@ import {
 import { scheduleOnRN } from 'react-native-worklets';
 import { useAnimatedStyle, useDerivedValue } from 'react-native-reanimated';
 
+import { islandKeyboardLift } from './chat-keyboard';
 import type { ChatKeyboardCoordination } from './chat-scroll';
 
 export interface ChatScrollShape {
@@ -92,7 +93,12 @@ export function useKeyboardChatScroll(
   );
 }
 
-export function useKeyboardOverlayStyle(offset: number, floor = 0) {
+export function useKeyboardOverlayStyle(offset: number) {
   const { height } = useReanimatedKeyboardAnimation();
-  return useAnimatedStyle(() => ({ bottom: Math.max(floor, -height.value - offset) }));
+  return useAnimatedStyle(() => ({ bottom: Math.max(0, -height.value - offset) }));
+}
+
+export function useIslandKeyboardLift(island: number) {
+  const { height, progress } = useReanimatedKeyboardAnimation();
+  return useDerivedValue(() => islandKeyboardLift(-height.value, progress.value, island));
 }

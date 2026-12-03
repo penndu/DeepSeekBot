@@ -39,7 +39,7 @@ vi.mock('react-native-keyboard-controller', () => ({
   useKeyboardHandler: (handlers: typeof native.handlers) => {
     native.handlers = handlers;
   },
-  useReanimatedKeyboardAnimation: () => ({ height: { value: 0 } }),
+  useReanimatedKeyboardAnimation: () => ({ height: { value: 0 }, progress: { value: 0 } }),
   KeyboardChatScrollView: (props: {
     onContentInsetChange: typeof native.inset;
     keyboardLiftBehavior: string;

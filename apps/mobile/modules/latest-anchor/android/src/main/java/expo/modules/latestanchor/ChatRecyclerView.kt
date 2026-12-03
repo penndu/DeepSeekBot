@@ -105,6 +105,8 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   private var contentTop = 0
   private var contentBottom = 0
   private var ime = 0
+  private var imeTarget = 0
+  private var keyboardFloor = 0
   private var animatingIme = false
   private var lastWindow = ""
   private var lastContent = -1
@@ -216,6 +218,7 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
       val next = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
       if (!animatingIme && next != ime) {
         ime = next
+        if (next > 0) imeTarget = next
         applyPadding()
         onKeyboardInset(mapOf("height" to ime / density))
       }
@@ -223,12 +226,18 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
     }
     ViewCompat.setWindowInsetsAnimationCallback(recycler, object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
       override fun onPrepare(animation: WindowInsetsAnimationCompat) { animatingIme = true }
+      override fun onStart(animation: WindowInsetsAnimationCompat, bounds: WindowInsetsAnimationCompat.BoundsCompat): WindowInsetsAnimationCompat.BoundsCompat {
+        imeTarget = bounds.upperBound.bottom
+        return bounds
+      }
       override fun onProgress(insets: WindowInsetsCompat, running: MutableList<WindowInsetsAnimationCompat>): WindowInsetsCompat {
-        val next = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-        if (next != ime) { ime = next; applyPadding(); onKeyboardInset(mapOf("height" to ime / density)) }
+        imeProgress(insets.getInsets(WindowInsetsCompat.Type.ime()).bottom)
         return insets
       }
-      override fun onEnd(animation: WindowInsetsAnimationCompat) { animatingIme = false }
+      override fun onEnd(animation: WindowInsetsAnimationCompat) {
+        animatingIme = false
+        onKeyboardInset(mapOf("height" to ime / density))
+      }
     })
   }
 
@@ -321,9 +330,18 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   }
   fun setTop(value: Double) { contentTop = (value * density).roundToInt(); applyPadding() }
   fun setBottom(value: Double) { contentBottom = (value * density).roundToInt(); applyPadding() }
+  fun setKeyboardFloor(value: Double) { keyboardFloor = (value * density).roundToInt(); applyPadding() }
+  /** One inset-animation frame: padding and layout land in this frame, before its traversal, like the Composer. */
+  internal fun imeProgress(next: Int) {
+    if (next == ime) return
+    ime = next
+    applyPadding()
+    removeCallbacks(layoutChildren)
+    layoutChildren.run()
+  }
   private fun applyPadding() {
     val anchor = anchor()
-    recycler.setPadding(0, contentTop + ime, 0, contentBottom)
+    recycler.setPadding(0, contentTop + keyboardLift(ime, imeTarget, keyboardFloor), 0, contentBottom)
     restore(anchor)
   }
   fun register(cell: ChatRecyclerCell, index: Int) {
@@ -458,7 +476,7 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
     "contentOffset" to mapOf("x" to 0, "y" to (offset() + pull) / density),
     "contentSize" to mapOf("width" to width / density, "height" to total() / density),
     "layoutMeasurement" to mapOf("width" to width / density, "height" to height / density),
-    "contentInset" to mapOf("top" to 0, "bottom" to ime / density, "left" to 0, "right" to 0),
+    "contentInset" to mapOf("top" to 0, "bottom" to keyboardLift(ime, imeTarget, keyboardFloor) / density, "left" to 0, "right" to 0),
     "velocity" to mapOf("x" to 0, "y" to velocityY),
   )
   private fun publish() {
@@ -512,3 +530,7 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
     super.onDetachedFromWindow()
   }
 }
+
+/** The list's lift over [ime]: the keyboard covers the [floor] band (the tab bar) as it rises, on the same progress as the Composer. */
+internal fun keyboardLift(ime: Int, target: Int, floor: Int): Int =
+  if (ime <= 0) 0 else ime - (floor * ime.toFloat() / maxOf(target, ime)).roundToInt()
