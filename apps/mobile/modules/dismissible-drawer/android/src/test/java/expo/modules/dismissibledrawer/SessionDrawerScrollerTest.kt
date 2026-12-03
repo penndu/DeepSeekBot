@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -123,7 +122,10 @@ class SessionDrawerScrollerTest {
     private val gate = SessionDrawerContentGate(activity, appContext).apply { drawerSwipeEnabled = true }
     val hostedEvents = mutableListOf<Int>()
 
-    /** Stands in for the React Native screen: like RNHostView's root, it takes every touch it gets. */
+    /**
+     * Stands in for `RNHostView`'s root view, which the hosted content slot sits in on the phone: it
+     * takes every touch it gets and is the gate's parent inside Compose's `AndroidView`.
+     */
     private val hostedRoot = object : FrameLayout(activity) {
       override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked != MotionEvent.ACTION_MOVE) hostedEvents.add(event.actionMasked)
@@ -131,6 +133,7 @@ class SessionDrawerScrollerTest {
       }
       override fun onTouchEvent(event: MotionEvent) = true
     }
+    private val screen = FrameLayout(activity)
     val scroller = HorizontalScrollView(activity).apply {
       addView(FrameLayout(activity).apply { minimumWidth = 3000 }, FrameLayout.LayoutParams(3000, 400))
     }
@@ -138,17 +141,19 @@ class SessionDrawerScrollerTest {
     private val root: View
 
     init {
-      hostedRoot.addView(scroller, FrameLayout.LayoutParams(1080, 400))
-      gate.addView(hostedRoot, FrameLayout.LayoutParams(1080, 1920))
+      screen.addView(scroller, FrameLayout.LayoutParams(1080, 400))
+      gate.addView(screen, FrameLayout.LayoutParams(1080, 1920))
+      hostedRoot.addView(gate, FrameLayout.LayoutParams(1080, 1920))
       val compose = ComposeView(activity).apply {
         setContent {
           drawer = rememberDrawerState(DrawerValue.Closed)
-          ModalNavigationDrawer(
+          // The production drawer, which finds the gate itself, as on the phone (#6140).
+          SessionModalDrawer(
             drawerState = drawer,
-            modifier = Modifier.yieldDragsToContent(drawer, enabled = true) { gate },
+            gesturesEnabled = true,
             drawerContent = { ModalDrawerSheet { } },
           ) {
-            AndroidView(modifier = Modifier.fillMaxSize(), factory = { gate })
+            AndroidView(modifier = Modifier.fillMaxSize(), factory = { hostedRoot })
           }
         }
       }
@@ -157,6 +162,7 @@ class SessionDrawerScrollerTest {
       root = compose.getChildAt(0)
       layOut(root, 1080, 1920)
       layOut(hostedRoot, 1080, 1920)
+      layOut(screen, 1080, 1920)
       layOut(scroller, 1080, 400)
       scroller.scrollTo(scrollX, 0)
       check(scroller.scrollX == scrollX)
