@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 import { requireNativeView } from 'expo';
 import type { ChatListHandle, NativeRowAction, SpeakerRowSlot } from './chat-list';
+import { useChatBottom } from './chat-keyboard';
 
 export { nativeChatRecycler } from './chat-recycler';
 type Event<T> = { nativeEvent: T };
@@ -39,6 +40,7 @@ type Props = ViewProps & {
   textStyle?: object | undefined;
   contentTop: number;
   contentBottom: number;
+  keyboardFloor: number;
   onWindow(event: Event<{ start: number; end: number; width: number }>): void;
   onContentSize(event: Event<{ width: number; height: number }>): void;
   onVisible(event: Event<{ indices: number[] }>): void;
@@ -135,6 +137,7 @@ function RecyclerList<T>({
   const style = StyleSheet.flatten(props.contentContainerStyle);
   const top = typeof style?.paddingTop === 'number' ? style.paddingTop : 0;
   const bottom = typeof style?.paddingBottom === 'number' ? style.paddingBottom : 0;
+  const keyboardFloor = useChatBottom().island;
   const following = useRef(true);
   const endReached = useRef(-1);
   useImperativeHandle(
@@ -161,6 +164,7 @@ function RecyclerList<T>({
       textStyle={nativeStyle}
       contentTop={top}
       contentBottom={bottom}
+      keyboardFloor={keyboardFloor}
       style={props.style}
       testID={props.testID}
       pointerEvents={props.pointerEvents}
