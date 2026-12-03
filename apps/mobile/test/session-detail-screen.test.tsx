@@ -41,6 +41,21 @@ it('continues a native Session in the shared detail without offering Bot managem
   expect(call.mock.calls.some(([method]) => method === 'sessionStop')).toBe(false);
 });
 
+it('keeps an unsent native Session draft when the Session is left and opened again', async () => {
+  const first = await open({ role: 'native' });
+  await press(first.view, 'Draft');
+  await unmount();
+  const { view, call } = await open({ role: 'native' });
+  expect(view.textContent).toContain('Follow up');
+  await press(view, 'Send');
+  expect(call).toHaveBeenCalledWith('sessionMessageSend', {
+    botSlug: null,
+    sessionId: 'chosen',
+    text: 'Follow up',
+  });
+  expect(view.textContent).not.toContain('Follow up');
+});
+
 it('opens a just-created native Session on its first message without an empty or loading state', async () => {
   const { view } = await open({
     role: 'native',

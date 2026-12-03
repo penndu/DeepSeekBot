@@ -190,6 +190,8 @@ export function renderConversation({
     setSelection,
     files,
     setFiles,
+    replyTarget,
+    setReplying,
     setAttachError,
     dictation,
   } = draftState;
@@ -205,8 +207,6 @@ export function renderConversation({
     closeSource,
     setPicked,
     selected,
-    setReplying,
-    replyTarget,
     imageSelection,
     setImageSelection,
   } = messageState;

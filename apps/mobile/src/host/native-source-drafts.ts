@@ -1,6 +1,7 @@
 import { File, Paths } from 'expo-file-system';
-import { useCallback, useSyncExternalStore } from 'react';
 import { createSourceDrafts } from './source-drafts';
+import { createComposerDrafts, type SavedFile } from './composer-drafts';
+import { createDraftHooks } from './draft-hooks';
 const file = () => new File(Paths.document, 'deepseekbot-unsent-text.json');
 export const sourceDrafts = createSourceDrafts({
   async read() {
@@ -11,14 +12,21 @@ export const sourceDrafts = createSourceDrafts({
     file().writeSync(JSON.stringify(value));
   },
 });
-export function useSourceDraft(key: string) {
-  const value = useSyncExternalStore(
-    sourceDrafts.subscribe,
-    useCallback(() => sourceDrafts.get(key), [key]),
-  );
-  const setValue = useCallback((next: string) => sourceDrafts.set(key, next), [key]);
-  const persistence = useSyncExternalStore(sourceDrafts.subscribe, sourceDrafts.getPersistence);
-  const read = useCallback(() => sourceDrafts.get(key), [key]);
-  const take = useCallback((sent?: string) => sourceDrafts.take(key, sent), [key]);
-  return [value, setValue, { ...persistence, retry: sourceDrafts.retrySave, read, take }] as const;
+let restored = 0;
+function restoreFile(saved: SavedFile) {
+  if (saved.uri.startsWith('file:')) {
+    try {
+      if (!new File(saved.uri).exists) return undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  restored += 1;
+  return {
+    id: `draft-${restored}`,
+    ...saved,
+    read: async () => (await fetch(saved.uri)).blob(),
+  };
 }
+export const composerDrafts = createComposerDrafts(sourceDrafts, restoreFile);
+export const { useSourceDraft, useComposerExtras } = createDraftHooks(sourceDrafts, composerDrafts);

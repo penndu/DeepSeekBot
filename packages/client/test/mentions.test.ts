@@ -4,6 +4,7 @@ import {
   activeMentionQuery,
   appendMention,
   deleteSelectedMention,
+  dropQuotedMentions,
   mentionRuns,
   quoteMention,
   rebaseMentions,
@@ -161,6 +162,31 @@ describe('quoteMention', () => {
       { botSlug: 'ada', label: 'Ada', start: 0, end: 4 },
       { botSlug: 'bea', label: 'Bea', start: 5, end: 9 },
     ]);
+  });
+
+  it('drops only the mention whose quoted message is gone, with its text', () => {
+    const quoted = quoteMention(
+      'hi @Bea',
+      [{ botSlug: 'bea', label: 'Bea', start: 3, end: 7 }],
+      'ada',
+      'Ada',
+      'm1',
+    );
+    expect(quoted.mentions[0]).toEqual({
+      botSlug: 'ada',
+      label: 'Ada',
+      start: 0,
+      end: 4,
+      quotedFrom: 'm1',
+    });
+    expect(dropQuotedMentions(quoted.value, quoted.mentions, () => true)).toEqual({
+      value: quoted.value,
+      mentions: quoted.mentions,
+    });
+    expect(dropQuotedMentions(quoted.value, quoted.mentions, (id) => id !== 'm1')).toEqual({
+      value: 'hi @Bea',
+      mentions: [{ botSlug: 'bea', label: 'Bea', start: 3, end: 7 }],
+    });
   });
 
   it('keeps the next mention when the quoted mention is deleted', () => {
