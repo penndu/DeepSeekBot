@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import type { HostSessionRow } from '@botharness/host-protocol/host-sessions';
 import { interfacePreferences } from '../../ui/interface-preferences';
 import { lastSession, type LastSession } from './last-session';
-import { closeSessionDrawer, openSessionDrawer } from './session-drawer-state';
+import { closeSessionDrawer, openSessionDrawer, sessionDrawer } from './session-drawer-state';
 import {
   sessionLandingStep,
   type SessionLandingStep,
@@ -14,6 +14,22 @@ type SessionTarget = Pick<HostSessionRow, 'sessionId' | 'title'> & {
 };
 
 let entered = false;
+let pending: ReturnType<typeof setTimeout> | undefined;
+
+function closeThen(go: () => void): void {
+  const { open, shown } = sessionDrawer.getSnapshot();
+  closeSessionDrawer();
+  if (pending !== undefined) clearTimeout(pending);
+  pending = undefined;
+  if (!open && !shown) {
+    go();
+    return;
+  }
+  pending = setTimeout(() => {
+    pending = undefined;
+    go();
+  }, 0);
+}
 
 function style() {
   return interfacePreferences.getSnapshot().sessionNavigation;
@@ -33,28 +49,30 @@ function sessionRoute(hostId: string, row: SessionTarget) {
 
 export function openDrawerSession(hostId: string, row: SessionTarget): void {
   entered = true;
-  closeSessionDrawer();
-  if (style() === 'stacked') {
-    router.dismissTo('/sessions');
-    router.push(sessionRoute(hostId, row));
-    return;
-  }
-  router.replace(sessionRoute(hostId, row));
+  closeThen(() => {
+    if (style() === 'stacked') {
+      router.dismissTo('/sessions');
+      router.push(sessionRoute(hostId, row));
+      return;
+    }
+    router.replace(sessionRoute(hostId, row));
+  });
 }
 
 export function openNewSession(from: 'root' | 'session' | 'anywhere' = 'anywhere'): void {
   entered = true;
-  closeSessionDrawer();
-  if (style() !== 'stacked') {
-    router.replace('/sessions');
-    return;
-  }
-  if (from === 'session') {
-    router.replace('/new-session');
-    return;
-  }
-  if (from === 'anywhere') router.dismissTo('/sessions');
-  router.push('/new-session');
+  closeThen(() => {
+    if (style() !== 'stacked') {
+      router.replace('/sessions');
+      return;
+    }
+    if (from === 'session') {
+      router.replace('/new-session');
+      return;
+    }
+    if (from === 'anywhere') router.dismissTo('/sessions');
+    router.push('/new-session');
+  });
 }
 
 function lastTarget(last: LastSession): SessionTarget {
@@ -106,4 +124,6 @@ export function landInSessionsTab(focused: boolean, stack: SessionsStackView | u
 
 export function resetSessionsEntry(): void {
   entered = false;
+  if (pending !== undefined) clearTimeout(pending);
+  pending = undefined;
 }

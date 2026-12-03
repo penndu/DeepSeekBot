@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const routing = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), dismissTo: vi.fn() }));
 const stored = vi.hoisted(() => ({ last: undefined as unknown }));
@@ -16,7 +16,12 @@ import {
 import { openSessionDrawer, sessionDrawer } from '../src/features/sessions/session-drawer-state';
 import { interfacePreferences } from '../src/ui/interface-preferences';
 
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   interfacePreferences.setSessionNavigation('drawer');
   interfacePreferences.setSessionLaunch('new');
   interfacePreferences.setSessionReturn('stay');
@@ -28,8 +33,37 @@ afterEach(() => {
 it('opens New Session as the Sessions tab root and closes the drawer', () => {
   openSessionDrawer();
   openNewSession();
-  expect(routing.replace).toHaveBeenLastCalledWith('/sessions');
   expect(sessionDrawer.getSnapshot().open).toBe(false);
+  vi.runAllTimers();
+  expect(routing.replace).toHaveBeenLastCalledWith('/sessions');
+});
+
+it('closes the drawer on the tap and replaces the Session only after the close is handed off', () => {
+  openSessionDrawer();
+  const order: string[] = [];
+  const unsubscribe = sessionDrawer.subscribe(() => {
+    if (!sessionDrawer.getSnapshot().open && !order.includes('close')) order.push('close');
+  });
+  routing.replace.mockImplementation(() => order.push('replace'));
+  openDrawerSession('studio', { sessionId: 'native-1', source: { kind: 'native' } });
+  expect(order).toEqual(['close']);
+  expect(routing.replace).not.toHaveBeenCalled();
+  vi.runAllTimers();
+  expect(order).toEqual(['close', 'replace']);
+  unsubscribe();
+  routing.replace.mockReset();
+});
+
+it('keeps only the last pick when two Sessions are tapped before the first navigates', () => {
+  openSessionDrawer();
+  openDrawerSession('studio', { sessionId: 'a', source: { kind: 'native' } });
+  openDrawerSession('studio', { sessionId: 'b', source: { kind: 'native' } });
+  vi.runAllTimers();
+  expect(routing.replace).toHaveBeenCalledTimes(1);
+  expect(routing.replace).toHaveBeenLastCalledWith({
+    pathname: '/session/[id]',
+    params: { id: 'b', hostId: 'studio', source: 'native' },
+  });
 });
 
 it('opens a chosen Session in place of the current Sessions screen', () => {

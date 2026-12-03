@@ -3,12 +3,18 @@ import type { ComponentProps, ReactNode } from 'react';
 import type { ColorValue } from 'react-native';
 
 import { useDesignTheme } from '../design/theme';
+import type { SessionNavigationStyle } from '../interface-preferences';
 import { swipeEntryListeners, swipeEntryOptions } from './swipe-entry';
 
 export const sessionRouteOptions = {
   headerLargeTitleEnabled: false,
   headerBackButtonDisplayMode: 'minimal',
 } as const;
+
+export function sessionsStackOptions(style: SessionNavigationStyle) {
+  const root = style === 'drawer' ? ({ animation: 'none' } as const) : {};
+  return { root, session: { ...sessionRouteOptions, ...root } };
+}
 
 export function TabStack({
   background,

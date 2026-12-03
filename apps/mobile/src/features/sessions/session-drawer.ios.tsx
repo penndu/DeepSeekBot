@@ -5,7 +5,7 @@ import { spring } from '../../ui/design/motion';
 import { useDesignTheme } from '../../ui/design/theme';
 import { overlaySidebar } from '../../ui/design/tokens';
 import { useStrings } from '../../ui/strings';
-import { useSessionDrawerChrome } from './session-drawer-chrome';
+import { useCloseSessionDrawerOnBlur, useSessionDrawerChrome } from './session-drawer-chrome';
 import { SessionDrawerContent } from './session-drawer-content';
 import { sessionDrawerWidth } from './session-drawer-model';
 import {
@@ -41,7 +41,17 @@ const release = {
 
 export function SessionDrawer({ children }: { children: ReactNode }) {
   if (NativeDrawer === undefined) return <SessionDrawerSurface>{children}</SessionDrawerSurface>;
+  return <CloseOnBlur>{children}</CloseOnBlur>;
+}
+
+export function SessionDrawerOverlay({ children }: { children: ReactNode }) {
+  if (NativeDrawer === undefined) return children;
   return <UIKitSessionDrawer Native={NativeDrawer}>{children}</UIKitSessionDrawer>;
+}
+
+function CloseOnBlur({ children }: { children: ReactNode }) {
+  useCloseSessionDrawerOnBlur();
+  return children;
 }
 
 function UIKitSessionDrawer({
