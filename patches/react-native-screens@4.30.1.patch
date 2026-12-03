@@ -1,25 +1,95 @@
-diff --git a/ios/RNSScreen.mm b/ios/RNSScreen.mm
-index 049fd22427b2bde17fd7ca59b8de65d0ee07b4b5..823761854d72d07112d4461b812f6f9b96dfc631 100644
---- a/ios/RNSScreen.mm
-+++ b/ios/RNSScreen.mm
-@@ -507,11 +507,14 @@ RNS_IGNORE_SUPER_CALL_END
-     return;
-   }
- 
-+  if (_sheetAllowedDetents.count == 0 || _sheetAllowedDetents[0].intValue != SHEET_FIT_TO_CONTENTS) {
-+    return;
+diff --git a/android/build.gradle b/android/build.gradle
+index fb16bb0c96dd92df1c3701c24276d79049ad2916..1a18d3ae3094ae495f58a18b3e092aec4f7831d7 100644
+--- a/android/build.gradle
++++ b/android/build.gradle
+@@ -230,4 +230,7 @@ dependencies {
+     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+     implementation 'com.google.android.material:material:1.13.0'
+     implementation "androidx.core:core-ktx:1.17.0"
++    testImplementation 'junit:junit:4.13.2'
++    testImplementation 'org.robolectric:robolectric:4.16.1'
++    testImplementation 'androidx.test:core:1.7.0'
+ }
+diff --git a/android/src/main/java/com/google/android/material/bottomsheet/TouchedScrollBottomSheetBehavior.kt b/android/src/main/java/com/google/android/material/bottomsheet/TouchedScrollBottomSheetBehavior.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..2507ff1febab69363146cc664c9a1d135dfba814
+--- /dev/null
++++ b/android/src/main/java/com/google/android/material/bottomsheet/TouchedScrollBottomSheetBehavior.kt
+@@ -0,0 +1,72 @@
++package com.google.android.material.bottomsheet
++
++import android.view.MotionEvent
++import android.view.View
++import android.view.ViewGroup
++import androidx.coordinatorlayout.widget.CoordinatorLayout
++import androidx.core.view.ViewCompat
++import java.lang.ref.WeakReference
++
++/**
++ * A bottom sheet whose scrolling child is the vertical scroll container under the finger.
++ *
++ * [BottomSheetBehavior] picks its scrolling child once per layout: the first view, depth-first,
++ * with nested scrolling enabled. When the sheet's list does not enable nested scrolling, or another
++ * scroll view comes first, the sheet has no idea the touched list can still scroll up, so an
++ * expanded sheet captures a downward drag the list has not claimed yet, for example once a fling
++ * has settled at the end. Choosing the container on every touch down, and enabling nested scrolling
++ * on it, makes the list scroll first and hands the sheet only what is left once it reaches its top.
++ *
++ * Lives in Material's package to set the package-private `nestedScrollingChildRef`.
++ */
++class TouchedScrollBottomSheetBehavior<V : View> : BottomSheetBehavior<V>() {
++  private var touchedScroll: WeakReference<View>? = null
++
++  override fun onLayoutChild(parent: CoordinatorLayout, child: V, layoutDirection: Int): Boolean {
++    val handled = super.onLayoutChild(parent, child, layoutDirection)
++    touchedScroll?.let { nestedScrollingChildRef = it }
++    return handled
 +  }
 +
- #if !TARGET_OS_TV && !TARGET_OS_VISION && RNS_IPHONE_OS_VERSION_AVAILABLE(16_0)
-   if (@available(iOS 16.0, *)) {
-     UISheetPresentationController *sheetController = _controller.sheetPresentationController;
-     if (sheetController == nil) {
--      RCTLogError(@"[RNScreens] sheetPresentationController is null when attempting to set allowed detents");
-       return;
-     }
- 
++  override fun onInterceptTouchEvent(
++    parent: CoordinatorLayout,
++    child: V,
++    event: MotionEvent,
++  ): Boolean {
++    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
++      val scroll = verticalScrollContainerAt(child, event.rawX, event.rawY)
++      if (scroll != null) {
++        ViewCompat.setNestedScrollingEnabled(scroll, true)
++      }
++      val touched = WeakReference<View>(scroll)
++      touchedScroll = touched
++      nestedScrollingChildRef = touched
++    }
++    return super.onInterceptTouchEvent(parent, child, event)
++  }
++
++  companion object {
++    /** The outermost visible view under the screen point that can scroll vertically. */
++    fun verticalScrollContainerAt(view: View, rawX: Float, rawY: Float): View? {
++      if (view.visibility != View.VISIBLE || !view.containsScreenPoint(rawX, rawY)) {
++        return null
++      }
++      if (view.canScrollVertically(1) || view.canScrollVertically(-1)) {
++        return view
++      }
++      if (view !is ViewGroup) {
++        return null
++      }
++      for (index in view.childCount - 1 downTo 0) {
++        verticalScrollContainerAt(view.getChildAt(index), rawX, rawY)?.let { return it }
++      }
++      return null
++    }
++
++    private fun View.containsScreenPoint(rawX: Float, rawY: Float): Boolean {
++      val origin = IntArray(2)
++      getLocationOnScreen(origin)
++      return rawX >= origin[0] && rawX < origin[0] + width && rawY >= origin[1] && rawY < origin[1] + height
++    }
++  }
++}
 diff --git a/android/src/main/java/com/swmansion/rnscreens/Screen.kt b/android/src/main/java/com/swmansion/rnscreens/Screen.kt
-index 2f2133b..84ca124 100644
+index 2f2133bf28c8e7e0fe0d63f71ba34c6b070ae06e..84ca1245fd1f711826a6c86c0f31cfcd9ec24955 100644
 --- a/android/src/main/java/com/swmansion/rnscreens/Screen.kt
 +++ b/android/src/main/java/com/swmansion/rnscreens/Screen.kt
 @@ -67,6 +67,7 @@ class Screen(
@@ -31,10 +101,18 @@ index 2f2133b..84ca124 100644
          private set
      var screenId: String? = null
 diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt
-index 10b64cf..48e920e 100644
+index 10b64cfb1d78eab77198d8e6e9abfcacf9c04464..27485a81e6085e178e6f84cb777fa3e1265a147e 100644
 --- a/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt
 +++ b/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt
-@@ -34,6 +34,7 @@ import com.swmansion.rnscreens.bottomsheet.DimmingViewManager
+@@ -25,6 +25,7 @@ import com.facebook.react.uimanager.UIManagerHelper
+ import com.google.android.material.appbar.AppBarLayout
+ import com.google.android.material.appbar.AppBarLayout.ScrollingViewBehavior
+ import com.google.android.material.bottomsheet.BottomSheetBehavior
++import com.google.android.material.bottomsheet.TouchedScrollBottomSheetBehavior
+ import com.google.android.material.shape.CornerFamily
+ import com.google.android.material.shape.MaterialShapeDrawable
+ import com.google.android.material.shape.ShapeAppearanceModel
+@@ -34,6 +35,7 @@ import com.swmansion.rnscreens.bottomsheet.DimmingViewManager
  import com.swmansion.rnscreens.bottomsheet.SheetDelegate
  import com.swmansion.rnscreens.bottomsheet.usesFormSheetPresentation
  import com.swmansion.rnscreens.events.ScreenDismissedEvent
@@ -42,7 +120,7 @@ index 10b64cf..48e920e 100644
  import com.swmansion.rnscreens.ext.recycle
  import com.swmansion.rnscreens.stack.views.ScreensCoordinatorLayout
  import com.swmansion.rnscreens.utils.DeviceUtils
-@@ -175,9 +176,15 @@ class ScreenStackFragment :
+@@ -175,9 +177,15 @@ class ScreenStackFragment :
          if (!this.isRemoving || !this.isDetached) {
              val reactContext = screen.reactContext
              val surfaceId = UIManagerHelper.getSurfaceId(reactContext)
@@ -59,8 +137,17 @@ index 10b64cf..48e920e 100644
          }
      }
  
+@@ -399,7 +407,7 @@ class ScreenStackFragment :
+         return sheetDelegate.createSheetExitAnimator(sheetAnimationContext)
+     }
+ 
+-    private fun createBottomSheetBehaviour(): BottomSheetBehavior<Screen> = BottomSheetBehavior<Screen>()
++    private fun createBottomSheetBehaviour(): BottomSheetBehavior<Screen> = TouchedScrollBottomSheetBehavior<Screen>()
+ 
+     private fun resolveBackgroundColor(screen: Screen): Int? {
+         val screenColor =
 diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenViewManager.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenViewManager.kt
-index df9e242..fae4f42 100644
+index df9e242f3ab0c62618cf593c34835a6c2e9105e2..fae4f4299a2c4cfc353bc40e0446bf0b9efce632 100644
 --- a/android/src/main/java/com/swmansion/rnscreens/ScreenViewManager.kt
 +++ b/android/src/main/java/com/swmansion/rnscreens/ScreenViewManager.kt
 @@ -18,6 +18,7 @@ import com.swmansion.rnscreens.events.HeaderHeightChangeEvent
@@ -91,7 +178,7 @@ index df9e242..fae4f42 100644
              ScreenAppearEvent.EVENT_NAME to hashMapOf("registrationName" to "onAppear"),
              ScreenWillDisappearEvent.EVENT_NAME to hashMapOf("registrationName" to "onWillDisappear"),
 diff --git a/android/src/main/java/com/swmansion/rnscreens/bottomsheet/SheetDelegate.kt b/android/src/main/java/com/swmansion/rnscreens/bottomsheet/SheetDelegate.kt
-index 8004079..bd6b976 100644
+index 800407998ed12d559a6fde732dde1a6ae8b3f172..bd6b9768a5490dd6bc578808f506a4883a5dea5a 100644
 --- a/android/src/main/java/com/swmansion/rnscreens/bottomsheet/SheetDelegate.kt
 +++ b/android/src/main/java/com/swmansion/rnscreens/bottomsheet/SheetDelegate.kt
 @@ -8,6 +8,7 @@ import android.view.WindowManager
@@ -150,7 +237,7 @@ index 8004079..bd6b976 100644
              isKeyboardVisible = true
 diff --git a/android/src/main/java/com/swmansion/rnscreens/events/ScreenNativeDismissCancelledEvent.kt b/android/src/main/java/com/swmansion/rnscreens/events/ScreenNativeDismissCancelledEvent.kt
 new file mode 100644
-index 0000000..6f48a28
+index 0000000000000000000000000000000000000000..6f48a28802564f94d325d69270149ad1c1ee1213
 --- /dev/null
 +++ b/android/src/main/java/com/swmansion/rnscreens/events/ScreenNativeDismissCancelledEvent.kt
 @@ -0,0 +1,23 @@
@@ -177,3 +264,198 @@ index 0000000..6f48a28
 +        const val EVENT_NAME = "topNativeDismissCancelled"
 +    }
 +}
+diff --git a/android/src/test/java/com/google/android/material/bottomsheet/TouchedScrollBottomSheetBehaviorTest.kt b/android/src/test/java/com/google/android/material/bottomsheet/TouchedScrollBottomSheetBehaviorTest.kt
+new file mode 100644
+index 0000000..0000000
+--- /dev/null
++++ b/android/src/test/java/com/google/android/material/bottomsheet/TouchedScrollBottomSheetBehaviorTest.kt
+@@ -0,0 +1,169 @@
++package com.google.android.material.bottomsheet
++
++import android.content.Context
++import android.os.SystemClock
++import android.view.MotionEvent
++import android.view.View
++import android.view.ViewGroup
++import android.widget.LinearLayout
++import android.widget.ScrollView
++import androidx.coordinatorlayout.widget.CoordinatorLayout
++import androidx.core.view.ViewCompat
++import androidx.test.core.app.ApplicationProvider
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertSame
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [35])
++internal class TouchedScrollBottomSheetBehaviorTest {
++  private val context = ApplicationProvider.getApplicationContext<Context>()
++
++  private class Sheet(
++    val behavior: BottomSheetBehavior<LinearLayout>,
++    val parent: CoordinatorLayout,
++    val sheet: LinearLayout,
++    val header: View,
++    val list: ScrollView,
++  )
++
++  private fun mount(behavior: BottomSheetBehavior<LinearLayout>): Sheet {
++    val parent = CoordinatorLayout(context)
++    val sheet = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
++    val header = View(context)
++    val list = ScrollView(context).apply {
++      addView(View(context).apply { minimumHeight = 6000 })
++    }
++    sheet.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 200))
++    sheet.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
++    behavior.isHideable = true
++    behavior.skipCollapsed = true
++    behavior.state = BottomSheetBehavior.STATE_EXPANDED
++    parent.addView(
++      sheet,
++      CoordinatorLayout.LayoutParams(
++        ViewGroup.LayoutParams.MATCH_PARENT,
++        ViewGroup.LayoutParams.MATCH_PARENT,
++      ).apply { this.behavior = behavior },
++    )
++    layout(parent)
++    return Sheet(behavior, parent, sheet, header, list)
++  }
++
++  private fun layout(parent: CoordinatorLayout) {
++    parent.measure(
++      View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
++      View.MeasureSpec.makeMeasureSpec(2000, View.MeasureSpec.EXACTLY),
++    )
++    parent.layout(0, 0, 1080, 2000)
++  }
++
++  private fun event(action: Int, y: Float): MotionEvent {
++    val now = SystemClock.uptimeMillis()
++    return MotionEvent.obtain(now, now, action, 540f, y, 0)
++  }
++
++  private fun Sheet.touchDown(y: Float): Boolean =
++    behavior.onInterceptTouchEvent(parent, sheet, event(MotionEvent.ACTION_DOWN, y))
++
++  private fun Sheet.dragDown(fromY: Float): Boolean {
++    var intercepted = touchDown(fromY)
++    for (step in 1..10) {
++      val move = event(MotionEvent.ACTION_MOVE, fromY + step * 30f)
++      intercepted = behavior.onInterceptTouchEvent(parent, sheet, move) || intercepted
++    }
++    return intercepted
++  }
++
++  private fun Sheet.listPreScroll(dy: Int): Int {
++    val consumed = IntArray(2)
++    behavior.onNestedPreScroll(parent, sheet, list, 0, dy, consumed, ViewCompat.TYPE_TOUCH)
++    return consumed[1]
++  }
++
++  private fun Sheet.scrollListToBottom() {
++    list.scrollTo(0, list.getChildAt(0).height - list.height)
++    assertFalse(list.canScrollVertically(1))
++    assertTrue(list.canScrollVertically(-1))
++  }
++
++  @Test
++  fun `stock sheet drags itself when a list scrolled to its end without nested scrolling is dragged down`() {
++    val sheet = mount(BottomSheetBehavior())
++    sheet.scrollListToBottom()
++
++    assertTrue(sheet.dragDown(fromY = 1000f))
++  }
++
++  @Test
++  fun `a downward drag on a list scrolled to its end leaves the gesture to the list`() {
++    val sheet = mount(TouchedScrollBottomSheetBehavior())
++    sheet.scrollListToBottom()
++
++    assertFalse(sheet.dragDown(fromY = 1000f))
++    assertEquals(0, sheet.listPreScroll(-30))
++    assertEquals(0, sheet.sheet.top)
++  }
++
++  @Test
++  fun `a list at its top hands a downward drag to the sheet`() {
++    val sheet = mount(TouchedScrollBottomSheetBehavior())
++    assertFalse(ViewCompat.isNestedScrollingEnabled(sheet.list))
++
++    sheet.touchDown(1000f)
++
++    assertTrue(ViewCompat.isNestedScrollingEnabled(sheet.list))
++    assertEquals(-30, sheet.listPreScroll(-30))
++    assertEquals(30, sheet.sheet.top)
++  }
++
++  @Test
++  fun `a list mid-scroll keeps a downward drag until it reaches its top`() {
++    val sheet = mount(TouchedScrollBottomSheetBehavior())
++    sheet.list.scrollTo(0, 40)
++
++    sheet.touchDown(1000f)
++
++    assertEquals(0, sheet.listPreScroll(-30))
++    sheet.list.scrollTo(0, 0)
++    assertEquals(-30, sheet.listPreScroll(-30))
++  }
++
++  @Test
++  fun `the touched list survives a layout during the gesture`() {
++    val sheet = mount(TouchedScrollBottomSheetBehavior())
++    sheet.touchDown(1000f)
++    sheet.list.isNestedScrollingEnabled = false
++    sheet.parent.requestLayout()
++    layout(sheet.parent)
++
++    assertEquals(-30, sheet.listPreScroll(-30))
++  }
++
++  @Test
++  fun `a drag outside any scrollable content still drags the sheet`() {
++    val sheet = mount(TouchedScrollBottomSheetBehavior())
++    sheet.scrollListToBottom()
++
++    assertTrue(sheet.dragDown(fromY = 50f))
++  }
++
++  @Test
++  fun `the scroll container is the outermost vertical scroller under the point`() {
++    val sheet = mount(TouchedScrollBottomSheetBehavior())
++
++    assertSame(
++      sheet.list,
++      TouchedScrollBottomSheetBehavior.verticalScrollContainerAt(sheet.sheet, 540f, 1000f),
++    )
++    assertEquals(
++      null,
++      TouchedScrollBottomSheetBehavior.verticalScrollContainerAt(sheet.sheet, 540f, 50f),
++    )
++  }
++}
+diff --git a/ios/RNSScreen.mm b/ios/RNSScreen.mm
+index 049fd22427b2bde17fd7ca59b8de65d0ee07b4b5..823761854d72d07112d4461b812f6f9b96dfc631 100644
+--- a/ios/RNSScreen.mm
++++ b/ios/RNSScreen.mm
+@@ -507,11 +507,14 @@ RNS_IGNORE_SUPER_CALL_END
+     return;
+   }
+ 
++  if (_sheetAllowedDetents.count == 0 || _sheetAllowedDetents[0].intValue != SHEET_FIT_TO_CONTENTS) {
++    return;
++  }
++
+ #if !TARGET_OS_TV && !TARGET_OS_VISION && RNS_IPHONE_OS_VERSION_AVAILABLE(16_0)
+   if (@available(iOS 16.0, *)) {
+     UISheetPresentationController *sheetController = _controller.sheetPresentationController;
+     if (sheetController == nil) {
+-      RCTLogError(@"[RNScreens] sheetPresentationController is null when attempting to set allowed detents");
+       return;
+     }
+ 
