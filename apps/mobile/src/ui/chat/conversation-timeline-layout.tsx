@@ -224,10 +224,7 @@ export function renderConversationTimeline({
                     jump();
                   }}
                   scrollEventThrottle={
-                    (!dm && SpeakerAnchor === undefined) ||
-                    (Platform.OS === 'android' && !latest.ready)
-                      ? 16
-                      : 32
+                    (!dm && SpeakerAnchor === undefined) || !latest.ready ? 16 : 32
                   }
                   {...{
                     [android ? 'ListHeaderComponent' : 'ListFooterComponent']: chatLatestSpacer(

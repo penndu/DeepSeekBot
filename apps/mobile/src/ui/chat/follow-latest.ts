@@ -179,6 +179,15 @@ export function useFollowLatest<Row>(
     setAway(false);
   }, [onFollowingChange]);
 
+  const acknowledge = useCallback(
+    (target: number) => {
+      if (keyboardMoving.current || !followingNow.current) return;
+      list.current?.scrollToOffset({ offset: target - 1, animated: false });
+      list.current?.scrollToOffset({ offset: target, animated: false });
+    },
+    [list],
+  );
+
   const confirm = useCallback(
     (start: number) => {
       if (confirmation.current !== undefined) cancelAnimationFrame(confirmation.current);
@@ -211,12 +220,15 @@ export function useFollowLatest<Row>(
             setReady(true);
           } else if (attempts.current >= SETTLE_FRAMES || checks.current >= CHECK_BUDGET) {
             setCanRetry(true);
-          } else check(positioned ? stable + 1 : 0);
+          } else {
+            if (!positioned && attempts.current === STABLE_FRAMES) acknowledge(target);
+            check(positioned ? stable + 1 : 0);
+          }
         });
       };
       check(0);
     },
-    [inverted],
+    [inverted, acknowledge],
   );
 
   const pin = useCallback(
