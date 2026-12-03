@@ -3,17 +3,14 @@ import { View } from 'react-native';
 import type { ModelBrand } from '@botharness/host-client/shared/model-brand';
 import { Pressable } from '../primitives/press';
 import { surfaceEdge } from '../design/surface-edge';
-import { radius, space } from '../design/tokens';
+import { radius } from '../design/tokens';
 import { pressTint, useDesignTheme } from '../design/theme';
-import { SettingsGroupItem, SettingsRow } from '../primitives/settings-row';
 import { SystemSymbol, type SystemSymbolProps } from '../primitives/system-symbol';
 import { rowSymbol } from '../primitives/row-icon';
 import { ModelBrandIcon } from './model-brand-icon';
 import { ModelPickerFilters } from './model-picker-filters';
-import { SHEET_GROUP, SheetHeading } from './sheet';
-import type { SessionModelFilter, SessionModelSkeletonSection } from './session-model-sections';
-
-export const FILTER_SKELETON_CHIPS = 5;
+import { SHEET_GROUP } from './sheet';
+import type { SessionModelFilter } from './session-model-sections';
 
 export const SUBSCRIPTION_BADGE_SYMBOL = {
   ios: 'powerplug.portrait.fill',
@@ -119,103 +116,5 @@ export function ModelFilterStrip({
         );
       })}
     </ModelPickerFilters>
-  );
-}
-
-function Bar({ width, height }: { width: number; height: number }) {
-  const theme = useDesignTheme();
-  return (
-    <View
-      style={{
-        width,
-        height,
-        borderRadius: radius.sm,
-        backgroundColor: theme.layer[SHEET_GROUP].inset,
-      }}
-    />
-  );
-}
-
-export function ModelFilterStripSkeleton() {
-  const theme = useDesignTheme();
-  return (
-    <ModelPickerFilters>
-      {Array.from({ length: FILTER_SKELETON_CHIPS }, (_, index) => (
-        <View
-          key={index}
-          style={{
-            width: theme.touch,
-            height: theme.touch,
-            borderRadius: radius.round,
-            backgroundColor: theme.layer[SHEET_GROUP].fill,
-          }}
-        />
-      ))}
-    </ModelPickerFilters>
-  );
-}
-
-export function SessionModelSkeletonRows({
-  skeleton,
-  label,
-}: {
-  skeleton: readonly SessionModelSkeletonSection[];
-  label: string;
-}) {
-  const theme = useDesignTheme();
-  const icon = theme.type.title.line * theme.fontScale;
-  return (
-    <View
-      testID="sheet-skeleton"
-      accessibilityRole="progressbar"
-      accessibilityLabel={label}
-      style={{ paddingBottom: space.x5 }}
-    >
-      <View
-        importantForAccessibility="no-hide-descendants"
-        accessibilityElementsHidden
-        style={{ gap: 0 }}
-      >
-        {skeleton.map((section) => (
-          <View key={section.id}>
-            {section.title === '' ? null : <SheetHeading>{section.title}</SheetHeading>}
-            {Array.from({ length: section.rows }, (_, row) => (
-              <SettingsGroupItem
-                key={row}
-                first={row === 0}
-                last={row === section.rows - 1}
-                on={SHEET_GROUP}
-              >
-                <SettingsRow
-                  on={SHEET_GROUP}
-                  title={' '}
-                  detail={' '}
-                  leading={
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.x4 }}>
-                      <View
-                        style={{
-                          width: icon,
-                          height: icon,
-                          borderRadius: radius.round,
-                          backgroundColor: theme.layer[SHEET_GROUP].inset,
-                        }}
-                      />
-                      <View style={{ gap: space.x2 }}>
-                        <Bar
-                          width={row % 2 === 0 ? icon * 5 : icon * 4}
-                          height={theme.type.body.line * 0.6}
-                        />
-                        <Bar width={icon * 3} height={theme.type.meta.line * 0.6} />
-                      </View>
-                    </View>
-                  }
-                />
-              </SettingsGroupItem>
-            ))}
-            {section.id === 'default' ? <ModelFilterStripSkeleton /> : null}
-          </View>
-        ))}
-      </View>
-    </View>
   );
 }

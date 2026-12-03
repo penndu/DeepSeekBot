@@ -17,7 +17,6 @@ import {
   filterSessionModelSections,
   sessionModelFilters,
   sessionModelSections,
-  sessionModelSkeleton,
   type SessionModelRow,
 } from './session-model-sections';
 
@@ -291,20 +290,6 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
         }}
         saving={saving}
         savingLabel={copy.saving}
-        skeleton={[
-          ...(request.kind === 'main' && request.presets !== undefined
-            ? [
-                {
-                  id: 'presets' as const,
-                  title: request.presets.title,
-                  rows: request.presets.rows.length,
-                },
-              ]
-            : []),
-          ...sessionModelSkeleton(false, strings, 'slot').filter((section) =>
-            slotSection(request, section.id),
-          ),
-        ]}
         filters={filters.map((entry) => ({
           ...entry,
           accessible: filterAccessibleName(entry, copy.subscription),

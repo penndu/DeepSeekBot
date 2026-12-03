@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionModelCatalog } from '../src/host/session-model-query';
 import {
-  SKELETON_API_ROWS,
-  SKELETON_SUB_ROWS,
   catalogDefaultRoute,
   filterSessionModelSections,
   sessionModelEffort,
   sessionModelFilters,
   sessionModelSections,
-  sessionModelSkeleton,
 } from '../src/ui/chat/session-model-sections';
 
 const strings = {
@@ -128,16 +125,7 @@ describe('Session model picker sections', () => {
     ]);
   });
 
-  it('draws the skeleton with the same sections and headers as the loaded list', () => {
-    expect(sessionModelSkeleton(false, strings)).toEqual([
-      { id: 'default', title: '', rows: 1 },
-      { id: 'subs', title: 'Subscriptions', rows: SKELETON_SUB_ROWS },
-      { id: 'api', title: 'API models', rows: SKELETON_API_ROWS },
-    ]);
-    expect(sessionModelSkeleton(true, strings).map((section) => section.id)).toEqual([
-      'default',
-      'api',
-    ]);
+  it('lists only the Default and API sections for a native Bot', () => {
     expect(
       build(true)
         .filter((s) => s.rows.length > 0)

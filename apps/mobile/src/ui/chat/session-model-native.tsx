@@ -4,7 +4,6 @@ import type {
   SessionModelEffort,
   SessionModelFilter,
   SessionModelSectionId,
-  SessionModelSkeletonSection,
 } from './session-model-sections';
 
 export interface SessionModelSheetRow {
@@ -27,7 +26,6 @@ export interface SessionModelSheetProps {
   failure?: string | undefined;
   retryLabel: string;
   sections: { id: SessionModelSectionId; title: string; data: SessionModelSheetRow[] }[];
-  skeleton: SessionModelSkeletonSection[];
   filters: (SessionModelFilter & { accessible: string })[];
   filter: string | undefined;
   filterLabel: string;

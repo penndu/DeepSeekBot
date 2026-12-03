@@ -21,7 +21,6 @@ import {
 import {
   accessibilityAddTraits,
   accessibilityElement,
-  accessibilityHidden,
   accessibilityLabel,
   accessibilityValue,
   buttonBorderShape,
@@ -39,7 +38,6 @@ import {
   pickerStyle,
   presentationDetents,
   presentationDragIndicator,
-  redacted,
   scrollContentBackground,
   tag,
   tint,
@@ -51,7 +49,7 @@ import type { ModelBrand } from '@botharness/host-client/shared/model-brand';
 import { space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
 import { ModelTargetIcon } from './model-target-icon';
-import { FILTER_SKELETON_CHIPS, ModelFilterGlyph } from './session-model-filter-strip';
+import { ModelFilterGlyph } from './session-model-filter-strip';
 import type { SessionModelSheetProps } from './session-model-native';
 import { systemGlass } from '../surface/system-surface';
 import { glassButton } from '../surface/glass-modifiers.ios';
@@ -134,14 +132,13 @@ function FilterStrip({
     sub: boolean;
     group?: boolean;
     picked: boolean;
-    accessible?: string;
-    onPress?: () => void;
+    accessible: string;
+    onPress(): void;
   }[];
 }) {
   const theme = useDesignTheme();
   const glass = systemGlass();
   const size = theme.touch - space.x4;
-  const placeholder = chips.every((chip) => chip.onPress === undefined);
   return (
     <ScrollView
       axes="horizontal"
@@ -150,26 +147,20 @@ function FilterStrip({
         listRowInsets({ top: 0, bottom: 0, leading: 0, trailing: 0 }),
         listRowBackground('transparent'),
         listRowSeparator('hidden'),
-        ...(placeholder
-          ? [redacted('placeholder'), accessibilityHidden(true)]
-          : [accessibilityElement('contain'), accessibilityLabel(label)]),
+        accessibilityElement('contain'),
+        accessibilityLabel(label),
       ]}
     >
       <HStack spacing={space.x3} modifiers={[padding({ horizontal: space.x5 })]}>
         {chips.map((chip) => (
           <Button
             key={chip.key}
-            onPress={chip.onPress ?? (() => {})}
+            onPress={chip.onPress}
             modifiers={[
               glassButton(glass, chip.picked ? 'prominent' : 'regular'),
               buttonBorderShape('circle'),
-              disabled(chip.onPress === undefined),
-              ...(chip.accessible === undefined
-                ? []
-                : [
-                    accessibilityLabel(chip.accessible),
-                    accessibilityAddTraits(chip.picked ? ['isSelected'] : []),
-                  ]),
+              accessibilityLabel(chip.accessible),
+              accessibilityAddTraits(chip.picked ? ['isSelected'] : []),
             ]}
           >
             <RNHostView matchContents>
@@ -181,14 +172,12 @@ function FilterStrip({
                   justifyContent: 'center',
                 }}
               >
-                {placeholder ? null : (
-                  <ModelFilterGlyph
-                    brand={chip.brand}
-                    sub={chip.sub}
-                    group={chip.group === true}
-                    size={theme.type.title.line}
-                  />
-                )}
+                <ModelFilterGlyph
+                  brand={chip.brand}
+                  sub={chip.sub}
+                  group={chip.group === true}
+                  size={theme.type.title.line}
+                />
               </View>
             </RNHostView>
           </Button>
@@ -206,7 +195,6 @@ export function NativeSessionModelSheet({
   failure,
   retryLabel,
   sections,
-  skeleton,
   filters,
   filter,
   filterLabel,
@@ -238,20 +226,6 @@ export function NativeSessionModelSheet({
   const anchor = (ids: readonly string[]) =>
     ids.includes('presets') ? 'presets' : ids.includes('default') ? 'default' : undefined;
   const stripAfter = anchor(sections.map((section) => section.id));
-  const skeletonStripAfter = anchor(skeleton.map((section) => section.id));
-  const skeletonStrip = (
-    <Section key="filters">
-      <FilterStrip
-        label={filterLabel}
-        chips={Array.from({ length: FILTER_SKELETON_CHIPS }, (_, key) => ({
-          key: String(key),
-          brand: undefined,
-          sub: false,
-          picked: false,
-        }))}
-      />
-    </Section>
-  );
   const strip =
     filters.length === 0 ? null : (
       <Section key="filters">
@@ -312,37 +286,20 @@ export function NativeSessionModelSheet({
                     </Text>
                   </Section>
                 )}
-                {loading && skeletonStripAfter === undefined ? skeletonStrip : null}
                 {!loading && stripAfter === undefined ? strip : null}
                 {loading
-                  ? skeleton.flatMap((section) => [
-                      <Section
-                        key={section.id}
-                        {...(section.title ? { title: section.title } : {})}
-                      >
-                        {Array.from({ length: section.rows }, (_, row) => (
-                          <Button
-                            key={row}
-                            onPress={() => {}}
-                            modifiers={[
-                              disabled(true),
-                              redacted('placeholder'),
-                              accessibilityLabel(refreshingLabel),
-                            ]}
-                          >
-                            <RowContent
-                              name={row % 2 === 0 ? title : `${title} ${title}`}
-                              brand={undefined}
-                              detail={refreshLabel}
-                              tag={undefined}
-                              dim={false}
-                              trailing="none"
-                            />
-                          </Button>
-                        ))}
+                  ? [
+                      <Section key="loading">
+                        <HStack modifiers={[listRowBackground('transparent')]}>
+                          <Spacer />
+                          <ProgressView
+                            testID="sheet-loading"
+                            modifiers={[accessibilityLabel(refreshingLabel)]}
+                          />
+                          <Spacer />
+                        </HStack>
                       </Section>,
-                      ...(section.id === skeletonStripAfter ? [skeletonStrip] : []),
-                    ])
+                    ]
                   : sections.flatMap((section) => [
                       <Section
                         key={section.id}

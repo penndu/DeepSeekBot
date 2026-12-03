@@ -37,12 +37,6 @@ export interface SessionModelFilter {
   title: string;
 }
 
-export interface SessionModelSkeletonSection {
-  id: SessionModelSectionId;
-  title: string;
-  rows: number;
-}
-
 export interface SessionModelSectionStrings {
   defaultName: string;
   subscriptions: string;
@@ -52,10 +46,6 @@ export interface SessionModelSectionStrings {
   sub: string;
   other: string;
 }
-
-export const SKELETON_SUB_ROWS = 3;
-export const SKELETON_API_ROWS = 6;
-export const SKELETON_GROUP_ROWS = 2;
 
 export function catalogDefaultRoute(
   catalog: SessionModelCatalog | undefined,
@@ -255,26 +245,6 @@ export function filterSessionModelSections(
           },
     )
     .filter((section) => section.rows.length > 0);
-}
-
-export function sessionModelSkeleton(
-  native: boolean,
-  strings: Pick<SessionModelSectionStrings, 'subscriptions' | 'apiModels' | 'groups'>,
-  mode: SessionModelMode = 'session',
-): SessionModelSkeletonSection[] {
-  if (mode === 'slot')
-    return [
-      { id: 'groups', title: strings.groups, rows: SKELETON_GROUP_ROWS },
-      { id: 'subs', title: strings.subscriptions, rows: SKELETON_SUB_ROWS },
-      { id: 'api', title: strings.apiModels, rows: SKELETON_API_ROWS },
-    ];
-  return [
-    { id: 'default', title: '', rows: 1 },
-    ...(native
-      ? []
-      : [{ id: 'subs' as const, title: strings.subscriptions, rows: SKELETON_SUB_ROWS }]),
-    { id: 'api', title: strings.apiModels, rows: SKELETON_API_ROWS },
-  ];
 }
 
 export interface SessionModelEffort {
