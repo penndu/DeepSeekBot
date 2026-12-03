@@ -21,3 +21,16 @@ export function edgeFadeStops(
     }),
   ];
 }
+
+export function scrollEdgeReveal(offset: number, reach: number): number {
+  'worklet';
+  if (reach <= 0) return offset > 0 ? 1 : 0;
+  return Math.min(1, Math.max(0, offset / reach));
+}
+
+export type ComposerFade = { height: number; cover: number; below: number };
+
+export function composerFade(composerHeight: number, gap: number, floor: number): ComposerFade {
+  const cover = Math.max(0, composerHeight - gap) + floor;
+  return { height: cover + edgeFade.bottom, cover, below: floor };
+}

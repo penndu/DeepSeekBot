@@ -94,6 +94,7 @@ function header(searching: boolean) {
   const view = document.createElement('div');
   view.innerHTML = renderToStaticMarkup(
     <HomeHeader
+      scrollOffset={{ value: 0 } as never}
       environment={{ kind: 'all', key: 'all', title: 'All environments' }}
       actions={
         <>
@@ -214,6 +215,7 @@ describe('Chats header Host name', () => {
         const view = document.createElement('div');
         view.innerHTML = renderToStaticMarkup(
           <HomeHeader
+            scrollOffset={{ value: 0 } as never}
             environment={{ kind: 'computer', key: 'h1', title: 'DoodleBeardeMacBook-Air' }}
           >
             <div>Conversations</div>

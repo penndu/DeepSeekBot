@@ -754,6 +754,7 @@ export function SessionDetailBody({
               nativeSpacer={nativeSpacer}
               latest={latest}
               composerHeight={composerHeight}
+              islandFloor={islandFloor}
             />
           </Animated.View>
         </Animated.View>
