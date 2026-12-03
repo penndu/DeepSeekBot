@@ -26,6 +26,7 @@ vi.mock('expo-router', () => ({
   useRouter: () => ({ push: () => undefined }),
   useIsFocused: () => true,
   useFocusEffect: (work: () => void) => useLayoutEffect(work, [work]),
+  useNavigation: () => undefined,
   Stack: { Screen: () => null },
 }));
 vi.mock('react-native-worklets', () => ({ scheduleOnRN: (callback: () => void) => callback() }));
