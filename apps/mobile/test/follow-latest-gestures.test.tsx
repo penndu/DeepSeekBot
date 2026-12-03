@@ -228,7 +228,11 @@ describe('following a growing conversation', () => {
     });
     expect(view.scrollToOffset).not.toHaveBeenCalled();
     flushFrames();
-    expect(view.scrollToOffset.mock.calls).toEqual([[{ offset: END + 40, animated: false }]]);
+    expect(view.scrollToOffset.mock.calls).toEqual([
+      [{ offset: END + 40, animated: false }],
+      [{ offset: END + 39, animated: false }],
+      [{ offset: END + 40, animated: false }],
+    ]);
     view.unmount();
   });
 

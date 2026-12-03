@@ -4,6 +4,8 @@
 
 Reading a Bot DM or group: where the timeline opens, how it keeps your place, and how long messages and images display.
 
+- **Short chat opens on the phone (#6117).** On a fresh isolated Host, create a Bot (`rpc botharness/create`) and seed its DM with three short messages through `rpc botharness/botToolRun` (`bot_send_message`, `channel_id` `dm-<slug>`); send no Human message. On an iPhone with a home indicator (Release build, not opened before on this Host), open the DM from the chat list: the three messages show within a second, with no skeleton or 重试/Retry. Repeat with one and two messages, after a cold app start, and with a short Channel. `apps/mobile/test/follow-latest-initial-placement.test.tsx` covers the case where the native list is already at the end and reports no scroll event; the device run is still required.
+
 ## Sources
 
 - `packages/client/src/client/timeline-*.{ts,tsx}`

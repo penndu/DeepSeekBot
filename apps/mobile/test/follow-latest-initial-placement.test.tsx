@@ -422,6 +422,34 @@ describe('following a growing conversation', () => {
     view.unmount();
   });
 
+  it('reveals a short conversation the native list already moved to its end without telling', () => {
+    const view = mount([message('a', 'bot'), message('b', 'bot'), message('c', 'bot')], 100);
+    let native = -100;
+    const scrolled = (offset: number) =>
+      ({
+        nativeEvent: {
+          contentOffset: { y: offset },
+          contentSize: { height: LAYOUT - 100 },
+          layoutMeasurement: { height: LAYOUT },
+          velocity: { y: 0 },
+        },
+      }) as Parameters<typeof view.current.listProps.onScroll>[0];
+    view.scrollToOffset.mockImplementation(({ offset }: { offset: number }) => {
+      if (offset === native) return;
+      native = offset;
+      view.current.listProps.onScroll(scrolled(offset));
+    });
+    act(() => view.current.listProps.onLayout(layout(LAYOUT)));
+    act(() => view.current.listProps.onContentSizeChange(0, LAYOUT - 100));
+    act(() => view.current.listProps.onScroll(scrolled(native)));
+    act(() => view.current.keyboard.onInsetChange({ bottom: 34 }));
+    native = -66;
+    flushFrames();
+    expect(view.current.canRetry).toBe(false);
+    expect(view.current.ready).toBe(true);
+    view.unmount();
+  });
+
   it('keeps an empty conversation shown when its first message arrives', () => {
     const view = mount([], 0, true);
     act(() => view.current.listProps.onLayout(layout(LAYOUT)));
