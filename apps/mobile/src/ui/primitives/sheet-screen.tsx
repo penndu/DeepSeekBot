@@ -8,6 +8,7 @@ import { useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
 import { useStrings } from '../strings';
 import { SheetGrabber } from './sheet-grabber';
+import { BottomSheet } from './sheet-header';
 import { SystemSheet } from './system-sheet';
 import { attachedBars, sheetFill } from '../surface/system-surface';
 
@@ -49,6 +50,10 @@ export function SheetScreen({
           testID="sheet-screen-handle"
           accessibilityRole="button"
           accessibilityLabel={t.close}
+          accessibilityActions={[{ name: 'dismiss', label: t.close }]}
+          onAccessibilityAction={({ nativeEvent }) => {
+            if (nativeEvent.actionName === 'dismiss') close();
+          }}
           onPress={close}
           style={{
             alignItems: 'center',
@@ -60,7 +65,9 @@ export function SheetScreen({
           <SheetGrabber />
         </Pressable>
       ) : null}
-      <SystemSheet value={Platform.OS === 'ios'}>{children}</SystemSheet>
+      <BottomSheet value>
+        <SystemSheet value={Platform.OS === 'ios'}>{children}</SystemSheet>
+      </BottomSheet>
     </View>
   );
 }

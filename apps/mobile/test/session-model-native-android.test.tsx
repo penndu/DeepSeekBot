@@ -126,8 +126,19 @@ vi.mock('@expo/ui/jetpack-compose', () => {
     ListItem,
     Host: ({ children }: { children?: ReactNode }) =>
       createElement('div', { 'data-host': 'compose' }, children),
-    ModalBottomSheet: ({ children }: { children?: ReactNode }) =>
-      createElement('dialog', { open: true }, children),
+    ModalBottomSheet: ({
+      children,
+      onDismissRequest,
+    }: {
+      children?: ReactNode;
+      onDismissRequest?: () => void;
+    }) =>
+      createElement(
+        'dialog',
+        { open: true },
+        createElement('button', { 'data-testid': 'drag-handle', onClick: onDismissRequest }),
+        children,
+      ),
     RNHostView: ({ children }: { children?: ReactNode }) =>
       createElement('div', { 'data-rn-host': 'true' }, children),
     Icon: ({ source }: { source: unknown }) => createElement('i', { 'data-icon': String(source) }),
@@ -251,7 +262,15 @@ it('shows the standard loading indicator inside the sheet while the list loads',
     'Refreshing models',
   );
   expect(container.querySelector('[data-testid="session-model-refresh"]')).not.toBeNull();
-  expect(container.querySelector('[data-testid="session-model-close"]')).not.toBeNull();
+});
+
+it('has no close button on Android; the drag handle and Back dismiss the sheet', () => {
+  const onClose = vi.fn();
+  render({ onClose });
+  expect(container.querySelector('[data-testid="session-model-close"]')).toBeNull();
+  expect(container.querySelector('[aria-label="Close"]')).toBeNull();
+  act(() => (container.querySelector('[data-testid="drag-handle"]') as HTMLElement).click());
+  expect(onClose).toHaveBeenCalledOnce();
 });
 
 it('keeps the provider filter row inside the list under the Default row and toggles it', () => {
