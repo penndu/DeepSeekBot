@@ -57,16 +57,10 @@ export const SKELETON_SUB_ROWS = 3;
 export const SKELETON_API_ROWS = 6;
 export const SKELETON_GROUP_ROWS = 2;
 
-export function catalogDefaultChoice(
+export function catalogDefaultRoute(
   catalog: SessionModelCatalog | undefined,
 ): SessionModelChoice | null {
-  if (catalog === undefined) return null;
-  if (
-    catalog.defaultGroupId !== undefined &&
-    (catalog.groups ?? []).some((group) => group.id === catalog.defaultGroupId)
-  )
-    return { kind: 'group', id: catalog.defaultGroupId };
-  const route = catalog.default;
+  const route = catalog?.default;
   return route === undefined
     ? null
     : { kind: 'model', provider: route.provider, model: route.model };

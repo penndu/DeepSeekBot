@@ -97,6 +97,7 @@ export interface NativeSessions {
     sessionId: string,
     choice: Extract<SessionModelChoice, { kind: 'model' }> | null | undefined,
   ): Promise<SessionModelState>;
+  defaultModel?(): SessionModelChoice | null;
   pendingInput?(sessionId: string): Promise<readonly HostSessionPendingInput[]>;
   answerApproval?(
     sessionId: string,
@@ -498,7 +499,14 @@ export function createHostSessionsMethods(
         };
       return current;
     },
-    sessionModel(payload: unknown) {
+    async sessionModel(payload: unknown): Promise<BridgeResult<SessionModelState>> {
+      const input = asObject(payload);
+      if (asNonBlank(input, 'sessionId') === undefined && input['choice'] === undefined) {
+        if (!nativeAllowed()) return denied;
+        const preview = deps.nativeSessions?.defaultModel;
+        if (preview === undefined) return unavailable;
+        return { ok: true, value: { override: null, default: preview() } };
+      }
       return native(payload, async (service, id) => {
         if (service.model === undefined) return unavailable;
         const proposed = asObject(payload)['choice'];

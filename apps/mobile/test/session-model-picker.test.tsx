@@ -200,6 +200,15 @@ function ComposerModel({ host, fresh = false }: { host: HostCall; fresh?: boolea
   );
 }
 
+async function settle() {
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+}
+
+async function openSheet() {
+  await act(async () => button('composer-session-model').click());
+  await settle();
+}
+
 function button(id: string) {
   const element = container.querySelector(`[data-testid="${id}"]`);
   if (!(element instanceof HTMLButtonElement)) throw new Error(`Missing button ${id}`);
@@ -219,7 +228,7 @@ it('selects a granted Subscription Engine and keeps the saved choice on Host ref
   });
   const host = { call };
   await act(async () => root.render(<ComposerModel host={host} />));
-  await act(async () => button('composer-session-model').click());
+  await openSheet();
   expect(container.textContent).toContain('QA routing');
   expect(button('session-model-option-model-0').textContent).toContain('API');
   expect(button('session-model-option-engine-0').textContent).toContain('Sub');
@@ -243,7 +252,7 @@ it('selects a granted Subscription Engine and keeps the saved choice on Host ref
   ).not.toBeNull();
 
   allow = false;
-  await act(async () => button('composer-session-model').click());
+  await openSheet();
   await act(async () => button('session-model-option-default').click());
   expect(call).toHaveBeenCalledWith('sessionModel', {
     slug: 'ada',
@@ -312,7 +321,7 @@ it('shows the pending model as a logo, names it in the title menu and explains t
   expect(container.querySelector('[data-testid="menu-row"]')?.textContent).toBe(
     'Model: Next turn: Opus 5.5 · High',
   );
-  await act(async () => logo.click());
+  await openSheet();
   expect(container.querySelector('[role="dialog"]')?.textContent).toContain(
     'Next turn: Opus 5.5 · This turn keeps its model. Your pick applies from the next turn.',
   );
@@ -326,7 +335,7 @@ it('opens on a half-height sheet with skeleton rows while the first catalog load
       : defaultState,
   );
   await act(async () => root.render(<ComposerModel host={{ call }} />));
-  await act(async () => button('composer-session-model').click());
+  await openSheet();
   const dialog = container.querySelector('[role="dialog"]');
   expect(dialog?.getAttribute('data-resizable')).toBe('true');
   expect(dialog?.querySelector('[data-testid="sheet-skeleton"]')).not.toBeNull();
@@ -341,7 +350,7 @@ it('shows the cached models at once on the next open without reloading a fresh c
     method === 'modelCatalog' ? catalog : defaultState,
   );
   await act(async () => root.render(<ComposerModel host={{ call }} />));
-  await act(async () => button('composer-session-model').click());
+  await openSheet();
   expect(button('session-model-option-default')).toBeDefined();
   await act(async () =>
     container.querySelector<HTMLButtonElement>('[aria-label="Close"]')?.click(),
@@ -349,7 +358,7 @@ it('shows the cached models at once on the next open without reloading a fresh c
   expect(container.querySelector('[role="dialog"]')).toBeNull();
 
   const before = call.mock.calls.filter(([method]) => method === 'modelCatalog').length;
-  await act(async () => button('composer-session-model').click());
+  await openSheet();
   expect(container.querySelector('[data-testid="sheet-skeleton"]')).toBeNull();
   expect(button('session-model-option-model-0').textContent).toContain('API');
   expect(call.mock.calls.filter(([method]) => method === 'modelCatalog').length).toBe(before);
@@ -363,7 +372,7 @@ it('reloads the catalog from the refresh button and keeps the rows while it load
     return pending ?? catalog;
   });
   await act(async () => root.render(<ComposerModel host={{ call }} />));
-  await act(async () => button('composer-session-model').click());
+  await openSheet();
   const before = call.mock.calls.filter(([method]) => method === 'modelCatalog').length;
 
   pending = new Promise((resolve) => (release = () => resolve(catalog)));
@@ -386,7 +395,7 @@ it('keeps the cached models when a background refresh fails', async () => {
   const host = { call };
   await act(async () => root.render(<ComposerModel host={host} />));
   fail = true;
-  await act(async () => button('composer-session-model').click());
+  await openSheet();
   expect(button('session-model-option-model-0').textContent).toContain('API');
   expect(container.textContent).not.toContain('Couldn’t load');
 });
@@ -401,7 +410,7 @@ it('names the default model and its brand on "Use Bot default", also before a ne
   expect(logo.textContent).toBe('');
   expect(logo.querySelector('[data-brand]')?.getAttribute('data-brand')).toBe('deepseek');
   expect(logo.getAttribute('aria-label')).toContain('V4.1 Flash');
-  await act(async () => button('composer-session-model').click());
+  await openSheet();
   const row = button('session-model-option-default');
   expect(row.textContent).toContain('Use Bot default');
   expect(row.textContent).toContain('V4.1 Flash');
@@ -444,7 +453,7 @@ it('names the Default preset model on a new native Session and filters by provid
       : defaultState,
   );
   await act(async () => root.render(<NewNativeSession host={{ call }} />));
-  await act(async () => button('composer-session-model').click());
+  await openSheet();
   const row = button('session-model-option-default');
   expect(row.textContent).toContain('Use the Default preset');
   expect(row.textContent).toContain('V4.1 Flash');
@@ -484,7 +493,7 @@ it('chooses the reasoning effort for the selected model and keeps the sheet open
     return saved;
   });
   await act(async () => root.render(<ComposerModel host={{ call }} />));
-  await act(async () => button('composer-session-model').click());
+  await openSheet();
   expect(button('session-model-effort').textContent).toContain('High');
   await act(async () => button('session-model-effort').click());
   await act(async () => button('session-model-effort-max').click());
@@ -511,11 +520,70 @@ it('marks a subscription provider chip with a plug badge', async () => {
     method === 'modelCatalog' ? catalog : defaultState,
   );
   await act(async () => root.render(<ComposerModel host={{ call }} />));
-  await act(async () => button('composer-session-model').click());
+  await openSheet();
   const badge = button('session-model-filter-sub:claude').querySelector('[data-symbol-ios]');
   expect(badge?.getAttribute('data-symbol-ios')).toBe('powerplug.portrait.fill');
   expect(badge?.getAttribute('data-symbol-android')).toBe('power');
   expect(
     container.querySelector('[data-testid^="session-model-filter-api:"] [data-symbol-ios]'),
   ).toBeNull();
+});
+
+it('presents the sheet with skeleton rows before it mounts the cached model rows', async () => {
+  const call = vi.fn(async (method: string) =>
+    method === 'modelCatalog' ? catalog : defaultState,
+  );
+  await act(async () => root.render(<ComposerModel host={{ call }} />));
+  await act(async () => button('composer-session-model').click());
+  const dialog = container.querySelector('[role="dialog"]');
+  expect(dialog).not.toBeNull();
+  expect(dialog?.querySelector('[data-testid="sheet-skeleton"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="session-model-option-default"]')).toBeNull();
+  await settle();
+  expect(container.querySelector('[data-testid="sheet-skeleton"]')).toBeNull();
+  expect(button('session-model-option-model-0').textContent).toContain('API');
+});
+
+it('presents the sheet on tap while the model list request is still pending', async () => {
+  const call = vi.fn(async (method: string) =>
+    method === 'modelCatalog' ? new Promise(() => {}) : defaultState,
+  );
+  await act(async () => root.render(<ComposerModel host={{ call }} />));
+  await act(async () => button('composer-session-model').click());
+  expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="sheet-skeleton"]')).not.toBeNull();
+});
+
+const haiku = { kind: 'model', provider: 'opencode-go', model: 'claude-haiku-5-5' } as const;
+const nativeCatalog = {
+  ...catalog,
+  default: haiku,
+  models: [
+    ...catalog.models,
+    { ...haiku, providerName: 'OpenCode Go', modelName: 'Claude Haiku 5.5' },
+  ],
+};
+
+it('names the Host default model on the chip of a new native Session before the first message', async () => {
+  const call = vi.fn(async (method: string) =>
+    method === 'modelCatalog' ? nativeCatalog : { override: null, default: api },
+  );
+  await act(async () => root.render(<NewNativeSession host={{ call }} />));
+  expect(call).toHaveBeenCalledWith('sessionModel', { slug: null });
+  const logo = button('composer-session-model');
+  expect(logo.querySelector('[data-brand]')?.getAttribute('data-brand')).toBe('deepseek');
+  expect(logo.getAttribute('aria-label')).toContain('V4.1 Flash');
+  await openSheet();
+  expect(button('session-model-option-default').textContent).toContain('V4.1 Flash');
+});
+
+it('falls back to the catalog default model on the new native Session chip for an older Host', async () => {
+  const call = vi.fn(async (method: string) => {
+    if (method === 'modelCatalog') return nativeCatalog;
+    throw new Error('sessionId is required');
+  });
+  await act(async () => root.render(<NewNativeSession host={{ call }} />));
+  const logo = button('composer-session-model');
+  expect(logo.querySelector('[data-brand]')?.getAttribute('data-brand')).toBe('claude');
+  expect(logo.getAttribute('aria-label')).toContain('Haiku 5.5');
 });

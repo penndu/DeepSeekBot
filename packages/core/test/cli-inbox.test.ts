@@ -515,6 +515,10 @@ describe('Human Inbox, assignment, Session and approval-rule commands', () => {
       method: 'sessionModel',
       args: { slug: 'ada' },
     });
+    expect((await invoke(['session-model'], live.url)).json).toEqual({
+      method: 'sessionModel',
+      args: { slug: null },
+    });
   });
 
   it('prints the Host’s ordered reply targets in the Session transcript', async () => {

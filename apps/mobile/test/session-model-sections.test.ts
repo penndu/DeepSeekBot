@@ -3,7 +3,7 @@ import type { SessionModelCatalog } from '../src/host/session-model-query';
 import {
   SKELETON_API_ROWS,
   SKELETON_SUB_ROWS,
-  catalogDefaultChoice,
+  catalogDefaultRoute,
   filterSessionModelSections,
   sessionModelEffort,
   sessionModelFilters,
@@ -59,7 +59,7 @@ const catalog = {
 const build = (native = false) =>
   sessionModelSections({
     catalog,
-    defaultChoice: catalogDefaultChoice(catalog),
+    defaultChoice: catalogDefaultRoute(catalog),
     native,
     strings,
   });
@@ -86,10 +86,14 @@ describe('Session model picker sections', () => {
     expect(defaults!.rows[0]!.brand).toBe('claude');
   });
 
-  it('resolves the Default row to the Default preset group when one is set', () => {
+  it('resolves a native Default row to the default model, never a Routing Group', () => {
     const grouped = { ...catalog, defaultGroupId: 'fast' } as SessionModelCatalog;
-    expect(catalogDefaultChoice(grouped)).toEqual({ kind: 'group', id: 'fast' });
-    expect(catalogDefaultChoice(undefined)).toBeNull();
+    expect(catalogDefaultRoute(grouped)).toEqual({
+      kind: 'model',
+      provider: 'opencode-go',
+      model: 'claude-haiku-5-5',
+    });
+    expect(catalogDefaultRoute(undefined)).toBeNull();
   });
 
   it('offers one filter per brand and source, subscriptions first', () => {
