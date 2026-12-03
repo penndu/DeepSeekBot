@@ -80,6 +80,32 @@ describe('reply swipe touch region', () => {
     expect(region.textContent).toContain('Ada');
   });
 
+  it('moves the speaker avatar and name with the bubble, not only the bubble', () => {
+    const bot = human({ author: 'bot', bot: 'ada', body: 'On it' });
+    const speaker = { name: 'Ada', bot: undefined, group: 'g' };
+    for (const [first, last] of [
+      [true, true],
+      [false, true],
+      [true, false],
+      [false, false],
+    ] as const) {
+      const container = document.createElement('div');
+      container.innerHTML = renderToStaticMarkup(
+        <MessageBubble
+          message={bot}
+          speaker={{ ...speaker, first, last }}
+          onReply={() => undefined}
+        />,
+      );
+      const region = container.querySelector('[data-nativeid="horizontal-swipe-owner"]')!;
+      const [hint, moving] = Array.from(region.children);
+      expect(hint!.textContent).toBe('');
+      expect(moving!.innerHTML).toContain('data-markdown="On it"');
+      expect(moving!.innerHTML.includes('>Ada<')).toBe(first);
+      expect(moving!.innerHTML.includes('"Text">A</div>')).toBe(last);
+    }
+  });
+
   it('keeps a bubble owning its swipe left while replying is unavailable', () => {
     for (const message of [
       human({ author: 'bot', bot: 'ada', body: 'On it' }),
