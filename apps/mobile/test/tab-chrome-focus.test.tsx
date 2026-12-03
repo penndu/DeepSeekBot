@@ -43,8 +43,8 @@ const at = (y: number) => ({
   layoutMeasurement: { height: 800 },
 });
 
-function Probe({ enabled }: { enabled: boolean }) {
-  useHideChromeOnScroll(enabled);
+function Probe({ enabled, offset }: { enabled: boolean; offset?: { value: number } }) {
+  useHideChromeOnScroll(enabled, offset as never);
   return null;
 }
 
@@ -100,6 +100,19 @@ describe('hiding the chrome on scroll', () => {
     state.handler!.onScroll(at(100));
     state.handler!.onScroll(at(600));
     expect(hidden.value).toBe(0);
+    await act(async () => root.unmount());
+  });
+
+  it('reports the list offset for the top fade even while the bars never hide', async () => {
+    interfacePreferences.setHideBarsOnScroll(false);
+    const offset = { value: -1 };
+    const root = createRoot(document.createElement('div'));
+    await act(async () => root.render(<Probe enabled={false} offset={offset} />));
+    state.focus!();
+    state.handler!.onScroll(at(0));
+    expect(offset.value).toBe(0);
+    state.handler!.onScroll(at(37));
+    expect(offset.value).toBe(37);
     await act(async () => root.unmount());
   });
 });

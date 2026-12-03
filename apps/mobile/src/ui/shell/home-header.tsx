@@ -8,6 +8,7 @@ import { useState, type ReactNode } from 'react';
 import type { NativeStackHeaderItem } from 'expo-router';
 import { Platform, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { SharedValue } from 'react-native-reanimated';
 import type { ConversationEnvironment } from '../../host/conversation-environments';
 import { hostColorInk } from '@botharness/host-client/ui/design/host-look';
 import { materialSearchHeight } from '../design/material-search';
@@ -43,6 +44,7 @@ export function HomeHeader({
   search,
   nativeSearch,
   nativeItems,
+  scrollOffset,
   children,
 }: {
   environment: ConversationEnvironment;
@@ -53,6 +55,7 @@ export function HomeHeader({
   search?: ReactNode;
   nativeSearch?: TabHeaderSearch | undefined;
   nativeItems?: NativeStackHeaderItem[] | undefined;
+  scrollOffset: SharedValue<number>;
   children: ReactNode;
 }) {
   const t = useStrings();
@@ -177,7 +180,7 @@ export function HomeHeader({
         <>
           <View style={{ flex: 1, marginTop: height }}>
             {children}
-            <ListEdgeFades />
+            <ListEdgeFades scrollOffset={scrollOffset} />
           </View>
           <FixedToolbar height={height}>{header}</FixedToolbar>
           <View
@@ -200,7 +203,7 @@ export function HomeHeader({
           ) : (
             <View style={{ flex: 1 }}>
               {children}
-              <ListEdgeFades />
+              <ListEdgeFades scrollOffset={scrollOffset} />
             </View>
           )}
         </View>

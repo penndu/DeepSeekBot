@@ -28,7 +28,9 @@ vi.mock('../src/ui/chat/composer-pill', () => ({
   ComposerSpacer: () => null,
 }));
 vi.mock('../src/ui/chat/header-chrome', () => ({
-  EdgeFade: () => null,
+  EdgeFade: ({ edge, height, cover }: { edge: string; height: number; cover: number }) => (
+    <i data-edge={edge} data-height={height} data-cover={cover} />
+  ),
   useChatHeaderHeight: () => 0,
 }));
 vi.mock('../src/ui/chat/jump-to-latest', () => ({ JumpToLatest: () => null }));
@@ -39,8 +41,8 @@ vi.mock('../src/ui/chat/native-header', () => ({
   useHeaderPadding: () => 0,
 }));
 
-import { chatTimelineListLayout } from '../src/ui/chat/chat-timeline-chrome';
-import { edgeFade } from '../src/ui/design/tokens';
+import { ChatTimelineOverlays, chatTimelineListLayout } from '../src/ui/chat/chat-timeline-chrome';
+import { edgeFade, space } from '../src/ui/design/tokens';
 import { ChatIslandInset } from '../src/ui/primitives/chat-keyboard';
 import { useTimelineIslandFloor } from '../src/ui/primitives/chat-scroll.android';
 
@@ -88,4 +90,45 @@ it('lets the open keyboard absorb the island, and adds nothing without one', () 
   expect(floor(104, true)).toBe(0);
   expect(bottomInset(floor(104, true))).toBe(120 + edgeFade.bottom);
   expect(floor(0, false)).toBe(0);
+});
+
+function composerFadeLayer(islandFloor: number) {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  act(() =>
+    root.render(
+      <ChatTimelineOverlays
+        color="#000"
+        headerOverlap={0}
+        headerPadding={56}
+        nativeSpacer={false}
+        latest={{ pill: undefined as never, away: false, unseen: 0, jumpToLatest: () => {} }}
+        composerHeight={120}
+        islandFloor={islandFloor}
+      />,
+    ),
+  );
+  const layer = host.querySelector<HTMLElement>('[data-testid="composer-fade-layer"]')!;
+  const fade = layer.querySelector<HTMLElement>('[data-edge="bottom"]')!;
+  const result = {
+    bottom: JSON.parse(layer.dataset.style!).bottom as number,
+    height: Number(fade.dataset.height),
+    cover: Number(fade.dataset.cover),
+  };
+  act(() => root.unmount());
+  return result;
+}
+
+it('runs the Composer fade down behind the island so no band shows in the gap above it', () => {
+  const composerCover = 120 - space.x3 - space.x2;
+  expect(composerFadeLayer(104)).toEqual({
+    bottom: -104,
+    cover: composerCover + 104,
+    height: composerCover + 104 + edgeFade.bottom,
+  });
+  expect(composerFadeLayer(0)).toEqual({
+    bottom: 0,
+    cover: composerCover,
+    height: composerCover + edgeFade.bottom,
+  });
 });

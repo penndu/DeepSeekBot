@@ -291,6 +291,7 @@ export function renderConversationTimeline({
             nativeSpacer={nativeSpacer}
             latest={latest}
             composerHeight={composerHeight}
+            islandFloor={islandFloor}
           >
             {composable && Platform.OS === 'ios' ? (
               <PullToComposeHint

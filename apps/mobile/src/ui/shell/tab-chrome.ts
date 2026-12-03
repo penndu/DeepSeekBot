@@ -54,7 +54,7 @@ export function useChromeHidden(hidden: SharedValue<number> | undefined): boolea
   return state;
 }
 
-export function useHideChromeOnScroll(allowed: boolean) {
+export function useHideChromeOnScroll(allowed: boolean, offset?: SharedValue<number>) {
   const enabled = useHideBarsOnScroll() && allowed;
   const chrome = useTabChrome();
   const reduced = useSystemReducedMotion();
@@ -76,13 +76,14 @@ export function useHideChromeOnScroll(allowed: boolean) {
   );
   return useAnimatedScrollHandler({
     onScroll(event) {
+      const position = event.contentOffset.y + event.contentInset.top;
+      if (offset) offset.value = position;
       if (chrome === undefined || !active.value) return;
-      const offset = event.contentOffset.y + event.contentInset.top;
       const end = Math.max(
         0,
         event.contentSize.height - event.layoutMeasurement.height + event.contentInset.bottom,
       );
-      const next = chromeScroll(state.value, offset, end);
+      const next = chromeScroll(state.value, position, end);
       const was = state.value.hidden;
       state.value = next;
       if (next.hidden === was) return;

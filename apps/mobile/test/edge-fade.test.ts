@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { edgeFadeStops } from '../src/ui/chat/edge-fade';
+import { composerFade, edgeFadeStops, scrollEdgeReveal } from '../src/ui/chat/edge-fade';
 import { edgeFade, edgeFadeShape } from '../src/ui/design/tokens';
 
 it('keeps the light edge curve when nothing floats over the edge', () => {
@@ -32,4 +32,21 @@ it('lets the header fade start under the status bar, below opaque, and ease out 
   expect(stops.at(-1)).toEqual({ offset: 1, opacity: 0 });
   const third = stops.find((stop) => stop.offset >= 1 / 3)!;
   expect(third.opacity).toBeGreaterThan(0.55);
+});
+
+it('hides the list top fade at the scroll top and reveals it as content passes under the header', () => {
+  expect(scrollEdgeReveal(0, 24)).toBe(0);
+  expect(scrollEdgeReveal(-40, 24)).toBe(0);
+  expect(scrollEdgeReveal(12, 24)).toBe(0.5);
+  expect(scrollEdgeReveal(24, 24)).toBe(1);
+  expect(scrollEdgeReveal(600, 24)).toBe(1);
+});
+
+it('extends the Composer fade by the island floor it reaches behind', () => {
+  expect(composerFade(120, 12, 0)).toEqual({ height: 108 + edgeFade.bottom, cover: 108, below: 0 });
+  expect(composerFade(120, 12, 80)).toEqual({
+    height: 188 + edgeFade.bottom,
+    cover: 188,
+    below: 80,
+  });
 });

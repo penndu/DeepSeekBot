@@ -10,7 +10,7 @@ import {
 } from 'expo-router';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { useSharedValue } from 'react-native-reanimated';
 import {
   refreshQuietChannels,
   useHostSession,
@@ -239,7 +239,8 @@ const HomeContent = memo(function HomeContent({
     }, [enrollment, effectiveFilter]),
   );
   const browsing = !searching && !searchFocused && query === '';
-  const hideChrome = useHideChromeOnScroll(browsing);
+  const listOffset = useSharedValue(0);
+  const hideChrome = useHideChromeOnScroll(browsing, listOffset);
   const collapseScope =
     hosts.find((host) => computerEnvironmentKey(host.saved.hostId) === effectiveFilter)?.saved
       .hostId ?? ALL_HOSTS_COLLAPSE;
@@ -615,6 +616,7 @@ const HomeContent = memo(function HomeContent({
         connection={selectedConnection}
         disruptedSince={selectedHost?.snapshot.disruptedSince}
         hasRoster={selectedHost?.snapshot.roster !== undefined}
+        scrollOffset={listOffset}
         nativeSearch={{
           placeholder: t.searchPlaceholder,
           label: t.openSearch,

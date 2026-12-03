@@ -12,6 +12,7 @@ import {
 } from '../primitives/keyboard-frame';
 import type { useChannelViewport } from './channel-viewport';
 import { ComposerFollower, ComposerPillContext, ComposerSpacer } from './composer-pill';
+import { composerFade } from './edge-fade';
 import { EdgeFade, useChatHeaderHeight } from './header-chrome';
 import { JumpToLatest } from './jump-to-latest';
 import { LatestAnchor } from './latest-anchor';
@@ -181,6 +182,7 @@ export function ChatTimelineOverlays({
   nativeSpacer,
   latest,
   composerHeight,
+  islandFloor = 0,
   children,
 }: {
   color: string;
@@ -189,15 +191,20 @@ export function ChatTimelineOverlays({
   nativeSpacer: boolean;
   latest: Pick<ChatViewport, 'pill' | 'away' | 'unseen' | 'jumpToLatest'>;
   composerHeight: number;
+  islandFloor?: number;
   children?: ReactNode;
 }) {
   const android = Platform.OS === 'android';
   const topFade = android ? 0 : floatingHeader ? headerPadding : headerOverlap;
-  const cover = Math.max(0, composerHeight - space.x3 - space.x2);
+  const { height, cover, below } = composerFade(
+    composerHeight,
+    space.x3 + space.x2,
+    android ? islandFloor : 0,
+  );
   const bottomFade = (
     <EdgeFade
       edge="bottom"
-      height={cover + edgeFade.bottom}
+      height={height}
       cover={cover}
       solid={android ? 0 : cover}
       color={color}
@@ -216,7 +223,8 @@ export function ChatTimelineOverlays({
       ) : null}
       <View
         pointerEvents="none"
-        style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
+        testID="composer-fade-layer"
+        style={{ position: 'absolute', top: 0, right: 0, bottom: -below, left: 0 }}
       >
         {nativeSpacer ? (
           <ComposerFollower pill={latest.pill} measured={composerHeight}>

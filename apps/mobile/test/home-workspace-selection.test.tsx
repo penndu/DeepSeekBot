@@ -871,6 +871,7 @@ describe('Selected view header accessibility', () => {
           root!.render(
             <DesignThemeProvider appearance={{ scheme: 'light' }}>
               <HomeHeader
+                scrollOffset={{ value: 0 } as never}
                 environment={{
                   key: kind,
                   kind,
