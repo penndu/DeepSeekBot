@@ -1,7 +1,7 @@
 import type { HostSessionProject } from '@botharness/host-protocol/host-sessions';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Platform, View } from 'react-native';
+import { useCallback, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Platform, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { stopSession } from '@botharness/host-client/bot-control';
 import { archiveHostSession, stopHostSession } from '@botharness/host-client/host-sessions';
@@ -65,7 +65,9 @@ import {
   useChatInitialScroll,
   useChatTimelineChrome,
 } from './chat-timeline-chrome';
-import { Composer } from './composer';
+import { Composer, type ComposerInput } from './composer';
+import { usePullToCompose } from './pull-to-compose';
+import { PullToComposeHint } from './pull-to-compose-hint';
 import { ConversationTopBar } from './conversation-top-bar';
 import {
   SessionModelLogo,
@@ -423,7 +425,8 @@ export function SessionDetailBody({
     rows.length,
     transcript !== undefined,
   );
-  const { composerHeight, viewportHeight } = latest;
+  const { composerHeight, viewportHeight, jumpToLatest } = latest;
+  const composerInput = useRef<ComposerInput>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [assignmentRead, setAssignmentRead] = useState<{
     timeline?: AssignmentTimeline;
@@ -535,6 +538,14 @@ export function SessionDetailBody({
     }
   }
 
+  const pull = usePullToCompose({
+    enabled: online && role !== undefined && busy === undefined,
+    inverted: android,
+    onCompose: () => {
+      jumpToLatest();
+      composerInput.current?.focus();
+    },
+  });
   const stop = () => void run({ kind: 'stop' });
   const canStop = (slug !== null && view.running) || native.stop;
   const archiveNative = () =>
@@ -696,6 +707,7 @@ export function SessionDetailBody({
         backgroundColor={theme.color.base}
         composer={
           <SessionComposer
+            inputRef={composerInput}
             draftKey={hostDraftKey(hostId, 'session', id)}
             online={online}
             busy={busy}
@@ -723,6 +735,18 @@ export function SessionDetailBody({
               ready: latest.ready || rows.length === 0,
             })}
             {...latest.listProps}
+            onScrollBeginDrag={(event: ScrollEvent) => {
+              pull.onScrollBeginDrag(event);
+              latest.listProps.onScrollBeginDrag();
+            }}
+            onScroll={(event: ScrollEvent) => {
+              latest.listProps.onScroll(event);
+              pull.onScroll(event);
+            }}
+            onScrollEndDrag={(event: ScrollEvent) => {
+              latest.listProps.onScrollEndDrag(event);
+              pull.onScrollEndDrag(event);
+            }}
             onScrollToIndexFailed={latest.retry}
             scrollEventThrottle={android && !latest.ready ? 16 : 32}
             ListHeaderComponent={android ? newest : oldest}
@@ -760,7 +784,15 @@ export function SessionDetailBody({
               latest={latest}
               composerHeight={composerHeight}
               islandFloor={islandFloor}
-            />
+            >
+              {online && role !== undefined && !android ? (
+                <PullToComposeHint
+                  progress={pull.progress}
+                  ready={pull.ready}
+                  bottom={composerHeight + space.x3}
+                />
+              ) : null}
+            </ChatTimelineOverlays>
           </Animated.View>
         </Animated.View>
       </ChatTimelineFrame>
@@ -778,7 +810,10 @@ export function SessionDetailBody({
   );
 }
 
+type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
+
 function SessionComposer({
+  inputRef,
   draftKey,
   online,
   busy,
@@ -787,6 +822,7 @@ function SessionComposer({
   onSend,
   model,
 }: {
+  inputRef: Ref<ComposerInput>;
   draftKey: string;
   busy: SessionCommand['kind'] | undefined;
   error: string | undefined;
@@ -804,6 +840,7 @@ function SessionComposer({
 
   return (
     <Composer
+      inputRef={inputRef}
       value={draft}
       disabled={!online || busy !== undefined}
       files={[]}

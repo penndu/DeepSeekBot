@@ -356,7 +356,7 @@ export const sendFly = {
   settle: [0, 0, 0.58, 1],
 } as const;
 
-export const pullToCompose = { threshold: 40, flick: 0.3 } as const;
+export const pullToCompose = { threshold: 40, stretch: 64 } as const;
 
 export const doubleTap = { window: 300, emoji: '👍' } as const;
 

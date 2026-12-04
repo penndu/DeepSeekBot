@@ -5,6 +5,7 @@
 - `apps/mobile/src/ui/chat/{composer,composer-*,native-composer-*}.{ts,tsx}`
 - `apps/mobile/src/ui/primitives/hardware-send*.tsx`
 - `apps/mobile/modules/hardware-send/**`
+- `apps/mobile/src/ui/chat/pull-to-compose*.{ts,tsx}`
 
 ## Terms
 
@@ -39,6 +40,8 @@ Use `docs/agents/device-qa.md` and its designated runner, qualified native clien
 11. For iOS keyboard/background recovery (#2933), use the assigned physical-device window and `scripts/e2e-mobile-chat-resume.mjs`. Follow [the native resume regression](../references/ios-chat-resume.md) for its private lease, static reading region, empty/multiline drafts, 5/30-second cases, image review and caller-owned cleanup. Completion requires visible known content and composer, unchanged draft, the same Dev PID, and an unchanged nonempty static message pixel region. jsdom layout shims cannot establish this UIKit behavior.
 
 12. Draft continuity (#6153). In a group, reply to a Bot message by swipe and by long-press → Reply, so `@Bot ` is inserted and the reply bar shows. Add text, another mention, a skill and a picked photo, leave the chat without sending and reopen it: the reply bar, both mentions (highlighted, sent as mention metadata), the skill and the photo are back. Repeat after force-quitting the app. Picked files the OS has purged from the cache are dropped. Pasted clipboard images are kept only until the app restarts. Then delete the replied-to message from another client and reopen: the reply bar and only its inserted `@Bot ` disappear together, and the typed text and the other mention stay. In a native Session, type, switch to another Session and back, then restart: the text is still there and clears only after Send. Source proof: `apps/mobile/test/composer-drafts.test.ts`, `apps/mobile/test/session-detail-screen.test.tsx`, `packages/client/test/composer-draft-recovery.test.ts`.
+
+13. Pull up to type (#6171). In a chat with an empty history, a short history and a long history scrolled to the newest message, and in a native Session: drag the list down (several distances, including a long pull): the keyboard never opens and the composer is not focused; at the top, older messages load as usual. Then drag up past the newest message: below the threshold nothing happens; past it one light haptic plays (iOS also shows "Release to type"), and on release the composer focuses with the keyboard up, as if the field were tapped. Ease back before release: nothing. Scroll into the middle of a long history and drag up to and past the end in one gesture: nothing. Repeat on Android (stretch, no capsule) and iOS (rubber band and capsule). Source proof: `apps/mobile/test/pull-to-compose.test.tsx`; the hook is `apps/mobile/src/ui/chat/pull-to-compose.ts`.
 
 ## Observable proof
 

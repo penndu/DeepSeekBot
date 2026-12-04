@@ -1,8 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
-import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import { Platform, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
 
 import { spring } from '../design/motion';
+import { pullToCompose } from '../design/tokens';
 import { haptic } from '../haptics';
 import { atLatest, distanceFromLatest } from './follow-latest';
 
@@ -27,10 +28,6 @@ function measure(event: ScrollEvent, inverted: boolean) {
   };
 }
 
-export function flickedPast(velocity: number, minimum: number): boolean {
-  return velocity >= minimum;
-}
-
 export type PullToCompose = {
   progress: SharedValue<number>;
   ready: boolean;
@@ -41,17 +38,14 @@ export type PullToCompose = {
 
 export function usePullToCompose({
   enabled,
-  threshold,
-  flick,
   inverted = false,
   onCompose,
 }: {
   enabled: boolean;
-  threshold: number;
-  flick?: number | undefined;
   inverted?: boolean;
   onCompose(): void;
 }): PullToCompose {
+  const threshold = Platform.OS === 'android' ? pullToCompose.stretch : pullToCompose.threshold;
   const from = useRef<number | undefined>(undefined);
   const past = useRef(false);
   const [ready, setReady] = useState(false);
@@ -74,32 +68,24 @@ export function usePullToCompose({
 
   const onScroll = useCallback(
     (event: ScrollEvent) => {
-      if (from.current === undefined || flick !== undefined) return;
-      const { offset } = measure(event, inverted);
-      const pulled = pulledPast(offset, from.current);
+      if (from.current === undefined) return;
+      const pulled = pulledPast(measure(event, inverted).offset, from.current);
       progress.value = Math.min(1, pulled / threshold);
       reach(pulled >= threshold);
     },
-    [flick, inverted, progress, threshold, reach],
+    [inverted, progress, threshold, reach],
   );
 
   const onScrollEndDrag = useCallback(
     (event: ScrollEvent) => {
       if (from.current === undefined) return;
-      const { offset, distance } = measure(event, inverted);
-      const composes =
-        flick === undefined
-          ? pulledPast(offset, from.current) >= threshold
-          : atLatest(distance) &&
-            flickedPast((inverted ? 1 : -1) * (event.nativeEvent.velocity?.y ?? 0), flick);
+      const composes = pulledPast(measure(event, inverted).offset, from.current) >= threshold;
       from.current = undefined;
       progress.value = withSpring(0, spring.release);
       reach(false);
-      if (!enabled || !composes) return;
-      if (flick !== undefined) haptic('pull');
-      onCompose();
+      if (enabled && composes) onCompose();
     },
-    [enabled, flick, inverted, threshold, onCompose, progress, reach],
+    [enabled, inverted, threshold, onCompose, progress, reach],
   );
 
   return { progress, ready, onScrollBeginDrag, onScroll, onScrollEndDrag };
