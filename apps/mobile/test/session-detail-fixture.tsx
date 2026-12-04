@@ -16,6 +16,8 @@ const transcriptList = vi.hoisted(() => ({
         onScrollBeginDrag?(event: unknown): void;
         onScroll?(event: unknown): void;
         onScrollEndDrag?(event: unknown): void;
+        data?: readonly unknown[];
+        renderItem?(info: { item: unknown; index: number }): unknown;
       },
   focus: vi.fn(),
 }));
@@ -295,6 +297,7 @@ vi.mock('../src/ui/chat/composer', () => ({
 }));
 export { dialog, navigation, place, platform, transcriptList };
 export const { chatTimelineListLayout } = await import('../src/ui/chat/chat-timeline-chrome');
+export const { timelineRowGap } = await import('../src/ui/chat/chat-keyboard-timeline');
 export const { SessionDetailBody } = await import('../src/ui/chat/session-detail-screen');
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

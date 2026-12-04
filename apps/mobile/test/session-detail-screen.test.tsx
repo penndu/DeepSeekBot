@@ -15,6 +15,7 @@ import {
   buttons,
   approval,
   chatTimelineListLayout,
+  timelineRowGap,
   transcriptList,
 } from './session-detail-fixture';
 
@@ -540,4 +541,14 @@ it('focuses the Session composer only for an upward overscroll past the newest r
   expect(transcriptList.focus).not.toHaveBeenCalled();
   drag(60);
   expect(transcriptList.focus).toHaveBeenCalledTimes(1);
+});
+
+it('adds no space under the newest Session row beyond its bubble, the same rest gap as a conversation', async () => {
+  await open({ role: 'native', running: false, live: true });
+  const { data = [], renderItem } = transcriptList.props!;
+  expect(data.length).toBeGreaterThan(0);
+  for (const [index, item] of data.entries()) {
+    const row = renderItem!({ item, index }) as { props: { style: object } };
+    expect(row.props.style).toEqual({ paddingTop: timelineRowGap });
+  }
 });

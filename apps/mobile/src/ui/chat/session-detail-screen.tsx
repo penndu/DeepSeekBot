@@ -60,7 +60,7 @@ import {
   useChatInitialScroll,
   useChatTimelineChrome,
 } from './chat-timeline-chrome';
-import { ChatKeyboardTimeline } from './chat-keyboard-timeline';
+import { ChatKeyboardTimeline, timelineRowSpacing } from './chat-keyboard-timeline';
 import { Composer, type ComposerInput } from './composer';
 import { ConversationTopBar } from './conversation-top-bar';
 import {
@@ -746,7 +746,7 @@ export function SessionDetailBody({
               ListHeaderComponent={android ? newest : oldest}
               ListFooterComponent={android ? oldest : newest}
               renderItem={({ item: row }) => (
-                <View style={{ paddingBottom: space.x3 }}>
+                <View style={timelineRowSpacing()}>
                   <SessionTranscriptRow
                     item={row.item}
                     id={`${id}:${row.index}`}
