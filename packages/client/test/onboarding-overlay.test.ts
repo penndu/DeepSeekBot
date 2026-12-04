@@ -3,7 +3,7 @@ import { type Root } from 'react-dom/client';
 import { type OnboardingSnapshot } from '../../core/src/onboarding/types.js';
 import { type TutorialAction } from '../../core/src/onboarding/types.js';
 import { type ModelCatalogEntryView } from '../src/client/bridge.js';
-import { act, createElement } from 'react';
+import { act, createElement, Fragment } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -16,18 +16,20 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => ({
 vi.mock('../src/client/model-picker.js', () => ({ ModelPicker: () => null }));
 vi.mock('../src/client/onboarding-memory.js', () => ({ OnboardingMemory: () => null }));
 vi.mock('../src/client/onboarding-binding.js', () => ({ OnboardingAppBinding: () => null }));
-vi.mock('../src/client/modal.js', () => ({ Modal: () => null }));
 vi.mock('../src/client/bot-settings-open.js', () => ({ openModelsSettings: vi.fn() }));
 vi.mock('../src/client/internal-tour.js', () => ({ startInternalTour: tour }));
 
 import type { BridgeActions } from '../src/client/actions.js';
 
+import { BotIntro } from '../src/client/bot-intro.js';
+import { Dialog } from '../src/client/ds/dialog.js';
 import { zhTranslate } from '../src/client/locale.js';
 import { onboardingFor } from '../src/client/onboarding.js';
-import { OnboardingOverlay } from '../src/client/onboarding-view.js';
+import { OnboardingOverlay, OnboardingSetting } from '../src/client/onboarding-view.js';
 import { store } from '../src/client/store.js';
 import { resourceEvents } from './resource-events-fixture.js';
 import { channelSidebarPrefs } from '../src/client/channel-sidebar-prefs.js';
+import { buttonNamed } from './primitive-mocks.js';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -112,9 +114,21 @@ function harness(
     telemetryEvent: vi.fn(),
   };
   const bridge = actions as unknown as BridgeActions;
-  const render = async () => {
+  const render = async (settingsOpen = false, closeBotSettings = () => {}) => {
     await act(async () => {
-      root.render(createElement(OnboardingOverlay, { actions: bridge, t: zhTranslate }));
+      root.render(
+        createElement(
+          Fragment,
+          null,
+          createElement(OnboardingOverlay, { actions: bridge, t: zhTranslate }),
+          createElement(BotIntro, { actions: bridge, t: zhTranslate }),
+          createElement(
+            Dialog,
+            { open: settingsOpen, title: 'Bot settings', onClose: closeBotSettings },
+            createElement(OnboardingSetting, { actions: bridge, closeBotSettings, t: zhTranslate }),
+          ),
+        ),
+      );
       await Promise.resolve();
     });
   };
@@ -133,6 +147,60 @@ async function flush(): Promise<void> {
     for (let index = 0; index < 5; index += 1) await Promise.resolve();
   });
 }
+
+const freshJourney = { version: 2, done: false } satisfies OnboardingSnapshot['journey'];
+
+function welcomeDialog(): Element | null {
+  return document.querySelector(`[role="dialog"][aria-label="${zhTranslate('intro.title')}"]`);
+}
+
+it('defers the welcome dialog until Bot settings and the last modal close', async () => {
+  const { actions, render } = harness('not-started', false, freshJourney);
+  const nativeDialog = document.createElement('dialog');
+  document.body.append(nativeDialog);
+  try {
+    await render(true);
+    expect(document.querySelector('[role="dialog"][aria-label="Bot settings"]')).not.toBeNull();
+    expect(welcomeDialog()).toBeNull();
+
+    await act(async () => nativeDialog.setAttribute('open', ''));
+    await render();
+    expect(welcomeDialog()).toBeNull();
+
+    await act(async () => nativeDialog.removeAttribute('open'));
+    expect(welcomeDialog()).not.toBeNull();
+    await act(async () => buttonNamed(zhTranslate('common.close'), welcomeDialog()!).click());
+    await render(true);
+    await render();
+    expect(welcomeDialog()).toBeNull();
+    expect(
+      actions.telemetryEvent.mock.calls.filter(([event]) => event === 'onboarding:intro_view'),
+    ).toHaveLength(1);
+  } finally {
+    nativeDialog.remove();
+  }
+});
+
+it('waits for the Bot main surface after the modal closes', async () => {
+  const { render } = harness('not-started', false, freshJourney);
+  await render(true);
+  await act(async () => store.setMode('dsh'));
+  await render();
+  expect(welcomeDialog()).toBeNull();
+  await act(async () => store.setMode('bot'));
+  expect(welcomeDialog()).not.toBeNull();
+});
+
+it('reopens the welcome dialog from Bot settings when the tutorial was skipped', async () => {
+  const { render } = harness('skipped', false, freshJourney);
+  const closeSettings = () => void render();
+  await render(true, closeSettings);
+  expect(welcomeDialog()).toBeNull();
+  await act(async () => buttonNamed(zhTranslate('onboarding.restart')).click());
+  expect(document.querySelector('[role="dialog"][aria-label="Bot settings"]')).toBeNull();
+  expect(welcomeDialog()).not.toBeNull();
+});
+
 it('opens the getting-started checklist on the first Bot-mode entry instead of a full-screen tour', async () => {
   const { actions, render, controller } = harness('not-started');
   await render();

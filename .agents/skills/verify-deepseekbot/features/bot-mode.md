@@ -25,6 +25,7 @@ Bot mode swaps the native DSH session view for the BotHarness conversation view.
 - `exit` leaves Bot mode with the header logo, which morphs into **Exit Bot mode** on hover or keyboard focus, and brings back the native left column.
 - `default-bot` prepares Tob and its DM on first entry.
 - `welcome-letter` preserves the older DeepSeek Bot welcome; fresh Tob uses a once-only fixed greeting.
+- `welcome-dialog` waits for open modal dialogs to close and for Bot mode to be active before opening automatically. Restart remains available from Bot settings.
 - `getting-started` opens the tutorial checklist.
 
 ## How to get to it (user POV)
@@ -46,6 +47,7 @@ Preconditions: a fresh instance that passes `doctor`. For the qualified workspac
 - **Compact keyboard path.** Run `BH_E2E_INSTANCE=.humanlayer/verify/<n>/instance.json node scripts/e2e-bot-mode-exit.mjs`. At 720px it measures separate sidebar and Messages columns. At 400px it opens the drawer with Enter and Space, checks focus stays inside, closes it by Escape, the close button and the scrim, and checks focus returns.
 - **Exit by hand.** Run `node scripts/verify-app.mjs shot exit --name <n> --bot-mode --click "Exit Bot mode" --wait "Plugins"`. The ARIA file has `button "Bot mode"` and `button "Plugins"` again.
 - **Tutorial.** Add `--keep-overlays`. The screenshot shows the `Get started with DeepSeekBot` checklist.
+- **Welcome dialog.** Use a fresh Profile. Dismiss Preview Notice and Get started, enter Bot mode, then open Bot settings while the onboarding read is pending. For a repeatable race, hold the real `/api/botharness/onboarding` response in the test browser and release it after opening settings. Confirm that settings stays usable while the response settles and that Welcome to Tobs appears once after closing settings. Repeat in both themes and check that Environment Backup can export while the welcome dialog is pending.
 
 ## Gotchas
 
