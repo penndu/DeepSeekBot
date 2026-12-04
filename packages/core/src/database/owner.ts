@@ -490,21 +490,21 @@ export function failOperationalDatabase(owner: OperationalDatabaseOwner, message
     new OperationalDatabaseError('recovery-mode', message),
   );
 }
-export async function copyOperationalSnapshot(
+export async function withOperationalSnapshot<T>(
   owner: OperationalDatabaseOwner,
   snapshotPath: string,
   onBytes: (bytes: number) => void,
-): Promise<() => boolean> {
+  capture: (unchanged: () => boolean) => Promise<T>,
+): Promise<T> {
   const internal = requireInternal(owner);
   const database = readyDatabase(internal);
   if (database.isTransaction || existsSync(snapshotPath))
     throw new OperationalDatabaseError('transaction-failed', 'Profile snapshot is busy');
   const identity = lstatSync(owner.databasePath);
-  const ownerRevision = internal.metrics.transactionsCommitted;
-  const externalDataVersion = database.prepare('PRAGMA data_version');
-  const version = externalDataVersion.get()?.data_version;
   const source = new DatabaseSync(owner.databasePath, { readOnly: true });
   try {
+    const dataVersion = source.prepare('PRAGMA data_version');
+    const version = dataVersion.get()?.data_version;
     source.exec('BEGIN; SELECT count(*) FROM sqlite_schema');
     const pageSize = Number(source.prepare('PRAGMA page_size').get()?.page_size);
     const pages = await backup(source, snapshotPath, {
@@ -513,26 +513,26 @@ export async function copyOperationalSnapshot(
         onBytes((totalPages - remainingPages) * pageSize),
     });
     onBytes(pages * pageSize);
+    source.exec('COMMIT');
+    const privateCopy = new DatabaseSync(snapshotPath);
+    try {
+      privateCopy.exec('PRAGMA journal_mode = DELETE; VACUUM');
+    } finally {
+      privateCopy.close();
+    }
+    return await capture(() => {
+      const current = lstatSync(owner.databasePath, { throwIfNoEntry: false });
+      return (
+        current?.isFile() === true &&
+        current.ino === identity.ino &&
+        current.dev === identity.dev &&
+        readyDatabase(internal) === database &&
+        dataVersion.get()?.data_version === version
+      );
+    });
   } finally {
     source.close();
   }
-  const privateCopy = new DatabaseSync(snapshotPath);
-  try {
-    privateCopy.exec('PRAGMA journal_mode = DELETE; VACUUM');
-  } finally {
-    privateCopy.close();
-  }
-  return () => {
-    const current = lstatSync(owner.databasePath, { throwIfNoEntry: false });
-    return (
-      current?.isFile() === true &&
-      current.ino === identity.ino &&
-      current.dev === identity.dev &&
-      readyDatabase(internal) === database &&
-      internal.metrics.transactionsCommitted === ownerRevision &&
-      externalDataVersion.get()?.data_version === version
-    );
-  };
 }
 
 export function validateOperationalSnapshot(

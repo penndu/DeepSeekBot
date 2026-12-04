@@ -99,7 +99,7 @@ it('diagnoses a stalled collect and leaves no published archive', async () => {
   await expect(
     exportProfileBackup(source, destination, {
       captured() {
-        delay = 31_000;
+        delay = 91_000;
       },
     }),
   ).rejects.toMatchObject({

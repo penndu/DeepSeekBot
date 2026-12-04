@@ -22,7 +22,7 @@ import {
   attachOperationalModule,
   mountOperationalDatabase,
   validateOperationalSnapshot,
-  copyOperationalSnapshot,
+  withOperationalSnapshot,
 } from '../src/database/owner.js';
 import {
   inspectProfileBackup,
@@ -882,11 +882,21 @@ it('uses the real Writer Lease and invalidates the snapshot revision after a wri
   second.close();
   const port = attachOperationalModule(core.operationalDatabase, 'test');
   const snapshot = join(parent, 'snapshot.sqlite');
-  const unchanged = await copyOperationalSnapshot(core.operationalDatabase, snapshot, () => {});
-  expect(validateOperationalSnapshot(snapshot)).toBe(core.operationalDatabase.generation);
-  expect(unchanged()).toBe(true);
-  port.transaction(() => undefined);
-  expect(unchanged()).toBe(false);
+  await withOperationalSnapshot(
+    core.operationalDatabase,
+    snapshot,
+    () => {},
+    async (unchanged) => {
+      expect(validateOperationalSnapshot(snapshot)).toBe(core.operationalDatabase.generation);
+      expect(unchanged()).toBe(true);
+      port.transaction(() => undefined);
+      expect(unchanged()).toBe(true);
+      port.transaction((database) =>
+        database.exec('CREATE TABLE backup_revision_test (id INTEGER)'),
+      );
+      expect(unchanged()).toBe(false);
+    },
+  );
 });
 
 it('exports through the Settings transport only after a current preview, inspects the resulting file and gates activation on authorization', async () => {
