@@ -36,6 +36,7 @@ import { openModelsSettings } from './bot-settings-open.js';
 import type { BotHarnessKey, BotHarnessTranslate } from './locale.js';
 import { useMountedResource } from './mounted-resource.js';
 import { onboardingFor, requestBotCreation } from './onboarding.js';
+import { webModalOpen } from './channel-shortcuts.js';
 import { store } from './store.js';
 import type { WindowCompanions } from './window-companions.js';
 import { startInternalTour, type InternalTourSpec } from './internal-tour.js';
@@ -586,76 +587,111 @@ export function OnboardingOverlay({
   const controller = onboardingFor(actions);
   controller.attachCompanion(companion);
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
-  const enter = (live: () => boolean = () => true): Promise<void> =>
-    Promise.all([controller.enter(companion), hostAcknowledgements()?.load()]).then(() => {
-      if (!live()) return;
-      void controller.refreshEvidence();
-      const receipt = controller.getSnapshot().receipt;
-      if (controller.introPending()) {
-        if (!controller.getSnapshot().intro) controller.openIntro();
-      } else if (
-        receipt !== undefined &&
-        !(receipt.journey?.done ?? receipt.completed) &&
-        receipt.tutorial === 'not-started' &&
-        (!receipt.journey || document.querySelector('[data-workspace-enabled]') !== null)
-      )
-        void controller.refresh(undefined, 'start', undefined, true);
-      else if (
-        receipt?.journey &&
-        !receipt.journey.done &&
-        receipt.tutorial === 'active' &&
-        !controller.getSnapshot().guideOpen
-      )
-        void controller.startTour();
-    });
-  const mount = useMountedResource<HTMLSpanElement>(() => {
-    let active = true;
-    let key = '';
-    markBotModeEntered();
-    actions.telemetryEvent('app:bot_mode_enter', {
-      layout: readLayoutMode().mode,
-    });
-    const returned = takeSessionsTourReturn();
-    void enter(() => active).then(() => {
-      if (active && returned && !controller.getSnapshot().receipt?.journey)
-        controller.openChecklist();
-    });
-    const unsubscribe = store.subscribe(() => {
-      const snapshot = store.getSnapshot();
-      const channel = snapshot.conversation.channel;
-      const next = `${channel?.id}:${snapshot.conversation.revision}:${snapshot.git?.available}`;
-      if (!active || key === next || snapshot.mode !== 'bot') return;
-      key = next;
-      if (controller.getSnapshot().receipt && channel?.botSlug)
-        void controller.refresh(channel.botSlug);
-      else if (snapshot.git?.available && controller.getSnapshot().error === 'git-not-found')
-        void controller.enter(companion);
-    });
-    const stopObserving = observeResource('onboarding', () => {
-      if (active && store.getSnapshot().mode === 'bot')
-        return controller.refresh(store.getSnapshot().conversation.channel?.botSlug);
-    });
-    const stopEvidence = visibleInterval(() => {
-      const snapshot = controller.getSnapshot();
-      if (
-        active &&
-        store.getSnapshot().mode === 'bot' &&
-        !checklistSettled(snapshot.receipt, snapshot.evidence)
-      )
-        void controller.refreshEvidence();
-    }, 20_000);
-    const unsubscribeCompanion = companion?.subscribe(() => controller.syncCompanionEvidence());
-    return () => {
-      active = false;
-      controller.pauseGuide();
-      controller.closeSessionsTour(false);
-      controller.closeChecklist();
-      unsubscribe();
-      unsubscribeCompanion?.();
-      stopObserving();
-      stopEvidence();
-    };
-  }, [actions, companion]);
+  const enter = async (live: () => boolean = () => true): Promise<void> => {
+    await Promise.all([controller.enter(companion), hostAcknowledgements()?.load()]);
+    if (live()) void controller.refreshEvidence();
+  };
+  const mount = useMountedResource<HTMLSpanElement>(
+    (anchor) => {
+      let active = true;
+      let key = '';
+      let mode = store.getSnapshot().mode;
+      markBotModeEntered();
+      actions.telemetryEvent('app:bot_mode_enter', {
+        layout: readLayoutMode().mode,
+      });
+      const returned = takeSessionsTourReturn();
+      const doc = anchor.ownerDocument;
+      let observer: MutationObserver | undefined;
+      let entered = false;
+      let autoOpenHandled = false;
+      const tryAutoOpen = (): void => {
+        if (!active || !entered || autoOpenHandled) return;
+        const { receipt, intro, guideOpen } = controller.getSnapshot();
+        if (!receipt) return;
+        if (store.getSnapshot().mode !== 'bot' || webModalOpen(doc)) {
+          if (!observer) {
+            observer = new MutationObserver(tryAutoOpen);
+            observer.observe(doc.body, {
+              subtree: true,
+              childList: true,
+              attributes: true,
+              attributeFilter: ['role', 'aria-modal', 'open'],
+            });
+          }
+          return;
+        }
+        autoOpenHandled = true;
+        observer?.disconnect();
+        unsubscribeReceipt();
+        if (controller.introPending()) {
+          if (!intro) controller.openIntro();
+        } else if (
+          !intro &&
+          !(receipt.journey?.done ?? receipt.completed) &&
+          receipt.tutorial === 'not-started' &&
+          (!receipt.journey || doc.querySelector('[data-workspace-enabled]') !== null)
+        )
+          void controller.refresh(undefined, 'start', undefined, true);
+        else if (
+          !intro &&
+          receipt.journey &&
+          !receipt.journey.done &&
+          receipt.tutorial === 'active' &&
+          !guideOpen
+        )
+          void controller.startTour();
+        if (returned && !receipt.journey) controller.openChecklist();
+      };
+      const unsubscribeReceipt = controller.subscribe(tryAutoOpen);
+      void enter(() => active).then(() => {
+        entered = true;
+        tryAutoOpen();
+      });
+      const unsubscribe = store.subscribe(() => {
+        const snapshot = store.getSnapshot();
+        if (mode !== snapshot.mode) {
+          mode = snapshot.mode;
+          if (mode === 'bot' && !autoOpenHandled) queueMicrotask(tryAutoOpen);
+        }
+        const channel = snapshot.conversation.channel;
+        const next = `${channel?.id}:${snapshot.conversation.revision}:${snapshot.git?.available}`;
+        if (!active || key === next || snapshot.mode !== 'bot') return;
+        key = next;
+        if (controller.getSnapshot().receipt && channel?.botSlug)
+          void controller.refresh(channel.botSlug);
+        else if (snapshot.git?.available && controller.getSnapshot().error === 'git-not-found')
+          void controller.enter(companion);
+      });
+      const stopObserving = observeResource('onboarding', () => {
+        if (active && store.getSnapshot().mode === 'bot')
+          return controller.refresh(store.getSnapshot().conversation.channel?.botSlug);
+      });
+      const stopEvidence = visibleInterval(() => {
+        const snapshot = controller.getSnapshot();
+        if (
+          active &&
+          store.getSnapshot().mode === 'bot' &&
+          !checklistSettled(snapshot.receipt, snapshot.evidence)
+        )
+          void controller.refreshEvidence();
+      }, 20_000);
+      const unsubscribeCompanion = companion?.subscribe(() => controller.syncCompanionEvidence());
+      return () => {
+        active = false;
+        observer?.disconnect();
+        unsubscribeReceipt();
+        controller.pauseGuide();
+        controller.closeSessionsTour(false);
+        controller.closeChecklist();
+        unsubscribe();
+        unsubscribeCompanion?.();
+        stopObserving();
+        stopEvidence();
+      };
+    },
+    [actions, companion],
+  );
   const tourMount = useMountedResource<HTMLSpanElement>(() => {
     if (
       !state.guideOpen ||
