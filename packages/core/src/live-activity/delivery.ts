@@ -196,11 +196,20 @@ export function createActivityDelivery(options: {
           await serial(() => reconcileRow(row.client_id));
         }
         if (disposed) return;
-        database.transaction((db) => {
-          db.prepare(
-            'DELETE FROM device_live_activities WHERE terminal = 1 AND expires_at < ?',
-          ).run(now() - 24 * 60 * 60_000);
-        });
+        const cutoff = now() - 24 * 60 * 60_000;
+        const expired = database.read((db) =>
+          db
+            .prepare(
+              'SELECT 1 FROM device_live_activities WHERE terminal = 1 AND expires_at < ? LIMIT 1',
+            )
+            .get(cutoff),
+        );
+        if (expired !== undefined)
+          database.transaction((db) => {
+            db.prepare(
+              'DELETE FROM device_live_activities WHERE terminal = 1 AND expires_at < ?',
+            ).run(cutoff);
+          });
       } while (reconcileAgain);
     })().finally(() => {
       reconciliation = undefined;

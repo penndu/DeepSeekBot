@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { writeZip } from '../src/bots/zip-archive.js';
 import { attachOperationalModule, validateOperationalSnapshot } from '../src/database/owner.js';
+import { createActivityDelivery } from '../src/live-activity/delivery.js';
 import { createCore } from '../src/plugin.js';
 import { PROFILE_BACKUP_PATH } from '../src/portability/http.js';
 import { inspectProfileBackup, type ProfileBackupSource } from '../src/portability/package.js';
@@ -14,6 +15,9 @@ import {
 } from '../src/features/profile-storage/backup.js';
 import { createTempRoot } from './helpers.js';
 import { damageIndexEntries, databasePath } from './support/operational-database.js';
+
+const backupUrl = 'http://dsh.internal' + PROFILE_BACKUP_PATH;
+const catalog = { list: async () => [], validate: async () => undefined };
 
 function backupSource(core: ReturnType<typeof createCore>): ProfileBackupSource {
   return {
@@ -56,17 +60,18 @@ it('keeps an unchanged Memory rescan from expiring the reviewed export', async (
   let start: (() => void) | undefined;
   const core = createCore({ dshHome, scheduleMemoryObservation: (callback) => (start = callback) });
   try {
-    const handler = createProfileBackupHttp(backupSource(core), dshHome, core.profileRecovery, {
-      list: async () => [],
-      validate: async () => undefined,
-    });
-    const url = 'http://dsh.internal' + PROFILE_BACKUP_PATH;
-    const preview = await (await handler(new Request(url))).json();
+    const handler = createProfileBackupHttp(
+      backupSource(core),
+      dshHome,
+      core.profileRecovery,
+      catalog,
+    );
+    const preview = await (await handler(new Request(backupUrl))).json();
     if (!start) throw new Error('Startup Memory observation was not scheduled');
     start();
     await core.runtime.whenIdle();
     const response = await handler(
-      new Request(url, { method: 'POST', body: JSON.stringify({ token: preview.token }) }),
+      new Request(backupUrl, { method: 'POST', body: JSON.stringify({ token: preview.token }) }),
     );
     expect(response.headers.get('content-type')).toBe('application/octet-stream');
     const { manifest } = inspectProfileBackup(Buffer.from(await response.arrayBuffer()));
@@ -75,6 +80,42 @@ it('keeps an unchanged Memory rescan from expiring the reviewed export', async (
     await closeCore(core);
   }
 }, 45_000);
+
+it('keeps the reviewed export valid when Live Activity has nothing to prune', async () => {
+  const dshHome = createTempRoot('profile-backup-activity-preview-');
+  const core = createCore({ dshHome });
+  const delivery = createActivityDelivery({
+    database: attachOperationalModule(core.operationalDatabase, 'live-activity'),
+    provider: {
+      capability: async () => undefined,
+      async call() {
+        throw new Error('An idle reconciliation must not call the provider');
+      },
+    },
+    deviceActive: () => false,
+    request: () => undefined,
+  });
+  try {
+    const handler = createProfileBackupHttp(
+      backupSource(core),
+      dshHome,
+      core.profileRecovery,
+      catalog,
+    );
+    const preview = await (await handler(new Request(backupUrl))).json();
+    await delivery.reconcile();
+    const response = await handler(
+      new Request(backupUrl, { method: 'POST', body: JSON.stringify({ token: preview.token }) }),
+    );
+    expect(response.headers.get('content-type')).toBe('application/octet-stream');
+    expect(
+      inspectProfileBackup(Buffer.from(await response.arrayBuffer())).manifest.counts.bots,
+    ).toBe(0);
+  } finally {
+    delivery.dispose();
+    await closeCore(core);
+  }
+});
 
 it('rejects a correctly hashed backup with an index that disagrees with its table', async () => {
   const core = createCore({ dshHome: createTempRoot('profile-backup-index-source-') });
