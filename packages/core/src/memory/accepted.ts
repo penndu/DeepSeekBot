@@ -107,6 +107,7 @@ export function createMemoryAcceptance(options: {
   const {
     acceptedHead,
     accept,
+    bootstrap,
     bootstrapSteps,
     methods: ledger,
   } = createAcceptedLedger({ database, now, assertIdle, isObserving, readRepository, registry });
@@ -124,7 +125,6 @@ export function createMemoryAcceptance(options: {
     assertIdle,
     pendingRepair,
     inFlight,
-    bootstrapSteps,
     scanChangesSteps,
     repositoryIdentity,
     warn,
@@ -152,6 +152,7 @@ export function createMemoryAcceptance(options: {
     database,
     accept,
     acceptedHead,
+    bootstrap,
   });
   const reviews = createAcceptedReviews({
     assertIdle,

@@ -35,6 +35,7 @@ interface BotRuntimeLifecyclePorts {
   assignmentAcceptances: Set<string>;
   assignmentNotices: Set<Promise<void>>;
   steerSettlements: ReadonlySet<Promise<void>>;
+  settleStartupMemoryScans: () => Promise<void>;
   agents: BotAgentAdapter;
 }
 
@@ -61,6 +62,7 @@ export function createBotRuntimeLifecycle(ports: BotRuntimeLifecyclePorts) {
     assignmentAcceptances,
     assignmentNotices,
     steerSettlements,
+    settleStartupMemoryScans,
     agents,
   } = ports;
 
@@ -103,7 +105,12 @@ export function createBotRuntimeLifecycle(ports: BotRuntimeLifecyclePorts) {
     digestRetryAt.clear();
     digestFailureCount.clear();
     scheduling.clearInboxFactoryRetries();
-    await Promise.allSettled([...tails.values(), ...assignmentRuns.values(), ...assignmentNotices]);
+    await Promise.allSettled([
+      ...tails.values(),
+      ...assignmentRuns.values(),
+      ...assignmentNotices,
+      settleStartupMemoryScans(),
+    ]);
     tails.clear();
     assignmentRuns.clear();
     assignmentAcceptances.clear();

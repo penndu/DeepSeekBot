@@ -498,6 +498,12 @@ export function createOrchestratorTurns(ports: OrchestratorTurnsPorts) {
         );
       if (observeMemory) ports.memoryTurnOperations.add(bot.slug);
       const quoteSources = ports.turnQuoteBlocks(body);
+      const startupScan = observeMemory ? ports.memoryEvents.startupScanFor(bot.slug) : undefined;
+      if (startupScan !== undefined) {
+        await startupScan;
+        if (ports.closed() || ports.stoppedTurns.has(bot.slug))
+          throw new Error(SESSION_STOPPED_REFUSAL);
+      }
       const change = observeMemory
         ? await (ports.memory?.prepareTurnAsync ?? ports.memory?.prepareTurn)?.(
             bot.slug,

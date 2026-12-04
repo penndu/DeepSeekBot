@@ -90,6 +90,13 @@ export function createCore(options: CoreOptions = {}): BotHarnessCore {
   try {
     const core = initializeCore(options, startup);
     startup.ready();
+    if (core.operationalDatabase.mode === 'ready') {
+      const start = () => {
+        void core.runtime.reconcileMemoryChangesOnStartup?.();
+      };
+      if (options.scheduleMemoryObservation === undefined) start();
+      else options.scheduleMemoryObservation(start);
+    }
     return core;
   } catch (error) {
     try {
@@ -479,8 +486,6 @@ function initializeCore(
       return runtime;
     },
   });
-  startup.enter('bot-runtime', 'reconcile-memory');
-  if (operationalDatabase.mode === 'ready') runtime.reconcileMemoryChangesOnStartup?.();
   startup.enter('bot-deletion', 'initialize');
   const deletions = personabotsFeature.createDeletions({
     channels,

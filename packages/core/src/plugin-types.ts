@@ -153,6 +153,7 @@ export interface CoreOptions {
   companionProfileDir?: string | undefined;
   warn?: (message: string) => void;
   startupDiagnostic?: DiagnosticEvents;
+  scheduleMemoryObservation?: (start: () => void) => void;
   databaseDiagnostic?: (
     snapshot: import('./database/owner.js').OperationalDatabaseDiagnostics,
   ) => void;

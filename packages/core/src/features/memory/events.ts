@@ -1,7 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { setImmediate } from 'node:timers/promises';
 import type { PersonaBotRegistry } from '../../bots/registry.js';
 import type { OperationalDatabaseModulePort } from '../../database/owner.js';
-import type { MemoryChangeDelta, MemoryChangeScan } from '../../memory/accepted.js';
+import {
+  MemoryAcceptError,
+  type MemoryChangeDelta,
+  type MemoryChangeScan,
+} from '../../memory/accepted.js';
 import type { MemoryService } from '../../memory/service.js';
 import {
   recordSchedulingDiagnostic,
@@ -58,6 +63,8 @@ export function createMemoryEvents({
   warn: ((message: string) => void) | undefined;
 }) {
   const steerMemoryScans = new Map<string, { again: boolean; done: Promise<void> }>();
+  let startupScans: Promise<void> | undefined;
+  let activeStartupScan: { botSlug: string; done: Promise<void> } | undefined;
 
   function admitMemoryChange(botSlug: string, change: MemoryChangeDelta): string {
     const sourceEventId = createEventId();
@@ -133,15 +140,51 @@ export function createMemoryEvents({
   return {
     admitMemoryChange,
     recordMemoryObservation,
-    reconcileMemoryChangesOnStartup(closed: boolean): void {
-      if (closed || memory?.scanChanges === undefined) return;
-      for (const bot of registry.list()) {
-        try {
-          recordMemoryObservation(bot.slug, memory.scanChanges(bot.slug));
-        } catch (error) {
-          warn?.(`Memory observation failed for ${bot.slug}: ${String(error)}`);
+    reconcileMemoryChangesOnStartup(
+      closed: () => boolean,
+      busy: (botSlug: string) => boolean,
+    ): Promise<void> {
+      if (startupScans !== undefined) return startupScans;
+      const scan = memory?.scanChangesAsync;
+      if (closed() || scan === undefined) return Promise.resolve();
+      const bots = registry.list();
+      if (bots.length === 0) return Promise.resolve();
+      startupScans = (async () => {
+        await setImmediate();
+        for (const bot of bots) {
+          if (closed()) return;
+          if (busy(bot.slug)) continue;
+          const done = (async () => {
+            try {
+              const observation = await scan(bot.slug);
+              if (!closed()) recordMemoryObservation(bot.slug, observation);
+            } catch (error) {
+              if (!closed()) {
+                const code = error instanceof MemoryAcceptError ? error.code : 'unknown';
+                warn?.(`memory-observation-failed phase=startup bot=${bot.slug} reason=${code}`);
+              }
+            }
+          })();
+          activeStartupScan = { botSlug: bot.slug, done };
+          await done;
+          activeStartupScan = undefined;
         }
-      }
+      })()
+        .catch(() => {
+          if (!closed()) warn?.('memory-observation-failed phase=startup reason=scan-failed');
+        })
+        .finally(() => {
+          activeStartupScan = undefined;
+          startupScans = undefined;
+        });
+      trackSteer(startupScans);
+      return startupScans;
+    },
+    startupScanFor(botSlug: string): Promise<void> | undefined {
+      return activeStartupScan?.botSlug === botSlug ? activeStartupScan.done : undefined;
+    },
+    async settleStartupScans(): Promise<void> {
+      await startupScans;
     },
     collectMemoryInbox,
     steerMemoryInbox(

@@ -915,6 +915,7 @@ export function createBotRuntimeFeatures(
     assignmentAcceptances,
     assignmentNotices,
     steerSettlements,
+    settleStartupMemoryScans: memoryEvents.settleStartupScans,
     agents,
   });
 
@@ -961,7 +962,12 @@ export function createBotRuntimeFeatures(
     autoContinues,
     now,
     closed,
-    reconcileMemoryChangesOnStartup: () => memoryEvents.reconcileMemoryChangesOnStartup(closed()),
+    startupMemoryScanFor: memoryEvents.startupScanFor,
+    reconcileMemoryChangesOnStartup: () =>
+      memoryEvents.reconcileMemoryChangesOnStartup(
+        closed,
+        (botSlug) => tails.has(botSlug) || turnSources.has(botSlug),
+      ),
     recoverAtStartup,
     prepareNativeOrchestratorStep,
     createEventId,
