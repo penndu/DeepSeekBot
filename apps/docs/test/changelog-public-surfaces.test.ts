@@ -92,6 +92,14 @@ describe("built release and Development status surfaces", () => {
       expect(chineseRss).toContain("/zh/changelog/v180/");
       expect(englishRss).not.toContain("/changelog/v171/");
       expect(chineseRss).not.toContain("/zh/changelog/v171/");
+      const english180 = built("changelog/v180/index.html");
+      const chinese180 = built("zh/changelog/v180/index.html");
+      expect(english180).toContain("One Host can now be shared like a workspace.");
+      expect(chinese180).toContain("一台 Host 现在可以像工作区一样多人使用。");
+      expect(english180).toContain(
+        "The phone build ships later through TestFlight and the app stores.",
+      );
+      expect(chinese180).toContain("手机端将另行通过 TestFlight 和应用商店发布。");
       expect(englishRss).toContain("/changelog/development/");
       expect(chineseRss).toContain("/zh/changelog/development/");
 

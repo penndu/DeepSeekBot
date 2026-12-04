@@ -125,6 +125,8 @@ function releaseBody(release, artifact, metadata) {
     parts.push(`## Highlights\n\n${metadata.highlights.map((item) => `- ${item}`).join('\n')}`);
   }
 
+  if (release.notes) parts.push(release.notes);
+
   for (const section of release.sections) {
     parts.push(
       `## ${section.name}\n\n${section.entries.map(({ text }) => `- ${text}`).join('\n')}`,

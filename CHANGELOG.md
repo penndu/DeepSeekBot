@@ -8,45 +8,1155 @@ Unreleased entries arrive as [change fragments](changes/README.md) and are folde
 
 Changes under development.
 
-## [1.7.1] - 2026-11-13
+## [1.8.0] - 2026-12-04
 
-Tobs 1.7.1 restores QQ-hotfix upgrades and timed-question answers after restart, supports QQ platform defaults, and makes failures easier to locate.
+Tobs 1.8.0 fixes upgrades from the QQ hotfix and restores timed questions after restart, and adds Team controls and subscription engines.
 
-Mobile entries describe changes to the separately versioned phone app; they do not announce an App Store or Play release.
+#### Release scope
+
+Candidate notes. The date is provisional until release approval.
+
+#### Team + Settings
+
+<!-- prettier-ignore-start -->
+
+**Team mode.** One Host can now be shared like a workspace. The Owner turns it on in the Team workbench, adds members or invites them, and each member signs in from their own computer or phone with their own account, Bots, folder and Memory.
+
+- **People and roles.** Owner, Admin, Member and custom Host Roles built from a fixed list of permissions. A change of role, a sign-out or a deactivation reaches calls and live views that are already open. Ownership can be handed over, and a member's Bots transferred when they leave.
+- **Channels.** Public, role or invite-only Channels. Members are added to the Channels they may see. Channel owners decide who can post, add people, mention and wake Bots, and who sees and answers approvals.
+- **Bots.** Private by default. A Bot can be opened to everyone, to roles or to named people. Models and subscription accounts are granted per role.
+- **Files.** Each member has their own folder; shared folders have an audience. On Linux, the Owner can list private folders that members' Bots do not see.
+- **Isolation (Linux).** With bubblewrap, slirp4netns and nftables, a member Bot's commands see only their own folders, cannot reach the Host's local services, and run without secret environment variables. On macOS, Windows, or when a part is missing, Team mode says it is a trial: a member Bot's command may read other data on that computer. Bots on subscription accounts run outside this isolation, so isolated Hosts refuse them for members unless the Owner allows it.
+- The model that reviews approvals has its own permission, and a Bot can use its own.
+- The Channel owner, its admins and the Host Owner can remove a person from a private Channel, on desktop, phone or `deepseekbot channels remove-member`. Their access ends at once, their Bots leave with them, roles or public rules don't add them back, and a manager can invite them again.
+
+**Settings by environment.** Settings says where each page is stored: on this device or on a Host. A Host picker opens the same pages for a paired Host, with that Host's own values. Send key, chat display, motion, Bot icon and pinned pages are now per device. Host defaults show on each Bot, with which Bots have their own value. `deepseekbot settings-catalog` lists every page, what it can change and who may change it.
+- The Team workbench also opens for a paired Host.
+
+**Before you upgrade.** The database moves forward; an earlier version cannot open it, so keep a Profile backup. Members already using a subscription account on an isolated Host stop replying until the Owner allows it or they choose an API model.
+
+**Known limits.** The interface language is still one setting per Host. Isolation is not tested in containers or on a Host running as root. On isolated Hosts, a member's Bot cannot run the `deepseekbot` command from its Shell, even with App management.
+
+<!-- prettier-ignore-end -->
+
+Pages and rows that depend on a permission appear or leave as soon as the Owner changes it (#6046).
+
+[Settings permission change](https://github.com/BotHarness/DeepSeekBot/pull/6046)
+
+#### Phone app (iOS and Android, coming later)
+
+The phone build ships later through TestFlight and the app stores. These phone changes are the ones included in the desktop candidate source.
+
+- See which engine and subscription account are running a session in the phone’s session list and header ([#5620](https://github.com/BotHarness/BotHarness/pull/5620)).
+- On Android, Back and tap targets work correctly when you open a session from Activity, and the session follows your tab bar setting ([#5631](https://github.com/BotHarness/BotHarness/pull/5631)).
+- Manage linked computers from the Connect account screen on your phone. Unlink a computer to free a slot and keep its local Bots, chats, files, and pairings. ([#4039](https://github.com/BotHarness/DeepSeekBot/issues/4039))
+- On Android, Select and copy opens the original message with native text selection and Copy all. ([#4044](https://github.com/BotHarness/DeepSeekBot/issues/4044))
+- Phone development builds use updated Expo and database dependencies. Rebuild existing development installs. ([#4050](https://github.com/BotHarness/DeepSeekBot/pull/4050))
+- Restored message menus, code copying, and long-press selection on Android. ([#4044](https://github.com/BotHarness/DeepSeekBot/issues/4044))
+- Deleting a Bot archives its DMs and removes them from the chat list. The CLI can also archive DMs left behind by earlier deletions ([#4038](https://github.com/BotHarness/DeepSeekBot/issues/4038)).
+- Made the whole iOS linked-computer row tappable so its center opens the same selection or unlink confirmation as its label ([#4039](https://github.com/BotHarness/DeepSeekBot/issues/4039)).
+- Kept iOS message actions reachable at large accessibility text sizes by scrolling the native sheet instead of clipping its lower actions, and prevented the native code context menu from opening over the message sheet ([#4046](https://github.com/BotHarness/DeepSeekBot/issues/4046)).
+- Added Select and copy to iOS message actions: after the message sheet closes, a full-screen page preserves original Markdown and literal GenUI HTML with system text selection, native Back and Copy all ([#4046](https://github.com/BotHarness/DeepSeekBot/issues/4046)).
+- Kept iOS Channel speaker avatars on React Native's native scroll-listener lifecycle instead of observing UIKit scrolling properties, avoiding the native scrolling failure seen when opening a Channel ([#4052](https://github.com/BotHarness/DeepSeekBot/issues/4052)).
+- Paused following the latest message when interacting with iOS GenUI controls, revealing the focused embedded input above the chat input bar when the keyboard opens ([#4052](https://github.com/BotHarness/DeepSeekBot/issues/4052)).
+- Kept iOS GenUI action buttons readable at accessibility text sizes by using the card width and avoiding wrapped columns ([#4052](https://github.com/BotHarness/DeepSeekBot/issues/4052)).
+- Prevented delayed message-sheet actions and removed-message snapshots from reopening an old source page; close it when cleanup retains a message placeholder ([#4052](https://github.com/BotHarness/DeepSeekBot/issues/4052)).
+- Restored iOS development builds on Xcode 27.0 with the current Expo SDK 58 launcher, retaining the default account toolbar layout when the newer SDK-only modifier is unavailable ([#4053](https://github.com/BotHarness/DeepSeekBot/issues/4053)).
+- Choose one connection address for a paired computer in this browser or app, or keep automatic selection. Manual failures stay visible until you return to automatic; changes preserve active requests and do not affect other clients ([#4077](https://github.com/BotHarness/DeepSeekBot/issues/4077)).
+- Keep the pairing screen stable while it closes after a successful address update, avoiding a late iOS form-sheet layout error ([#4079](https://github.com/BotHarness/DeepSeekBot/issues/4079)).
+- Android message actions now group multiple downloads into one counted entry and a scrollable attachment sheet with filenames, types and sizes; direct file taps still share the selected original ([#4102](https://github.com/BotHarness/DeepSeekBot/issues/4102)).
+- Sharing an attachment from chat or profile Files now retains its Host connection until the system share closes. Temporarily disabling reply gestures preserves loaded message images instead of recreating them ([#4103](https://github.com/BotHarness/DeepSeekBot/issues/4103)).
+- Returning to the mobile app now checks the existing live connection before reconnecting, preserving healthy chat subscriptions. Android keeps the microphone control in place while temporarily disconnected ([#4103](https://github.com/BotHarness/DeepSeekBot/issues/4103)).
+- Connect two computers with one explicitly approved reciprocal relationship, then read and message each other's Channels using separate client credentials. Disconnect revokes relationship-derived access while preserving independently paired devices. Relationship management remains current-Owner-only and respects Team/private-Bot boundaries and Owner transfer; member pages do not restore Owner-saved remote credentials ([#4110](https://github.com/BotHarness/DeepSeekBot/issues/4110)).
+- Keep approved computer relationships when a return address is missing, check each direction separately, and recover prepared addresses without repeating approval or replacing Host identity ([#4112](https://github.com/BotHarness/DeepSeekBot/issues/4112)).
+- Keep an activated relationship when a cancelled Client loses its sync reply, retain accepted private-route admission across link expiry, and close phone pairing before preparing a return route ([#4112](https://github.com/BotHarness/DeepSeekBot/issues/4112)).
+- Preserve recovered routes when an older probe finishes late, retire authorization when a return probe confirms peer disconnection, and try both admitted private entrances during Client enrollment ([#4112](https://github.com/BotHarness/DeepSeekBot/issues/4112)).
+- Disconnect computer relationships while the peer is offline: local access stops immediately, pending remote retirement survives restart with bounded retries, and explicit disconnect prevents automatic reenrollment. Removing a selected Host returns to All and protects unsaved settings ([#4113](https://github.com/BotHarness/DeepSeekBot/issues/4113)).
+- Browse connected computers from an Environment panel, with one saved All or single-computer filter for Chats and Activity. All interleaves recent Channels by source while keeping pinned menus and selection in displayed order; scoped action indicators follow the same filter. Environment rows follow Channel-list hover, selection and contextual settings, with no extra panel-body inset and a centered computer picker. Offline computers retain loaded content and a reconnect action ([#4114](https://github.com/BotHarness/DeepSeekBot/issues/4114)).
+- Document the verified, task-scoped recovery for an empty native credential writer lock after interrupted development startup ([#4114](https://github.com/BotHarness/DeepSeekBot/issues/4114)).
+- Use the same Channel chat for connected computers, including Group avatars, Human authors, Bot reading indicators and the composer. Existing Human DMs appear in their computer's Channel list with the usual person icon. Human-only conversations omit Bot controls, and each computer keeps its own files, model and workspace state. Reconnect preserves the current chat, failed reads can be retried, and offline file drops keep the draft intact ([#4114](https://github.com/BotHarness/DeepSeekBot/issues/4114)).
+- Use the existing chat controls for remote Bot profiles, models, folder grants and approval templates on the original Host ([#4118](https://github.com/BotHarness/DeepSeekBot/issues/4118)).
+- Aligned mobile Channel file icons with chat attachment tiles, including file-type colors and cleared-file indicators ([#4125](https://github.com/BotHarness/DeepSeekBot/issues/4125)).
+- Account environment connection failures on iOS and Android now offer View details and Copy diagnostics, retaining bounded request-stage, HTTP/network and timestamp information without credentials or private addresses ([#4128](https://github.com/BotHarness/DeepSeekBot/issues/4128)).
+- The iOS and Android app can join a Team mode Host with an invitation link: sign in with the one-time password, choose a new password on the phone, and see which account you use on that Host. A signed-in member can show a one-time code to pair another of their phones without a password ([#4146](https://github.com/BotHarness/DeepSeekBot/issues/4146)).
+- Team members can sign in through the Host's managed Tailscale HTTPS route. Invitations include only routes that accept member passwords; manual proxy routes remain untrusted ([#4146](https://github.com/BotHarness/DeepSeekBot/issues/4146)).
+- Allow phones to try same-account computers even when the service reports them offline; updated Connect services let the phone verify reachability directly while retaining encrypted, fingerprint-free account enrollment ([#4178](https://github.com/BotHarness/DeepSeekBot/issues/4178)).
+- Recover official Connect DNS misses inside Node Host/CLI requests without changing system DNS or VPN settings; retain TLS and Host key checks and report successful fresh resolution. Phone workspace account computers remain available to try, refresh on foreground and show coded directory failures with retry ([#4189](https://github.com/BotHarness/DeepSeekBot/issues/4189)).
+- Settings › Connections is now "Connections & devices" and lists every paired computer in one place. The Environments menu's "Remove…" and "Sign out…" open that computer's row, and removing a computer there also revokes this browser's own authorization on it ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+- Desktop and mobile now share Host protocol and session modules. The desktop adapter recognizes Team invitations and exposes fingerprint confirmation, member sign-in and the first-password-change gate for the sign-in UI ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)).
+- Kept active global template protection tied to its real library, removed Reviewer text from diagnostics, refreshed inherited-source labels after selection, kept oversized custom files repairable, and separated custom template names from Off; CLI selection supports `--literal-template` for reserved-looking names ([#4211](https://github.com/BotHarness/DeepSeekBot/issues/4211)).
+- Added optional global approval defaults managed in the Web Client, with Bot inheritance, specific selection or Off and inherited-source display in the Web Client and mobile app; each Review captures its template version and either allows this call or asks the Human, preserving deterministic authorization and management fences; Human decisions keep the full approval card and visibly selected result, with Reviewer handoffs recorded before the Human request ([#4211](https://github.com/BotHarness/DeepSeekBot/issues/4211)).
+- Kept native approval results inside their platform view tree and made the disabled chosen action visibly selected after a decision ([#4211](https://github.com/BotHarness/DeepSeekBot/issues/4211)).
+- In a private Channel's member list, on desktop and phone, the Channel owner, its admins and a joined Host Owner can remove a person. The confirmation names the Bots that leave with them ([#4222](https://github.com/BotHarness/DeepSeekBot/issues/4222)).
+- The phone's Chats tab now lists direct messages with other people on the Host, named for the other person, next to Bot DMs and Channels; they can be pinned or moved into a section, and are never offered for disbanding. Opening one shows the other person's name and initial in the header, lets you reply, and puts their messages on the left under their name, including when you quote them ([#4222](https://github.com/BotHarness/DeepSeekBot/issues/4222)).
+- Skill catalogs now invalidate on Host Skill changes and changes to `SKILL.md` in a Bot's Memory Repository, with scoped live notifications and fresh `skills-list` results; Client subscriptions can refresh the open conversation without polling ([#4234](https://github.com/BotHarness/BotHarness/issues/4234)).
+- Fixed stale Skill catalogs during Host refreshes and Orchestrator Agent changes, and restored live updates after temporary filesystem watcher failures; a watcher that exhausted its retries restarts on the next roster or Agent change. A failed Host refresh, an Agent switch with different Host Skills, and a Memory Repository that appears after startup no longer leave the menu stale ([#4234](https://github.com/BotHarness/BotHarness/issues/4234)).
+- PersonaBot profiles have a **Skills** card that lists the Bot's own Memory Repository Skills, opens each SKILL.md and deletes one after an inline confirmation (committed to git so history can restore it). Marketplace details show the package's Skills, and `deepseekbot skills-memory`, `skills-show` and `skills-remove` match the card ([#4237](https://github.com/BotHarness/DeepSeekBot/issues/4237)).
+- Brought `/` Skill Invocation to the mobile app: typing `/` in a Channel suggests Host, Bot and Workspace Skills with native owner icons, the chosen Skill is an atomic chip, and sent messages show it as a chip ([#4275](https://github.com/BotHarness/DeepSeekBot/issues/4275)).
+- Tobs design tokens now follow the W3C Design Tokens 2025.10 format, with a resolver over colour mode, style and accent. Tertiary text now reads at 4.5:1 on every surface, selected rows use a clearer fill, every accent preset gets its own tuned colours for buttons, links and focus rings, and icon strokes are a steady 1.5px on screen ([#4282](https://github.com/BotHarness/DeepSeekBot/issues/4282)).
+- Mobile chat bubbles, cards and status colours follow the Tobs palette in light and dark mode ([#4289](https://github.com/BotHarness/DeepSeekBot/issues/4289)).
+- Architecture decisions are now grouped by topic in [`docs/decisions/`](https://github.com/BotHarness/DeepSeekBot/tree/main/docs/decisions/): IM providers, Messaging, Sessions, Memory, Secrets, Calls, Approvals, Tob, Onboarding, Browser, Computer, Connections, Persistence, Inbox & attention, Workspaces & files, Marketplace, GenUI, Release, CLI, telemetry & diagnostics, Mobile app, Team mode, Bot identity & lifecycle, Mobile app UI, and Desktop & Web UI. Each section states the current decision, why it was made and which test enforces it (a decision that has not shipped yet says so instead), and links to a replaced ADR resolve to its section anchor. The last numbered records are folded in, `docs/adr/` is gone, and `pnpm lint` refuses new files there ([#4296](https://github.com/BotHarness/DeepSeekBot/issues/4296)).
+- Navigation items, settings sections and rows, controls, dialogs and chat bubbles now read Tobs style tokens, so every panel can switch look together. Settings rows sit in one light grouped card per section with thin inset dividers, the selected navigation item gets a light grey fill and medium weight, settings search is a borderless field, and switches and primary buttons use the accent colour ([#4325](https://github.com/BotHarness/DeepSeekBot/issues/4325)).
+- Settings → Account now has a **My uploaded Bots** entry when you are signed in. On the computer it opens the list of Bots you uploaded to the Marketplace, where you can update or delete them, and an open Market panel updates right away. On the phone, Profile → My uploaded Bots lists them and lets you view or delete each one. **Update** now starts from the local Bot you uploaded (or a copy you installed from the listing), says which Bot replaces which listing before you confirm, and warns when you picked a different Bot ([#4340](https://github.com/BotHarness/DeepSeekBot/issues/4340)).
+- When the model, workspace and usage chips sit in the conversation header, their settings panel is now called Header bar settings and opens with `/header`; right-clicking anywhere on the header chip opens it on macOS too ([#4399](https://github.com/BotHarness/DeepSeekBot/pull/4399)).
+- The desktop and mobile model pickers now read the Host's model list the same way, so a provider or model without a display name shows under its id everywhere instead of appearing blank on desktop or missing on mobile, where the picker could show only the default model ([#4395](https://github.com/BotHarness/DeepSeekBot/pull/4395)).
+- The mobile chat header shows the Bot's model as a family logo and short name before its state, matching the desktop header chip ([#4395](https://github.com/BotHarness/DeepSeekBot/pull/4395)).
+- Star models in the model menu: favorites are kept on the Host for each person, so the same account sees them on desktop and mobile. The menu opens on Favorites when you have any, lists favorites first in every family, and picks the first nine rows with Ctrl+1–9. `deepseekbot model-favorite-add` and `model-favorite-remove` do the same from the CLI. On mobile, the model chooser has a Favorites chip and a star on every row, and Settings → Interface can hide the model from the chat header ([#4399](https://github.com/BotHarness/DeepSeekBot/pull/4399)).
+- Choosing a model now works the same everywhere: the conversation header chip, the default model and approval reviewer model in settings, presets and remote Hosts show the model's logo and short name and open one menu with a model-family rail (DeepSeek, GPT, Claude, Gemini and more), search that takes focus for arrow-key choice, each model's logo and full name, and a reasoning-effort column beside the list. On mobile, the model chooser gets family filter chips and the same logos ([#4399](https://github.com/BotHarness/DeepSeekBot/pull/4399)).
+- When a model's quota or balance runs out (for example an OpenCode Go weekly limit), the Bot no longer retries the same model for minutes and then stops after three failures. It pauses at once, says which model ran out and when it resets, and other Bots on that model pause without sending a request until the reset ([#4414](https://github.com/BotHarness/DeepSeekBot/issues/4414)).
+- A Bot whose Orchestrator uses a Routing Group keeps working when its model runs out of quota, its credential is refused or it stays rate limited: it moves to the next usable model in the group and continues the reply. The chat shows one line naming the old and new model and when the old one resets, and other Bots on the group start on the next model directly. The Bot pauses only when every model in the group is unavailable, listing each one and its reset ([#4417](https://github.com/BotHarness/DeepSeekBot/issues/4417)).
+- After a Bot falls back to another model in its Routing Group, it returns to its preferred model at the start of the next turn once that model's quota resets, and the chat shows one line for the return. If the preferred model fails again, the Bot falls back again ([#4418](https://github.com/BotHarness/DeepSeekBot/issues/4418)).
+- The model picker in a Bot's DM header and the phone's model chooser now list Routing Groups in their own column. Each group shows the model currently in front; pick it to run the Bot on the group, or star it to keep it in Favorites. Models resting after running out of quota are greyed out with the time they come back, and a group is greyed out only when every member rests ([#4421](https://github.com/BotHarness/DeepSeekBot/issues/4421)).
+- Set your own chat photo and name in Settings → Profile on the computer and the phone without signing in to Tobs. Your photo shows next to your messages and in member lists, including for every member of a Team Host, and on the phone you can set your nickname for each group under the group's settings. The Tobs account photo stays the one shown on Bots you share. A new Team member is asked once, after their first sign-in, to choose a name and photo; Later skips it on every device. The CLI adds `human-avatar-set`, `human-avatars` and `human-profile-setup-finish` ([#4444](https://github.com/BotHarness/DeepSeekBot/pull/4444)).
+- On the phone, the Save button in the group rename, group nickname and Bot rename sheets now fits on screen. The Settings top row now shows a chat photo changed on another device the next time you open Settings. When you have no photo yet, the button reads Choose photo ([#4473](https://github.com/BotHarness/DeepSeekBot/pull/4473)).
+- A newly allowed Assignment model now allows every reasoning effort it supports, keeping its usual effort as the default, on the phone and in the desktop Preset editor. Untick efforts to narrow the range ([#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)).
+- The global default model can now be a Routing Group with one reasoning effort, picked like a model's on desktop and on the phone, or with `deepseekbot home-model-set --group <id> --orchestrator-effort <effort>`. Bots and Assignments that follow the default run its reasoning members at that effort, and members without reasoning run without one ([#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)).
+- On the phone, a Bot's or Preset's model settings now list each allowed Assignment model and Routing Group under "Assignment reasoning levels". Open one to choose which reasoning levels the Orchestrator may use for it and which level is the default, as the desktop Advanced cards do ([#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)).
+- On the phone, the allowed Assignment models list has a note field for each allowed Routing Group, so you can tell the Orchestrator when to use it without the desktop editor ([#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)).
+- On the phone, the model and its reasoning effort are now one choice. Rows read like "V4.1 Flash · Max", and the model picker ends with an effort control for the chosen model. A new model keeps the same effort when it supports it. When a Routing Group is chosen, an effort row explains that each group member sets its own effort and lists them ([#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)).
+- On the phone, model settings and Preset rows show the model's brand icon and short name, such as "V4.1 Flash", instead of the full name and provider, so they no longer wrap ([#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)).
+- The phone lists routing notes next to the affected groups and shows full names for models with short labels. ([#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497))
+- Create, rename and delete Routing Groups from Models and presets on the phone, and change the order of their models and nested groups ([#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)).
+- A Routing Group now takes one reasoning effort, chosen like a model's. Its choices are the efforts shared by members that support reasoning; members without reasoning don't narrow them and run without an effort. Bot plans and Presets store the Orchestrator group's effort, and `--orchestrator-effort` sets it together with `--orchestrator-group` in `deepseekbot model-plan-customize`, `model-preset-create` and `model-preset-update`. A member's own effort, set through the CLI, still wins ([#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)).
+- Saving the default model no longer replaces a default Routing Group that another device set in the meantime, and a Routing Group deleted while a Bot plan, Preset or the default model is being saved makes the save fail instead of keeping a missing Routing Group ([#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)).
+- Settings → Models → Global default model, the onboarding model dialog and the phone's global default model picker now list Routing Groups beside models, so the default can be a group from the app. A group row shows the brand icon, short name and provider of the model it runs on now ([#4500](https://github.com/BotHarness/DeepSeekBot/issues/4500)).
+- Choosing the global default: refreshing the model list no longer swaps a model you picked back to the default Routing Group, Save stays off while the saved Routing Group is gone, and the Settings row no longer breaks when that Routing Group is missing. A Routing Group default now still shows on the phone when the Host has no usable default model ([#4500](https://github.com/BotHarness/DeepSeekBot/issues/4500)).
+- The model editor on desktop, the Host model settings for remote Hosts, and the phone's Preset and Bot model screens now pick Routing Groups for the main model, the Assignment default and the allowed list. A Routing Group in the allowed list shows its name, how many models it has, the model it runs on now and its note, and on desktop its effort range and note are editable, with a button to clear a range its models no longer share. Saving a Preset or Bot model keeps the stored Assignment default and allowed models, and the phone keeps open Assignments. Save as Preset on a Bot that follows a default Routing Group keeps that group. `deepseekbot model-plan-set` takes `orchestratorGroupId` and the Assignment Routing Group fields ([#4501](https://github.com/BotHarness/DeepSeekBot/issues/4501)).
+- The Bot model picker on desktop and the phone has a Presets column. Each row shows the Preset's main and Assignment models; choosing one applies the whole Preset, and the Preset the plan came from is checked until you change the main model. Choosing the checked Preset again re-applies it, so edits to the Preset take effect. Presets can be starred, also with `deepseekbot model-favorite-add preset:<id>` ([#4503](https://github.com/BotHarness/DeepSeekBot/issues/4503)).
+- Chinese model settings, Presets and pickers on desktop and the phone now call the Orchestrator model 主模型 and the Assignment model 副模型 ([#4504](https://github.com/BotHarness/DeepSeekBot/issues/4504)).
+- The phone finishes pairing as soon as you approve it on the computer, without waiting for its next retry ([#4540](https://github.com/BotHarness/DeepSeekBot/issues/4540)).
+- On the phone, an open private input form updates when the Host announces that private input requests changed, and when the app returns to the foreground, instead of re-reading every 2.5 seconds; a 15-second safety read remains while the request is pending. Bot creation recovery no longer re-checks every 10 seconds; it retries on a timer only while a submitted creation is unfinished ([#4543](https://github.com/BotHarness/DeepSeekBot/issues/4543)).
+- When the phone cannot open a Bot's DM, it now retries after 1, 2, 4… seconds up to once a minute instead of asking the Host every second forever ([#4544](https://github.com/BotHarness/DeepSeekBot/issues/4544)).
+- On the phone, the header of an engine Session names the engine and its plan (for example "Codex · Pro") next to the computer and folder, never the account's email ([#4559](https://github.com/BotHarness/DeepSeekBot/issues/4559)).
+- Choose a Model Choice (a model or Routing Group) for an Orchestrator or Assignment Session in its desktop composer. A choice made during a Turn applies from the next Turn. Session timelines mark model changes and explain quota fallbacks. ([#4559](https://github.com/BotHarness/DeepSeekBot/issues/4559))
+- In Team mode, members can read Session transcripts and set granted Session Model Choices for Bots they own when those Bots have no private DMs with other Humans. ([#4781](https://github.com/BotHarness/DeepSeekBot/pull/4781))
+- The Host's once-a-second relationship retry check no longer announces a relationship change when nothing expired, so open relationship and Devices views no longer re-read every second ([#4568](https://github.com/BotHarness/DeepSeekBot/pull/4568)).
+- Added CLI support for saving Subscription Engines in Routing Groups alongside DSH models, with engine names shown in model settings ([#4574](https://github.com/BotHarness/DeepSeekBot/issues/4574)).
+- Choose Codex and Claude Code subscription models and reasoning effort directly in the Routing Group member picker on desktop and mobile. Subscription model rows show the provider logo with an external-engine badge in the editor and member picker. The phone editor gives member names more room and moves reorder and remove buttons below the text at large text sizes ([#4574](https://github.com/BotHarness/DeepSeekBot/issues/4574)).
+- Add and reorder Codex and Claude Code subscription models in Routing Groups on desktop and phone. The model picker shows the current route ([#4574](https://github.com/BotHarness/DeepSeekBot/issues/4574)).
+- Session replies and the phone message menu show the models and subscription engines that ran, including quota fallback and localized reasoning effort. The phone menu fits the path beside the time when there’s room. The model chip shows the Orchestrator Session’s running or last-used Routing Group target. ([#4574](https://github.com/BotHarness/DeepSeekBot/issues/4574))
+- Claude Code and Codex now honor Workspace Grant write access, refresh it when a new turn starts, and show what Full access permits ([#4655](https://github.com/BotHarness/DeepSeekBot/issues/4655)).
+- The mobile app has a Model providers page in Settings. It lists API key providers and subscription accounts with their sign-in status and a masked email you can reveal. Tap an account to see the five-hour and weekly quota left with a reset countdown, refresh it, or start a sign-in and copy the link. ([#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657))
+- Add named Codex subscription accounts in Bot Settings. Each account has its own sign-in and shows by name in the model picker. ([#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657))
+- Fixed an iOS crash on launch or reload when the phone has several paired Hosts. Each Host's local store now opens without the concurrent native path in Expo SQLite that crashed ([#4678](https://github.com/BotHarness/DeepSeekBot/issues/4678)).
+- Install Tobs for Android from Google Play using the Mobile app or phone pairing guide. Discord and the QQ group remain available for Android beta questions ([#4737](https://github.com/BotHarness/DeepSeekBot/issues/4737)).
+- Choose from 36 Tilties avatars on Web and mobile, starting with AI Girls. The Web profile puts Pixel and Tilties presets next to the preview, with photo upload under it ([#4741](https://github.com/BotHarness/DeepSeekBot/issues/4741)).
+- Browse all built-in Tilties in one gallery on Web and mobile, with a consistent avatar preview and larger, aligned avatars in the Web Channel list ([#4784](https://github.com/BotHarness/DeepSeekBot/issues/4784)).
+- Retrying a schedule creation after a lost result no longer adds a second schedule, and an approved schedule edit no longer overwrites a change made while its card was pending: `schedule-create --operation-key` reconciles a retry, every schedule shows a `revision`, and `schedule-update`/`schedule-delete --expected-revision` refuse a stale one. Tob always passes them ([#4829](https://github.com/BotHarness/DeepSeekBot/issues/4829)).
+- Old mobile Task model picker links now open the Bot or preset editor and preserve the saved list. ([#4860](https://github.com/BotHarness/DeepSeekBot/issues/4860))
+- iOS and Android can add a Host with its trusted HTTPS address and Owner credentials during initial setup or when adding another Host ([#4900](https://github.com/BotHarness/DeepSeekBot/issues/4900)).
+- Edit names from mobile Bot and Group Profiles, choose a Bot avatar from Photos, presets, or Marketplace, and replace or restore its Banner ([#4903](https://github.com/BotHarness/DeepSeekBot/issues/4903)).
+- **New folder** in the folder picker on desktop, iOS and Android: create a folder inside the one you are browsing from New Session, Bot Workspace grants or a Bot's folder request, and it is selected right away. Members see it only when their Host Role allows creating folders ([#4935](https://github.com/BotHarness/DeepSeekBot/issues/4935)).
+- On the phone, Host Owners can answer a native Session's approvals and questions in the Session, stop it while it runs, and archive it from the Session options menu ([#4936](https://github.com/BotHarness/DeepSeekBot/issues/4936)).
+- On the phone, the Sessions list follows the Host's needs-you rule, so a Session whose last turn failed also needs you. The Host Owner sees native Session approvals and questions in Activity with the Session's name; tapping one, or its notification, opens the Session. Activity's filter adds **From**: All, Bot or Sessions. Settings → Sessions has **Session requests in Activity** to keep them out of Activity and notifications ([#4937](https://github.com/BotHarness/DeepSeekBot/issues/4937)).
+- Session rows now carry one shared status, `running`, `needs-you` or `idle`, for Bot and native Sessions. A Session needs you when it waits for an approval or an answer, or its last turn failed. The Host Owner's native Session requests can join Activity and push with `deepseekbot activity --source all`. The `nativeSessionAttention` setting (on by default) turns them off ([#4937](https://github.com/BotHarness/DeepSeekBot/issues/4937)).
+- The iOS and Android Pair screen now has two ways in: scan or enter, and Tobs account sign-in. One field accepts a pairing link, an invitation link or a Host address. For an address, you choose between signing in with a username and password, where the Host decides whether you are its Owner or a member, and approving on the computer with a pairing code and fingerprints ([#4962](https://github.com/BotHarness/DeepSeekBot/issues/4962)).
+- The Choose environments sheet on Android uses a consistent surface from its header through its bottom action ([#4966](https://github.com/BotHarness/DeepSeekBot/issues/4966)).
+- After a Host Owner's password change signs out a phone, the Owner can sign in again on that phone by entering the same Host Connection Route and the new password, without removing the Host first ([#5000](https://github.com/BotHarness/DeepSeekBot/issues/5000)).
+- Entering a Host's private tunnel address to sign in now explains that the address is only for paired devices and points to a pairing code or sign-in link, instead of saying the Host could not be reached ([#5001](https://github.com/BotHarness/DeepSeekBot/issues/5001)).
+- On the phone's username and password sign-in, first-time password change and email sign-in forms, the keyboard's Next key now moves to the following field instead of closing the keyboard ([#5002](https://github.com/BotHarness/DeepSeekBot/issues/5002)).
+- On the phone's connect screen, Connect stays above the keyboard after pasting a pairing link, and the invitation and new-password fields keep their labels visible once filled ([#5007](https://github.com/BotHarness/DeepSeekBot/issues/5007)).
+- The phone app has Settings › Voice for the Host owner: add, test and remove speech and speech-recognition services, choose the default service and voice, browse a service's account or public voices with search, and play voice samples ([#5026](https://github.com/BotHarness/DeepSeekBot/issues/5026)).
+- On Android, WebRTC now starts only once per app run, so opening several direct connections at the same moment (for example right after the first sign-in) can no longer crash the app ([#5029](https://github.com/BotHarness/DeepSeekBot/issues/5029)).
+- At large system text sizes, the chat activity avatar stays in its column, the pull-down button's icon stays inside the button, and the step-bar Back arrow keeps a balanced size in its round button instead of shrinking at the largest sizes. iOS settings row icons grow with the row text ([#5032](https://github.com/BotHarness/DeepSeekBot/issues/5032)).
+- At large and accessibility text sizes, Activity rows show the full name on up to two lines with the time on its own line, as Chats does, instead of cutting the name to a few characters ([#5053](https://github.com/BotHarness/DeepSeekBot/issues/5053)).
+- On Android at large system text sizes, the Conversation screen top app bar keeps Back, ⋮, call and the message selection actions at their normal size. The Bot or group name now wraps to two lines instead of shrinking to "Ada …", and Share stays on screen in selection mode ([#5053](https://github.com/BotHarness/DeepSeekBot/issues/5053)).
+- On Android at large system text sizes, the titles of the pairing sheet and the Environment customization sheet wrap instead of being cut off. The pairing fingerprint shows two groups per row, so each row can be compared at a glance. The step bar's main button grows when its label wraps ([#5053](https://github.com/BotHarness/DeepSeekBot/issues/5053)).
+- At large text sizes, the message composer returns to its one-line height after you send a long message, instead of staying several lines tall and hiding the conversation ([#5053](https://github.com/BotHarness/DeepSeekBot/issues/5053)).
+- On iPhone at the largest text sizes, chips, reaction and delivery badges, status chips, the session model chip and React Native buttons become rounded rectangles when their labels wrap, instead of stretched pills ([#5053](https://github.com/BotHarness/DeepSeekBot/issues/5053)).
+- On iPhone at large text sizes, list chevrons, row icons and model logos now grow with their labels. At the largest sizes, rows with an icon or picture put it above the name, so long names and details no longer squeeze into a narrow column or break mid-word. The Settings account picture now shows a visible circle ([#5053](https://github.com/BotHarness/DeepSeekBot/issues/5053)).
+- On iOS at the largest text sizes, the Bot creation step bar no longer covers the name field or other fields at the bottom of a step, and Continue stays on one line. Buttons whose labels wrap at these sizes, including the pairing and sign-in buttons, become rounded rectangles instead of stretched capsules ([#5053](https://github.com/BotHarness/DeepSeekBot/issues/5053)).
+- At the largest accessibility text sizes on iOS, Bot and group profiles let the banner, name and description scroll away with the tab content, keeping the tab strip at the top, instead of a fixed header that filled most of the screen. The name becomes a rounded rectangle when it wraps, the full description is shown, and the tab strip is easier to tap ([#5053](https://github.com/BotHarness/DeepSeekBot/issues/5053)).
+- On iOS at large text sizes, forms in sheets (New Group, Bot creation and others) can scroll their last field fully into view instead of leaving it under the bottom edge of the sheet ([#5053](https://github.com/BotHarness/DeepSeekBot/issues/5053)).
+- On iPhone, the + button now opens the create panel within 300 ms, faster than before and with no bounce ([#5059](https://github.com/BotHarness/DeepSeekBot/issues/5059)).
+- On Android at large system text sizes, the Conversation screen top app bar stays compact. The Bot or Channel name and "N selected" stay on one line at a capped size, about as tall as the Back and ⋮ buttons, and the status line is hidden. TalkBack still reads the full name and status, and tapping the name opens the PersonaBot Profile or Channel info ([#5096](https://github.com/BotHarness/DeepSeekBot/issues/5096)).
+- On the phone, the tab bar shows icons only in the screen's background colour, with the selected tab's icon filled; pressing a tab briefly shows its name, and tabs cross-fade when switching. Chats has a Tob entry bar above the tab bar that opens Tob Mode ready to type, and pulling down on Chats now only refreshes ([#5106](https://github.com/BotHarness/DeepSeekBot/issues/5106)).
+- On the phone, creating a Bot or Group now starts from the **+** in the Chats header, next to Search; the floating + above the tab bar is gone and the Tob entry bar takes its full width. Sessions has a ✎ in its header for a new Session ([#5107](https://github.com/BotHarness/DeepSeekBot/issues/5107)).
+- On the phone, the tab bar stays visible inside chats and Sessions, with the message box just above it; when the keyboard opens only the message box rises above the keyboard. Switching tabs from inside a chat and coming back returns to the same chat and place, and chats opened from Activity, notifications or a profile now open in Chats ([#5108](https://github.com/BotHarness/DeepSeekBot/issues/5108)).
+- On the phone, the Sessions tab opens on a New Session screen: pick a computer and folder, write the first message, and the Session starts there. Existing Sessions live in a Session drawer that slides in from the left edge or the ☰ button, grouped by Today, Yesterday and Earlier, with search, sort and filter at hand; choosing one replaces the screen. `deepseekbot session-create` starts the same native Session from the command line ([#5109](https://github.com/BotHarness/DeepSeekBot/issues/5109), [#4934](https://github.com/BotHarness/DeepSeekBot/issues/4934)).
+- On the phone, Settings › This phone › Sessions can switch the Sessions tab to a Stacked style: the Session list comes first and a Session opens with Back. The same section chooses where the Sessions tab opens on launch (New Session, Session list or the last Session) and when you come back from another tab (where you were, New Session or Session list). Tapping the selected Sessions tab again goes back to its first screen ([#5110](https://github.com/BotHarness/DeepSeekBot/issues/5110)).
+- On the phone, long-pressing the Chats, Activity or Sessions tab opens a menu with the four most recent conversations, pending Activity items or Sessions, plus New Group or New Session; each row opens straight into that tab ([#5111](https://github.com/BotHarness/DeepSeekBot/issues/5111)).
+- On Android, tapping Password in the phone's Tobs sign-in sheet no longer leaves the "Welcome to Tobs" heading half hidden under the "Sign in" header: when the keyboard opens, the form scrolls the heading either fully into view or fully out of view ([#5117](https://github.com/BotHarness/DeepSeekBot/issues/5117)).
+- On the phone's Tobs Connect email sign-in, Sign in, Send code and Verify stay fully above the keyboard while you type your email, password or code ([#5118](https://github.com/BotHarness/DeepSeekBot/issues/5118)).
+- Added **Use this computer’s desktop** for GNOME Wayland and X11. A paired Android viewer can watch the desktop and take control. Takeover pauses both Computer and Bot Browser until you resume Bots. ([#5135](https://github.com/BotHarness/DeepSeekBot/issues/5135))
+- On iPhone, the first message you send in a new Session no longer lands under the message box: the conversation stays anchored above it from the first frame ([#5175](https://github.com/BotHarness/DeepSeekBot/issues/5175)).
+- On the phone, a new Session shows the first line of your message as a muted title the moment you send it, then morphs into the generated title when it arrives (an instant swap with Reduce Motion) ([#5175](https://github.com/BotHarness/DeepSeekBot/issues/5175)).
+- On the phone, Session rows in the Session list and the Session drawer now line up: the status and time sit beside the Session name, and the model icon sits on the same line as the computer and folder ([#5178](https://github.com/BotHarness/DeepSeekBot/issues/5178)).
+- On iOS, pressing Next from Email to Password in the phone's Tobs sign-in sheet no longer leaves the heading's "Sign in or create an account." line under the "Sign in" header: the keyboard reveal now scrolls the heading fully out of view and never stops inside the Apple or Google button, as on Android ([#5184](https://github.com/BotHarness/DeepSeekBot/issues/5184)).
+- On Android, focusing Password in the phone's Tobs sign-in sheet no longer scrolls "Continue with Google" partly under the "Sign in" header. The form now scrolls only as far as Sign in and "Forgot password?" need, and at large text sizes it never stops with a sign-in button cut off ([#5185](https://github.com/BotHarness/DeepSeekBot/issues/5185)).
+- On the phone, a Session's header shows a second line under its title: the computer's icon, then the worktree folder name. The title menu names the full computer and folder path, so you can tell where a Session runs without leaving it ([#5187](https://github.com/BotHarness/DeepSeekBot/issues/5187)).
+- The Owner can let any of their Bots manage the App. `deepseekbot bot-grant <bot> manage-app|manage-bots on|off` turns "Manage the App" and "Manage other Bots" on or off (turning one on needs `--confirm`), and `deepseekbot bot-grants` lists the holders. Tob has both by default and is now an ordinary Bot that can be archived, deleted and shared. Writes follow the Bot's Approval Template; deletion, other Bots' Memory, Profile Backup restore, credentials and pairing always ask ([#5193](https://github.com/BotHarness/DeepSeekBot/issues/5193)).
+- On the phone, Settings → Tab bar lets you drag the tabs into any order and choose which conversation the Pinned tab opens in each Environment ([#5196](https://github.com/BotHarness/DeepSeekBot/issues/5196)). Tob Mode and the Tob entry bar above the Chats list are gone; the Pinned tab opens Tob's DM by default ([#5198](https://github.com/BotHarness/DeepSeekBot/issues/5198)).
+- Bot settings on desktop and in the mobile app now have Management switches for "Manage the App" and "Manage other Bots". Turning one on asks for confirmation; only the Owner can change them ([#5197](https://github.com/BotHarness/DeepSeekBot/issues/5197)).
+- A Session's message box is now a single-line pill on the phone and the desktop, giving the conversation more room. The model shows as its logo beside Send; once the draft wraps, the model name and reasoning level come back next to the send button. Tap the logo, or "Model" in the Session title menu, to pick a model in a sheet. In a Bot Session a pick applies from the next turn; in a native DSH Session it applies to the next request, which can be within the turn that is running ([#5214](https://github.com/BotHarness/DeepSeekBot/issues/5214)).
+- On Android, the Session title menu now has a visible raised surface in dark mode, and a long folder path wraps at its `/` separators instead of mid-word ([#5223](https://github.com/BotHarness/DeepSeekBot/issues/5223)).
+- The Sessions list on the phone now opens on the first try on a Host with hundreds of Sessions. Untitled Bot Sessions no longer make the Host re-read every transcript on each list, so the list stays fast ([#5248](https://github.com/BotHarness/DeepSeekBot/issues/5248)).
+- The phone Sessions list now opens instantly after the first time: it shows the last list right away and refreshes it in the background, and it updates when Sessions change on the Host. Long lists load 50 Sessions at a time as you scroll, and a Session you opened before shows its last transcript while it reloads. `deepseekbot session-list` gains `--limit` and `--cursor` for paging ([#5256](https://github.com/BotHarness/DeepSeekBot/issues/5256)).
+- The Container Computer panel waits for its viewer to be ready before opening it and closes the viewer before stopping the container. It shows **Preparing…** until the Bot can use the screen and **Stopping…** while the container shuts down. Meanwhile, frame and input commands return a retryable `preparing` response, and the phone viewer keeps loading instead of reporting the Computer unreachable ([#5274](https://github.com/BotHarness/DeepSeekBot/issues/5274)).
+- Fixed an Android mobile app crash when a relaunch or reload tore down the React instance before Expo's native library had loaded ([#5317](https://github.com/BotHarness/DeepSeekBot/issues/5317)).
+- The phone sorts the Sessions list by last Human turn, creation or last activity from the copy on the device, and shows title matches as soon as you type while the Host adds matches in earlier messages. A renamed Bot shows its new name without a full reload, and a Bot made private disappears from members' lists right away ([#5356](https://github.com/BotHarness/DeepSeekBot/issues/5356)).
+- The phone keeps the Sessions list on the device and asks the Host only for what changed since its last sync, so opening the list makes no full download and a busy Host sends a few changed rows instead of whole pages. `deepseekbot session-list-changes` reads the same change cursor ([#5356](https://github.com/BotHarness/DeepSeekBot/issues/5356)).
+- You can call several Bots at once: each Bot takes one call, and a Host runs up to three. Calling a Bot that is already on a call says so, and a fourth call asks you to end one first ([#5368](https://github.com/BotHarness/DeepSeekBot/issues/5368), [Voice and call decisions §4](https://github.com/BotHarness/DeepSeekBot/blob/main/docs/decisions/calls.md#adr-0281)).
+- During a desktop call with a Bot, press the ear button to share your computer's sound too: pick a meeting tab (Meet, Zoom or Teams on the web) or your system sound, and the Bot hears the meeting along with your microphone. Tell the Bot what to do with it, for example "just listen" or "send me a short text summary every minute". Press the ear again, or stop sharing in the browser, to go back to the microphone alone. When a call can't start because speech-to-text or a TTS voice is missing, the notice now has **Open Voice settings** ([#5369](https://github.com/BotHarness/DeepSeekBot/issues/5369), [decision](https://github.com/BotHarness/DeepSeekBot/blob/main/docs/decisions/calls.md#meeting-attendance)).
+- A native Session approval card on the phone now shows the command (or the tool's main argument) under "Run this command", with DSH's escalation reason under Details, in Session detail and in Activity. `session-transcript`, `session-live` and `activity --source all` include it as `preview` ([#5417](https://github.com/BotHarness/DeepSeekBot/issues/5417)).
+- Private relay pairing now asks for a fresh code when the relay refuses phone access. Connections and the CLI distinguish a busy relay connection, an unrecognized claim, and network failures ([#5423](https://github.com/BotHarness/DeepSeekBot/issues/5423), [#5424](https://github.com/BotHarness/DeepSeekBot/issues/5424)).
+- Long-press or right-click Always allow on a Shell approval card (or press Shift+F10) to choose how much to remember: every command, commands starting with `git` or `git status`, one rule per subcommand of a compound command, only this exact command, or a custom prefix. iPhone and Android open the same choices from a long press, and saved prefix rules read as "bash · starts with git status" in the rule list. A plain tap still allows every command ([#5459](https://github.com/BotHarness/DeepSeekBot/issues/5459)).
+- In Team mode, the Owner can let a member turn "Manage the App" and "Manage other Bots" on for the member's own Bots through the new Owner-only permission "Turn on management for own Bots". A member Bot's CLI acts as that member: it can create Bots, handle Share Drafts and edit the member's other Bots' PersonaBot Profiles and Memory, and its grant stops counting as soon as the Owner withdraws the permission ([#5461](https://github.com/BotHarness/DeepSeekBot/issues/5461)).
+- Aligned the Session header’s round actions and title capsule with the Channel header while keeping the Session’s Computer and folder visible ([#5549](https://github.com/BotHarness/DeepSeekBot/issues/5549)).
+- Fixed an iPhone crash when opening a channel or direct message. ([#5629](https://github.com/BotHarness/DeepSeekBot/issues/5629))
+- Route App connection access requests from Groups and external chats to the Host Owner's private chat with the Bot. The card shows the conversation and whose message the Bot saw last: the Owner, a member, an outside sender or a Bot. It says so when several people wrote, and that the Bot may be acting on earlier messages from others. A single live originating chat receives a status without account details ([#5647](https://github.com/BotHarness/DeepSeekBot/issues/5647)).
+- Tobs connects as soon as a saved route answers after the initial wait, shows when a route times out, and displays your custom computer name in Connections on your phone. ([#5667](https://github.com/BotHarness/BotHarness/issues/5667))
+- Tobs checks saved routes in parallel so a computer can open over Tailscale or Connect when its LAN address is silent. Reorder routes in Connections on your phone or browser. ([#5667](https://github.com/BotHarness/BotHarness/issues/5667))
+- Fixed phone reconnection when LAN goes silent. The Feed can switch to Tailscale while pending requests finish on LAN, route details immediately show the failure, and resuming the app checks for restored LAN ([#5667](https://github.com/BotHarness/BotHarness/issues/5667)).
+- Team sign-in on the phone now keeps its last row above the Android navigation bar and the iOS home indicator at large text sizes ([#5681](https://github.com/BotHarness/DeepSeekBot/issues/5681)).
+- Self-hosted relays keep shared admission until every approved phone reports support for per-device admission or the owner confirms the reviewed device list. In per-device mode, revoking one phone removes its relay access while other approved phones keep their pairing ([#5689](https://github.com/BotHarness/DeepSeekBot/issues/5689)).
+- Self-hosted relay and HTTPS ingress connections now try direct phone peers without public STUN by default. The Host can use its own STUN servers or disable direct peers ([#5710](https://github.com/BotHarness/DeepSeekBot/issues/5710)).
+- Public direct connection failures show one status label and log the reason and recovery action together. The phone pairing guide and Docker relay instructions now match the Connections dialog. ([#5715](https://github.com/BotHarness/DeepSeekBot/issues/5715), [#5724](https://github.com/BotHarness/DeepSeekBot/issues/5724), [#5425](https://github.com/BotHarness/DeepSeekBot/issues/5425))
+- Revoked phones reconnecting through a v3 private relay now see a refusal and can pair again. Device probes report the refusal ([#5717](https://github.com/BotHarness/DeepSeekBot/issues/5717)).
+- Migration preview and confirmation say when a private relay already uses per-device admission. Older relays report that they need a v3 upgrade ([#5718](https://github.com/BotHarness/DeepSeekBot/issues/5718)).
+- A phone revoked on a v3 private relay can scan a fresh pairing code to replace its saved pairing for the same computer. Android shows the refusal and offers **Pair again** ([#5723](https://github.com/BotHarness/DeepSeekBot/issues/5723), [#5717](https://github.com/BotHarness/DeepSeekBot/issues/5717)).
+- Phones offer **Pair again** when an updated private relay confirms that their saved pairing was refused. An offline computer still offers **Retry** ([#5748](https://github.com/BotHarness/BotHarness/issues/5748)).
+- Fixed an Android crash after pairing again from a chat with messages ([#5754](https://github.com/BotHarness/DeepSeekBot/issues/5754)).
+- Chat links to Sessions show the linked Session’s model icon when available, including when a Bot creates a Session or sends it a message. The icon updates when its model changes. ([#5803](https://github.com/BotHarness/DeepSeekBot/issues/5803))
+- Gave every bottom sheet on iOS 18 one opaque background, so the page behind no longer shows through the header ([#5889](https://github.com/BotHarness/DeepSeekBot/issues/5889)).
+- Lowered the iPhone composer when the tab bar hides, and fitted lists to the attached tab bar on iOS 18 ([#5890](https://github.com/BotHarness/DeepSeekBot/issues/5890)).
+- Gave every chat and Session header button on iOS 18 the same background, so messages no longer run behind bare icons ([#5891](https://github.com/BotHarness/DeepSeekBot/issues/5891)).
+- Centred the pinned tab's avatar with the other tab icons on iOS 18 ([#5892](https://github.com/BotHarness/DeepSeekBot/issues/5892)).
+- Unpairing over a self-hosted relay no longer says the computer may still list the phone when it was removed. If the request was sent but not confirmed, the app says so ([#5896](https://github.com/BotHarness/DeepSeekBot/issues/5896)).
+- A connector call that needs approval (own-client Google or Composio) now offers Always allow for that action with that account. A batch saves exactly the actions and accounts the card's details list. The rules appear by name with the other rules, in the app and the CLI, and end when the account, its access or the Bot's owner changes ([#5898](https://github.com/BotHarness/DeepSeekBot/issues/5898)).
+- The Bot's Approval Template can allow a connector call. The Auto-approved record names the app, action and account. It is asked only when it sees the whole call, and its model provider receives the recipients, subject and body. Full Access never answers one ([#5898](https://github.com/BotHarness/DeepSeekBot/issues/5898)).
+- A Google outage or one Composio refresh that misses an account no longer marks the account as signed out ([#5898](https://github.com/BotHarness/DeepSeekBot/issues/5898)).
+- Kept the status bar readable on iPhone when the app and the phone use different appearances ([#5901](https://github.com/BotHarness/DeepSeekBot/issues/5901)).
+- The cards that ask to connect an app or a chat platform now show what is being connected: the app's logo with its account and access, or the Bot's avatar joined to the platform's logo. The Bot's reason is marked as its own words, apart from where the request comes from ([#5902](https://github.com/BotHarness/DeepSeekBot/issues/5902)).
+- Approval cards now look like what they are about. A calendar event shows a date block, time with its zone, people and place; a Slack, Discord or Telegram message shows as a message with its destination; a Skill install shows its source, files, scripts, scan findings and who gets it; opening a site shows an address bar with the real host and the browser used ([#5902](https://github.com/BotHarness/DeepSeekBot/issues/5902)).
+- Opened a chat at its newest message on iPhone after its long-press preview, instead of leaving the message under the composer ([#5903](https://github.com/BotHarness/DeepSeekBot/issues/5903)).
+- Gave the Session drawer's search and close buttons an opaque background on iOS 18 ([#5904](https://github.com/BotHarness/DeepSeekBot/issues/5904)).
+- Kept the chat's name and status in the header at accessibility text sizes on iOS 18 ([#5924](https://github.com/BotHarness/DeepSeekBot/issues/5924)).
+- Centred the tab bar icons in the bar on iOS 18 ([#5955](https://github.com/BotHarness/DeepSeekBot/issues/5955)).
+- Kept the phone tab bar still while reading a conversation, and added a Settings → Tab bar switch that hides it in conversations and Sessions ([#5956](https://github.com/BotHarness/DeepSeekBot/issues/5956)).
+- On the phone, Chats no longer swipes to the last conversation, so the page and the tab bar stay in place ([#5957](https://github.com/BotHarness/DeepSeekBot/issues/5957)).
+- On the phone, swipe a Chats row left to pin it, mark it as read or open its settings ([#5958](https://github.com/BotHarness/DeepSeekBot/issues/5958)).
+- On Android, Settings has an accent depth (Light, Medium or Deep) for the selected tab and the Search and + buttons; the default Medium is calmer than before ([#5966](https://github.com/BotHarness/DeepSeekBot/issues/5966)).
+- With one paired Computer and no cloud workspace, the phone shows that Computer instead of All, so its sections are always visible ([#5968](https://github.com/BotHarness/DeepSeekBot/issues/5968)).
+- Keep connected on Android keeps its connection checks running after you leave the app, and offers the battery setting some phones need to show approval alerts with the screen off. Allowing a request from an alert after the app was swiped away still waits until you open the app ([#5994](https://github.com/BotHarness/DeepSeekBot/issues/5994)).
+- A connect card for a remote MCP app never reads as Read only, because its sign-in decides and can change. Ordinary event defaults keep the calendar card, and a Discord or Slack reply shows as one only when it is ([#6001](https://github.com/BotHarness/DeepSeekBot/issues/6001)).
+- The connect card for a chat platform draws the Bot's usual generated face, and a folded email on the phone's approval screen fades into the page ([#6001](https://github.com/BotHarness/DeepSeekBot/issues/6001)).
+- Keep a private Host pairing after adding a LAN code and restarting the app. Existing pairings with recoverable saved routes reappear without approval ([#6002](https://github.com/BotHarness/DeepSeekBot/issues/6002)).
+- Put a preference row's value under its title at accessibility text sizes on iOS, so it is no longer cut off ([#6004](https://github.com/BotHarness/DeepSeekBot/issues/6004)).
+- The environment picker lists online computers first and offline ones in their own section below, on the phone, desktop and Web ([#6015](https://github.com/BotHarness/DeepSeekBot/issues/6015)).
+- Fixed repeated direct reconnects on idle phones by keeping background requests on the relay or LAN and slowing retries after short-lived connections ([#6016](https://github.com/BotHarness/BotHarness/issues/6016)).
+- Gave settings cards in iOS 18 sheets the same fill as settings pages, so they stand out in light ([#6018](https://github.com/BotHarness/DeepSeekBot/issues/6018)).
+- Put a settings row's value under its title at accessibility text sizes on iOS, so it no longer wraps a few letters per line ([#6051](https://github.com/BotHarness/DeepSeekBot/issues/6051)).
+- Let the Chats header show more of the Environment name on iOS 18 at large text ([#6052](https://github.com/BotHarness/DeepSeekBot/issues/6052)).
+- The account page in Settings now has Sign out and Delete account, so you no longer need to go through Pair a computer to find them ([#6056](https://github.com/BotHarness/DeepSeekBot/issues/6056)).
+- Approval cards for Google Docs and Sheets now show the document title and text and the sheet range and rows, with each app's logo on the phone, instead of listing them as other fields. On the phone, the effect line of an irreversible request appears once, the approval screen is titled with the request's kind, the full-text link of an email no longer leaves a gap above Details, the Auto approval chip wraps at large text sizes, and the question answer field looks and behaves the same in chat, Activity and on the request screen. In-app alerts no longer repeat requests seen before a relaunch, stay away while Activity or the chat with those requests is open, and say what an approval asks for ([#6063](https://github.com/BotHarness/DeepSeekBot/issues/6063)).
+- On the phone, members see the settings they can use, get an explanation when a setting is Owner-only, and open storage for their own phone. ([#6074](https://github.com/BotHarness/DeepSeekBot/issues/6074), [#6078](https://github.com/BotHarness/BotHarness/pull/6078))
+- Newly granted pages appear in an open Settings screen on the phone within a few seconds. ([#6092](https://github.com/BotHarness/DeepSeekBot/issues/6092), [#6095](https://github.com/BotHarness/BotHarness/pull/6095))
+- Phone deep links to Owner-only settings explain who can change them, and an open preset editor becomes read-only when the member loses access. ([#6101](https://github.com/BotHarness/DeepSeekBot/issues/6101), [#6104](https://github.com/BotHarness/BotHarness/pull/6104))
+- On Android, going back from a chat no longer blanks the messages for a moment before the transition to Chats. Messages and cards stay on screen until the transition moves them away ([#6115](https://github.com/BotHarness/DeepSeekBot/issues/6115)).
+- On the phone, chats, Sessions and the Chats list now show the standard loading indicator instead of placeholder rows while history loads, and a new Session opens with your first message already showing ([#6133](https://github.com/BotHarness/DeepSeekBot/issues/6133), [#6134](https://github.com/BotHarness/DeepSeekBot/issues/6134)). ([#6135](https://github.com/BotHarness/BotHarness/pull/6135))
+- On Android, the environment sheet's list appears without a stutter after the sheet opens: each row is now drawn as one native Material view instead of a stack of small views ([#6145](https://github.com/BotHarness/DeepSeekBot/issues/6145)). ([#6175](https://github.com/BotHarness/BotHarness/pull/6175))
+- On Android, tapping the environment name at the top left of Chats opens the environment sheet at once: the sheet shows its title and the standard loading indicator right away and its rows fill in, instead of a pause before the sheet appears, without dropping frames while the list fills in ([#6145](https://github.com/BotHarness/DeepSeekBot/issues/6145)). ([#6160](https://github.com/BotHarness/BotHarness/pull/6160))
+- Android bottom sheets, including the environment sheet and the model picker, no longer show a close × button; swipe down, tap outside or use Back to close them; tapping the drag handle does not close a sheet. TalkBack offers Close on the drag handle. iOS keeps its close button ([#6146](https://github.com/BotHarness/DeepSeekBot/issues/6146)). ([#6160](https://github.com/BotHarness/BotHarness/pull/6160))
+- On Android, swiping a group Channel message to reply now moves the sender's avatar with the message instead of leaving it behind ([#6149](https://github.com/BotHarness/DeepSeekBot/issues/6149)). ([#6155](https://github.com/BotHarness/BotHarness/pull/6155))
+- Phone drafts keep their reply, mentions, skills, and attachments when you leave or restart. If the original message is gone, the reply and its automatic mention are cleared. Draft text also survives switching sessions ([#6153](https://github.com/BotHarness/DeepSeekBot/issues/6153), [#6157](https://github.com/BotHarness/BotHarness/pull/6157)).
+- In Create Bot, the environment choice now lists environments in the same order as the environment switcher: online environments first, then offline ones under their own heading ([#6162](https://github.com/BotHarness/DeepSeekBot/issues/6162)). ([#6164](https://github.com/BotHarness/BotHarness/pull/6164))
+- On mobile, Activity and the Session header now name a DeepSeek Session by its git repository too, with the worktree beside it in the header, and Activity shows the project's icon or look ([#5728](https://github.com/BotHarness/DeepSeekBot/issues/5728)). Plain folders keep their folder name. After updating, the app reads the Session list again once, so Sessions listed before the update also show their repository name.
+- On Android, messages, the message field and main list text are larger (16sp), with notes and labels at 14sp ([#5851](https://github.com/BotHarness/DeepSeekBot/issues/5851)).
+- On Android, call controls are Material buttons, and Hang up is larger ([#5864](https://github.com/BotHarness/DeepSeekBot/issues/5864)).
+- On Android, leaving a chat with approval or question cards, or submitting a question card, no longer writes "view already removed from parent" errors to the system log. Native card content is now taken down with the card instead of being left attached ([#6053](https://github.com/BotHarness/DeepSeekBot/issues/6053)).
+- On Android, the sender line of an email card and the host and path of a website card wrap inside the card instead of being cut off at its right edge, at any text size, in chat, Activity and the approval screen ([#6067](https://github.com/BotHarness/DeepSeekBot/issues/6067)).
+- On Android, chat bubbles use Material tones: yours in a soft tint of the conversation colour and Bots' in a neutral tone ([#5844](https://github.com/BotHarness/DeepSeekBot/issues/5844)).
+- Fixed the Chats list fade darkening the first row and the reconnecting notice at the top of the list on Android, and the dark band between the composer and the tab bar in Android conversations ([#6129](https://github.com/BotHarness/DeepSeekBot/issues/6129), [#6130](https://github.com/BotHarness/DeepSeekBot/issues/6130)). ([#6131](https://github.com/BotHarness/BotHarness/pull/6131))
+- On Android, the chat and Session header uses Material tones: a tinted band with rounded message area, tonal buttons and the conversation's colour on its name ([#5843](https://github.com/BotHarness/DeepSeekBot/issues/5843)).
+- Android conversations open and close the keyboard more smoothly: the Composer and its fades now move without waiting on screen updates, and focusing the Composer no longer redraws the whole conversation mid-animation ([#6144](https://github.com/BotHarness/DeepSeekBot/issues/6144)). ([#6169](https://github.com/BotHarness/BotHarness/pull/6169))
+- Fixed Android conversations jumping when the keyboard finishes opening and the newest messages sliding behind the composer for a moment when it closes; the list and the composer now move together ([#6137](https://github.com/BotHarness/DeepSeekBot/issues/6137)). ([#6138](https://github.com/BotHarness/BotHarness/pull/6138))
+- On Android, controls in chats and Sessions show a ripple when pressed ([#5858](https://github.com/BotHarness/DeepSeekBot/issues/5858)).
+- On Android, Settings offers five colour styles and twelve theme colours ([#5884](https://github.com/BotHarness/BotHarness/issues/5884)).
+- On Android, the message field is a tonal Material field without an outline, with native attach, voice and Send buttons ([#5846](https://github.com/BotHarness/DeepSeekBot/issues/5846)).
+- Alerts from the connected Android app for a Gmail, Google Calendar or Composio write no longer offer **Allow once** or **Reject**; tapping one opens the request, and the alert names only the app. A push from a Host that has not been updated can still show the buttons, but **Allow once** no longer approves such a write ([#5829](https://github.com/BotHarness/DeepSeekBot/issues/5829)).
+- On Android, a dialog button with nothing to do closes the dialog at once, and dialog titles and text use Material sizes ([#5856](https://github.com/BotHarness/DeepSeekBot/issues/5856)).
+- Press and hold a failed message on Android to retry or delete it ([#4929](https://github.com/BotHarness/DeepSeekBot/issues/4929)).
+- On Android, jump to latest, message selection and the message menu use flat Material tones ([#5847](https://github.com/BotHarness/DeepSeekBot/issues/5847)).
+- On Android, the buttons in the chat header and the message field change shape while pressed ([#5861](https://github.com/BotHarness/DeepSeekBot/issues/5861)).
+- On Android, every wait that cannot be measured, including Host reconnection, shows the Material 3 Expressive loading indicator ([#5839](https://github.com/BotHarness/BotHarness/issues/5839)).
+- On Android, the Activity filter is a menu with checkboxes that stays open, and a chat moves to a section from a submenu ([#5853](https://github.com/BotHarness/DeepSeekBot/issues/5853)).
+- On Android, menus use the native segmented Material menu, and the chosen item is marked by colour and a check ([#5852](https://github.com/BotHarness/DeepSeekBot/issues/5852)).
+- On Android, the message menu is a native menu that ends with the reactions, all visible without scrolling ([#5854](https://github.com/BotHarness/DeepSeekBot/issues/5854)).
+- On Android, the model picker sheet is now a native Material sheet: its rows keep full-width text from the first frame instead of one character per line, it opens without the long pauses, the provider filter circles no longer draw over the screen above the sheet while the list scrolls, and it shows the standard loading indicator instead of placeholder rows while the model list loads. iOS shows the same loading indicator ([#6127](https://github.com/BotHarness/BotHarness/issues/6127), [#6141](https://github.com/BotHarness/BotHarness/issues/6141)). ([#6142](https://github.com/BotHarness/BotHarness/pull/6142))
+- On Android, the model picker sheet's loading indicator no longer lingers over the first model row after the rows appear ([#6127](https://github.com/BotHarness/BotHarness/issues/6127)). ([#6165](https://github.com/BotHarness/BotHarness/pull/6165))
+- On Android, the model picker sheet shows its loading indicator until the model rows are drawn instead of an empty body, the refresh button reloads the model list and shows progress, and tapping the middle of a provider filter circle selects it ([#6127](https://github.com/BotHarness/BotHarness/issues/6127)). ([#6150](https://github.com/BotHarness/BotHarness/pull/6150))
+- On Android, the second button in computer verification is tonal and the chosen computer has no ring ([#5942](https://github.com/BotHarness/DeepSeekBot/issues/5942)).
+- On Android, controls on every screen show a ripple when pressed ([#5859](https://github.com/BotHarness/DeepSeekBot/issues/5859)).
+- On Android, Chats search opens from its button and closes back into it, without a header jump ([#5860](https://github.com/BotHarness/DeepSeekBot/issues/5860)).
+- The Android section sheet shows its title again ([#5944](https://github.com/BotHarness/DeepSeekBot/issues/5944)).
+- On Android, the actions for selected messages are in one floating toolbar ([#5863](https://github.com/BotHarness/DeepSeekBot/issues/5863)).
+- Android Settings rows put a long value under the title instead of squeezing the title into one letter per line ([#5881](https://github.com/BotHarness/BotHarness/issues/5881)).
+- On Android, sheets lead with their title and keep the actions at the end, and their rows sit on a visible tone ([#5857](https://github.com/BotHarness/DeepSeekBot/issues/5857)).
+- On Android, dragging down on a scrolled list inside a sheet (for example the Create Bot avatar list after scrolling to the end) now scrolls the list back up first; the sheet only moves once the list reaches its top ([#6148](https://github.com/BotHarness/DeepSeekBot/issues/6148)). ([#6163](https://github.com/BotHarness/BotHarness/pull/6163))
+- On Android, undo and short confirmations use the Material snackbar, and copying no longer shows a second notice on Android 13 and later ([#5855](https://github.com/BotHarness/DeepSeekBot/issues/5855)).
+- On Android, mention and skill suggestions are native menus, and voice messages show a wavy progress bar ([#5865](https://github.com/BotHarness/DeepSeekBot/issues/5865)).
+- On Android, the tab bar is a smaller floating bar with the list visible behind it, and tapping a tab no longer flashes its name ([#5842](https://github.com/BotHarness/DeepSeekBot/issues/5842)).
+- On Android, cards, chips, suggestions and notices are separated by tone instead of thin outlines, and a connection notice keeps its text inside its shape at the largest text ([#5841](https://github.com/BotHarness/DeepSeekBot/issues/5841)).
+- On Android, one vibrant colour scheme from the brand colour, accent or Host colour now tints every surface and control ([#5840](https://github.com/BotHarness/BotHarness/issues/5840)).
+- Approval cards on the phone show each app action once, before Details, and Details keep only the actions the card folds. Details name the tool for people and show the working folder without your home path ([#6045](https://github.com/BotHarness/DeepSeekBot/issues/6045)).
+- Activity rows and their spoken labels use the card's words, such as "Asks to use an app" or "Open a site", instead of tool names ([#6045](https://github.com/BotHarness/DeepSeekBot/issues/6045)).
+- Email cards without attachments no longer end with an empty section, app action values use the normal text face, and the Details link lines up with the card text on Android ([#6045](https://github.com/BotHarness/DeepSeekBot/issues/6045)).
+- In Chinese, event durations and common Docs and Sheets action names are translated, and chat messages no longer show raw `*bold*` markers ([#6045](https://github.com/BotHarness/DeepSeekBot/issues/6045)).
+- The Host Owner can grant `approvals.reviewer` through a custom role. Authorized Humans can set the Host reviewer model and override it on Bots they manage. Bot settings follow the Host by default and reset to it on transfer. Desktop and web settings show the Host reviewer to the Owner and grant holders, and a Reviewer model choice on Bots they manage; phones show the Bot choice. This extends the Host reviewer setting from [#5812](https://github.com/BotHarness/DeepSeekBot/pull/5812).
+- Swipe left on a message row to reply on iPhone and Android, or swipe from empty chat space to open the profile. On iPhone, you can also long-press a message and choose Reply ([#6113](https://github.com/BotHarness/DeepSeekBot/issues/6113), [#6114](https://github.com/BotHarness/BotHarness/pull/6114)).
+- System icons line up across rows in Customize computer, and the selected ring fits inside its cell ([#4475](https://github.com/BotHarness/DeepSeekBot/issues/4475)).
+- Approval cards for Gmail, Google Calendar and Composio writes now show the action, account, recipients, subject, time and the opening of the message, and list every action in a Composio batch. Channel previews read as a sentence, and notifications and external chats name only the app ([#5811](https://github.com/BotHarness/DeepSeekBot/issues/5811)).
+- A Google account waiting for sign-in keeps the same **Open sign-in** button after a reload ([#5811](https://github.com/BotHarness/DeepSeekBot/issues/5811)).
+- The approval card for an email now reads like the email: subject, sender, To, Cc, Bcc, the whole message and attachments, with the real target of every link. A long message starts collapsed and expands in place. HTML messages show as text, and the card counts what it leaves out ([#5888](https://github.com/BotHarness/DeepSeekBot/issues/5888)).
+- In Team mode, `group-create` can add eligible Host members and Bots together when creating a group. ([#5033](https://github.com/BotHarness/DeepSeekBot/issues/5033))
+- Your nickname in a group is now shown as your name on all your messages in that group, including older ones and quoted replies, on the computer and the phone. Clear the nickname and they show your chat name again. On the phone, the group's member list now shows the people in the group with their nickname and photo, above the Bots, and the member count includes them. Messages from people in a group show their photo too ([#4446](https://github.com/BotHarness/DeepSeekBot/issues/4446)).
+- New Group on desktop, iOS and Android lists Bots and People in two sections, so people join the group when it is created. ([#5033](https://github.com/BotHarness/DeepSeekBot/issues/5033))
+- Fixed short conversations and Sessions on iPhone staying high after the keyboard closed and then snapping down, and resting a little differently on first open than after the keyboard ([#6176](https://github.com/BotHarness/DeepSeekBot/issues/6176)). ([#6177](https://github.com/BotHarness/BotHarness/pull/6177))
+- On Hosts where members are isolated, members' Bots can no longer run on subscription accounts unless the Owner allows it in **Team workbench → Internal member settings**. After updating, a member's Bot already using one stops replying and shows why; choose an API model or ask the Owner. In a mixed Routing Group only the subscription members are skipped. Bots on subscription accounts aren't isolated, and role grants, model pickers and isolation status now say so ([#4183](https://github.com/BotHarness/DeepSeekBot/issues/4183)).
+- On mobile, open a message's actions to see its time and, for older messages, its date. Delivery and reading indicators stay visible in the conversation ([#4680](https://github.com/BotHarness/DeepSeekBot/issues/4680)).
+- Mobile Question cards use grouped rows with letter badges. An unselected badge has a dashed outline, and a selected badge fills with the accent colour. Single-choice answers send on tap. Action cards use solid, borderless capsule buttons ([#4679](https://github.com/BotHarness/DeepSeekBot/issues/4679)).
+- On Android, the profile Back button is now a plain Material 3 icon button, and the default profile banner fills its whole region instead of leaving bands ([#6147](https://github.com/BotHarness/BotHarness/issues/6147)). ([#6152](https://github.com/BotHarness/BotHarness/pull/6152))
+- The phone's Settings has **Prompt presets**: see the connected Host's presets, how many parts each changes and whether a built-in default moved underneath it, and choose the global preset. Desktop and phone now read the Host's Prompt Preset methods through one shared reader, so a malformed answer is dropped or refused the same way on both ([#4423](https://github.com/BotHarness/DeepSeekBot/pull/4423)).
+- On Android and iPhone, long text beside an icon or a mark in sheets, question cards and other cards wraps inside its row instead of staying on one line cut off at the edge ([#6107](https://github.com/BotHarness/DeepSeekBot/issues/6107)).
+- Open Bot Sessions from a Bot profile or a linked chat message. See the Session title and the original messages, send a follow-up, and choose the model for the next turn on iOS and Android ([#4559](https://github.com/BotHarness/DeepSeekBot/issues/4559)).
+- Conversations and Sessions on the phone now share one keyboard layout for their history and composer, so both move the same way when the keyboard opens or closes ([#6170](https://github.com/BotHarness/DeepSeekBot/issues/6170)). ([#6172](https://github.com/BotHarness/BotHarness/pull/6172))
+- A new code Session now shows the model it will start with on the composer model button before the first message, and the model picker sheet opens at once on tap instead of after a pause ([#6126](https://github.com/BotHarness/BotHarness/issues/6126), [#6127](https://github.com/BotHarness/BotHarness/issues/6127)). ([#6128](https://github.com/BotHarness/BotHarness/pull/6128))
+- The Host Owner can hide folders from isolated Linux member Shells in Team workbench › Internal members › Internal member settings, or with `deepseekbot private-folders`, `private-folder-add` and `private-folder-remove`. An Owner-issued Workspace Grant can override that protection for the Sessions it authorizes. The Host reports when Shell filesystem isolation is unavailable. ([#5786](https://github.com/BotHarness/DeepSeekBot/issues/5786))
+- On the phone, the Always allow scope menu no longer shows every option as checked, the Auto approval note sits inside its menu, and in-app alerts no longer show a "#" for a DM, appear for the chat you are viewing, come back after a relaunch or cover the back button. Long web addresses and sender lines now wrap readably, and Android card buttons keep their pill shape at the largest text size ([#6042](https://github.com/BotHarness/DeepSeekBot/issues/6042)).
+- On Android, tapping "Other answer" on a question card opens the editor with the keyboard up, in chat, Activity and the approval screen alike ([#6102](https://github.com/BotHarness/DeepSeekBot/issues/6102)).
+- Activity rows, conversation previews and alerts for a chat platform request say "Asks to connect a chat platform" instead of the tool name ([#6102](https://github.com/BotHarness/DeepSeekBot/issues/6102)).
+- A chat platform card ends as "Connected" or "Not connected" instead of "Allowed once" or "Denied" ([#6102](https://github.com/BotHarness/DeepSeekBot/issues/6102)).
+- A chat platform card whose request the Host no longer holds, for example after a Host restart, ends as expired when you tap it, instead of showing an account error with its buttons still active ([#6102](https://github.com/BotHarness/DeepSeekBot/issues/6102)).
+- Google Calendar, Docs, Sheets and Drive, Asana and Discord logos on the phone's request cards now show their gradients and shapes instead of flat colours ([#6038](https://github.com/BotHarness/DeepSeekBot/issues/6038)).
+- Open the Chats creation card from the floating + button to start a Group or Bot. Host Owners can open the New Session screen from Sessions. The Sessions list starts at the same position in English and Chinese ([#4974](https://github.com/BotHarness/DeepSeekBot/issues/4974)).
+- On the phone, Create Bot and Import now keep the last step on screen with a loading indicator inside the button, then open the new Bot's DM directly in place of the form. There is no extra result page, and Back no longer returns to the form. If creating fails before anything is sent, the form stays editable with the error and the button ready to try again ([#6156](https://github.com/BotHarness/DeepSeekBot/issues/6156)). ([#6159](https://github.com/BotHarness/BotHarness/pull/6159))
+- On Android, the full-screen draft editor now raises the keyboard reliably on the first tap, from "Other answer" on a question card and from the composer's expand button. It keeps asking for the keyboard for up to half a second until it starts to rise ([#6102](https://github.com/BotHarness/DeepSeekBot/issues/6102)).
+- On the phone, a Host or phone fingerprint shows as four rows of four groups. Tap it to copy; it says "Fingerprint copied" on iOS and Android. After a member signs in to a Team Host, the phone opens that Host's chats instead of the workspace list ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)).
+- Turn on the Sessions tab in phone settings to open Bot and native Host Sessions in one list. Host Owners can continue native Sessions from the phone or CLI ([#4932](https://github.com/BotHarness/DeepSeekBot/issues/4932)).
+- On the phone, IM apps and External contacts show each app's icon (Lark, Slack, Discord, WeChat, QQ) in a column on the left, so you can see at a glance which app a Bot or a person uses ([#5455](https://github.com/BotHarness/DeepSeekBot/issues/5455)).
+- On the phone, Settings now has IM apps: see each IM app on this computer and bind it to a Bot, move it to another Bot or unbind it. A Bot's profile adds External contacts, where you approve people who messaged the Bot and choose their Role, change a Role later, reject a request or remove a pairing ([#5454](https://github.com/BotHarness/DeepSeekBot/pull/5454)).
+- The phone can now finish a chat-platform card such as "Connect QA Cards to Discord". It offers **Connect** and **Not now**, a native account picker (use, move, reconnect), a guide when the Host has no account yet, and a message when the Host refuses ([#6065](https://github.com/BotHarness/BotHarness/issues/6065)).
+- A phone signed in to a Team Host as a member can now pair with that Host as its owner from a device pairing link or code. It used to fail with "Cannot reach your computer" because the member sign-in was used to refresh routes ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)).
+- A phone waiting for approval on your computer no longer gets stuck. If its connection drops or goes quiet while it waits (for example when you switch away to approve), it reconnects with the same key and finishes pairing once you approve. Retrying the same pairing link after an error also works now instead of failing with "invalid offer". When pairing succeeds, the page shows "Paired" with a Done button instead of the approval spinner ([#4525](https://github.com/BotHarness/DeepSeekBot/pull/4525)).
+- On iPhone, the chat profile setup prompt now waits until the Team sign-in sheet, including switching to another Host Member, has closed, instead of opening while that sheet is still closing ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)).
+- On iPhone, the tab bar no longer comes back on a Bot's Profile after you open and close a page such as Approval history, Always-allow rules, Folder grants or Computer and browser use. It stays hidden on the Profile and shows again once when you leave the Profile ([#6166](https://github.com/BotHarness/DeepSeekBot/issues/6166)). ([#6168](https://github.com/BotHarness/BotHarness/pull/6168))
+- Pulling down in an empty chat no longer opens the keyboard. Only pulling up past the newest message focuses the message field, on Android as well as iOS, and Session pages now support it too ([#6171](https://github.com/BotHarness/DeepSeekBot/issues/6171)). ([#6173](https://github.com/BotHarness/BotHarness/pull/6173))
+- On the phone, a request's own page now shows the same card as chat and Activity: connecting an app shows its logo, account and access with Turn on for this Bot / Just this once / No instead of raw tool fields, and emails keep their attachment chip. Question options show a radio for one choice and a checkbox for several, the question is read as a heading, and its badge asks for an answer ([#6043](https://github.com/BotHarness/DeepSeekBot/issues/6043)).
+- After a refused reply, the phone checks whether the Host saved the message before showing it as not sent ([#5959](https://github.com/BotHarness/DeepSeekBot/pull/5959)).
+- On the phone, linked Sessions appear inside the Bot message. The Session transcript scrolls behind the header and composer like the Bot Conversation screen. The Session menu offers Stop, Model choice, and Archive or Unarchive for eligible Assignments ([#4931](https://github.com/BotHarness/DeepSeekBot/issues/4931)).
+- Search phone Sessions by title or Human message, filter by source, and choose a sort order saved on this device. The same options are available in `deepseekbot session-list` ([#4933](https://github.com/BotHarness/DeepSeekBot/issues/4933)).
+- Fixed an error in iPhone development builds when switching to another Team member. ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201))
+- On iPhone, a short chat, such as a Bot DM with only a few Bot messages, no longer stays on the loading skeleton with "Retry" when the list is already at its newest message ([#6117](https://github.com/BotHarness/DeepSeekBot/issues/6117)).
+- On the phone, the Usage card in Settings and the Usage screen now read again by themselves once the Host connects, instead of keeping an offline error until "Try again" ([#6055](https://github.com/BotHarness/DeepSeekBot/issues/6055)).
+- Prompt presets: the phone shows **Global** at the end of the global preset's row instead of inside its gray detail line, and a preset with no changes says **No edits** on both phone and desktop. The desktop Prompts settings page reads the presets again when you return to the window, so a global preset chosen on the phone shows up without reopening Settings ([#4508](https://github.com/BotHarness/DeepSeekBot/pull/4508)).
+- Prompt presets now reread the Host when the phone app returns to the foreground; on both desktop and phone an older read that finishes late no longer overwrites a newer one, a failed refresh keeps the cached presets on screen with a Retry button, and resetting a part to built-in still removes the override when the built-in text changes while the editor is open ([#4508](https://github.com/BotHarness/DeepSeekBot/pull/4508)).
+- DM headers keep showing reconnecting while the Host reconnects, and Chats keeps its order and sections ([#5667](https://github.com/BotHarness/BotHarness/issues/5667)).
+- Create from Sessions now plans one Bot per project and creates them all in one step, the same way onboarding does ([#5697](https://github.com/BotHarness/DeepSeekBot/issues/5697)). Every worktree and sub-folder of a git repository counts as one project named after the repository, its Bot gets access only to the main checkout, and folders show the project's own icon or look. On mobile, the Session list shows the repository name, with the worktree beside it.
+- On Android, in a Session with the drawer navigation style, a wide code block or table scrolls sideways again when you drag it slowly with a finger. The closed Session drawer no longer takes a leftward drag, and a rightward drag on a block that is scrolled returns it to the start before the drawer opens ([#6140](https://github.com/BotHarness/DeepSeekBot/issues/6140)). ([#6143](https://github.com/BotHarness/BotHarness/pull/6143))
+- Phone Session drawer: tapping a Session closes the drawer at once and swaps the Session in place without a slide (instantly on Android, with a short cross-fade on iPhone) and with no stray header in between, the pull-to-refresh spinner sits under the drawer header, and the drawer now covers the tab bar instead of sliding under it ([#6132](https://github.com/BotHarness/BotHarness/issues/6132)). ([#6136](https://github.com/BotHarness/BotHarness/pull/6136))
+- When a Host's local network connection stops responding, Tobs checks the saved routes sooner and shows when chats are reconnecting ([#5667](https://github.com/BotHarness/BotHarness/issues/5667)).
+- When reading storage usage fails, Storage settings on desktop and phone now show the error instead of the previous total, including after a cleanup ([#4522](https://github.com/BotHarness/DeepSeekBot/issues/4522)).
+- On the desktop and Web Client, a remote Team Host you signed in to now shows "Signed in as …", or "Sign in again" / "Account deactivated" when the Host refuses you. Its ⋯ menu adds "Sign in again…", "Switch account…" and "Sign out". The switch prompt names the account being signed out, and the sign-in password field says "Password" with a first-time hint ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)).
+- When a Team member's password is reset, they are signed out, or their account is deactivated, the phone no longer shows the Host as offline and retries forever. It now says "Sign in again" or "Account deactivated", and "Sign in again" opens the sign-in for the same account with no new invitation. The password field now says "Password", with a hint for the one-time password on first sign-in ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)).
+- Team owners now get an invitation QR code, "Copy invitation text" and "Copy invitation link" right after adding a member or resetting a password, and "Invite to sign in…" in a member's details sends a fresh invitation without changing the password. The text holds the phone link, the computer address, username, one-time password and Host fingerprint. Without an HTTPS address for members, the dialog says so instead of showing a link that cannot connect ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)).
+- A Team member's settings for a remote Host now show only their own sections (appearance, notifications, connection), not the owner's Host-wide pages that refused them with raw errors ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)).
+- Team members can view and remove the Skills of their own Bots ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)).
+- On the phone, a Team member who may not create Bots no longer sees "Create Bot", "Import" or "Marketplace" in the create menu ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)).
+- On the phone, a Team Host's menu in the drawer now has "Switch account", which signs in with another username and password, and "Sign out" instead of "Unpair", which says how to come back ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)).
+- On the phone, a Team member who can create nothing no longer sees a "+" button that opens no menu, and "Sign out" on a Team Host now says a new invitation from the Host owner is needed to come back ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)).
+- On the phone, "Join as a member" now also signs in with a Host address and username, after comparing the Host fingerprint, so an existing member does not need a new invitation. "Sign out" on a Team Host says to come back this way ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)).
+
+#### Host and AX release notes
+
+- Type-aware lint runs on edits in Claude Code, on staged changes before a commit, and in CI to catch promises left unhandled and other new violations. The list of existing violations can only shrink ([#4296](https://github.com/BotHarness/BotHarness/issues/4296), [#4299](https://github.com/BotHarness/BotHarness/pull/4299)).
+- Local `pnpm lint` and CI catch missing CLI commands for Host APIs and Bot tools, unnamed or out-of-order database migrations, missing declarations for tool side effects, duplicate desktop and phone Host readers, and new fast polling loops ([#4402](https://github.com/BotHarness/BotHarness/pull/4402), [#4624](https://github.com/BotHarness/BotHarness/pull/4624), [#4639](https://github.com/BotHarness/BotHarness/pull/4639)).
+- Host change notifications replace frequent polling for paired devices and computer relationships, Web Computer and Browser status, reachable message requests, onboarding, account sign-in, approval and question cards, device requests, account environments, and direct-message context. An open private-input form on the phone also follows Host changes, with a safety refresh if a notification is missed ([#4541](https://github.com/BotHarness/BotHarness/issues/4541), [#4542](https://github.com/BotHarness/BotHarness/issues/4542), [#4543](https://github.com/BotHarness/BotHarness/issues/4543), [#4609](https://github.com/BotHarness/BotHarness/issues/4609)).
+- Pull request CI selects tests from the changed files and their dependencies. UI checks require design review and light and dark before-and-after evidence. The gallery runs on affected UI changes and full CI runs to catch layout, keyboard access, accessibility, zoom, and pixel differences ([#4547](https://github.com/BotHarness/BotHarness/pull/4547), [#4557](https://github.com/BotHarness/BotHarness/pull/4557), [#4569](https://github.com/BotHarness/BotHarness/pull/4569)).
+- Feature maps and the verification inventory show which Host journeys to run and what results to record. Lint checks their links. CI runs TLA+ models to catch duplicate outgoing sends, repeated or missed work after an Inbox retry, and live delivery of uncommitted, duplicate, or skipped messages ([#1967](https://github.com/BotHarness/BotHarness/issues/1967), [#1971](https://github.com/BotHarness/BotHarness/issues/1971), [#4590](https://github.com/BotHarness/BotHarness/pull/4590), [#4599](https://github.com/BotHarness/BotHarness/pull/4599), [#4601](https://github.com/BotHarness/BotHarness/pull/4601)).
+- Local lint and CI catch unsupported iOS surface choices, such as a transparent tab bar on an older iOS version ([#5992](https://github.com/BotHarness/BotHarness/pull/5992)).
 
 ### Added
 
-- Manage linked computers from the phone's Connect account screen, even before pairing a Host. Confirm unlinking an online or offline computer to free a slot; session-bound computers must sign in again, while older links explicitly warn that automatic reconnection may occur. Local Bots, chats, files and phone pairings remain ([#4039](https://github.com/BotHarness/DeepSeekBot/issues/4039)).
+- Update logs and bug reports now connect an update attempt to the next observed startup. ([#4057](https://github.com/BotHarness/DeepSeekBot/issues/4057))
 
-- Diagnostic logs and bug reports now link a release update attempt to the next observed Host startup, including interrupted and failed restart evidence without storing installer output ([#4057](https://github.com/BotHarness/DeepSeekBot/issues/4057)).
+- Set QQ defaults so new groups can collect all messages. Existing custom choices and defaults from the QQ hotfix are preserved. ([#3419](https://github.com/BotHarness/DeepSeekBot/issues/3419))
 
-- Added an Android Select and copy page for native text selection of original Markdown and GenUI HTML, with a Copy all action ([#4044](https://github.com/BotHarness/DeepSeekBot/issues/4044)).
+- Start phone pairing beside the mobile download links, using a standalone Connections dialog shared with Bot settings and reusing an available route ([#4071](https://github.com/BotHarness/DeepSeekBot/issues/4071)).
+
+- Connect a phone from an optional getting-started step. Every phone entry includes App installation guidance before connecting. Skip without publishing a connection, return from the shared Connections dialog, and continue after the paired phone loads the Host Feed ([#4073](https://github.com/BotHarness/DeepSeekBot/issues/4073)).
+
+- Inspect paired computers and their actual route status in Connections, with account groups matched by verified Host identity. Remove only a browser connection, revoke a target device, or stop a selected route with separate confirmations; the same actions are available through the selected-Client CLI ([#4076](https://github.com/BotHarness/DeepSeekBot/issues/4076)).
+
+- Use an existing computer relationship from another Web Client with a named, independently revocable grant. Enrollment checks the selected Host identity and keeps cancelled or disconnected relationships from issuing late access ([#4111](https://github.com/BotHarness/DeepSeekBot/issues/4111)).
+
+- Keep approvals and question answers in remote chats bound to their owning conversation instead of the local Host's selected Channel ([#4115](https://github.com/BotHarness/DeepSeekBot/issues/4115)).
+
+- Keep account refresh cancellable, retain retry cooldowns at capacity, apply saved route changes to open Clients, preserve private enrollment files after write failures, and finish device resource cleanup after cancellation ([#4115](https://github.com/BotHarness/DeepSeekBot/issues/4115)).
+
+- Reannounce a verified official address after it changes or the account worker restarts, preserving the relationship, pinned identity, independent routes and Client grants. Rejected account offers now record a bounded validation category without response bodies or identity values ([#4115](https://github.com/BotHarness/DeepSeekBot/issues/4115)).
+
+- Discover same-account computers in Environments through verified reciprocal relationships and independently saved Client grants. Complete bilateral account proof can also qualify an existing manually approved active relationship while preserving its ID, approval, grants and routes. Automatic connections preserve the current view, respect explicit disconnect, and retain exact-key enrollment cleanup across cancellation or restart; unqualified manual relationships and native mobile keep explicit enrollment ([#4115](https://github.com/BotHarness/DeepSeekBot/issues/4115)).
+
+- Create Bots, Channels and Human DMs on an explicitly named environment, retaining the last creation target in All without falling back when it is offline. Human DM contacts and conversations stay on that Host; manage remote Sections only in that Host's view ([#4116](https://github.com/BotHarness/DeepSeekBot/issues/4116)).
+
+- Open an Environment’s More → Settings and choose one named Environment independently of Chats and Activity, edit its models and presets through its own Host, and resolve unsaved edits before switching. App preferences and environment appearance stay local to this app ([#4117](https://github.com/BotHarness/DeepSeekBot/issues/4117)).
+
+- Bind private-route stop confirmations to the inspected configuration so a concurrent replacement is preserved; require the same revision in CLI execution and unknown-result readback ([#4120](https://github.com/BotHarness/DeepSeekBot/issues/4120)).
+
+- Preserve connection-change protection when storage fails or browser authorization changes, reject unrecognized write acknowledgements, and keep trusted route addresses intact during handover. Clarify reauthorization after revocation and reading back old-grant results. While new-format records remain, reload older pages before managing connections ([#4120](https://github.com/BotHarness/DeepSeekBot/issues/4120)).
+
+- Manage the selected remote environment’s devices, individual routes and account sign-out from its settings, with explicit disconnection or verified route handover and persistent protection against repeating an uncertain write. Replacing the browser grant discards earlier connection confirmations. CLI private stops require `--connection-route-id`; self-disconnecting writes require `--handover` or `--confirm-disconnect` ([#4120](https://github.com/BotHarness/DeepSeekBot/issues/4120)).
+
+- Added Team mode: the Host owner sets a password, adds members with a one-time password, and members sign in from another computer over HTTPS. Members see only Tobs, must choose a new password first, and can browse and join public channels; each person's messages show their own name ([#4140](https://github.com/BotHarness/DeepSeekBot/issues/4140)).
+
+- Team mode members can create their own private Bots, get their own Tob, and see only their own Activity and notifications; other members cannot find, open, message or mention them ([#4141](https://github.com/BotHarness/DeepSeekBot/issues/4141)).
+
+- Team mode now has roles: the Owner and Admins assign Admin, Member or custom roles built from a fixed list of permissions, see and sign out each member's devices, and the Owner can hand ownership to another member ([#4142](https://github.com/BotHarness/DeepSeekBot/issues/4142)).
+
+- Team mode Channels can be open to everyone, to chosen roles, or invite-only; Channel owners pick admins and decide who can add people, send messages, mention @all, add Bots and edit details, and members can message each other directly ([#4143](https://github.com/BotHarness/DeepSeekBot/issues/4143)).
+
+- In Team mode, a Bot's approval requests and questions stay in the conversation, but only people allowed to approve see their content and decide; others see a placeholder, and decided cards show who decided. Shell-like commands of a member's Bot can only be approved by Owner and Admins, sign-in and Team settings show a trial notice about isolation, and other people's messages show their avatars ([#4144](https://github.com/BotHarness/DeepSeekBot/issues/4144)).
+
+- Team mode gives each member their own folder and lets admins create shared folders for everyone, chosen roles or chosen people; Bots can only be given files in folders their audience may use, never another member's folder, Bot memory or the Host's data folder ([#4145](https://github.com/BotHarness/DeepSeekBot/issues/4145)).
+
+- Team mode now covers the rest of a member's lifecycle: reset a member's password (signing them out everywhere), sign out your other devices when you change your own, turn Team mode off without losing anyone's data, and offboard a member by deactivating them, transferring what they own and then deleting them permanently ([#4147](https://github.com/BotHarness/DeepSeekBot/issues/4147)).
+
+- Team mode shows token usage per member, broken down by Bot, to the Owner and anyone allowed to view usage, and roles can limit which models their members' Bots use; a Bot on a model its owner's role can't use stops with a clear message until another model is chosen ([#4148](https://github.com/BotHarness/DeepSeekBot/issues/4148)).
+
+- Team mode lets the Owner, and roles given permission to view private content, open a member's private Bots, Channels and DMs. Every view, with an optional reason, goes into an access log that admins can check for changes. Pausing, deleting or transferring a member's Bot is logged too, and members are told this can happen ([#4149](https://github.com/BotHarness/DeepSeekBot/issues/4149)).
+
+- Tobs Connect now checks this computer's public connection after sign-in and connector recovery. Connections shows the last check, actionable failure details and a retry button, with safe copyable diagnostics and the matching `connect-check` command ([#4170](https://github.com/BotHarness/DeepSeekBot/issues/4170)).
+
+- On Linux Hosts, Team mode now confines member Bots' commands. A member Bot's Shell sees only its own Memory and the folders its Session may use, cannot reach the Host's local services or private network addresses, and runs without secret environment variables. When bubblewrap, slirp4netns and nftables all work, the trial notice changes to "members are isolated"; otherwise the trial notice stays and `deepseekbot team-mode status` lists what is missing ([#4183](https://github.com/BotHarness/DeepSeekBot/issues/4183)).
+
+- Team mode has a re-runnable security suite, `node scripts/e2e-team-security.mjs`. It drives real model turns on an isolated Host that try to leak Role Policy-restricted figures, reach other members' folders, the Host data directory and the Host API through file tools, Shell and grants, and cross private Bots, Channels, DMs, offboarding and model allowlists. Pull requests that change Team mode permissions attach its report ([#4197](https://github.com/BotHarness/DeepSeekBot/issues/4197)).
+
+- Bot settings show which computer the Bot runs on, and the approval, prompt, voice, App connection and Loadout pages show the Host default with a link to change it on that same Host. Host settings pages list your Bots that use their own setting; `deepseekbot bot-overrides` returns the same list ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- `deepseekbot host-preferences` and `host-preferences-set` let the Host Owner read and change auto-accept Group invitations, the Bot-to-Bot hop limit, the Assignment limit, developer mode and Session visibility in one write ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- Settings for a remote Host now has model providers, Bot runtime, the Team summary, and your name and avatar on that Host. Its model presets use the same page as this Host, with Routing Groups. Keys and sign-in appear only when the connection may carry secrets ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- Select a Client from the CLI to reset its layout, change Companion speech sound and retention, or show and hide a Bot's posts and Memory updates from elsewhere ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- `deepseekbot settings-catalog` lists the Settings pages you or a member (`--as`) can open, with each page's environment, the commands that read and change it, and whether that person can change it ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- Pinned in Settings has two connection cards by default, Connect phone and Connect another computer, which open those connection steps directly; their pin ids are `pair-phone` and `join-computer`. Each step of connecting a phone also has **Copy prompt for a Bot**, which copies an instruction naming the `deepseekbot` commands for that step (`phone-route`, `device-offer`, `device-requests` and `device-approve-key`), so a Bot can do it after checking the fingerprint with you. **Restore default pins** on Pinned brings back the default cards after you unpin them ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- Members whose role has `im.bind` see **Settings → IM & collaboration** and can bind an unbound IM app to their own Bot, or unbind their own. Members with `team.settings` see external platform defaults there. App setup and collaboration settings stay with the Owner ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- The first time Settings opens, and whenever no section was viewed yet, it shows Pinned, a section of cards for the settings you use most. Select the star beside any section title to pin or unpin it; pins are saved on the Host, shared by every client of that Host, and follow the chosen environment, and `deepseekbot settings-set botharness-client` can set them as `settingsPins` ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- With a remote Host chosen in Settings, **IM & collaboration** shows that Host's IM apps, external platform defaults and Bot collaboration, and **Advanced** shows its developer mode, Session visibility and Git. Your name on that Host is in **Me on this Host**. Creating an app stays on that Host; send-key and display options stay on This Host ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- The Team workbench now has the Team management that was only in **Settings → Team**: managing a member (roles, devices, password, deactivation, transfer, ownership), creating and editing internal roles, shared folders, usage by member, the view log, private content and the Owner password. Usage, the view log and private content form an Oversight group that shows only what your role allows. Bots and Channels show only to people who can manage something there ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- The Team workbench can manage a paired Host: pick the environment at the top, and members, roles, Bots, channels and the other pages come from that Host with your permissions there ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- Exposed first-party tool effect declarations and missing-declaration lint for plugin developers, while preserving existing approval and Workspace Grant behavior ([#4205](https://github.com/BotHarness/DeepSeekBot/issues/4205)).
+
+- Type `/` in a PersonaBot DM to pick a Skill: commands come first, then Host Skills and the Skills in the Bot's Memory Repository `.agents/skills`, each with its owner and a one-line description. The picked Skill becomes a chip, its text is saved with the message, and the Bot reads that text with your message; `deepseekbot skills-list` and `send --skill` do the same from the CLI ([#4232](https://github.com/BotHarness/DeepSeekBot/issues/4232)).
+
+- Added owning Bot display name and slug matching to Skill search in Group Channels and `skills-list`, after Skill name matches and before description matches; invoking another Bot's Skill preserves normal routing and the shared text snapshot ([#4233](https://github.com/BotHarness/BotHarness/issues/4233)).
+
+- Bots can install Skills by writing their own capabilities into Memory or project conventions into an authorized Workspace, using the existing file tools and approvals ([#4235](https://github.com/BotHarness/BotHarness/issues/4235)).
+
+- The `/` menu, Skill chips and CLI sends now support Project Skills from readable Bots' active Workspace Grants, shown with a folder icon and the Workspace name, with root-only discovery, live refresh and reproducible snapshots that preserve existing file-access authority ([#4236](https://github.com/BotHarness/BotHarness/issues/4236)).
+
+- A PersonaBot's Assignment Sessions now discover the Skills in its own Memory Repository and can load them with the `skill` tool. Only that PersonaBot's Assignments see them. A Workspace Project Skill with the same name wins, and a Memory Skill still beats a Host Skill ([#4239](https://github.com/BotHarness/DeepSeekBot/issues/4239)).
+
+- Anonymous Host telemetry can report daily token usage from Bot-owned Sessions, including derived Sessions, with explicit unknown-usage coverage and no conversation or Session identifiers ([#4255](https://github.com/BotHarness/DeepSeekBot/issues/4255)).
+
+- Appearance settings gain a Style choice. Next to Default there is now Apple, modelled on macOS and iOS: settings rows sit in roomy white grouped cards with a hairline edge on a grey backdrop, the selected navigation item takes the accent colour with white text, and buttons, switches and highlights follow the accent while panels stay neutral. The style is saved per device and can also be set with `deepseekbot appearance-set` ([#4326](https://github.com/BotHarness/DeepSeekBot/issues/4326)).
+
+- The context ring in a Bot DM header now opens a breakdown of where the current context goes: system prompt, tool definitions, your messages, group mentions, schedules, Assignment reports, Bot replies, thinking and tool calls by tool. `deepseekbot bot-context` returns the same `sources` ([#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)).
+
+- Appearance settings gain a third Style, Material, modelled on Material 3 Expressive. Panels, muted text and hover states carry a light tint of the accent colour (a custom colour too), settings rows become separate rounded tiles, section titles and the selected navigation item take a soft accent tone, controls are pill-shaped and a little larger, and chat text is set at 14px. Choose it under Appearance > Style or with `deepseekbot appearance-set` ([#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)).
+
+- Skill chips in the Web composer and in sent messages now show a card with the Skill name, owner and description on hover. Clicking a chip opens the full `SKILL.md`: the live Skill from the composer, or the snapshot that was sent from a message bubble ([#4345](https://github.com/BotHarness/BotHarness/issues/4345)).
+
+- The Sessions panel shows each Session's DSH goal and to-do progress (for example 3/6), uses the current to-do as the row's status line, and moves a running Session with no new event for 10 minutes into a Stuck section. Clicking a Session opens the full Session beside the messages, with the goal and to-dos as chips that expand in place, and a composer that sends a message straight into an Assignment while the Orchestrator gets an Inbox notice. Like DeepSeek Harness, each finished turn folds its thinking and tool steps behind one "Worked for …" line and keeps the replies, consecutive steps group under a summary such as "Ran commands (3)", the running step shows live, and the panel's width can be dragged. `deepseekbot session-progress` and `deepseekbot session-transcript` read the same data ([#4388](https://github.com/BotHarness/DeepSeekBot/pull/4388)).
+
+- A Bot can list the Assignments a Human DM message is about with `session_ids`: each shows on the message as New (below the text) or Sent to (above it), judged from that turn's own tool calls, folded when there are several and hidden from the Sessions view menu. Writing `[title](session:<id>)` in the text shows a chip that opens the Session; external IM gets the plain title ([#4388](https://github.com/BotHarness/DeepSeekBot/pull/4388)).
+
+- Quote several messages, or only part of one, in a single message. Reply and Quote are now one action: "Quote" on a message cites the whole message, and when text in it is selected it cites just that text. Selecting text also shows a small Quote button above it, and "Copy" in the menu copies only the selection. Each quote waits as a chip in the composer with an optional reply to that quote, and the sent message shows them above its text as quote cards; the bar a reply shows for the message it answers uses the same card, and a quote's reply sits right under its card. Bots see what you quoted and can cite several earlier messages in their own replies (`bot_send_message` `quotes`; CLI `deepseekbot send --quote` / `--quote-note`) ([#4400](https://github.com/BotHarness/DeepSeekBot/issues/4400)).
+
+- Quote text from an Assignment's Session detail. Select words in a Bot reply or in one of your requests and a Quote button appears above them; each quote waits as a chip in the Session composer with an optional reply, and sending puts the quotes and replies as Markdown blockquotes ahead of your request ([#4400](https://github.com/BotHarness/DeepSeekBot/issues/4400)).
+
+- Session detail now streams thinking, replies and running commands as they happen, with a timer on the running step. Opening a tool step shows its command and output, the file diff, the lines read, search matches or fetched links. Large step groups scroll inside a capped height. Each turn shows tokens and speed, each message shows what triggered it, and a rail jumps between turns. Bot settings → Sessions sets the detail level, when a turn folds and which replies stay visible. `deepseekbot session-live` and `deepseekbot session-tool` read the same data ([#4408](https://github.com/BotHarness/DeepSeekBot/pull/4408)).
+
+- Routing Groups: name an ordered list of models (or other groups) once and choose it as a Bot's Orchestrator model. The Bot runs on the first member its owner may use and whose provider is ready. Manage groups with `deepseekbot model-groups`, `model-group-create`, `model-group-update` and `model-group-delete`, and choose one with `model-plan-customize --orchestrator-group` ([#4415](https://github.com/BotHarness/DeepSeekBot/issues/4415)).
+
+- A Model Preset or a Bot's model settings can let Assignments and Subagents use any model the Bot owner may use whose provider has an API key, with the Assignment default still required; `list_assignment_models` lists that open set with catalog names, and `deepseekbot` sets it with `--assignment-models open|listed` ([#4416](https://github.com/BotHarness/DeepSeekBot/issues/4416)).
+
+- Settings → Models now has Routing Groups: create a group, rename it, add models or other groups, reorder members with the up and down buttons, remove members or delete the group. Each member shows when it is resting after running out of quota, and the Host's reason is shown when a change is refused ([#4419](https://github.com/BotHarness/DeepSeekBot/issues/4419)).
+
+- Assignments can run on a Routing Group. `model-plan-assignments-set` takes `assignmentGroups` and a default group, `create_assignment` takes `group`, and an Assignment whose model runs out moves to the next member with one notice in the Bot's DM and keeps working. `list_assignment_models` shows which routes are resting and until when, and Subagents can start on a group's first usable member ([#4420](https://github.com/BotHarness/DeepSeekBot/issues/4420)).
+
+- The channel composer's `/` menu can cite an Assignment Session in DMs and group Channels: a bare `/` lists live Sessions with their Bot's avatar, a typed filter searches all of them, and the pick is sent as the same `session:` link Bots use. Assignment Sessions now share the Sessions panel icon everywhere, including the session chip inside messages, which no longer shows a globe ([#4430](https://github.com/BotHarness/DeepSeekBot/pull/4430)).
+
+- A PersonaBot's Orchestrator can now run on Codex with your own ChatGPT subscription on this computer. Against an authenticated local Host (`DEEPSEEKBOT_HOST` and its Host token), `deepseekbot engine login codex` starts the Bot's own Codex sign-in; after you finish it in the browser, `deepseekbot engine use <bot> codex --role orchestrator` switches the Bot, and the Bot answers DMs through `bot_send_message`. The Session list and Session detail name the engine and account, and a login that is not a ChatGPT subscription is refused ([#4486](https://github.com/BotHarness/DeepSeekBot/issues/4486)).
+
+- When a Bot running on Codex wants to run a command or change a file that needs permission, you now get the same approval card as for any other tool. Approve lets Codex go on, Deny tells Codex no, and "Always allow" saves a rule for that Codex tool that shows up with your other approval rules. Session detail says the engine is waiting for your approval while the card is open, and `deepseekbot engine approvals` lists the open cards so `tool-approval-decide` can answer them ([#4487](https://github.com/BotHarness/DeepSeekBot/issues/4487)).
+
+- A Bot on a Subscription Engine can now run on a model and effort of your choice. `deepseekbot engine models codex|claude` lists what your Codex or Claude subscription offers, with its effort levels, and `deepseekbot engine use <bot> claude --role orchestrator --model opus --effort high` switches the Bot's Orchestrator to it. The Host checks the choice against the list and resumes the same engine conversation on the new model ([#4488](https://github.com/BotHarness/DeepSeekBot/issues/4488)).
+
+- The model dialog now has a Subscription Engine section: it lists Codex and Claude Code with their sign-in state, starts the official sign-in, says why an engine that isn't installed can't be chosen, and runs the Orchestrator on the engine you pick. Cloud and VPS Hosts say engines run only on your own computer ([#4488](https://github.com/BotHarness/DeepSeekBot/issues/4488)).
+
+- Pick Codex or Claude Code subscription models and reasoning effort from a Bot’s Main model and Task model pickers on a local Host. Sign in from the picker and save either choice in a Model Preset. ([#4488](https://github.com/BotHarness/DeepSeekBot/issues/4488))
+
+- A PersonaBot's Assignments can now run on your Codex or Claude subscription, chosen separately from its Orchestrator: `deepseekbot engine use <bot> claude --role assignment [--model <id>] [--effort <level>]`. The engine works in the Assignment's Workspace Grant, asks through an approval card before anything outside it, and reports to the Orchestrator like any Assignment, with its final text forwarded when it forgets to report ([#4489](https://github.com/BotHarness/DeepSeekBot/issues/4489)).
+
+- A PersonaBot's Orchestrator can now run on Claude Code with your own Claude subscription on this computer. `deepseekbot engine login claude` starts the Bot's own Claude sign-in (separate from your own `claude` login, settings and CLAUDE.md), and `deepseekbot engine use <bot> claude --role orchestrator` switches the Bot. The Host runs your installed `claude` through the Claude Agent SDK with provider keys removed, and refuses a login that is not a Claude subscription ([#4490](https://github.com/BotHarness/DeepSeekBot/issues/4490)).
+
+- A Bot running on Codex can now use the rest of its Bot tools: memory, Channel actions, Assignments, Groups, schedules, to-dos, GenUI cards and, when you allow them, the Bot Browser and Computer. It sees only a few tools up front and finds the others with `tool_search`, so its context stays small. Each tool asks for approval and stays inside the current Channel exactly as it does for a Bot on a DSH model, and the DSH shell, file and web tools are never offered. `deepseekbot engine tools <bot>` shows the same catalog and `deepseekbot engine tool` runs the engine's Memory, to-do, Browser and Computer tools without the model ([#4492](https://github.com/BotHarness/DeepSeekBot/issues/4492)).
+
+- A Bot running on a Subscription Engine now shows how much of the subscription is left: the Session list chip and Session detail show the share used and the reset time Codex reports, and `deepseekbot engine status` lists the same `quota`. When the subscription runs out, the Bot stops instead of paying per token and posts a card with the reset time and a one-tap **Switch to API model**. If you chose a fallback beforehand (`deepseekbot engine use <bot> codex --role orchestrator --fallback on`), the Bot continues on its own Orchestrator Model Choice with a Model Switch Notice and returns to the subscription after the reset ([#4493](https://github.com/BotHarness/DeepSeekBot/issues/4493)).
+
+- A Model Preset can now hold Routing Groups: the Orchestrator, the Assignment default and the allowed Assignment list may each name a group. Applying the Preset gives the Bot the same groups, and later edits to a group reach every Bot that uses it. `deepseekbot model-preset-create` and `model-preset-update` take `--orchestrator-group`, `--assignment-groups` and `--assignment-default-group`. An older app that would drop a Preset's groups is asked to update instead ([#4499](https://github.com/BotHarness/DeepSeekBot/issues/4499)).
+
+- The global default model can be a Routing Group. Bots that follow the default run on the group's first usable member and fall back within the group, and their Assignments use it too. Set it with `deepseekbot home-model-set --group <id>`; choosing a single model again clears it ([#4500](https://github.com/BotHarness/DeepSeekBot/issues/4500)).
+
+- A Model Preset or Model Plan can give each Assignment Routing Group an allowed effort range, a default effort and a note. `list_assignment_models` now shows each group's members, its current member, its efforts and its note, and `create_assignment` accepts `reasoning_effort` for a group within that range. Only efforts that every member supports can be saved. Set them with `assignmentGroupOptions` in `deepseekbot preset-create`, `preset-update` or `model-plan-assignments-set` ([#4502](https://github.com/BotHarness/DeepSeekBot/issues/4502)).
+
+- Local Bots can run on a Codex or Claude Code member of a Routing Group and continue on the next ready target in the same Session when quota runs out. The Session remains readable after a Host restart ([#4574](https://github.com/BotHarness/DeepSeekBot/issues/4574)).
+
+- Model providers shows each subscription account's bound email, masked until you click it, and how much quota is left. Expand the quota to see the five-hour and weekly windows as simple bars with a reset countdown, and refresh them on demand. ([#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657))
+
+- The Host tracks five-hour and weekly quota for each Codex and Claude Code subscription account. Use `deepseekbot engine quota <account-id> --refresh` to update the report. The Bot DM names the account and its reset time when quota runs out. ([#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657))
+
+- Added Model Presets to Bot Settings and gave Admins permission to configure shared model choices. Bots keep their applied settings when a preset is deleted ([#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657)).
+
+- Add and manage API key providers in Bot Settings. Use multiple keys for the same service and choose each provider from the model picker. ([#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657))
+
+- Add named Claude Code subscription accounts in Bot Settings, with separate sign-in, models and quota. Paste an authorization code when Claude Code prompts for one and the browser callback cannot reach the Host. ([#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657), [#4653](https://github.com/BotHarness/DeepSeekBot/issues/4653))
+
+- Host Roles can grant Bots access to a named local subscription account. Model providers shows which roles can use each account, and `engine accounts --grantable` lists the accounts available to delegate ([#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657)).
+
+- Voice settings can look up speech models and private or public voices before you save a service, and play a provider's sample for Fish Audio and ElevenLabs voices. Xiaomi MiMo also supports speech recognition ([#4729](https://github.com/BotHarness/DeepSeekBot/issues/4729)).
+
+- Added `browser-profile-pair`, `browser-profile-forget`, `browser-daily-connect`, `browser-daily-grant`, `browser-daily-return`, `browser-borrow-pair` and `browser-borrow-return` CLI commands for the Browser panel's Chrome Profile, Daily Browser and borrowed Browser buttons; pairing codes are written only to a new private file. Tob refuses to change its own grants, access, approval policy or pending approvals (`self-escalation-refused`), and leaves Browser pairing codes and Daily Browser consent to the Human ([#4830](https://github.com/BotHarness/DeepSeekBot/issues/4830)).
+
+- `client-preferences-get/set`, `client-layout-get/set` and `client-shortcuts-get/set` read one selected Web or Desktop Client's theme and change its locale and alerts (theme stays with `appearance-set`), its global and per-Channel layout, and its navigation shortcuts through the Client's own settings owners. Writes need the revision from a read, refuse a shortcut that another action already uses (naming that action), never ask the browser for notification permission, and wait for the Human's approval card when Tob runs them ([#4831](https://github.com/BotHarness/DeepSeekBot/issues/4831), [#4832](https://github.com/BotHarness/DeepSeekBot/issues/4832), [#4833](https://github.com/BotHarness/DeepSeekBot/issues/4833)).
+
+- `client-layout-set` now also changes a selected Client's Channel split tree (move a panel next to another, resize one split, replace or reset the tree), the members panel, the gap between panels and the Subpanel column heights, through the same Bot mode layout as dragging and resizing in the UI. A Channel with a saved split refuses the old `direction`/`ratio` fields and says to use `move` or `resize` instead ([#4832](https://github.com/BotHarness/DeepSeekBot/issues/4832)).
+
+- Read or replace a Bot's Assignment choices with the CLI, and save the main route and Assignment choices together for a Bot Model Plan or Model Preset. ([#4860](https://github.com/BotHarness/DeepSeekBot/issues/4860))
+
+- Host Owners can enable password sign-in for desktop and Web Clients that connect to their Host over trusted HTTPS, including when Team mode is off. Existing QR pairing remains available ([#4898](https://github.com/BotHarness/DeepSeekBot/issues/4898)).
+
+- When Host Owners change their password, they can sign out other devices enrolled by password. The current device and QR-paired devices retain access ([#4899](https://github.com/BotHarness/DeepSeekBot/issues/4899)).
+
+- Select several Bots and team members from one avatar list when creating a Group or adding members on Desktop. Retry failed additions in the same Group ([#4908](https://github.com/BotHarness/DeepSeekBot/issues/4908)).
+
+- Create a child folder and register it as a Workspace with `deepseekbot folder-create`. Team mode members can create folders inside their granted folders when their Host Role allows it ([#4935](https://github.com/BotHarness/DeepSeekBot/issues/4935)).
+
+- Host Owners can answer approvals and questions, stop native Sessions, and archive them from the CLI. Archived Sessions are hidden by default ([#4936](https://github.com/BotHarness/DeepSeekBot/issues/4936)).
+
+- Hosts advertise password sign-in on HTTPS and can sign in Owners and Team members through one encrypted device flow. [#4962](https://github.com/BotHarness/DeepSeekBot/issues/4962)
+
+- The Host Owner can configure synchronous HTTP TTS and ASR request templates in Settings › Voice (**Custom request**, with starting examples, inline validation and editing) and through the CLI, including JSON, multipart and SSML requests and raw, encoded or URL audio results; existing voice presets use the same engine ([#5012](https://github.com/BotHarness/DeepSeekBot/issues/5012)).
+
+- A Host Owner can turn on **Allow sign-in by address** for the custom private route (Named Tunnel or HTTPS ingress), so Host Members sign in by typing its address with a username and password on phone, Desktop or Web. The setting is off by default, the Quick Tunnel and Docker private relay stay token-only, and turning it off closes the route again. The address becomes discoverable on the public internet and anyone can try a password. The route has its own sign-in rate limit, caps connections that have not signed in yet (signed-in devices never count) and closes them quickly, so it can't block Connect, other tunnels, the relay or SSH, even with a leaked pairing code ([#5212](https://github.com/BotHarness/DeepSeekBot/issues/5212)). It needs Team mode or Owner password sign-in, and it is unavailable on an HTTPS ingress that also listens on the local network. CLI: `deepseekbot private-route allow-address-sign-in custom --confirm` and `deny-address-sign-in` ([#5183](https://github.com/BotHarness/DeepSeekBot/issues/5183)).
+
+- Answer Bot questions in Lark by text: reply `A`, `A C` for multiple choice, `1A 2B` for several questions, or your own words, quoting the form or starting with `#<reference>`. A reply made only of options answers the one waiting question without a quote, and an unreadable reply is refused with the reason ([#5240](https://github.com/BotHarness/DeepSeekBot/issues/5240)).
+
+- Bot questions raised from a Lark group are posted in that group, where anyone with an approved management pairing and the needed capability can answer. Execution approvals stay in the management DM unless you turn group approvals on. Set `groupInteractions` in the platform defaults, or run `deepseekbot messaging-group-interactions <bot-id> --binding <binding-id>` for one app: `--enabled` posts both in the group, `--disabled` keeps both in the management DM ([#5244](https://github.com/BotHarness/DeepSeekBot/issues/5244)).
+
+- Create a Bot from your existing DeepSeek Sessions in the web Client or with `deepseekbot create --from-sessions`. Pick Sessions by Workspace, by hand or the latest N; the new Bot is granted the Workspaces they worked in and reads the Sessions itself to set up its role and Memory, without copying them ([#5273](https://github.com/BotHarness/DeepSeekBot/pull/5273), [ADR-0366](https://github.com/BotHarness/DeepSeekBot/blob/main/docs/decisions/bots.md#adr-0366)).
+
+- Where cards aren't available, approvals and questions arrive in IM as text. Reply "allow" or "reject" to an approval, or the option letters to a question, and the Bot treats it like the card button. Only someone paired with that permission can decide ([#5293](https://github.com/BotHarness/DeepSeekBot/issues/5293)).
+
+- Send ` /pair` (with a leading space, so Slack does not treat it as a slash command) to your Bot in a Slack DM to ask for management pairing. Once you approve it in Web and route approvals to it, tool approvals and Bot questions reach that Slack DM as text, and you answer by replying ([#5295](https://github.com/BotHarness/DeepSeekBot/issues/5295)).
+
+- Send `/pair` to your Bot in a Discord DM to ask for management pairing. Once you approve it in Web and route approvals to it, tool approvals and Bot questions reach that Discord DM as text: reply `allow` or `reject` when only one approval is pending, or `#REF allow` to pick one when several are; answer a question with its option letter. Needs dsh-im with Discord DM support ([#5305](https://github.com/BotHarness/DeepSeekBot/issues/5305)).
+
+- The Bot can now block one person, or one group, channel or DM, from reaching it, and undo that, with its `bridge_source_block` tool. Every block or unblock asks you first. Your own IM accounts can never be blocked and still reach the Bot inside a blocked conversation. Blocked conversations appear in Blocked in IM settings next to blocked people ([#5325](https://github.com/BotHarness/DeepSeekBot/issues/5325)).
+
+- A Bot can now have a default approval role. When a reviewer replies only "approve" in IM, the request gets that role. In a group, the list of roles is no longer posted in the conversation; it is sent to the reviewer in a private message, and the reviewer can answer there. Set it under IM pairing → Roles, or with `deepseekbot sender-access` and `{"kind":"default-role",…}` ([#5325](https://github.com/BotHarness/DeepSeekBot/issues/5325)).
+
+- People who can review pairing can now grant or take away one permission, such as approve, for a paired person from Lark, Slack or Discord with `/grant @name approve` and `/revoke @name approve`, without changing their Role and without a Bot turn. Only permissions within the sender's own delegation can be changed ([#5325](https://github.com/BotHarness/DeepSeekBot/issues/5325)).
+
+- A pairing reviewer can add or remove a paired person in a permission group from Lark, Slack or Discord: `/group add @name <group>` or `/group remove @name <group>`. `/group` alone lists the groups you can change. It works only for groups whose permissions are all within what you can delegate, and it does not wake the Bot ([#5325](https://github.com/BotHarness/DeepSeekBot/issues/5325)).
+
+- People who can review pairing can now change a paired person's Role from Lark, Slack or Discord with `/role @name <role>`, list the Roles they can assign with `/roles`, and see someone's Role with `/role @name`, without a Bot turn. A paired member whose Role has approve or reject can now decide the approvals the Bot sends to their group when group approvals are on. In a group, mention the Bot first; lists and a person's Role are sent to you privately ([#5325](https://github.com/BotHarness/DeepSeekBot/issues/5325), [#5405](https://github.com/BotHarness/DeepSeekBot/pull/5405)).
+
+- When you approve a `/pair` management request, you can now let that person grant the capabilities you gave them to others. They can then use `/grant`, `/role`, or approve a pairing request with a Role from Lark, Slack or Discord without opening Tobs. In the CLI, add `--delegable` to `pairing-review` ([#5325](https://github.com/BotHarness/DeepSeekBot/issues/5325)).
+
+- A pairing request can now be reviewed in the IM conversation itself. The pairing notice in the original thread shows the request reference, and anyone whose Role allows pairing review can reply "approve [role]" or "reject". The approval route also receives the full review as text and can answer the same way. These replies are handled directly and never wake the Bot. Replies from people without pairing review are refused ([#5325](https://github.com/BotHarness/DeepSeekBot/issues/5325)).
+
+- You can block one sender of an IM app so the Bot never receives their messages there: in Tobs IM settings use Block on a person or request, or in Lark, Slack or Discord a pairing reviewer sends `/block @name` (`/unblock @name` to undo). A blocked sender gets no pairing notice, their commands are ignored, and the blocked list in settings lets you unblock them ([#5325](https://github.com/BotHarness/DeepSeekBot/issues/5325)).
+
+- Bots using a subscription engine can discover and call tools from their granted Connector Accounts. The CLI shows a Bot’s catalog with `connector catalog --bot` and explains its account permissions with `connector grant --explain` ([#5332](https://github.com/BotHarness/DeepSeekBot/issues/5332)).
+
+- When a Bot asks for an App connection, its card shows the account, the access and the reason, with Turn on for this Bot, Just this once or No, on the computer and on iOS and Android. If no account fits, the card points to Settings › App connections. A Bot's settings show one-time grants, and the phone has a switch per account ([#5332](https://github.com/BotHarness/DeepSeekBot/issues/5332)).
+
+- App connections can now use remote MCP servers that connect by signing in, such as PostHog, Notion, Linear and Sentry, without a Composio key. Search featured servers and the public MCP Registry, or paste a server's https address, in Settings › App connections and the Marketplace; several accounts per server work, and each Bot gets Read or Read and write access to each account. The Host refreshes the sign-in on its own. CLI: `deepseekbot connector-mcp-search`, `connector-mcp-add <url>` and `connector-mcp-finish <url>` ([#5333](https://github.com/BotHarness/DeepSeekBot/issues/5333)).
+
+- Connect Google Workspace with your own Google OAuth client from Settings › App connections or the CLI, and grant each Bot access to Gmail, Calendar, and Contacts. The Host refreshes access and asks before writes. [CLI setup](docs/bot-cli.md#app-connections-google-workspace-with-your-oauth-client) · [#5334](https://github.com/BotHarness/DeepSeekBot/issues/5334)
+
+- Tool call details in the Session panel get an auto-wrap toggle; long input and result lines stay on one line by default ([#5386](https://github.com/BotHarness/DeepSeekBot/issues/5386)).
+
+- You can now delete an IM pairing Role that nobody uses, from the Roles tab or with `deepseekbot sender-access` and `--confirm`. While someone is paired with the Role or is requesting it, deleting is refused and the dialog says how many people still use it. Deleting the default approval Role clears the default ([#5409](https://github.com/BotHarness/DeepSeekBot/issues/5409)).
+
+- The Marketplace has a Skills section. It lists each `SKILL.md` folder from public GitHub repositories tagged `tobs-skill`, with its full text, files, scripts and safety-scan findings. **Add** reviews the files again, then writes the Skill into the Bots you pick, committed to each Memory Repository, or globally as a Host Skill for every Bot. Skills that download and run code are not listed. The CLI gains `marketplace-skill-list`, `marketplace-skill-detail` and `skills-add` ([#5439](https://github.com/BotHarness/DeepSeekBot/issues/5439)).
+
+- Added the Team workbench with an Internal roles page: each Host Permission can be allowed, left unset or denied per role, a deny on any role wins, and selecting a member shows every effective permission with the roles it comes from. `deepseekbot roles effective` and `--deny` give the same control on the CLI ([#5484](https://github.com/BotHarness/DeepSeekBot/issues/5484)).
+
+- Channel managers can use the CLI to choose who can read tool approval details and who can decide. Both new and upgraded Channels use legacy approval access until a manager enables or edits the new rules ([#5492](https://github.com/BotHarness/DeepSeekBot/issues/5492)).
+
+- Public direct connection gives phones a QR pairing route to a Linux Host with a public IP, using automatic HTTPS on TCP 443 ([#5691](https://github.com/BotHarness/DeepSeekBot/issues/5691)).
+
+- Reuse a connected QQ, WeChat, Feishu/Lark, Discord or Slack account from the IM setup card. The Owner can reconnect a saved account or confirm moving it to this Bot. ([#5831](https://github.com/BotHarness/BotHarness/issues/5831))
+
+- The Channel owner, its admins and a joined Host Owner can remove a person from a private Channel with `deepseekbot channels remove-member`. Their Bots leave with them, and they stay out until someone who may remove people invites them again ([#6030](https://github.com/BotHarness/DeepSeekBot/pull/6030)).
+
+- Bots can run in any installed DSH mode, not only Tobs. Settings → Models sets the default mode for every Bot, and each Bot's settings can pick its own mode or follow the default; `deepseekbot bot-modes`, `bot-mode-default-set` and `bot-mode-set` do the same. A change applies from the Bot's next new Session. Mode templates limit which modes a Bot may use (every mode by default), and an Orchestrator can start an Assignment in any mode the Bot allows with `create_assignment`'s `mode`, which lists each allowed mode with its description and asks it to pick the lightest mode that covers the work. Three scenario modes derived from Tobs, Tobs 调研 (research), Tobs 编程 (coding) and Tobs 脚本 (scripts), keep only the tools their kind of work needs. The Sessions panel shows each Session's mode, and `deepseekbot bot-sessions` returns it as `agentPreset` ([#4461](https://github.com/BotHarness/DeepSeekBot/pull/4461)).
+
+- Sign in to a Codex subscription from another device using a one-time code in Model providers or `deepseekbot engine login codex --device-auth` ([#4559](https://github.com/BotHarness/DeepSeekBot/issues/4559)).
+
+- Ask your Bot how to connect an external messaging account or request a setup card in your private chat. The card opens the platform’s authorization flow and checks whether the account is connected to the Bot ([#5789](https://github.com/BotHarness/BotHarness/issues/5789)).
+
+- Assignments can run on API models and Subscription Engines in the same Routing Group. When one member runs out, work continues on the next available member in the same Session. Mixed groups are available to the local Host owner ([#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657)).
+
+- Set a default and multiple Assignment choices from API models, Subscription Engine account models, and Routing Groups on a Model Preset with the CLI. The Orchestrator can pick from that list; if the list is empty, Assignments follow the main choice ([#4860](https://github.com/BotHarness/DeepSeekBot/issues/4860)).
+
+- The first-run intro now asks which AI tools you have used. Claude Code and Codex sessions on your computer can be picked right there or in "Create Bot from Sessions", and `deepseekbot session-import-list` lists them; the new Bot reads them in place through its Workspace Grants, and `--add-workspaces` adds a session folder that is not a Workspace yet ([#2501](https://github.com/BotHarness/DeepSeekBot/issues/2501), [ADR-0367](https://github.com/BotHarness/DeepSeekBot/blob/main/docs/decisions/bots.md#adr-0367)).
+
+- Docker relay setup now prints a one-time connect code with a 15-minute default expiry. Paste it into Connections to claim the relay in one step ([#5690](https://github.com/BotHarness/DeepSeekBot/issues/5690)).
+
+- Host Roles can grant a whole model provider, including models added later, alongside individual models. The Model providers page shows which roles have access ([#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657)).
+
+### Changed
+
+- Name the account-free Quick Tunnel option directly in phone setup, keep other deployments expandable, and explain temporary-address recovery beside the connected route ([#4072](https://github.com/BotHarness/DeepSeekBot/issues/4072)).
+
+- Add remote now opens Connections with local QR-image import and name/icon customization after pairing. Keep the connection form mounted when the first remote Host tab appears. Connection preparation reports bounded retry progress and rechecks newly issued Quick Tunnel names against configured DNS after a system lookup miss ([#4074](https://github.com/BotHarness/DeepSeekBot/issues/4074), [#4079](https://github.com/BotHarness/DeepSeekBot/issues/4079)).
+
+- Simplify phone installation guidance with a full-width primary action, align advanced methods, and keep Back/Add actions in a fixed footer. Group existing connection cards separately from connection switches ([#4076](https://github.com/BotHarness/DeepSeekBot/issues/4076)).
+
+- Connect another computer from the shared Connections dialog: choose the computer icon, paste its pairing link, verify its identity and approve the requesting device there. Back returns to the connection choices; completion waits for the remote content to load ([#4074](https://github.com/BotHarness/DeepSeekBot/issues/4074)).
+
+- Phone setup now starts with Quick Tunnel and Tobs Connect, with LAN and Tailscale under Advanced methods. Explicitly sign in and connect this computer, manage linked computers when the account limit is reached, or switch to Quick Tunnel without signing out ([#4075](https://github.com/BotHarness/DeepSeekBot/issues/4075)).
+
+- Find fixed Cloudflare Tunnel, HTTPS ingress and Docker setup under Advanced methods in Connections, with deployment guides, actionable connection failures and clear replacement limits. Tailscale setup explains mobile VPN conflicts ([#4078](https://github.com/BotHarness/DeepSeekBot/issues/4078)).
+
+- Keep a Quick Tunnel alongside one private HTTPS or Named Tunnel connection, with independent stop, resume and explicit replacement. Updated phones retain both admitted addresses under the same Host identity. Existing Profiles require a protected backup before the credentials migration; rollback requires restoring that backup ([#4079](https://github.com/BotHarness/DeepSeekBot/issues/4079)).
+
+- Team mode now gives new members only the ability to message people. Admins grant everything else per role, and creating Bots is split into private and public. Only the Owner has Tob. The New menu shows only what a member may do, and a member with no channels is pointed to channels to browse ([#4187](https://github.com/BotHarness/DeepSeekBot/issues/4187)).
+
+- Channel invitations now grant access regardless of visibility; named invitations survive role revocation, while role-based joins end with their access. The CLI can search people available to add ([#4188](https://github.com/BotHarness/DeepSeekBot/issues/4188)).
+
+- The send key, chat display choices, motion, the Bot icon and pinned Settings pages now belong to each browser or desktop app, under **This device**. Each one copies the Host's choices once. Team members can change their own. Going back to an earlier version shows the Host's earlier values; this device's choices return when you upgrade again. `deepseekbot client-preferences-set` changes them; `settings-set` no longer does. The interface language stays a Host setting ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- Settings now separates preferences kept on this device from the current Host's options in the sidebar, shows where each page saves beside its title, and, when remote Hosts are paired, offers a top-right environment switcher that opens that Host's Models, auto-approval, prompts, voice, appearance, notifications, usage, storage and connections in the same dialog instead of a second modal; Settings from the environment panel or a Host tab opens the same dialog with that Host chosen ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- Settings now lists each section under the place where it is stored. **Host looks**, the name and icon this device shows for every Host, has its own page under **This device**; before, it was split between Profile and a remote Host's Appearance in this app page. Window zoom moved from General to **Appearance**, because both are kept on this device. The Bot icon moved from Appearance to **General** under a new Icon heading, because it is stored on the Host. With a remote Host selected, its notification choices appear under **This device** as **Notifications · that Host's name**, because the browser keeps them ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- In Settings, the environment picker now heads the Host group in the sidebar and stays in view while the sidebar scrolls, even when only one Host is paired; its last option, **Connect to another computer**, opens the join flow. Switching Host keeps the page you were on when the other Host has it, Settings opened from the Environment panel lands on the matching page instead of always on Models, and a page that belongs to this Host (for example from the usage-statistics notice) switches back to this Host, asking first if the remote Host has unsaved changes. The caption beside each page title shows a chip with the Host it saves to, and a remote Host's page shows **Reconnect**, with progress while reconnecting, while that Host is offline ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- Long explanations in Settings moved behind an info button next to the title, which opens on hover, keyboard focus or tap. Warnings, permission and data-loss text stays visible ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- Settings lists the Host first, then This device. **Models** is one page with a providers tab. Auto-accept invites and the Bot hop limit moved from Chat to **IM & collaboration** (was IM apps). **Usage** is new for this Host. Profile is now **Me on this Host** and Data & privacy is **Data & storage**; search still finds the old names, and old links and pins still work. **Settings → Team** keeps a summary, the way into the Team workbench and your own password, sign-out and devices ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- In Team mode, Settings shows a member the pages their role allows, on this Host and on a remote Team Host alike. Pages they can read but not change appear read-only, naming the permission they need; a remote Host's Models page is one of them, and only the controls that change the Host are locked. Members with **Model configuration** (`models.configure`) can now change Bot runtime settings (default Loadout, Loadout templates and context compaction), and members with **Team settings** (`team.settings`) can read and change external platform defaults; both also work from `deepseekbot` with `--as`. The approval reviewer model and shared Host preferences such as language, motion and the Bot icon stay with the Owner ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- Centralized CLI effect declarations for direct commands and Tob's broker, with dispatch coverage checks and an authenticated model-free Tob CLI request path through the real Human DM and approval owner; the typed request shows only the broker’s exact-operation approval card without revealing stdin, while caller authorization remains separate ([#4212](https://github.com/BotHarness/DeepSeekBot/issues/4212)).
+
+- In Team mode, people join every public Channel and every role Channel they can see automatically, when their account is created and whenever access is granted, and leave it at once when access ends, which also closes the Channel if it is open. The Browse channels dialog and the `channels browse`, `channels join`, `channels browse-public` and `channels join-public` CLI commands are removed ([#4222](https://github.com/BotHarness/DeepSeekBot/issues/4222)).
+
+- In Team mode, a direct message between two people appears in their Channel lists only once the first message is sent, by either side. Choosing someone in Message a person no longer adds an empty conversation to either list ([#4222](https://github.com/BotHarness/DeepSeekBot/issues/4222)).
+
+- Named database migrations keep parallel development branches from competing for generation numbers and refuse incompatible applied histories ([#4225](https://github.com/BotHarness/BotHarness/issues/4225)).
+
+- Added explicit blank or selected-source template creation, independent copies, three-part Reviewer guidance, and separate save/apply choices; shared-original edits disclose the Bots using them, and Always ask/Always allow use the same grouped card list as external identities and connectors. A partial save refreshes the canonical list before reopening; failed reads offer a read-only retry without repeating saves or applications ([#4244](https://github.com/BotHarness/DeepSeekBot/issues/4244)).
+
+- Bot permissions now show saved Always allow rules from approval cards, with their role, scope and revoke action, separately from template Reviewer guidance ([#4245](https://github.com/BotHarness/DeepSeekBot/issues/4245)).
+
+- Approval Template deletion now previews affected Bots and the resulting global choice, requires explicit confirmation, and moves specific users to global inheritance; deleting the global default clears it while preserving saved authorizations and private Bot identities ([#4246](https://github.com/BotHarness/DeepSeekBot/issues/4246)).
+
+- Oversized or unreadable custom files remain removable through a fresh explicit deletion preview; unreadable-content recovery uses bounded filesystem identity and leaves Reviewer read limits unchanged ([#4246](https://github.com/BotHarness/DeepSeekBot/issues/4246)).
+
+- The Bot settings sidebar is the first surface drawn from Tobs's own design tokens: quieter colours, one icon size and stroke, and labels and group headings on a single column. It follows the Appearance light/dark preference only ([#4283](https://github.com/BotHarness/DeepSeekBot/issues/4283)).
+
+- Bot mode follows its own light or dark appearance. Color presets change the accent and keep saved panel colors, opacity and blur ([#4284](https://github.com/BotHarness/DeepSeekBot/issues/4284)).
+
+- All of Bot mode now takes its text, line, surface, hover, accent and status colours from Tobs's own design tokens instead of DeepSeek Harness's, so the whole workspace matches the quieter settings sidebar. Pages that DeepSeek Harness hosts keep following its theme ([#4284](https://github.com/BotHarness/DeepSeekBot/issues/4284)).
+
+- Bot mode now uses Tobs's own font families, popover shadows, radii and focus rings instead of DeepSeek Harness's. Keyboard focus on the composer's attachment, upload and mic buttons is visible again, and the code font no longer changes with DeepSeek Harness's font setting ([#4284](https://github.com/BotHarness/DeepSeekBot/issues/4284)).
+
+- Bot settings now open in Tobs's own dialog, built on Base UI and styled with Tobs tokens. It still stacks with DeepSeek Harness menus and dialogs: Escape and Tab go to whichever is on top ([#4285](https://github.com/BotHarness/DeepSeekBot/issues/4285)).
+
+- Menus preserve the focus chosen by their actions, return keyboard focus on dismissal, and release pending focus and pointer-leave work. Tooltips keep their anchors mounted and expose their text to assistive technology ([#4285](https://github.com/BotHarness/DeepSeekBot/issues/4285)).
+
+- Unified Bot-mode tags, checkboxes, segmented tabs and pills on Tobs controls, with Lucide icons across Bot, Browser and Computer surfaces ([#4286](https://github.com/BotHarness/DeepSeekBot/issues/4286)).
+
+- Wallpaper, Bot icon and panel color controls use the same appearance and focus styles as the rest of Bot settings ([#4287](https://github.com/BotHarness/DeepSeekBot/issues/4287)).
+
+- Profile, motion, notification and pinned settings use grouped rows and shared controls at narrow and wide window sizes ([#4287](https://github.com/BotHarness/DeepSeekBot/issues/4287)).
+
+- Host settings use shared Tobs controls for model choices, prompt presets, voice, IM apps, Computer and browser, Connections, Team, storage and updates ([#4287](https://github.com/BotHarness/DeepSeekBot/issues/4287)).
+
+- Bot settings open as a full-screen list on narrow windows. Select a page to edit settings, then use Back to return to the list ([#4287](https://github.com/BotHarness/DeepSeekBot/issues/4287)).
+
+- Bot profiles use shared Tobs cards, buttons and fields. Banner and avatar actions stay visible, and the profile layout wraps in narrow windows ([#4288](https://github.com/BotHarness/DeepSeekBot/issues/4288)).
+
+- Approval and question cards use shared Tobs controls, with recessed previews and a checkmark for selected answers. The sidebar opens immediately from the keyboard shortcut and still fades in when opened by pointer ([#4288](https://github.com/BotHarness/DeepSeekBot/issues/4288)).
+
+- Bot mode opens the sidebar as a drawer on narrow windows and docks it beside the conversation on medium windows. Dialogs open as bottom sheets on narrow windows ([#4288](https://github.com/BotHarness/DeepSeekBot/issues/4288)).
+
+- Pinned Channels, the collapsed Channel rail, section controls and Channel dialogs use shared Tobs styling. Section toggles and their menu buttons each have their own keyboard focus ([#4288](https://github.com/BotHarness/DeepSeekBot/issues/4288)).
+
+- Conversation rows and Bot-mode navigation use shared Tobs styles. Conversation rows keep unread counts next to the message preview and align Bot, Group, and person avatars on the same grid ([#4288](https://github.com/BotHarness/DeepSeekBot/issues/4288)).
+
+- Message bubbles, the hover action bar, and the composer use shared Tobs styles. Composer actions use shared icon buttons, and reply previews sit on a recessed surface ([#4288](https://github.com/BotHarness/DeepSeekBot/issues/4288)).
+
+- The docs site uses the Tobs palette for brand accents, status badges and callouts in light and dark mode ([#4290](https://github.com/BotHarness/DeepSeekBot/issues/4290)).
+
+- Slide decks and the promo video kit take brand, accent and status colours from the Tobs core palette, the same source as the app, the docs site and the product site ([#4290](https://github.com/BotHarness/DeepSeekBot/issues/4290)).
+
+- The message box is now one floating rounded rectangle. The attach, voice and send buttons are the same 32 px rounded squares, and they stay on the same row as the text when it wraps ([#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)).
+
+- The Composer and the jump-to-latest button are flat: no shadow or outline, only a fill that sets them apart. The Composer has rounder corners, round attach, voice and send buttons, and still moves the text up to the full width when it wraps. The Conversation Timeline now runs under the floating Composer and fades out at the bottom like it does at the top. With unread messages, the jump button turns the accent colour and shows the count (up to 99+) in place of the arrow ([#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)).
+
+- The model, workspace and context usage controls under the message box now sit in one chip in the conversation header, right after the channel name, so the bottom of the message box is clear ([#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)).
+
+- The chip shows the model family's logo (DeepSeek, GPT, Claude, Gemini, Qwen, Kimi, GLM and more, whichever provider serves it) with a short model name, the number of workspaces, and a ring showing how full the context window is ([#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)).
+
+- Chat bubbles no longer show the time inside them; hover a message to see its time at the start of the action bar ([#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)).
+
+- Two new Chat settings show the Bot's avatar in direct messages and your own avatar beside your messages; both are off by default ([#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)).
+
+- A Bot's "reading" chip now waits 300ms before it appears, so a quick read no longer flashes, and once shown it stays for 800ms after reading ends ([#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)).
+
+- The theme, style and palette pickers in Appearance settings follow the selected style: corners stay concentric, Apple marks the choice with an accent ring, and Material uses a tonal fill. The settings search field keeps its full height, and in the Material style the switch shows a small grey knob when off ([#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)).
+
+- Settings show plugin updates on the About page, under Version. Links to the old Plugins page open About ([#4344](https://github.com/BotHarness/DeepSeekBot/issues/4344)).
+
+- Appearance settings are one flat list of titled sections. Panel opacity, blur and the workspace gap use sliders with the value beside them, appearance recovery and layout reset are action rows, and a selected wallpaper or Bot icon is shown by its fill and a check instead of an accent border ([#4344](https://github.com/BotHarness/DeepSeekBot/issues/4344)).
+
+- Settings rename the Messaging page to Chat and group it into Me, Input, Display and Bot collaboration. Default receive behaviour for new IM conversations moved to the IM apps page ([#4344](https://github.com/BotHarness/DeepSeekBot/issues/4344)).
+
+- Settings show Computer and Browser control as one page, Computer and browser, and the Host's name and icon in this app moved onto the profile page. Links to the old pages still open the new ones ([#4344](https://github.com/BotHarness/DeepSeekBot/issues/4344)).
+
+- Settings open Connections as an ordinary page in the settings window, with the sidebar still visible, instead of a separate dialog. Adding a connection, pairing a phone and joining a computer all run inside that page ([#4344](https://github.com/BotHarness/DeepSeekBot/issues/4344)).
+
+- Settings pick motion with a segmented control and save the Host name with Enter, with no separate Save button. The Prompts and Approval templates groups now sit like every other titled group ([#4344](https://github.com/BotHarness/DeepSeekBot/issues/4344)).
+
+- Language and motion moved from Appearance to General, which is now grouped into Language and zoom, Motion and Getting started. The two "show in session list" switches moved from Models to a Developer section on Advanced, and Git is a one-line info row ([#4344](https://github.com/BotHarness/DeepSeekBot/issues/4344)).
+
+- The Models and running settings page is now grouped into Default model, Context, Running and Session list. The compaction threshold is two number rows that save as you leave the field, with no Save button, and longer explanations sit behind an info icon ([#4344](https://github.com/BotHarness/DeepSeekBot/issues/4344)).
+
+- Buttons, switches, segmented controls, text fields, selects and number steppers are now Tobs's own controls. They follow the surface they sit on: inside a settings card, fields turn white with a fine edge, and on the page they use the soft well fill. Switches are smaller and use the accent colour, and settings rows can show an info icon for longer explanations ([#4344](https://github.com/BotHarness/DeepSeekBot/issues/4344)).
+
+- A custom primary colour now keeps text on primary buttons readable, switching between light and dark text as needed ([#4360](https://github.com/BotHarness/DeepSeekBot/pull/4360)).
+
+- Sending a message with a Workspace's Project Skill now reads only that Skill's file instead of rescanning every Skill folder, and listing a PersonaBot's Project Skills no longer scans the same folder twice. With 2000 Skills, resolve on send drops from about 540ms to under 1ms and a full workspace scan from about 550ms to 340ms ([#4355](https://github.com/BotHarness/DeepSeekBot/issues/4355)).
+
+- A Bot's Orchestrator now acts as a coordinator: it still answers quick questions, updates its Memory and replies itself, but hands web search, research, coding, file work and multi-step analysis to Assignments, splits independent parts into parallel Assignments, and ends its turn instead of waiting so it can take the next message. Each Orchestrator turn now lists its active Workspace Grants and running Assignments, and `create_assignment` uses the only active Grant when none is named, so dispatch takes fewer steps. Answers to real work arrive later than before and use more tokens; you can tune this behavior in the coordination Prompt Part ([#4403](https://github.com/BotHarness/DeepSeekBot/pull/4403)).
+
+- Completed Assignment reports are now batched like ordinary messages while another Assignment is still running: the Bot wakes after 10 reports or 30 seconds, whichever comes first, instead of once per report. With no other Assignment running it wakes at once; blocked, failed and question reports always wake at once ([#4404](https://github.com/BotHarness/DeepSeekBot/pull/4404)).
+
+- When an Assignment ends its turn without reporting, its final reply now goes to the Bot Inbox as its result and follows the normal Assignment wake policy, instead of the Assignment being marked failed ([#4404](https://github.com/BotHarness/DeepSeekBot/pull/4404)).
+
+- Resolving a request in the Bot Inbox also resolves the results it has already read from that request's finished Assignments and their Host completion notices, so no extra triage turn follows ([#4404](https://github.com/BotHarness/DeepSeekBot/pull/4404)).
+
+- The Open Inbox summary shown to the Bot each turn now adds a short status for open requests that have Assignments: each Assignment's title and whether it is still working, so the Bot does not close a request that is still being worked on ([#4404](https://github.com/BotHarness/DeepSeekBot/pull/4404)).
+
+- The context breakdown in the composer now counts Group digests, Group mentions, DM and external items and the harvest summary as Inbox content instead of Human messages, and shows unresolved Inbox reminders as their own row. With telemetry on, the Host also reports each Bot turn's token usage and context breakdown, without any message text. External messages in the Bot Inbox now state the reply rules once and drop fields the line already shows, so a wake with external messages costs about a fifth less ([#4404](https://github.com/BotHarness/DeepSeekBot/pull/4404)).
+
+- Ordinary Group and external IM messages now wake a Bot after 10 messages or 30 seconds by default, instead of 5 messages or 30 seconds. One wake costs about the same whatever it carries, so this cuts the cost per message by about 40%. Mentions and DMs still wake at once, WeChat routes stay immediate, and saved per-Channel or per-route settings are unchanged ([#4404](https://github.com/BotHarness/DeepSeekBot/pull/4404)).
+
+- Settings pages use one grouped list layout in every style: section headers, rows inside one rounded group, separators only between rows, and no cards nested inside cards. Storage, team roles, IM apps, release notes, connections and the computer page now follow it, and the Bot settings sidebar shows icons ([#4442](https://github.com/BotHarness/DeepSeekBot/issues/4442)).
+
+- On the Connections page, existing connections and the paired-device list are grouped rows with a matching section header ([#4442](https://github.com/BotHarness/DeepSeekBot/issues/4442)).
+
+- In Appearance, palette presets sit inside the primary color row ([#4442](https://github.com/BotHarness/DeepSeekBot/issues/4442)).
+
+- Scrollbars across the plugin, including the settings dialog, channel list, timeline, dialogs and menus, stay hidden while idle and appear only while their own surface scrolls. Native DSH views are unchanged ([#4466](https://github.com/BotHarness/DeepSeekBot/issues/4466)).
+
+- In the light theme, the message composer uses the raised layer fill, so it stands apart from the white message panel the way it does in the dark theme ([#4483](https://github.com/BotHarness/DeepSeekBot/issues/4483)).
+
+- After a Model Fallback, a Session stays on the model it moved to until that model fails too, instead of going back to the first model of the Routing Group when its rest ends. Each switch discards the prompt cache, so this avoids paying for the whole context again. The choice survives a restart, and a new Session starts on the group's first usable model ([#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)).
+
+- The Devices page, relationship settings, relationship sync and the Bot intro's phone check now refresh when the Host announces a device or relationship change on the live stream, instead of re-reading every 2–3 seconds; they fall back to the old interval only while the live stream is down, and network routes are re-checked every 15 seconds. `deepseekbot devices-watch` observes the same device events ([#4541](https://github.com/BotHarness/DeepSeekBot/issues/4541)).
+
+- The Web Client updates Computer, Browser, reachable post requests, onboarding, and account sign-in as the Host changes, reducing background requests ([#4542](https://github.com/BotHarness/DeepSeekBot/issues/4542)).
+
+- Overview usage, memory, channel activity and Bot schedules run their 30 s refresh only while the window is visible, and refresh once when it becomes visible again. The Bot dock inbox follows Host attention events instead of its own timer ([#4544](https://github.com/BotHarness/DeepSeekBot/issues/4544)).
+
+- When a Subscription Engine such as Codex runs a Bot's Orchestrator, the DM header now shows that engine and its subscription account instead of the unused DSH model, and Bot summaries carry it as `orchestratorRunner`. Engine Sessions get a readable title from the Human's message instead of the raw envelope, and Session detail shows each incoming message's text with a small source label (Direct message, Group message, Bot message, Inbox) instead of its Source Event, Channel and Message IDs ([#4597](https://github.com/BotHarness/DeepSeekBot/issues/4597), [#4598](https://github.com/BotHarness/DeepSeekBot/issues/4598)).
+
+- Web approval and question cards, private input, device requests, account environments, and DM context refresh when the Host reports a change, reducing idle requests ([#4609](https://github.com/BotHarness/DeepSeekBot/issues/4609)).
+
+- Connect an API key or sign in to a subscription during onboarding, then pick a model in the same step. You can open Model providers and return to your unsaved model choice. ([#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657))
+
+- `profile-backup-preview` no longer prints its export confirmation. Pass `--out <new file>` to save the reviewed preview privately, then export with `profile-backup-export --confirmation-file <that file> --out <backup>`; piping the saved file with `--confirmation-stdin` still works. When Tob backs up the environment for you, the confirmation stays out of its replies, approval cards and Session log ([#4835](https://github.com/BotHarness/DeepSeekBot/issues/4835)).
+
+- When you ask Tob for a new Bot, it now offers a custom Bot with a Soul and Core Memory draft next to live Marketplace candidates in the same reply, and tells you when the Marketplace could not be searched instead of reporting no matches. `deepseekbot marketplace-list` adds `search` (`matches` or `no-matches`) to each page ([#4836](https://github.com/BotHarness/DeepSeekBot/issues/4836)).
+
+- New Bots follow the pinned **Default** Model Preset. Existing Host default choices move into it once. A separate task model is optional ([#4860](https://github.com/BotHarness/DeepSeekBot/issues/4860)).
+
+- Bot Settings → Model Presets is now **Model configuration**. It holds every model choice: the pinned Default preset in its own section, your other presets, and Routing Groups. Models & execution is now **Bot runtime** and keeps only the default Bot mode, mode templates, context compaction and run limits. ([#4860](https://github.com/BotHarness/DeepSeekBot/issues/4860))
+
+- Desktop Bot creation no longer shows a Shuffle button beside the Pixel/Tilties switch. Shuffle lives in the avatar Customize editor, and Tilties portraits are picked from the gallery there ([#5054](https://github.com/BotHarness/DeepSeekBot/issues/5054)).
+
+- Question cards appear in the group where they were asked (Lark, Slack, Discord). Approval cards stay in the management chat, and name the group, unless the Owner turns group approvals on. A Host that ran an earlier development build without this setting will send new approvals to the management chat; a setting already turned on or off is kept ([#5236](https://github.com/BotHarness/DeepSeekBot/issues/5236)).
+
+- IM sender permissions, permission groups, behavior permissions and group and thread reception now form one module, and each platform declares who its people are. Lark and Slack behave as before; this prepares approvals and questions on more platforms ([#5290](https://github.com/BotHarness/DeepSeekBot/issues/5290)).
+
+- The bundled IM provider now includes Discord DM pairing, approvals and questions, Lark question and approval cards in group chats, and Lark approval cards that show only the decisions the viewer may make ([#5305](https://github.com/BotHarness/DeepSeekBot/issues/5305)).
+
+- With "Require pairing" on, an unpaired member who @mentions the Bot in a Slack channel or Discord server channel now gets a pairing request instead of waking the Bot, the same as in Lark groups. Approved channel members appear in People, and their Roles, permission groups and person exceptions apply as on Lark ([#5322](https://github.com/BotHarness/DeepSeekBot/issues/5322)).
+
+- A remote MCP App connection such as PostHog now shows whether its sign-in is Read or Read and write. You choose what to allow on the service's own consent page, and the Host records what the service actually granted; the service enforces it for every Bot that can use the account, and each such Bot gets all of the account's tools. To change it, sign in again in Settings › App connections or with `connector-reconnect`. An account connected before this change refuses Bots that have Read until you reconnect it once ([#5333](https://github.com/BotHarness/DeepSeekBot/issues/5333)).
+
+- You can now finish an App connection sign-in such as PostHog on your phone or any other device. When the Host has a public https address (Tobs Connect, a Tailscale HTTPS address, or your own https address), the sign-in returns to that address. Without a public address, sign-in returns to This Host over loopback. Sign-in links now stay valid for 60 minutes instead of 15 ([#5333](https://github.com/BotHarness/DeepSeekBot/issues/5333)).
+
+- The self-hosted private relay now runs as a single Go binary or Docker container with automatic HTTPS for a DNS name or public IP, and preserves existing Host claims and phone pairings on upgrade ([#5376](https://github.com/BotHarness/BotHarness/issues/5376)).
+
+- "Manage the App" on a member's Bot now says what it can do there: create Bots and share Bot drafts, not change settings, models or diagnostics. The member grant check now comes from the shared permission engine, so a role that denies "Turn on management for own Bots" also stops the grants ([#5485](https://github.com/BotHarness/DeepSeekBot/issues/5485)).
+
+- Approval, question, and private-input cards show who answered only when several people on a team could respond. ([#5800](https://github.com/BotHarness/DeepSeekBot/pull/5800), [original note](https://github.com/BotHarness/BotHarness/blob/b7cf283e40ce3e4b80adf6ef5e84a27754f67c77/changes/5800-approval-decider.md))
+
+- Route controls and CLI help explain when stopping a route can leave an existing peer connection open and how to disconnect a device on every route ([#6006](https://github.com/BotHarness/BotHarness/issues/6006)).
+
+- When a Bot starts Assignments, sends exactly one message in your DM during that turn and forgets to link them, the Host now links those Assignments to that message at the end of the turn ([#4550](https://github.com/BotHarness/DeepSeekBot/issues/4550)).
+
+- A Bot now links its receipt to the Assignments it starts after sending it: it replies first, starts the Assignments, then links that message to them with the new `link_message_sessions` tool. One message can link several Assignments, including ones started in a later step or turn, and the links appear on the message as they are added. `bot_send_message` no longer takes `session_ids` ([#4548](https://github.com/BotHarness/DeepSeekBot/pull/4548)).
+
+- Member carriers now check a call's admission again before they reply, and check each stream event before they send it. A change that ends the caller's own access still gets its reply ([#5959](https://github.com/BotHarness/DeepSeekBot/pull/5959)).
+
+- After a refused reply, the desktop composer checks whether the Host saved the message before it can be sent again ([#5959](https://github.com/BotHarness/DeepSeekBot/pull/5959)).
 
 ### Fixed
 
-- Fixed answers to durable timed questions after a Host restart: the original card resumes its owning native Session without treating the question as a new Memory admission ([#4066](https://github.com/BotHarness/DeepSeekBot/issues/4066), [#4067](https://github.com/BotHarness/DeepSeekBot/pull/4067)).
+- After restarting Tobs, answer a timed question from its original card and continue the same conversation. ([#4066](https://github.com/BotHarness/DeepSeekBot/issues/4066), [#4067](https://github.com/BotHarness/DeepSeekBot/pull/4067))
 
-- Fixed core startup after upgrading a Profile that ran the generation-116 QQ-default hotfix: a forward migration restores the missing question-notification schema while retaining existing records and QQ preferences. Incompatible existing structures refuse migration without replacing the original database; this is not a general official 1.6.1 upgrade failure ([#4040](https://github.com/BotHarness/DeepSeekBot/issues/4040)).
+- Upgrading from the QQ hotfix now lets Tobs start without losing existing records or QQ settings. ([#4040](https://github.com/BotHarness/DeepSeekBot/issues/4040))
 
-- Align the mobile app with the SDK 58 Expo, development client and SQLite patch versions required by compatibility checks, retaining the Android activity shutdown fix. The message source page also uses the shared native loading control. Existing development builds must be rebuilt for the updated native dependencies ([#4050](https://github.com/BotHarness/DeepSeekBot/pull/4050)).
+- Startup reports identify the database step that failed and help distinguish a file access problem, an upgrade failure, and a locked database. ([#4049](https://github.com/BotHarness/DeepSeekBot/issues/4049))
 
-- Startup diagnostic reports now retain the database failure stage, bounded underlying error codes and observed writer identity, so lock contention can be distinguished from file access and migration failures. Correlated startup and close records are included in sanitized online and offline exports; writer metadata is explicitly a clue, not proof of a live process ([#4049](https://github.com/BotHarness/DeepSeekBot/issues/4049)).
+- Problem reports flag missing evidence and can export a partial ZIP if the log database cannot be read. ([#4055](https://github.com/BotHarness/DeepSeekBot/issues/4055))
 
-- Diagnostic log and bug-report exports now disclose missing evidence, dropped entries and unknown coverage. A bounded, metadata-only fallback retains log-store failures and recovery when its own storage is available; online and offline exports can produce clearly marked partial ZIPs when the log database cannot be read ([#4055](https://github.com/BotHarness/DeepSeekBot/issues/4055)).
+- Problem reports show which part of Tobs failed to start and whether a later restart succeeded. ([#4056](https://github.com/BotHarness/DeepSeekBot/issues/4056))
 
-- Diagnostic exports now identify the Core initializer and stage that failed after database startup, retain bounded redacted causes, and distinguish a later successful restart. Core readiness is explicitly separate from DSH Host readiness ([#4056](https://github.com/BotHarness/DeepSeekBot/issues/4056)).
+- Problem reports track attachment upgrades so you can see whether an attempt was interrupted or files need repair. ([#4058](https://github.com/BotHarness/DeepSeekBot/issues/4058))
 
-- Diagnostic logs and problem reports now retain attachment migration attempts, bounded progress, safe failure codes and cancellation outcomes, so interrupted migrations can be distinguished from files needing repair ([#4058](https://github.com/BotHarness/DeepSeekBot/issues/4058)).
+- Isolated GenUI preview startup failures retain bounded redacted browser diagnostics, and deployments can select an explicit preview executable through `genuiPreviewBrowserPath`; CI selects its pinned test browser with path-scoped OS sandbox permission, while opt-in comparison preserves both browser outcomes under existing budgets ([#4030](https://github.com/BotHarness/DeepSeekBot/issues/4030)).
 
-- Restored Android message menus, code-block copying and long-press selection for rich Bot replies and the newest message ([#4044](https://github.com/BotHarness/DeepSeekBot/issues/4044)).
+- Fixed Windows Bot Browser startup when Chrome or Edge hands off to a process already serving the Bot Browser profile ([#4092](https://github.com/BotHarness/DeepSeekBot/issues/4092)).
 
-- QQ now supports platform defaults through the Host API and CLI, so new groups can inherit all-message collection while preserving existing custom choices and historical hotfix defaults. Configuration remains separate from actual ordinary-message delivery evidence ([#3419](https://github.com/BotHarness/DeepSeekBot/issues/3419)).
+- Selected-Host usage preserves its existing Human-scoped coverage, and Remote Host storage discards stale confirmations when the selected source changes and reads the same Host after an uncertain cleanup before another preview; loading and failed reads remain explicit ([#4119](https://github.com/BotHarness/DeepSeekBot/issues/4119)).
+
+- Isolated development preparations copy new runtime and Profile dependencies to avoid shared package-file metadata churn. Unchanged legacy installations restart read-only; dependency or source-link changes require a fresh Home and preserve existing data ([#4135](https://github.com/BotHarness/BotHarness/issues/4135)).
+
+- Kept proactive messages to a Bot’s current owner working when proactive audience DMs are off or the owner has opted out, including Owner-only Hosts and ownership transfers ([#4150](https://github.com/BotHarness/DeepSeekBot/issues/4150)).
+
+- Isolated development Hosts can explicitly recover interrupted dependency preparation while keeping their database and credentials in place and preserving the old dependency tree for inspection ([#4172](https://github.com/BotHarness/DeepSeekBot/issues/4172)).
+
+- Fixed a stalled Memory Git command that could prevent a Bot from handling later messages. The timed-out turn now reports an error and later turns can proceed ([#4174](https://github.com/BotHarness/BotHarness/issues/4174)).
+
+- Restore the Bot's tools and system prompt before the first model request when DeepSeek Harness resumes its Session after a Host restart. ([#4175](https://github.com/BotHarness/DeepSeekBot/issues/4175))
+
+- Timed question cards whose original Bot can no longer accept an answer now show Expired, including after restarting the Host ([#4196](https://github.com/BotHarness/DeepSeekBot/issues/4196)).
+
+- Pressing Enter in a dialog now does what its main button does. In Add remote it no longer opens the image picker, and in the address sign-in form it signs in instead of switching to a pairing code ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- A Bot that manages the App can no longer change developer mode or Session visibility with `deepseekbot settings-set` or `developer-mode-set` unless you answer, even with Full Access. The Assignment limit follows the ordinary approval policy as before ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- Opening another Settings page or Environment while a remote Host's Models page has unsaved changes now asks first and keeps that page open. **Cancel** leaves the page and its edits as they were; before, they could be lost. **Reconnect** no longer shows for a Host that refused this device, where retrying cannot work ([#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)).
+
+- Members can manage their own Bots' Memory through the existing controls and CLI, including history, restore, versions and image previews; own-Bot settings, Session history and file-target methods now pass the member carrier's ownership checks ([#4200](https://github.com/BotHarness/DeepSeekBot/issues/4200)).
+
+- Preserve a newly authorized remote Client when cleanup of a cancelled enrollment finishes after its older authorization was replaced ([#4216](https://github.com/BotHarness/DeepSeekBot/issues/4216)).
+
+- On a wide desktop window, a Team member's Web Client now shows that member's own sections instead of a flat list, matching the phone ([#4222](https://github.com/BotHarness/DeepSeekBot/issues/4222)).
+
+- Activity uses the shared environment selector in its header and labels each item with its source instead of repeating Host sections. Add remote now lives in the Environment panel header and no longer appears in the Channels creation menu ([#4223](https://github.com/BotHarness/DeepSeekBot/issues/4223)).
+
+- Replaced the channel list's overflowing Create Bot submenu with a two-step dialog for choosing blank, GitHub or zip creation and continuing to the existing form ([#4224](https://github.com/BotHarness/DeepSeekBot/issues/4224)).
+
+- First-run Tob Memory preparation runs Git commands asynchronously, so lightweight settings queries can respond before preparation completes ([#4226](https://github.com/BotHarness/DeepSeekBot/issues/4226)).
+
+- Model pickers and approval settings read native configuration once per model catalog request and share credential checks within that request, reducing repeated work while still reading fresh settings on the next request ([#4226](https://github.com/BotHarness/DeepSeekBot/issues/4226)).
+
+- Fixed repeated Skill selection in the CLI, selected Skill and mention rendering in Bot prompts, oversized Skill sends being silently truncated, private or archived Bot Skills being accepted in Group sends, and Skill offsets after All Bots expansion ([#4232](https://github.com/BotHarness/BotHarness/issues/4232)).
+
+- Fixed oversized Skill snapshots blocking ordinary Group delivery by showing an excerpt and directing Bots to the complete snapshot through `channel_read` with its Channel and message IDs; the shared harvest budget allows only one oversized row and leaves omitted messages pending. Active Group mention steering now includes the full Skill snapshot ([#4233](https://github.com/BotHarness/BotHarness/issues/4233)).
+
+- IM reception now retries temporary startup failures with capped exponential backoff; connection settings show recovery progress and offer immediate reconnect ([#4242](https://github.com/BotHarness/DeepSeekBot/issues/4242)).
+
+- Improved approval-template rule lists with aligned numbers, clearer section spacing and surfaces, and top/bottom add actions that focus the new row ([#4244](https://github.com/BotHarness/DeepSeekBot/issues/4244)).
+
+- Fix model-free private-tool calls that fail to open execution approvals while their Orchestrator is idle; approvals, including policy-protected HTTP GET calls, follow each caller's DM and remain isolated from concurrent callers, Group turns and borrowed Session history ([#4245](https://github.com/BotHarness/BotHarness/issues/4245)).
+
+- Bot external identity and connector settings now show saved configuration before live connection checks, so slow or unrelated Providers do not delay opening the settings ([#4247](https://github.com/BotHarness/DeepSeekBot/issues/4247)).
+
+- Bots now recover from gateway token-limit errors that DSH reports as ordinary invalid requests: Tobs requests native context compaction and retries once after committed progress, instead of repeatedly failing until paused ([#4253](https://github.com/BotHarness/DeepSeekBot/issues/4253)).
+
+- Keep failed template deletions visible until the Host confirms removal, prevent older template reads from replacing newer settings, keep approval details in the requesting Human's DM, and preserve coded Team permission refusals. Confirmed template deletion shows its irreversible effect, and delegated calls retain native rejection policy. QA failures redact private Host login details ([#4266](https://github.com/BotHarness/DeepSeekBot/pull/4266)).
+
+- Keep pending Memory notifications for the next model turn during model-free CLI calls, and preserve completed tool results when resource cleanup fails ([#4266](https://github.com/BotHarness/DeepSeekBot/pull/4266)).
+
+- Align approval architecture documentation with the implemented owners, separate card rules from natural-language rows, and record the retained Human decision cards ([#4266](https://github.com/BotHarness/DeepSeekBot/pull/4266)).
+
+- Kept the pixel-avatar editor within the window and made its content scrollable, so every palette color and the drawing controls remain reachable in short windows; updated drawing controls to compact icon-and-label buttons with clear selected and disabled states ([#4268](https://github.com/BotHarness/DeepSeekBot/issues/4268)).
+
+- Fixed a blank main area when opening Bot mode in a browser over plain HTTP on a remote address ([#4269](https://github.com/BotHarness/DeepSeekBot/issues/4269)).
+
+- Fixed desktop conversations opening at the oldest loaded message when switching between panel layouts. Conversations open at the latest message by default and keep your place when you scroll back to read earlier messages ([#4278](https://github.com/BotHarness/DeepSeekBot/issues/4278)).
+
+- New Bot approvals distinguish preview labels from their values. Dialogs opened from the keyboard appear immediately ([#4288](https://github.com/BotHarness/DeepSeekBot/issues/4288)).
+
+- On Windows, the helper programs that Host features start in the background (the Connect and private tunnels, memory search, call video decoding, the daily browser, folder browsing, release identity and desktop zoom setup) no longer flash a console window; opening an export folder still shows Explorer ([#4296](https://github.com/BotHarness/DeepSeekBot/issues/4296)).
+
+- The Composer goes back to one line when Backspace removes the last line break, both with text left and when the draft is empty. A new empty line is one line tall right away instead of growing an extra line until you type ([#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)).
+
+- When the Composer grows or shrinks, the latest message moves with it instead of slipping under the Composer and jumping back, and shrinking is as smooth as growing ([#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)).
+
+- In the Material style, chat bubbles, code blocks and other cards no longer turn into giant pill shapes; small corners now have their own size, separate from pill-shaped controls ([#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)).
+
+- File attachments in Bot mode can be retried if the Host connection changes or the open request times out. Repeating the gesture while a request is pending shows its progress ([#4330](https://github.com/BotHarness/DeepSeekBot/issues/4330)).
+
+- Session file cards can retry opening after four seconds without a response, or retry opening or revealing as soon as the Host connection resets ([#4330](https://github.com/BotHarness/BotHarness/issues/4330)).
+
+- Bot sharing preserves custom character limits for `SOUL.md` and `MEMORY.md`. Importing a Bot from a ZIP or the Marketplace on the Web shows how much of each file will fit in the prompt. The Memory sidebar shows the number of characters excluded ([#4397](https://github.com/BotHarness/DeepSeekBot/issues/4397)).
+
+- The right sub panel follows the theme color and wallpaper like the other panels: its body no longer paints a fixed grey background, and its entry headers use the same header material as other panel headers ([#4431](https://github.com/BotHarness/DeepSeekBot/issues/4431)).
+
+- In light mode with a wallpaper, secondary text and icons such as channel previews, status lines and inactive rail icons are darker, so they stay readable over translucent panels ([#4431](https://github.com/BotHarness/DeepSeekBot/issues/4431)).
+
+- The Composer and the jump-to-latest button use the floating surface with a soft shadow, so they stay distinct from message cards and wallpapers. Messages now fade out just above the Composer instead of being cut at its edge and showing through below it ([#4431](https://github.com/BotHarness/DeepSeekBot/issues/4431)).
+
+- The desktop message feedback dialog explains connection failures, timeouts, and service refusals and keeps your evidence and rating for retry ([#4455](https://github.com/BotHarness/DeepSeekBot/issues/4455)).
+
+- Clicking a Session link a person sent in a group Channel now opens that Bot's Session with its title, and Orchestrator rows in the Sessions panel show the Bot's avatar instead of a blank square. The `/` Session menu closes when a Skill is picked, keeps Skill references in place when a Session chip is deleted, and loads Sessions from the plain message box too ([#4457](https://github.com/BotHarness/DeepSeekBot/pull/4457)).
+
+- Changing the palette no longer hides a chosen wallpaper: the panels stay translucent. In the Apple and Material styles, the theme, style and wallpaper pickers and other non-row settings content no longer touch the edges of their group, and the selected palette chip has room around its swatch ([#4464](https://github.com/BotHarness/DeepSeekBot/issues/4464)).
+
+- Switch models from the Messages header when a Bot uses Codex or Claude Code, including named subscription accounts. Model settings, Model Presets and Routing Groups share the searchable picker with provider filters and Favorites. ([#4488](https://github.com/BotHarness/DeepSeekBot/issues/4488))
+
+- Codex and Claude Code processes close when idle and resume on the next request. Session detail shows when a lost engine session was rebuilt. Assignments with missing recovery records report failure to their Orchestrator. ([#4491](https://github.com/BotHarness/DeepSeekBot/issues/4491))
+
+- Assignments keep their chosen reasoning effort when a Routing Group falls back through a model without reasoning and later returns to a model that supports that effort ([#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)).
+
+- Setting the Host default model from Tob now stops the default from following a Routing Group, so Bots that follow the default run the model you chose. `deepseekbot home-model-set --group` also refuses an empty `--provider` or `--model` instead of ignoring it ([#4500](https://github.com/BotHarness/DeepSeekBot/issues/4500)).
+
+- A running Codex Orchestrator can receive new Group mentions and DMs in its current turn. Claude Code continues in the same Session, and replies follow each message's original Channel. ([#4559](https://github.com/BotHarness/DeepSeekBot/issues/4559))
+
+- Bots carry recent Session context into a new Codex or Claude Code thread. Switching back to a DSH model continues the same Session, including the engine turns. ([#4559](https://github.com/BotHarness/DeepSeekBot/issues/4559))
+
+- A new Tob's own files folder starts writable, so its Assignments can save files with the native write tool (a Tob created earlier asks for write access once), and a folder whose **Allow Bot to write** is off now refuses Assignment writes consistently: native file tools say the folder is read-only and point the Bot to the folder request instead of saying it is outside the workspace, and the Assignment Shell runs read-only too ([#4580](https://github.com/BotHarness/DeepSeekBot/issues/4580)).
+
+- A Codex Bot's shell approval card now reads like a Terminal card: the command and Codex's reason show inline, so you can decide without expanding it ([#4612](https://github.com/BotHarness/DeepSeekBot/issues/4612)).
+
+- Requests to running Codex and Claude Code Assignments now reach the same Session promptly, so the Orchestrator can redirect work in progress ([#4623](https://github.com/BotHarness/DeepSeekBot/issues/4623)).
+
+- Keep the model picker beside its trigger in shorter windows and scroll long lists within the picker. ([#4641](https://github.com/BotHarness/DeepSeekBot/issues/4641))
+
+- Cancel pending Codex and Claude Code subscription sign-ins with `engine login-cancel` so you can retry after closing the browser tab ([#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657)).
+
+- The onboarding model step has its spacing back between the title, model, effort and advanced options ([#4673](https://github.com/BotHarness/DeepSeekBot/issues/4673)).
+
+- Fixed the Chinese handoff from the Model Choice picker to Harness Models settings ([#4703](https://github.com/BotHarness/DeepSeekBot/issues/4703)).
+
+- Add Xiaomi MiMo in Settings → Voice to synthesize speech with MiMo V2.5 TTS and built-in voices such as 冰糖 and Mia ([#4729](https://github.com/BotHarness/DeepSeekBot/issues/4729)).
+
+- About one pairing receipt or device id in 64 started with `-`, so `device-offer-status <receipt>` and `device-revoke <device-id>` refused it as an unknown option. The Host no longer issues such ids; existing device ids keep working with `--` before them ([#4834](https://github.com/BotHarness/DeepSeekBot/issues/4834)).
+
+- Fixed retries after a stalled model check and honored Stop while switching away from a Subscription Engine. Assignments now forward final text when their only report was a progress update ([#4877](https://github.com/BotHarness/DeepSeekBot/issues/4877)).
+
+- The offline Bot CLI can toggle Orchestrator write access on active BotHarness Space grants. It also preserves existing credential YAML indentation and coordinates Credential reference edits with the native credential store ([#4891](https://github.com/BotHarness/DeepSeekBot/issues/4891)).
+
+- Bots can check whether a QQ group message is replyable before sending. The reply tool explains failures and keeps the answer in the original group ([#4897](https://github.com/BotHarness/DeepSeekBot/issues/4897)).
+
+- Bot Channel searches keep the newest matches across joined Channels and continue budget-limited reads from the original page. Refused Group-owner invitations leave Team adder records intact, and keyed Group sends check access before saving the message. Ignoring a queued Human DM settles its Source Event, and a successful direct tool call still returns its result when the history preview cannot represent it. ([#4955](https://github.com/BotHarness/DeepSeekBot/issues/4955))
+
+- Tob CLI requests now keep the command output and report completion when cancellation arrives after the command finishes ([#4987](https://github.com/BotHarness/DeepSeekBot/issues/4987)).
+
+- On Desktop, when signing in with a Team invitation link, or as another Host Member from a Host's menu, cannot start (for example, the Host cannot be reached, or the invitation does not match the saved Host), the error now shows next to the link or username field so it can be corrected and tried again, instead of a dialog with only the error ([#5030](https://github.com/BotHarness/DeepSeekBot/issues/5030)).
+
+- The CLI accepts pairing receipts, base64url device public keys, and device IDs that start with `-`. `device-requests` now includes a copyable approval command for each key awaiting approval ([#5046](https://github.com/BotHarness/DeepSeekBot/issues/5046)).
+
+- Looking up a missing credential now lists the Bot's saved account names. A private input card requires an explicit request for new values, and cancelling it blocks immediate repeats in the same conversation ([#5097](https://github.com/BotHarness/DeepSeekBot/issues/5097)).
+
+- The M15 Team security suite now retries and records inconclusive Full access checks instead of reporting skipped tools or malformed patches as sandbox failures ([#5158](https://github.com/BotHarness/DeepSeekBot/issues/5158)).
+
+- A leaked pairing code can no longer keep Connect, private tunnels, the private relay and SSH busy while the Owner hasn't answered the pairing request. The Host now keeps only one connection waiting on each pairing code, and a newer one replaces the older ([#5231](https://github.com/BotHarness/DeepSeekBot/issues/5231)).
+
+- Someone who knows a Host's Connect address can no longer use up all of its connections without signing in. On every route, a connection that hasn't signed in a device, and isn't waiting for the Owner to approve a pairing code, closes after 30 seconds. Connect and the Host's own HTTPS address each allow at most 8 such connections at a time, so they can no longer take every connection away from private tunnels, the private relay and SSH. Holding 8 idle connections can still briefly refuse new Connect connections ([#5234](https://github.com/BotHarness/DeepSeekBot/issues/5234)).
+
+- A question's message in Lark and other chat apps now shows the answer once it is stored, whether it was answered by card, by text or in the Web client, and after a restart. The earlier fix ([#5954](https://github.com/BotHarness/DeepSeekBot/pull/5954)) was incomplete: a timed question's card could still show the instructions after "Answered", or not change at all when it was answered in the Web client ([#5236](https://github.com/BotHarness/DeepSeekBot/issues/5236)).
+
+- A question answered by text in Lark now shows the answer on its card. Before, the card could keep the instructions after "Answered" ([#5236](https://github.com/BotHarness/DeepSeekBot/issues/5236)).
+
+- A Bot question raised while the Bot is answering a Lark group message now goes to that group instead of the management DM; an execution approval does too when group approvals are on. If Lark refuses the group card, it is sent to the DM so the question or approval doesn't hang ([#5271](https://github.com/BotHarness/DeepSeekBot/issues/5271)).
+
+- Answering a Lark question card by quoting it in a group now picks the option you typed. The @Bot mention Lark adds to the quote is ignored instead of turning the answer into free text ([#5275](https://github.com/BotHarness/DeepSeekBot/issues/5275)).
+
+- A tool approval the Bot needs while answering a Lark message is now requested from you, in the management chat (or in the Lark group it came from, when group approvals are on), instead of failing at once with "Human approval was unavailable" ([#5276](https://github.com/BotHarness/DeepSeekBot/issues/5276)).
+
+- Tool approval cards sent to an IM group no longer show the Host's working directory, the rule scope or the raw tool result. People in the group still see the tool and its input to decide; the DM card and Web keep the full detail ([#5281](https://github.com/BotHarness/DeepSeekBot/issues/5281)).
+
+- A Lark approval card in a DM now shows only the buttons the paired person may use: someone who can approve but not reject no longer sees Reject, and the reverse. Group cards still show both, since anyone paired may decide there ([#5282](https://github.com/BotHarness/DeepSeekBot/issues/5282)).
+
+- `deepseekbot list` against a running Host no longer shows deleted Bots, so a Bot you deleted stops appearing there as soon as deletion completes ([#5283](https://github.com/BotHarness/DeepSeekBot/issues/5283)).
+
+- Gmail search, Calendar event lists, and Contacts search return empty lists when Google has no results. [#5334](https://github.com/BotHarness/DeepSeekBot/issues/5334)
+
+- `connector grant --explain` shows when read-only Google consent limits a Bot's Write grant and tells the Owner to reconnect with write access. [#5332](https://github.com/BotHarness/DeepSeekBot/issues/5332)
+
+- Made channel list unread counts true circles, with fully rounded pill ends for two or more digits, at the same 16px height as the round Bot state icons beside them ([#5352](https://github.com/BotHarness/DeepSeekBot/pull/5352)).
+
+- A Team member's synced Sessions list drops the Sessions of a Bot they no longer own, or whose Sessions turned private to them, instead of keeping stale rows until the Host restarts ([#5392](https://github.com/BotHarness/DeepSeekBot/issues/5392)).
+
+- Confirming the deletion of a Bot whose deletion was already accepted now says so and points to retry, instead of asking you to reopen the confirmation, which could never succeed ([#5437](https://github.com/BotHarness/DeepSeekBot/issues/5437)).
+
+- A Bot can no longer flood a conversation with status messages instead of working. When it sends a fourth message in a row to the same place without doing anything in between, that message is not sent and the turn ends ([#5447](https://github.com/BotHarness/DeepSeekBot/issues/5447)).
+
+- Fixed Tobs installs that could disable existing MCP tools by placing an incomplete MCP client in the DeepSeek Harness Profile. ([#5573](https://github.com/BotHarness/DeepSeekBot/issues/5573))
+
+- Fixed `deepseekbot connector-mcp-add` so the Host accepts the endpoint and account details from the CLI. [#5592](https://github.com/BotHarness/DeepSeekBot/issues/5592)
+
+- Bots can send imported attachments to local Bots by ID. Failed sends now appear in diagnostic logs with the reason and any applicable send limit ([#5613](https://github.com/BotHarness/DeepSeekBot/issues/5613)).
+
+- Fixed `secret_http`, `secret_cli`, and `secret_mcp_connect` failing to launch their helpers on Windows Desktop. ([#5614](https://github.com/BotHarness/DeepSeekBot/issues/5614), [#3947](https://github.com/BotHarness/DeepSeekBot/issues/3947))
+
+- When you reopen Tobs, it can switch from Tailscale back to your preferred LAN route as soon as a late startup probe confirms that LAN is reachable ([#5667](https://github.com/BotHarness/BotHarness/issues/5667)).
+
+- Claude Code and Codex Bots can run the managed `deepseekbot` CLI from their shells, including Windows PowerShell and cmd. Management commands use the existing Bot grants and approval flow. ([#5708](https://github.com/BotHarness/DeepSeekBot/issues/5708))
+
+- Tobs Web opens and loads the Channel list on DSH 0.2.3. `deepseekbot doctor` recognizes DSH 0.2.0 through 0.2.3 as supported ([#5720](https://github.com/BotHarness/DeepSeekBot/issues/5720)).
+
+- The Channel list panel and `deepseekbot doctor` identify unsupported DSH versions and suggest a rollback. If the Tobs bridge is missing on a supported Host, the Channel list panel explains how to check the Profile. The panel keeps both warnings available when collapsed ([#5720](https://github.com/BotHarness/DeepSeekBot/issues/5720)).
+
+- Linux Team mode now masks the Host’s effective temporary directory and resolved private data locations for member Shells while keeping granted Workspaces and required tools available. ([#5786](https://github.com/BotHarness/DeepSeekBot/issues/5786))
+
+- The Computer subpanel shows when it is loading a Bot’s Computer Access. If the read fails or times out, you can retry or open diagnostics. Local Computer explains unsupported Host architectures and offers the same diagnostics after a setup failure. ([#5826](https://github.com/BotHarness/DeepSeekBot/issues/5826))
+
+- Appearance commands use short authenticated requests and recheck authority at delivery. Reload older tabs before targeting them with the CLI. A new tab connected to an older Host uses that Host's long poll. In Chrome over plain HTTP with DSH 0.2.2-rc.1, four tabs reliably became responsive after startup or session restore. Starting five tabs at once can stall. Six loaded tabs fill the connection pool with plugin events ([#5877](https://github.com/BotHarness/DeepSeekBot/issues/5877)).
+
+- When Composio's tools fail to load for a Bot, the Host tries again on a new Composio session with growing waits, instead of leaving the Bot without them until a connection changes ([#5880](https://github.com/BotHarness/DeepSeekBot/issues/5880)).
+
+- Turning local network access off and back on reuses the same port so phones can reconnect on their saved route. If the port is occupied, the Host asks before using a different one ([#6007](https://github.com/BotHarness/BotHarness/issues/6007)).
+
+- CLI `send` waits for a queued or running triage turn that can still reply to the same request, avoiding premature `reply-not-produced` errors ([#6008](https://github.com/BotHarness/DeepSeekBot/issues/6008)).
+
+- Tobs cleans up the Tailscale commands it starts when they finish, time out, or are cancelled. ([#6032](https://github.com/BotHarness/DeepSeekBot/issues/6032), [#6033](https://github.com/BotHarness/BotHarness/pull/6033))
+
+- On macOS, cleaning up a finished Tailscale command no longer crashes Tobs with a permission error. ([#6033](https://github.com/BotHarness/DeepSeekBot/pull/6033), [#6050](https://github.com/BotHarness/BotHarness/pull/6050))
+
+- In Settings, two Hosts with the same name now show the last four characters of their id in the Host picker and on the "Saved on" line, so you can tell which Host a change goes to ([#6037](https://github.com/BotHarness/DeepSeekBot/issues/6037)).
+
+- On a paired Host's Connections page in Settings, the Connection details row now says that it shows how this device reaches that Host and opens on this device's Connections page ([#6040](https://github.com/BotHarness/DeepSeekBot/issues/6040)).
+
+- Fixed a leftover "Disconnected" computer relationship on both Hosts after a browser pairing was cancelled before the other Host approved it; the unapproved request is now removed from both sides ([#6059](https://github.com/BotHarness/BotHarness/issues/6059)).
+
+- Fixed the Speech threshold slider in Voice settings losing keyboard focus after each arrow-key step while the value saved; the slider stays focused and the last value is saved ([#6060](https://github.com/BotHarness/BotHarness/issues/6060)).
+
+- Fixed the paired devices list of another computer in Connections & devices staying stale after a device was paired or revoked; it now updates on its own, and Retry appears only after a failed read ([#6061](https://github.com/BotHarness/BotHarness/issues/6061)).
+
+- Phone pairing now shows the app installation guide before preparing the selected connection method. Going back from the guide leaves a disabled route off. ([#6080](https://github.com/BotHarness/DeepSeekBot/issues/6080))
+
+- Clear the pending warning once a paired computer confirms this browser's access was revoked. ([#6085](https://github.com/BotHarness/BotHarness/issues/6085))
+
+- In the installed Desktop app, Connections → Other paired computers now says "this app" instead of "this browser", shows each computer's chosen icon, and shows progress and the result when you check a route. New pairings from the app are named "Desktop app on …" ([#6086](https://github.com/BotHarness/DeepSeekBot/issues/6086)).
+
+- Enabled whole-window zoom on DeepSeek Harness Desktop 0.2.2-rc.5 on Windows. Bot Settings lists the supported Desktop versions when setup is unavailable ([#6094](https://github.com/BotHarness/DeepSeekBot/issues/6094)).
+
+- Fixed the Windows Desktop menu covering the conversation title in compact Bot mode ([#6097](https://github.com/BotHarness/BotHarness/issues/6097)).
+
+- On macOS, Codex can use `deepseekbot` to read data and request approval for changes even with network access disabled. ([#6112](https://github.com/BotHarness/BotHarness/issues/6112), [#6116](https://github.com/BotHarness/BotHarness/pull/6116))
+
+- A text reply to an IM approval that can't be applied, for example "reject" from someone without the reject permission, now gets a short notice instead of no answer, and a bare "allow" or "reject" in a DM where a pairing request settled in the last 30 minutes now reaches the waiting tool approval instead of being answered "no longer waiting" ([#5394](https://github.com/BotHarness/DeepSeekBot/pull/5394)).
+
+- Fixed Assignment routing and execution races that could leave a wake pending, lose an approval wait, or start work on an invalid route. Inbox harvests now release claimed messages after an observation error and honor Group digest retry delays ([#4961](https://github.com/BotHarness/DeepSeekBot/issues/4961)).
+
+- Fixed the compact Bot sidebar so you can switch to a paired environment, search for its Bots, and see its Channels after choosing Open Channels in Connections & devices ([#6087](https://github.com/BotHarness/BotHarness/issues/6087)).
+
+- Fixed the session rows in the composer's token usage popover, which showed a garbled 「路」 instead of a middle dot between the token count and the share ([#4294](https://github.com/BotHarness/DeepSeekBot/issues/4294)).
+
+- A Composio call is now checked against every place that can name its account, including `tools[].account`. Calls with an unknown or conflicting account are refused before the approval, and a one-time grant is used up by the account that runs ([#5811](https://github.com/BotHarness/DeepSeekBot/issues/5811)).
+
+- Scrub secret environment variables before starting the Linux sandbox launcher for Team mode member Shells. [#5963](https://github.com/BotHarness/DeepSeekBot/pull/5963)
+
+- Report screenshots can use native window pixels when Desktop provides the window-capture capability, avoiding page rasterization and hiding the capture toolbar. Native failures end the wait instead of retrying page capture; older Desktop versions retain their existing capture path. This requires the companion DSH Desktop source change and is not enabled in existing Desktop releases ([#4105](https://github.com/BotHarness/DeepSeekBot/issues/4105)).
+
+- Browser sign-in on the Host no longer ends after three minutes. Like the Claude Code CLI, it waits until you finish or cancel it, so you can relay a Claude Code authorization code from another device. If the sign-in has ended, start it again to get a new code ([#5159](https://github.com/BotHarness/BotHarness/issues/5159)).
+
+- Stopping a Claude Code or Codex session also stops its helpers. On Linux and macOS, their cleanup cannot shut down Tobs, and Tobs clears any helpers left after a forced exit when it starts again. ([#4491](https://github.com/BotHarness/DeepSeekBot/issues/4491), [#6091](https://github.com/BotHarness/BotHarness/pull/6091))
+
+- The phone app installation guide's “I’ve installed the app, start connecting” action is a full-width primary row again, on every phone pairing entry. ([#6098](https://github.com/BotHarness/DeepSeekBot/pull/6098))
+
+- Kept unconfirmed Assignment stops retryable, preserved Assignments that start during an Orchestrator-only stop, and kept unseen Inbox Admissions open when a Routing Group switch is cancelled ([#4848](https://github.com/BotHarness/DeepSeekBot/issues/4848)).
+
+- Panel headers in the Bot workspace use the same background as the panel body again, so only the gaps between header, body and panels show the background beneath. Header colors you saved yourself are kept ([#4627](https://github.com/BotHarness/DeepSeekBot/pull/4627)).
+
+- A Host can make more than one Bot public. Publishing a second Bot used to fail with an internal error because the hidden Memory folders of public Bots shared one name ([#4150](https://github.com/BotHarness/DeepSeekBot/issues/4150)).
+
+- Add remote stays open when Bot mode switches between wide and compact layouts, so you can keep the address you entered and continue or cancel ([#6083](https://github.com/BotHarness/DeepSeekBot/issues/6083)).
+
+- Restored the approval behavior from before #4266: tool effect declarations again only label approval cards. Bot messages, Subagents, Assignments, Channel actions and CLI operations no longer wait for a card. Authorized Browser and Computer sessions no longer ask per action, and Full Access again answers ordinary calls. Secrets, Bot creation, attachment writes and protected management keep their approval ([#4334](https://github.com/BotHarness/DeepSeekBot/pull/4334), [#4210](https://github.com/BotHarness/DeepSeekBot/issues/4210)).
+
+- A message's Session links no longer stretch their connector curve across every expanded row: the curve stays beside the first row (the single link or the "N Sessions" toggle), new-Session rows below it carry no line, and the toggle's arrow points down while expanded ([#4589](https://github.com/BotHarness/DeepSeekBot/pull/4589)).
+
+- Moving a Bot's Memory between Spaces works on newer Node.js 24 releases, including when the Spaces are on different drives. ([#5961](https://github.com/BotHarness/DeepSeekBot/issues/5961))
+
+- `deepseekbot install-preflight` checks for standalone IM before installation. If both Bundles are enabled when the Host starts, Tobs uses the standalone receiver and `doctor` explains how to switch providers while keeping IM data ([#5790](https://github.com/BotHarness/BotHarness/issues/5790)).
+
+- Signing in to a Team Host with a username from the desktop or Web Client now works for HTTPS and Tailscale addresses. The Client asks its own Host to send the sign-in and the first password change, because the Team Host refuses requests that carry a browser Origin. Team settings now also say that a public Bot's memory and Skills are shared by every member ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)).
+
+- Fixed HTTP 400 errors when opening the Browser and Computer viewers on DeepSeek Harness 0.2.3-alpha.3 ([#5900](https://github.com/BotHarness/BotHarness/issues/5900)).
+
+- On Linux, Codex can use `deepseekbot` to read data and request approval for changes even with network access disabled ([#6077](https://github.com/BotHarness/BotHarness/pull/6077)).
+
+- On a computer, when a quoted message disappears, the automatic mention it added is cleared too ([#6153](https://github.com/BotHarness/DeepSeekBot/issues/6153), [#6157](https://github.com/BotHarness/BotHarness/pull/6157)).
+
+- The approval reviewer setting becomes available or unavailable as soon as your permission changes, even while Settings is open ([#6036](https://github.com/BotHarness/BotHarness/pull/6036)).
 
 ### Documentation
 
-- Added the onboarding tutorial to the settings guide’s quick reference and documented when to start, continue, or restart it ([#3768](https://github.com/BotHarness/DeepSeekBot/issues/3768)).
+- The command help explains where to resolve a request that was already sent to a group when group approvals are turned off ([#6023](https://github.com/BotHarness/BotHarness/pull/6023)).
 
-- Updated the installation guide to the verified Tobs 1.7.0 npm release and its four qualified DSH versions, with archive filenames and local import commands following the exact stable package version ([#4021](https://github.com/BotHarness/DeepSeekBot/issues/4021)).
+- The settings guide explains how to start, continue, or restart the tutorial. ([#3768](https://github.com/BotHarness/DeepSeekBot/issues/3768))
+
+- The installation guide records the published Tobs 1.7.0 package and the four DSH versions it was tested with. ([#4021](https://github.com/BotHarness/DeepSeekBot/issues/4021))
+
+- Added a qualified Container-only verification recipe and evidence row for start, actual desktop picture in the Computer panel and CLI frame, and stop, with task resource ownership, preserved first failures and evidence expiry ([#1977](https://github.com/BotHarness/DeepSeekBot/issues/1977)).
+
+- Record the confirmed Environment Panel and reciprocal Host authorization target, separating Client filtering/settings targets from durable Host relationships and existing implementation status ([#4069](https://github.com/BotHarness/DeepSeekBot/issues/4069)).
+
+- Added bilingual private deployment guides and copyable agent prompts for Cloudflare Named Tunnel, HTTPS ingress and Docker relay, with clearer method selection, verification and recovery ([#4180](https://github.com/BotHarness/DeepSeekBot/issues/4180)).
+
+- Documented the Human-confirmed Bot approval design: one effective shared template, explicit inheritance and deletion fallback, and a Reviewer that either approves once or asks the Human; runtime permissions and storage are unchanged ([#4203](https://github.com/BotHarness/DeepSeekBot/issues/4203), [#4211](https://github.com/BotHarness/DeepSeekBot/issues/4211)).
+
+- Updated the private relay guide to cover all supported health-check protocols, connect codes over non-interactive SSH, and how to preserve data during Compose upgrades, moves, and rollbacks ([#5375](https://github.com/BotHarness/DeepSeekBot/issues/5375)).
+
+- Documented which Host module owns each Operational Database table and how to register ownership when adding a table ([#5596](https://github.com/BotHarness/DeepSeekBot/issues/5596)).
+
+- Corrected the browser-Client connection guide: at `approve-device`, approve the pending computer relationship with `relationships approve` on the Remote Host instead of `device-approve-key`, and `connection status` now returns that step as `nextStep` ([#6058](https://github.com/BotHarness/BotHarness/issues/6058)).
+
+### Security
+
+- Restricted voice service endpoint URLs to the Host Owner in Team mode ([#4197](https://github.com/BotHarness/DeepSeekBot/issues/4197)).
+
+- Remote Host credentials, device keys and private relay tokens move from browser storage into the local Host's credentials service; the browser keeps only opaque handles that work through Owner-only Host routes, existing pairings move once on start (a pairing the Host cannot take yet stays in the browser and is retried on the next start), and Member or Admin pages can neither read nor use them ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)).
+
+- When you remove a Remote Host and the local Host cannot drop its stored credential right away, the browser remembers the handle and asks the Host to drop it again on the next start, so no orphaned credential is left behind ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)).
+
+- The Bot CLI creates credential files with owner-only permissions from the first write ([#4891](https://github.com/BotHarness/DeepSeekBot/issues/4891)).
+
+- Team mode rechecks a Member's eligibility before purging their data. It also closes sessions from failed sign-ins and finishes committed Bot Memory transfers after shutdown errors ([#4906](https://github.com/BotHarness/DeepSeekBot/issues/4906)).
+
+- Composio writes now wait for Tool Approval, including writes batched with reads. Rejected or expired approvals send nothing to Composio ([#5588](https://github.com/BotHarness/DeepSeekBot/issues/5588)).
+
+- A Composio tool now counts as a read only when it is on a reviewed list for the 20 featured apps. A tool that takes or returns a credential, or whose purpose is to hand out a link that works without login, is not on it. Everything else, including `GOOGLESHEETS_FIND_REPLACE` and every tool of other apps, counts as a write: refused on Read-only access and approved otherwise ([#5880](https://github.com/BotHarness/DeepSeekBot/issues/5880)).
+
+- For an app without reviewed reads, the Bot is told that Read access runs nothing there, so it tells you instead of asking for write access ([#5880](https://github.com/BotHarness/DeepSeekBot/issues/5880)).
+
+- A Composio batch entry with a key other than `tool_slug`, `arguments` or an account selector is refused with a message that names the key ([#5880](https://github.com/BotHarness/DeepSeekBot/issues/5880)).
 
 ## [1.7.0] - 2026-11-12
 

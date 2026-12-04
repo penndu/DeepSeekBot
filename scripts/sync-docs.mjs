@@ -454,6 +454,7 @@ function renderReleaseLedgerEntry(release, language) {
   if (development) lines.push('developmentSummary: true');
   else lines.push(`releaseVersion: ${release.identity}`);
   lines.push('---', '', '', release.summary, '');
+  if (release.notes) lines.push(release.notes, '');
   for (const section of release.sections) {
     lines.push(`## ${section.name}`, '');
     for (const entry of section.entries) lines.push(`- ${entry.text}`);

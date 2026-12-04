@@ -86,6 +86,11 @@ the relevant guide and architecture rationale to its ADR. A change is normally o
 may use a second sentence only for a migration, limitation, or required action. There is no fixed
 word-count gate.
 
+When a dated release needs reader-facing notes about scope, upgrades, or a separately shipped app,
+place them after the one-line summary and before the change sections. Start each note group with a
+level-four heading. The docs site and release draft preserve that Markdown, and both languages must
+carry the same links in the same order.
+
 The ledger contains one migration-only `Development` section. It consolidates the implemented
 work that predates the first release and is published as development history without a version.
 Do not add another `Development` section, use it as a project-status state, or interpret it as a
