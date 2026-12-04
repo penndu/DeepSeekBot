@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
@@ -54,15 +54,20 @@ it('keeps an unchanged Memory rescan from expiring the reviewed export', async (
   try {
     expect(seed.registry.create({ slug: 'keeper', displayName: 'Keeper' }).ok).toBe(true);
     await seed.runtime.reconcileMemoryChangesOnStartup?.();
+    const memoryDir = seed.registry.memoryDirFor('keeper');
+    if (memoryDir === undefined) throw new Error('Keeper has no Memory directory');
+    const earlier = new Date('2020-01-01T00:00:00Z');
+    utimesSync(join(memoryDir, '.gitattributes'), earlier, earlier);
   } finally {
     await closeCore(seed);
   }
 
   let start: (() => void) | undefined;
+  const logs: string[] = [];
   const core = createCore({ dshHome, scheduleMemoryObservation: (callback) => (start = callback) });
   try {
     const handler = createProfileBackupHttp(
-      backupSource(core),
+      { ...backupSource(core), log: (message) => logs.push(message) },
       dshHome,
       core.profileRecovery,
       catalog,
@@ -73,6 +78,9 @@ it('keeps an unchanged Memory rescan from expiring the reviewed export', async (
     await core.runtime.whenIdle();
     const response = await handler(
       new Request(backupUrl, { method: 'POST', body: JSON.stringify({ token: preview.token }) }),
+    );
+    expect(response.ok, response.ok ? undefined : [await response.text(), ...logs].join('\n')).toBe(
+      true,
     );
     expect(response.headers.get('content-type')).toBe('application/octet-stream');
     const { manifest } = inspectProfileBackup(Buffer.from(await response.arrayBuffer()));

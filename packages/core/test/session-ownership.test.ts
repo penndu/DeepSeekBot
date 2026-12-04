@@ -217,14 +217,18 @@ describe('Session ownership', () => {
   });
 
   it('records the mode a root Session was composed from', () => {
-    const { ownership } = setup();
-    ownership.claim({ sessionId: 'session-1', botSlug: 'ada', rootRole: 'assignment', at: AT });
-    expect(ownership.resolve('session-1')?.agentPreset).toBeUndefined();
-    ownership.recordAgentPreset('session-1', 'minimal');
-    ownership.recordAgentPreset('nobody', 'minimal');
-    expect(ownership.rootsFor('ada')).toEqual([
-      expect.objectContaining({ sessionId: 'session-1', agentPreset: 'minimal' }),
-    ]);
+    const { owner, ownership } = setup();
+    try {
+      ownership.claim({ sessionId: 'session-1', botSlug: 'ada', rootRole: 'assignment', at: AT });
+      expect(ownership.resolve('session-1')?.agentPreset).toBeUndefined();
+      ownership.recordAgentPreset('session-1', 'minimal');
+      ownership.recordAgentPreset('nobody', 'minimal');
+      expect(ownership.rootsFor('ada')).toEqual([
+        expect.objectContaining({ sessionId: 'session-1', agentPreset: 'minimal' }),
+      ]);
+    } finally {
+      owner.close();
+    }
   });
 
   it('freezes one persona snapshot per Session and clears it only on re-owning', () => {

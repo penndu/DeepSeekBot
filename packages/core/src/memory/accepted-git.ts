@@ -24,6 +24,7 @@ export function* runSteps(
   }
   env.GIT_CONFIG_GLOBAL = '/dev/null';
   env.GIT_CONFIG_NOSYSTEM = '1';
+  if (args[0] === 'status') env.GIT_OPTIONAL_LOCKS = '0';
   try {
     return yield {
       args: [
