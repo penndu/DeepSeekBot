@@ -1,14 +1,15 @@
 import { measureMessageView } from '../primitives/measure-message-view';
 import { useRef } from 'react';
-import { Pressable, View, type ViewInstance } from 'react-native';
+import { View, type ViewInstance } from 'react-native';
 
 import type { ChannelActivity } from '@botharness/host-client/channel-activity';
 import type { RosterView } from '@botharness/host-client/client';
 import type { ConversationMessage } from '@botharness/host-client/conversation';
+import { Pressable } from '../primitives/press';
 import { BotAvatar } from '../bot-avatar';
 import { clampScaledIconSize } from '../design/scaled-icon-size';
 import { useDesignTheme } from '../design/theme';
-import { motion, radius, space } from '../design/tokens';
+import { motion, radius, rowFill, space } from '../design/tokens';
 import { haptic } from '../haptics';
 import { Text } from '../primitives/text';
 import {
@@ -61,6 +62,7 @@ export function ActivityRow({
       : [line.verb, line.detail].filter((part) => part !== undefined).join(' ');
   const summary =
     dmSlug !== undefined && line.botSlug === dmSlug ? detail : `${line.name} ${detail}`;
+  const names = activity.kind === 'approval-review' && activity.record.connector !== undefined;
   const Icon =
     activity.kind === 'approval-review'
       ? ShieldCheckIcon
@@ -135,9 +137,9 @@ export function ActivityRow({
           <Text
             variant="meta"
             tone="muted"
-            numberOfLines={theme.largeText ? 2 : 1}
+            numberOfLines={theme.largeText || names ? 2 : 1}
             ellipsizeMode="tail"
-            style={{ flex: 1 }}
+            style={rowFill}
           >
             {summary.replace(/\s+/gu, ' ')}
           </Text>

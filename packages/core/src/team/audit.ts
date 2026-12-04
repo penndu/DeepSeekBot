@@ -66,6 +66,59 @@ export class PrivateAudit {
     return appended;
   }
 
+  recordSetting(
+    db: DatabaseSync,
+    humanId: string,
+    setting: { id: string; name: string; reason: string; ownerHumanIds: string[] },
+    now = Date.now(),
+  ): void {
+    const actor = z
+      .object({ display_name: z.string() })
+      .parse(db.prepare('SELECT display_name FROM humans WHERE human_id = ?').get(humanId));
+    this.append(
+      {
+        at: new Date(now).toISOString(),
+        viewerHumanId: humanId,
+        viewerName: actor.display_name,
+        kind: 'host-setting',
+        objectId: setting.id,
+        objectName: setting.name,
+        ownerHumanIds: setting.ownerHumanIds,
+        reason: setting.reason,
+      },
+      db,
+    );
+  }
+
+  recordRemoval(
+    db: DatabaseSync,
+    humanId: string,
+    removal: {
+      channelId: string;
+      channelName: string;
+      ownerHumanIds: string[];
+      target: { humanId: string; displayName: string };
+    },
+  ): void {
+    const actor = z
+      .object({ display_name: z.string() })
+      .parse(db.prepare('SELECT display_name FROM humans WHERE human_id = ?').get(humanId));
+    this.append(
+      {
+        at: new Date().toISOString(),
+        viewerHumanId: humanId,
+        viewerName: actor.display_name,
+        kind: 'channel',
+        objectId: removal.channelId,
+        objectName: removal.channelName,
+        ownerHumanIds: removal.ownerHumanIds,
+        action: 'channelHumanRemove',
+        reason: JSON.stringify(removal.target),
+      },
+      db,
+    );
+  }
+
   list(input: z.infer<typeof auditListSchema>) {
     return this.db.read((db) => {
       let after = 0;

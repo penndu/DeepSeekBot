@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { ScrollView, View, type ViewInstance } from 'react-native';
 
-import { errorText } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import { providerBrand } from '@botharness/host-client/shared/model-brand';
 import {
   presetsOf,
@@ -24,6 +24,7 @@ import { Button } from '../primitives/button';
 import { CreationField } from '../primitives/creation-field';
 import { SettingsForm, SettingsFormItem } from '../primitives/settings-form';
 import { SettingsGroupItem, SettingsRow, SettingsSection } from '../primitives/settings-row';
+import { SystemListSheet } from '../primitives/system-list-sheet';
 import { LoadFailed, Loading, Notice } from '../request-parts';
 import { useStrings } from '../strings';
 import { VoiceServiceSheet, type VoiceServiceSheetPort } from './voice-service-sheet';
@@ -75,8 +76,54 @@ function ChoiceSheet({
   onClose(): void;
 }) {
   const theme = useDesignTheme();
+  const close = useStrings().close;
   const [text, setText] = useState(custom?.initial ?? '');
+  const testID = (row: ChoiceRow) =>
+    `voice-choice-${row.service?.id ?? (row.id === NONE ? 'none' : row.id === PROVIDER_VOICE ? 'provider' : row.id)}`;
+  if (custom === undefined && SystemListSheet !== undefined)
+    return (
+      <SystemListSheet
+        visible
+        title={title}
+        closeLabel={close}
+        onClose={onClose}
+        sections={[
+          {
+            key: 'choices',
+            rows: [
+              ...rows.map((row) => ({
+                kind: 'choice' as const,
+                key: row.id,
+                testID: testID(row),
+                label: row.name,
+                ...(row.service === undefined
+                  ? {}
+                  : {
+                      leading: {
+                        size: theme.type.title.line,
+                        node: (
+                          <ModelBrandIcon
+                            brand={providerBrand(row.service.preset, row.service.name)}
+                            size={theme.type.title.line}
+                            color={theme.color.muted}
+                          />
+                        ),
+                      },
+                    }),
+                selected: row.id === value,
+                disabled: busy,
+                onPress: () => onChoose(row.id),
+              })),
+              ...(error === undefined
+                ? []
+                : [{ kind: 'note' as const, key: 'error', text: error, tone: 'danger' as const }]),
+            ],
+          },
+        ]}
+      />
+    );
   return (
+    // sheet-choice-exempt: custom voice ID text field and save action under the choices
     <Sheet visible title={title} label={title} onClose={onClose} avoidKeyboard>
       <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled">
         {rows.map((row, index) => (
@@ -88,7 +135,7 @@ function ChoiceSheet({
           >
             <SettingsRow
               on={SHEET_GROUP}
-              testID={`voice-choice-${row.service?.id ?? (row.id === NONE ? 'none' : row.id === PROVIDER_VOICE ? 'provider' : row.id)}`}
+              testID={testID(row)}
               {...(row.service === undefined
                 ? {}
                 : {
@@ -147,7 +194,7 @@ export function VoiceSettings({ port }: { port: VoiceSettingsPort }) {
   const copy = t.voiceSettings;
   const theme = useDesignTheme();
   const [view, setView] = useState<VoiceServicesView>();
-  const [loadError, setLoadError] = useState<string>();
+  const [loadError, setLoadError] = useState<{ cause: unknown }>();
   const [denied, setDenied] = useState(false);
   const [creating, setCreating] = useState<VoiceKind>();
   const [editing, setEditing] = useState<{ kind: VoiceKind; service: VoiceServiceView }>();
@@ -168,7 +215,7 @@ export function VoiceSettings({ port }: { port: VoiceSettingsPort }) {
       (cause: unknown) => {
         if (ticket !== generation.current) return;
         if (voiceAccessDenied(cause)) setDenied(true);
-        else setLoadError(errorText(cause));
+        else setLoadError({ cause });
       },
     );
   }, [port]);
@@ -424,7 +471,7 @@ export function VoiceSettings({ port }: { port: VoiceSettingsPort }) {
         ) : null}
         {loadError !== undefined ? (
           <SettingsFormItem>
-            <LoadFailed error={loadError} onRetry={load} />
+            <LoadFailed error={loadError.cause} onRetry={load} />
           </SettingsFormItem>
         ) : null}
         {view === undefined && loadError === undefined && !denied ? (

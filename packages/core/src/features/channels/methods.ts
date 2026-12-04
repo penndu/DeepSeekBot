@@ -1,3 +1,4 @@
+import { isPrivateAccessNoticeChannel } from '@botharness/host-protocol/wire';
 import type { BridgeMethods } from '../../bridge/methods.js';
 import { botOwner } from '../../team-policy/bot-access.js';
 import { TeamError } from '../../team-policy/error.js';
@@ -677,9 +678,20 @@ export function createChannelsAdapterMethods(
       const channelId = asNonBlank(source, 'channelId');
       const messageId = asNonBlank(source, 'messageId');
       if (!channelId || !messageId) return invalidInput('channelId and messageId are required');
-      if (deps.channels.get(channelId) === undefined) return unknownChannel(channelId);
+      const channel = deps.channels.get(channelId);
+      if (channel === undefined) return unknownChannel(channelId);
       const value = deps.channels.humanSendStatus?.(channelId, messageId);
-      return value === undefined ? invalidInput('Unknown Human DM request') : { ok: true, value };
+      if (value === undefined) return invalidInput('Unknown Human DM request');
+      if (
+        source['waitForReply'] === true &&
+        value.state === 'handled' &&
+        value.replies.length === 0 &&
+        channel.type === 'dm' &&
+        channel.botSlug !== undefined &&
+        deps.runtime?.isTriagePending?.(channel.botSlug, value.sourceEventId)
+      )
+        return { ok: true, value: { ...value, triagePending: true } };
+      return { ok: true, value };
     },
   };
 }
@@ -726,15 +738,20 @@ export function createChannelViews(
           Object.entries(channel.wakePolicies).filter(([slug]) => memberSlugs.has(slug)),
         );
     }
-    if (channel.humanParticipants && deps.team) {
+    const privateAccessNotice = isPrivateAccessNoticeChannel(channel);
+    if (channel.humanParticipants && deps.team && !privateAccessNotice) {
       const other = channel.humanParticipants.find((id) => id !== human.humanId);
-      channel = { ...channel, name: other ? (deps.team.member(other)?.displayName ?? '') : '' };
+      channel = {
+        ...channel,
+        name: other ? (deps.team.member(other)?.displayName ?? '') : '',
+      };
     }
     const humanNickname = deps.channels.humanNickname(human, channel.id);
     const remoteContact = remoteChannelContact(deps.runtime, channel);
     return {
       ...channel,
       ...(memberBots ? { memberBots } : {}),
+      ...(privateAccessNotice ? { readOnly: true } : {}),
       ...(channel.botSlug && deps.team
         ? {
             readOnly: !deps.team.bots.canReach(human, channel.botSlug),
@@ -752,8 +769,6 @@ export function createChannelViews(
     };
   };
   const listedChannels = async (): Promise<ChannelRecord[]> => {
-    if (isHostOwner() && deps.channels.list().some((channel) => channel.remoteBot !== undefined))
-      await deps.runtime?.refreshBotContacts?.();
     for (const bot of deps.registry.list())
       deps.channels.getOrCreateDm(human, bot.slug, bot.displayName);
     if (deps.team) {

@@ -70,8 +70,8 @@ vi.mock('../src/host/native-host-look', () => ({
 }));
 vi.mock('../src/ui/primitives/drawer-material', () => ({
   DrawerMaterial: () => null,
-  useLiquidGlass: () => false,
 }));
+vi.mock('../src/ui/surface/liquid-glass', () => ({ useLiquidGlass: () => false }));
 
 import { Dimensions, Platform } from 'react-native';
 import { SessionDrawerPanel } from '../src/features/sessions/session-drawer-panel';
@@ -103,6 +103,7 @@ async function render(
     canCreate?: boolean;
     second?: boolean;
     variant?: 'drawer' | 'page';
+    worktree?: boolean;
   } = {},
 ) {
   const call = vi.fn(
@@ -114,8 +115,18 @@ async function render(
         {
           sessionId: 'fresh',
           title: 'Fresh work',
-          folderName: 'botharness',
-          cwd: '/work/botharness',
+          ...(props.worktree
+            ? {
+                folderName: 'botharness-wt-login',
+                cwd: '/work/botharness-wt-login',
+                project: {
+                  key: 'remote:github.com/acme/botharness',
+                  name: 'BotHarness',
+                  root: '/work/botharness',
+                  worktree: 'botharness-wt-login',
+                },
+              }
+            : { folderName: 'botharness', cwd: '/work/botharness' }),
           model: { provider: 'opencode-go', model: 'deepseek-v4.1-flash' },
           source: { kind: 'native' },
           running: true,
@@ -147,6 +158,8 @@ async function render(
         title: 'Remote review',
         folderName: 'deploy-tools',
         source: { kind: 'bot', botSlug: 'ada', displayName: 'Ada' },
+        model: { provider: 'opencode-go', model: 'deepseek-v4.1-flash' },
+        currentTarget: { kind: 'engine', engine: 'codex', model: 'gpt-6.2-sol' },
         running: false,
         lastPromptAt: now - 60_000,
         updatedAt: now - 60_000,
@@ -351,6 +364,12 @@ it('merges every Computer’s Sessions under All with the three-column rows', as
   expect(status('remote')).toBe('done');
   expect(view.querySelector('[data-testid="session-model-fresh"]')).not.toBeNull();
   expect(view.querySelector('[data-testid="session-model-old"]')).toBeNull();
+  const badge = (id: string) =>
+    view.querySelector(`[data-testid="session-model-${id}"] [data-testid="external-engine-badge"]`);
+  expect(badge('remote')).not.toBeNull();
+  expect(badge('fresh')).toBeNull();
+  expect(remote.getAttribute('aria-label')).toContain('gpt-6.2-sol, External engine');
+  expect(remote.getAttribute('aria-label')).not.toContain('deepseek');
 });
 
 it('colours the leading tile by folder and the Host icon by environment', async () => {
@@ -530,4 +549,26 @@ it('opens 文件夹外观 from a long press on a Session whose folder the Owner 
   const remote = view.querySelector<HTMLElement>('[data-testid="host-session-remote"]')!;
   await act(async () => remote.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })));
   expect(menus.shown).toHaveLength(1);
+});
+
+it('names a worktree Session by its repository and edits the main checkout’s look', async () => {
+  menus.shown.length = 0;
+  const { view } = await render({ worktree: true });
+  expect(view.querySelector('[data-testid="session-place-fresh"]')?.textContent).toBe(
+    'BotHarness · botharness-wt-login',
+  );
+  expect(view.querySelector('[data-testid="session-monogram-fresh"]')?.textContent).toBe('BH');
+  const fresh = view.querySelector<HTMLElement>('[data-testid="host-session-fresh"]')!;
+  await act(async () => fresh.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })));
+  expect(menus.shown.map((menu) => menu.title)).toEqual(['BotHarness']);
+  await act(async () => menus.shown[0]!.actions[0]!.onPress());
+  expect(navigation.push).toHaveBeenCalledWith({
+    pathname: '/folder-look',
+    params: {
+      hostId: 'studio',
+      path: '/work/botharness',
+      folderName: 'BotHarness',
+      autoColor: expect.any(String),
+    },
+  });
 });

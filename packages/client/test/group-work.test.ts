@@ -152,6 +152,35 @@ it('groups the Group’s Assignments and keeps Done collapsed', async () => {
   expect(actions.openSession).toHaveBeenCalledWith('s-ask');
 });
 
+it('shows an engine Assignment as its logo, short model name and external-engine badge', async () => {
+  assignments = [
+    {
+      ...assignment('s-run', 'ada', 'Run the build', 'working', 'progress'),
+      modelRoute: { provider: 'deepseek', model: 'deepseek-v4' },
+      currentTarget: {
+        kind: 'engine',
+        engine: 'claude',
+        account: 'Claude Max',
+        model: 'claude-opus-5-5',
+      },
+    },
+  ];
+  (actions as { routingGroupEngines?: unknown }).routingGroupEngines = vi.fn(async () => [
+    {
+      engine: 'claude',
+      available: true,
+      models: [{ id: 'claude-opus-5-5', name: 'Opus 5.5', efforts: [] }],
+    },
+  ]);
+  await render();
+  const row = host.querySelector('.bh-card-row')!;
+  expect(row.querySelector('[data-session-meta-chip="engine"]')?.textContent).toBe('Opus 5.5');
+  expect(row.querySelector('[data-external-engine-badge]')?.getAttribute('aria-label')).toBe(
+    zhTranslate('engine.externalLabel'),
+  );
+  expect(row.textContent).not.toContain('deepseek');
+});
+
 it('shows the Assignment model and reads its Subagents only when expanded', async () => {
   assignments = [
     {

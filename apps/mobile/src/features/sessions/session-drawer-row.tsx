@@ -1,14 +1,16 @@
-import { Pressable, View } from 'react-native';
+import { sessionPlaceName } from '@botharness/host-client/ui/design/folder-look';
+import { View } from 'react-native';
 import type { HostClient } from '@botharness/host-client/client';
-import { modelBrand } from '@botharness/host-client/shared/model-brand';
+import { turnTargetLabel } from '@botharness/host-client/turn-target';
 import { hostColorInk, type HostColorId } from '@botharness/host-client/ui/design/host-look';
+import { Pressable } from '../../ui/primitives/press';
 import { BotPortrait } from '../../ui/bot-avatar';
-import { ModelBrandIcon } from '../../ui/chat/model-brand-icon';
+import { ModelTargetIcon } from '../../ui/chat/model-target-icon';
 import { RowStatusGlyph } from '../../ui/chat/row-status-glyph';
 import { useHostLook } from '../../host/native-host-look';
 import { HostGlyph } from '../../ui/shell/host-tile';
 import { pressTint, useDesignTheme } from '../../ui/design/theme';
-import { radius, rowGlyph, space } from '../../ui/design/tokens';
+import { radius, rowFill, rowGlyph, space } from '../../ui/design/tokens';
 import { clampScaledIconSize } from '../../ui/design/scaled-icon-size';
 import { showActionMenu } from '../../ui/primitives/app-dialog';
 import { Text } from '../../ui/primitives/text';
@@ -54,12 +56,16 @@ export function SessionDrawerRow({
   const title = row.title ?? (row.source.kind === 'bot' ? row.source.displayName : t.untitled);
   const status = sessionRowStatus(row);
   const statusText = { working: t.running, 'needs-you': t.waiting, done: t.done }[status];
-  const place = [showHost ? row.hostName : undefined, row.folderName].filter(
+  const placeName = sessionPlaceName(row);
+  const place = [showHost ? row.hostName : undefined, placeName, row.project?.worktree].filter(
     (part): part is string => part !== undefined && part !== '',
   );
   const minutes = Math.max(0, Math.floor((now - (row.lastPromptAt ?? row.updatedAt)) / 60_000));
   const when = strings.ago(minutes);
-  const brand = row.model === undefined ? undefined : modelBrand(row.model);
+  const target =
+    row.currentTarget ??
+    (row.model === undefined ? undefined : ({ kind: 'dsh', ...row.model } as const));
+  const model = target === undefined ? undefined : turnTargetLabel(target);
   const hostColor = look.color ?? 'blue';
   const badge = Math.round(clampScaledIconSize(theme.touch, theme.fontScale, theme.touch * 1.5));
   const avatar = Math.round(badge / 2);
@@ -78,9 +84,9 @@ export function SessionDrawerRow({
     </View>
   );
   const modelIcon =
-    row.model === undefined ? null : (
+    model === undefined ? null : (
       <View testID={`session-model-${row.sessionId}`}>
-        <ModelBrandIcon brand={brand} size={metaIcon} color={theme.color.muted} />
+        <ModelTargetIcon target={model} size={metaIcon} color={theme.color.muted} />
       </View>
     );
   const body = (onLongPress?: () => void) => (
@@ -92,7 +98,8 @@ export function SessionDrawerRow({
         row.source.kind === 'bot' ? row.source.displayName : undefined,
         statusText,
         when,
-        row.model?.model,
+        model?.short,
+        model?.external ? strings.routingGroup.externalEngine : undefined,
       ]
         .filter(Boolean)
         .join(', ')}
@@ -114,7 +121,7 @@ export function SessionDrawerRow({
       <View accessible={false} style={{ width: badge, height: badge }}>
         <SessionFolderAvatar
           testID={`session-monogram-${row.sessionId}`}
-          folderName={row.folderName}
+          folderName={placeName}
           colorId={folderColor}
           look={row.folderLook}
           client={client}
@@ -153,12 +160,12 @@ export function SessionDrawerRow({
           </View>
         ) : null}
       </View>
-      <View style={{ flex: 1, minWidth: 0, gap: space.x1 }}>
+      <View style={{ ...rowFill, minWidth: 0, gap: space.x1 }}>
         <View
           testID={`session-title-line-${row.sessionId}`}
           style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.x3 }}
         >
-          <Text strong numberOfLines={2} ellipsizeMode="tail" style={{ flex: 1, minWidth: 0 }}>
+          <Text strong numberOfLines={2} ellipsizeMode="tail" style={{ ...rowFill, minWidth: 0 }}>
             {title}
           </Text>
           {theme.largeText ? null : statusLine}
@@ -170,7 +177,7 @@ export function SessionDrawerRow({
           <View
             testID={`session-place-${row.sessionId}`}
             style={{
-              flex: 1,
+              ...rowFill,
               flexDirection: 'row',
               alignItems: 'center',
               gap: space.x2,
@@ -189,7 +196,7 @@ export function SessionDrawerRow({
               tone="muted"
               numberOfLines={1}
               ellipsizeMode="tail"
-              style={{ flex: 1, minWidth: 0 }}
+              style={{ ...rowFill, minWidth: 0 }}
             >
               {place.length === 0 ? row.hostName : place.join(' · ')}
             </Text>
@@ -207,7 +214,7 @@ export function SessionDrawerRow({
   );
   if (onFolderLook === undefined) return body();
   return body(() =>
-    showActionMenu(row.folderName ?? title, [
+    showActionMenu(placeName ?? title, [
       { text: t.folderLook, icon: 'folder', onPress: onFolderLook },
     ]),
   );

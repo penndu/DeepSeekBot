@@ -4,7 +4,7 @@ import { NativePageHeader } from '../primitives/native-page-navigation';
 import { HostScope } from '../../host/host-scope';
 import { takeSharedFiles } from '../share/incoming-share';
 import { useFocusEffect, useIsFocused, useRouter, useNavigationContainerRef } from 'expo-router';
-import { use, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { use, useCallback, useMemo, useRef, useState } from 'react';
 import { Keyboard, Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MAX_PICKED } from '../../host/pick-files';
@@ -13,18 +13,16 @@ import { botColor } from '../bot-color';
 import { useChatInitialScroll, useChatTimelineChrome } from './chat-timeline-chrome';
 import { useStackRoot, useTabRoot } from '../shell/stack-root';
 import { HideChromeWhile } from '../shell/tab-chrome';
-import { ChatIslandInset } from '../primitives/chat-keyboard';
+import { TabScreen } from '../shell/tab-island-screen-context';
 import { useHistoryChrome } from './history-chrome';
 import { HistoryChromeContext } from './history-chrome-context';
 import { nativeChatRecycler } from '../primitives/chat-list';
-import { usePullToCompose } from './pull-to-compose';
 import { chatHref, useRecentChat } from '../shell/recent-chats';
 import { useMarkRead } from './mark-read';
 import { MessageIdentities } from './message-identities';
 import { useHostLook } from '../../host/native-host-look';
 import { shownHostName } from '@botharness/host-client/ui/design/host-look';
 import { AccentProvider, useDesignTheme } from '../design/theme';
-import { pullToCompose } from '../design/tokens';
 import { navigateChannel } from '../shell/channel-navigation';
 import { leaveScreen } from '../shell/leave-screen';
 import { Text } from '../primitives/text';
@@ -48,17 +46,8 @@ import {
   conversationNotice,
 } from './conversation-header';
 import { renderConversation } from './conversation-layout';
-import { useTimelineIslandFloor } from '../primitives/chat-scroll';
-import { useChatBottom } from '../primitives/chat-keyboard';
-import { useOverlaySettle } from '../primitives/composer-drop';
 
 export type { ChatPlace } from './chat-place';
-
-export type ConversationPresentation = {
-  active: boolean;
-  onClose(): void;
-  onNestedChange(open: boolean): void;
-};
 
 export function ConversationScreen({
   expectedHostId,
@@ -66,7 +55,6 @@ export function ConversationScreen({
   focus,
   focusRequest,
   latestWindowOnly = false,
-  presentation,
   active = true,
 }: {
   place: ChatPlace;
@@ -74,7 +62,6 @@ export function ConversationScreen({
   focus: string | undefined;
   focusRequest?: string | undefined;
   latestWindowOnly?: boolean;
-  presentation?: ConversationPresentation;
   active?: boolean;
 }) {
   const t = useStrings();
@@ -87,7 +74,7 @@ export function ConversationScreen({
   const { client, saved } = useHostSession(expectedHostId ?? openedOn);
 
   const routeFocused = useIsFocused();
-  const focused = routeFocused && active && (presentation?.active ?? true);
+  const focused = routeFocused && active;
   const roster = useHostSnapshot(client, focused).roster;
   const navigation = useNavigationContainerRef();
   const identityBots = useIdentityBots(roster?.bots);
@@ -128,7 +115,6 @@ export function ConversationScreen({
             focusRequest={focusRequest}
             latestWindowOnly={latestWindowOnly}
             focused={focused}
-            presentation={presentation}
           />
         </MessageIdentities.Provider>
       </AccentProvider>
@@ -142,14 +128,12 @@ function ChatConversation({
   focusRequest: routeFocusRequest,
   latestWindowOnly,
   focused,
-  presentation,
 }: {
   focused: boolean;
   place: ChatPlace;
   focus: string | undefined;
   focusRequest: string | undefined;
   latestWindowOnly: boolean;
-  presentation: ConversationPresentation | undefined;
 }) {
   const t = useStrings();
   const theme = useDesignTheme();
@@ -171,19 +155,14 @@ function ChatConversation({
     [routeFocusKey],
   );
   const navigation = useNavigationContainerRef();
-  const { headerOverlap, headerPadding, nativeSpacer, setMeasuredHeaderHeight, listSafeArea } =
+  const { headerOverlap, headerPadding, nativeSpacer, setMeasuredHeaderHeight } =
     useChatTimelineChrome();
   const insets = useSafeAreaInsets();
   const android = Platform.OS === 'android';
   const [profileOpen, setProfileOpen] = useState(false);
-  const nestedChange = presentation?.onNestedChange;
-  useLayoutEffect(() => {
-    nestedChange?.(profileOpen);
-    return () => nestedChange?.(false);
-  }, [nestedChange, profileOpen]);
   const [profileVisited, setProfileVisited] = useState(false);
   const [profileOpening, setProfileOpening] = useState(false);
-  const island = use(ChatIslandInset) > 0;
+  const tabScreen = use(TabScreen);
   const prepareProfile = () => {
     setProfileVisited(true);
     setProfileOpening(true);
@@ -223,24 +202,19 @@ function ChatConversation({
   });
   const { viewportLayout, composable, compose } = composer;
   const history = useHistoryChrome({
-    enabled: island && focused && !composer.typing,
+    enabled: tabScreen && focused && !composer.typing,
     inverted: Platform.OS === 'android',
   });
   const stackRoot = useStackRoot();
   const tabRoot = useTabRoot();
-  const closePresentation = presentation?.onClose;
   const leave = useCallback(() => {
-    if (closePresentation) closePresentation();
-    else if (paging) paging.leaveChat();
+    if (paging) paging.leaveChat();
     else leaveScreen(router);
-  }, [router, closePresentation, paging]);
-  const pull = usePullToCompose({
-    inverted: android,
-    enabled: composable,
-    threshold: pullToCompose.threshold,
-    flick: Platform.OS === 'android' ? pullToCompose.flick : undefined,
-    onCompose: compose,
-  });
+  }, [router, paging]);
+  const pullToCompose = useMemo(
+    () => ({ enabled: composable, onCompose: compose }),
+    [composable, compose],
+  );
   const markdownViewport = useMemo(
     () => ({
       scroll,
@@ -347,7 +321,6 @@ function ChatConversation({
     setProfileOpen,
     prepareProfile,
     stackRoot,
-    closePresentation,
     source,
     messageState,
     rowRendering,
@@ -378,13 +351,8 @@ function ChatConversation({
     timelineRows,
     profile,
   });
-  const islandFloor = useTimelineIslandFloor();
-  const overlaySettle = useOverlaySettle(useChatBottom().island, history.hiddenNow);
   const screenTree = renderConversation({
     focused,
-    islandFloor,
-    overlaySettle,
-    presentation,
     t,
     theme,
     paging,
@@ -403,10 +371,9 @@ function ChatConversation({
     setProfileOpening,
     prepareProfile,
     windowWidth,
-    listSafeArea,
     tabRoot,
     leave,
-    pull,
+    pullToCompose,
     markdownViewport,
     screenRef,
     ios,
@@ -430,7 +397,11 @@ function ChatConversation({
   return (
     <HistoryChromeContext value={history}>
       {screenTree}
-      {android && island ? <HideChromeWhile hidden={profileOpen || profileOpening} /> : null}
+      {android && tabScreen ? (
+        <HideChromeWhile
+          hidden={profileOpen || profileOpening || messageState.selected !== undefined}
+        />
+      ) : null}
     </HistoryChromeContext>
   );
 }

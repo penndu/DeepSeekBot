@@ -7,7 +7,7 @@ import {
   MAX_DESCRIPTOR_BIO_LENGTH,
   MAX_DESCRIPTOR_TAG_LENGTH,
   MAX_DESCRIPTOR_TAGS,
-} from '../marketplace/descriptor.js';
+} from '../bots/descriptor.js';
 
 const OPTIONS: Readonly<Record<string, readonly string[]>> = {
   create: [

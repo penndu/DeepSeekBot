@@ -1,10 +1,10 @@
+import type { HostSessionProject } from '@botharness/host-protocol/host-sessions';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Platform, Pressable, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { useCallback, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Platform, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { stopSession } from '@botharness/host-client/bot-control';
 import { archiveHostSession, stopHostSession } from '@botharness/host-client/host-sessions';
-import { errorText } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import type { HostClient } from '@botharness/host-client/client';
 import type { DecisionResult } from '@botharness/host-client/requests';
 import {
@@ -13,7 +13,10 @@ import {
   sessionOwner,
   setSessionArchived,
 } from '@botharness/host-client/session-detail';
+import { Pressable } from '../primitives/press';
 import { useHostSession, useHostSnapshot } from '../../host/host-session';
+import { useSourceDraft } from '../../host/native-source-drafts';
+import { hostDraftKey } from '../../host/source-drafts';
 import { useHostLook } from '../../host/native-host-look';
 import { shownHostName } from '@botharness/host-client/ui/design/host-look';
 import { sessionReadHost } from '../../host/session-detail';
@@ -22,7 +25,6 @@ import { loadAssignmentTimeline, type AssignmentTimeline } from '../../host/assi
 import { useDesignTheme } from '../design/theme';
 import { rowGlyph, space } from '../design/tokens';
 import { ChatList, type ChatListHandle } from '../primitives/chat-list';
-import { useTimelineIslandFloor } from '../primitives/chat-scroll';
 import { confirmAppDialog } from '../primitives/app-dialog';
 import { ReadFailure } from '../primitives/read-failure';
 import { Text } from '../primitives/text';
@@ -32,6 +34,7 @@ import {
   useSessionsStackFit,
   useSessionDrawerRoot,
 } from '../../features/sessions/drawer-root';
+import { useDrawerSessionScreen } from '../../features/sessions/drawer-session-screen';
 import { forgetLastSession, rememberLastSession } from '../../features/sessions/last-session';
 import { NativeSessionInputCards } from '../../features/sessions/native-session-input-cards';
 import {
@@ -47,20 +50,18 @@ import { AssignmentDetail } from './assignment-screen';
 import type { ChatHeaderMenu } from './chat-header-actions';
 import { ChatHeaderRow } from './chat-header-row';
 import { sessionHeaderTitle } from './session-header-title';
-import { sessionPlace } from './session-place';
+import { sessionEngineLabel, sessionPlace } from './session-place';
 import { SessionTitleMenu } from './session-title-menu';
 import { useChannelViewport } from './channel-viewport';
 import {
   ChatTimelineFrame,
-  ChatTimelineLoading,
-  ChatTimelineOverlays,
   chatLatestSpacer,
   chatStackOptions,
-  chatTimelineListLayout,
   useChatInitialScroll,
   useChatTimelineChrome,
 } from './chat-timeline-chrome';
-import { Composer } from './composer';
+import { ChatKeyboardTimeline } from './chat-keyboard-timeline';
+import { Composer, type ComposerInput } from './composer';
 import { ConversationTopBar } from './conversation-top-bar';
 import {
   SessionModelLogo,
@@ -76,12 +77,16 @@ function SessionHeader({
   title,
   pending = false,
   cwd,
+  project,
+  engine,
   menu,
   onHeight,
 }: {
   title: string;
   pending?: boolean;
+  engine?: string | undefined;
   cwd?: string | undefined;
+  project?: HostSessionProject | undefined;
   menu?: ChatHeaderMenu | undefined;
   onHeight(height: number): void;
 }) {
@@ -97,7 +102,13 @@ function SessionHeader({
   const place =
     saved == null
       ? undefined
-      : sessionPlace({ hostIcon: look.icon, hostName: shownHostName(look, saved.hostName), cwd });
+      : sessionPlace({
+          hostIcon: look.icon,
+          hostName: shownHostName(look, saved.hostName),
+          cwd,
+          project,
+          engine,
+        });
   const compose =
     inSessions && canCreateNativeSession(saved)
       ? () =>
@@ -221,6 +232,7 @@ export function SessionDetailScreen() {
   const drawer = useSessionDrawerRoot();
   const inSessions = useInSessionsTab();
   useSessionsStackFit();
+  useDrawerSessionScreen(drawer);
   useFocusEffect(
     useCallback(
       () => (drawer ? enterDrawerRoot(sessionId, hostId ?? openedOn) : undefined),
@@ -375,7 +387,6 @@ export function SessionDetailBody({
   });
   const modelMenuLabel = useSessionModelMenuLabel(model);
   const chrome = useChatTimelineChrome();
-  const islandFloor = useTimelineIslandFloor();
   const { headerOverlap, headerPadding, nativeSpacer, setMeasuredHeaderHeight } = chrome;
   const android = Platform.OS === 'android';
   const rows = useMemo(
@@ -397,7 +408,7 @@ export function SessionDetailBody({
     list,
     rows,
     undefined,
-    headerOverlap,
+    0,
     transcript !== undefined && rows.length === 0,
     0,
     android,
@@ -407,7 +418,8 @@ export function SessionDetailBody({
     rows.length,
     transcript !== undefined,
   );
-  const { composerHeight, viewportHeight } = latest;
+  const { composerHeight, viewportHeight, jumpToLatest } = latest;
+  const composerInput = useRef<ComposerInput>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [assignmentRead, setAssignmentRead] = useState<{
     timeline?: AssignmentTimeline;
@@ -680,6 +692,8 @@ export function SessionDetailBody({
         backgroundColor={theme.color.base}
         composer={
           <SessionComposer
+            inputRef={composerInput}
+            draftKey={hostDraftKey(hostId, 'session', id)}
             online={online}
             busy={busy}
             error={error}
@@ -689,67 +703,68 @@ export function SessionDetailBody({
           />
         }
       >
-        <Animated.View style={{ flex: 1 }} onLayout={latest.onViewportLayout}>
-          <ChatList
-            key={key}
-            {...initialScrollProps}
-            ref={attachList}
-            testID="session-transcript"
-            data={data}
-            keyExtractor={(row) => row.id}
-            renderScrollComponent={latest.renderScrollComponent}
-            {...chatTimelineListLayout({
-              ...chrome,
-              viewportHeight,
-              composerHeight,
-              islandFloor,
-              ready: latest.ready || rows.length === 0,
-            })}
-            {...latest.listProps}
-            onScrollToIndexFailed={latest.retry}
-            scrollEventThrottle={android && !latest.ready ? 16 : 32}
-            ListHeaderComponent={android ? newest : oldest}
-            ListFooterComponent={android ? oldest : newest}
-            renderItem={({ item: row }) => (
-              <View style={{ paddingBottom: space.x3 }}>
-                <SessionTranscriptRow
-                  item={row.item}
-                  id={`${id}:${row.index}`}
-                  catalog={model.catalog}
-                  native={role === 'native'}
-                />
-              </View>
-            )}
-          />
-          <Animated.View
-            pointerEvents="box-none"
-            style={[
-              { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-              latest.overlayStyle,
-            ]}
-          >
-            {!latest.ready && rows.length > 0 ? (
-              <ChatTimelineLoading
-                latest={latest}
-                headerPadding={headerPadding}
-                composerHeight={composerHeight}
-              />
-            ) : null}
-            <ChatTimelineOverlays
-              color={theme.color.base}
-              headerOverlap={headerOverlap}
-              headerPadding={headerPadding}
-              nativeSpacer={nativeSpacer}
-              latest={latest}
-              composerHeight={composerHeight}
+        <ChatKeyboardTimeline
+          latest={latest}
+          chrome={chrome}
+          composerHeight={composerHeight}
+          viewportHeight={viewportHeight}
+          ready={latest.ready || rows.length === 0}
+          loading={!latest.ready && rows.length > 0}
+          fadeColor={theme.color.base}
+          compose={{
+            enabled: online && role !== undefined && busy === undefined,
+            hint: online && role !== undefined,
+            onCompose: () => {
+              jumpToLatest();
+              composerInput.current?.focus();
+            },
+          }}
+          list={(layout, pull) => (
+            <ChatList
+              key={key}
+              {...initialScrollProps}
+              ref={attachList}
+              testID="session-transcript"
+              data={data}
+              keyExtractor={(row) => row.id}
+              {...layout}
+              {...latest.listProps}
+              onScrollBeginDrag={(event: ScrollEvent) => {
+                pull.onScrollBeginDrag(event);
+                latest.listProps.onScrollBeginDrag();
+              }}
+              onScroll={(event: ScrollEvent) => {
+                latest.listProps.onScroll(event);
+                pull.onScroll(event);
+              }}
+              onScrollEndDrag={(event: ScrollEvent) => {
+                latest.listProps.onScrollEndDrag(event);
+                pull.onScrollEndDrag(event);
+              }}
+              onScrollToIndexFailed={latest.retry}
+              scrollEventThrottle={android && !latest.ready ? 16 : 32}
+              ListHeaderComponent={android ? newest : oldest}
+              ListFooterComponent={android ? oldest : newest}
+              renderItem={({ item: row }) => (
+                <View style={{ paddingBottom: space.x3 }}>
+                  <SessionTranscriptRow
+                    item={row.item}
+                    id={`${id}:${row.index}`}
+                    catalog={model.catalog}
+                    native={role === 'native'}
+                  />
+                </View>
+              )}
             />
-          </Animated.View>
-        </Animated.View>
+          )}
+        />
       </ChatTimelineFrame>
       <SessionHeader
         title={sessionTitle}
         pending={header.pending}
         cwd={transcript?.cwd}
+        project={transcript?.project}
+        engine={sessionEngineLabel(transcript?.currentTarget, transcript?.engine)}
         menu={menu}
         onHeight={setMeasuredHeaderHeight}
       />
@@ -758,7 +773,11 @@ export function SessionDetailBody({
   );
 }
 
+type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
+
 function SessionComposer({
+  inputRef,
+  draftKey,
   online,
   busy,
   error,
@@ -766,6 +785,8 @@ function SessionComposer({
   onSend,
   model,
 }: {
+  inputRef: Ref<ComposerInput>;
+  draftKey: string;
   busy: SessionCommand['kind'] | undefined;
   error: string | undefined;
   online: boolean;
@@ -773,15 +794,16 @@ function SessionComposer({
   onSend(text: string): Promise<boolean>;
   model: ReturnType<typeof useSessionModelControl>;
 }) {
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft, persistence] = useSourceDraft(draftKey);
   async function send() {
     const text = draft.trim();
     if (text === '' || model.saving !== undefined || model.visible) return;
-    if (await onSend(text)) setDraft((current) => (current === draft ? '' : current));
+    if ((await onSend(text)) && persistence.read() === draft) persistence.take(draft);
   }
 
   return (
     <Composer
+      inputRef={inputRef}
       value={draft}
       disabled={!online || busy !== undefined}
       files={[]}

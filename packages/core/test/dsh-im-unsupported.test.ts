@@ -29,6 +29,31 @@ it('lists a Discord app without checked send as unsupported and refuses to inspe
     code: 'provider-incompatible',
   });
   await expect(provider.inspectAccount!('ready')).resolves.toMatchObject({ ref: 'ready' });
+  expect(await provider.accounts()).toContainEqual(
+    expect.objectContaining({ ref: 'ready', reuseUnsupported: true }),
+  );
+});
+
+it('offers reconnect for a saved QQ bot without inventing a checked identity', async () => {
+  const service: DshImOutboundService = {
+    contractVersion: 1,
+    listBots: async () => [{ botId: 'saved-qq', channel: 'qq' }],
+    listTargets: async () => [],
+    describeBot: async () => {
+      throw Object.assign(new Error('fixture disconnected'), { code: 'bot-not-connected' });
+    },
+    consumeInbound: async () => () => {},
+    replyChecked: async () => ({ sent: true }),
+    sendChecked: async () => ({ sent: true }),
+  };
+  const provider = createDshImProvider(service, 'qq');
+  expect(await provider?.accountInventory?.()).toEqual({
+    accounts: [],
+    reconnectOnly: ['saved-qq'],
+  });
+  await expect(provider?.inspectAccount?.('saved-qq')).rejects.toMatchObject({
+    code: 'provider-unavailable',
+  });
 });
 
 it('allows a fully checked QQ reply-only identity without granting proactive sends', async () => {

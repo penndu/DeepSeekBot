@@ -12,9 +12,11 @@ import type {
   HostSessionSourceOption,
   HostSessionStatus,
   HostSessionFolderLook,
+  HostSessionProject,
   WorkspaceLook,
   WorkspaceLookIcon,
 } from '@botharness/host-protocol/host-sessions';
+import { isTurnTarget } from '@botharness/host-protocol/turn-target';
 import type { QuestionAnswer, QuestionItem, QuestionOption } from '@botharness/host-protocol/wire';
 import { answerRecord, record, some, HostAnswerInvalid, type HostCall } from './host-answer';
 import { MethodRefused } from './client-errors';
@@ -42,7 +44,25 @@ function statusOf(
   };
 }
 
-function folderLookOf(look: Record<string, unknown> | undefined): {
+export function projectOf(value: Record<string, unknown> | undefined): {
+  project?: HostSessionProject;
+} {
+  const key = value?.['key'];
+  const name = value?.['name'];
+  if (typeof key !== 'string' || key === '' || typeof name !== 'string' || name === '') return {};
+  const root = value!['root'];
+  const worktree = value!['worktree'];
+  return {
+    project: {
+      key,
+      name,
+      ...(typeof root === 'string' && root !== '' ? { root } : {}),
+      ...(typeof worktree === 'string' && worktree !== '' ? { worktree } : {}),
+    },
+  };
+}
+
+export function folderLookOf(look: Record<string, unknown> | undefined): {
   folderLook?: HostSessionFolderLook;
 } {
   if (look === undefined) return {};
@@ -91,7 +111,9 @@ function sessionRows(values: unknown[]): HostSessionRow[] {
       ...(typeof row['sortedAt'] === 'number' ? { sortedAt: row['sortedAt'] } : {}),
       ...(typeof row['createdAt'] === 'number' ? { createdAt: row['createdAt'] } : {}),
       ...modelOf(record(row['model'])),
+      ...(isTurnTarget(row['currentTarget']) ? { currentTarget: row['currentTarget'] } : {}),
       ...folderLookOf(record(row['folderLook'])),
+      ...projectOf(record(row['project'])),
     };
     if (source['kind'] === 'native') return [{ ...base, source: { kind: 'native' } }];
     if (

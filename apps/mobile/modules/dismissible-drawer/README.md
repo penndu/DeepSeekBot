@@ -48,9 +48,10 @@ Record each row on #3015 with a screen recording, on an Android 14+ phone with g
 
 ## Session drawer
 
-`SessionDrawerView` wraps Compose Material 3 `ModalNavigationDrawer` around the phone's Sessions
-stack (#5255): its `content` slot holds the React Native stack and its `panel` slot the drawer
-contents. The drawer owns the gesture and the motion. While `gesturesEnabled` (a Drawer-style
+`SessionDrawerView` wraps Compose Material 3 `ModalNavigationDrawer` around the phone's whole tab
+navigator (#5255, #6132): its `content` slot holds the React Native tabs, tab island included, and
+its `panel` slot the drawer contents, so the panel and the scrim cover the island
+(`SessionDrawerOverlay` in `bottom-navigation.tsx`). The drawer owns the gesture and the motion. While `gesturesEnabled` (a Drawer-style
 Session root), a horizontal drag anywhere on the stack opens it; the panel slides in over the
 stack, which never moves, under the M3 scrim, and a scrim tap or a drag back closes it. The
 drawer is nearly full width (`sessionDrawerWidthDp`: the window minus a 56dp strip).
@@ -61,6 +62,5 @@ island. `hasModalSessionDrawer()` tells JavaScript the installed build has this 
 older development build (with the earlier overlay view) falls back to the React Native drawer. A
 new Android development build is required.
 
-Check on a device: the Composer, the island and keyboard insets inside a Session now sit in the
-`content` slot through `RNHostView`, so verify a Session's keyboard and the island stay as on
-other screens.
+Check on a device: every tab, the island and keyboard insets now sit in the `content` slot
+through `RNHostView`, so verify keyboards, the island and predictive back on each tab.

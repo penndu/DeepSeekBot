@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 const fixture = vi.hoisted(() => ({
   replace: vi.fn(),
+  seed: vi.fn(),
   call: vi.fn(),
   scope: 'all',
   member: false,
@@ -12,6 +13,7 @@ const fixture = vi.hoisted(() => ({
 }));
 
 vi.mock('react-native', () => import('./react-native-shim'));
+vi.mock('../src/ui/chat/use-session-transcript', () => ({ seedCreatedSession: fixture.seed }));
 vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null }));
 vi.mock('react-native-reanimated', () => import('./reanimated-shim'));
 vi.mock('react-native-safe-area-context', () => ({
@@ -29,6 +31,7 @@ vi.mock('../src/ui/interface-preferences', async (original) => ({
   ...(await original<typeof import('../src/ui/interface-preferences')>()),
   useSessionsTab: () => true,
 }));
+vi.mock('../src/cloud/native', () => ({ useCloudSnapshot: () => ({ rows: [] }) }));
 vi.mock('../src/host/native-conversation-filter', () => ({
   useConversationFilter: () => [fixture.scope, () => {}],
 }));
@@ -60,7 +63,10 @@ vi.mock('../src/host/host-session', () => {
     },
   });
   return {
-    useHostSession: () => host('studio', 'Studio'),
+    useHostSession: () => ({
+      ...host('studio', 'Studio'),
+      hosts: [{ hostId: 'studio' }, { hostId: 'laptop' }],
+    }),
     useHostSessions: () => [host('studio', 'Studio'), host('laptop', 'Laptop')],
     useHostSnapshot: () => ({ connection: { status: 'connected' } }),
   };
@@ -117,8 +123,43 @@ vi.mock('../src/ui/chat/folder-picker-sheet', () => ({
 }));
 vi.mock('../src/ui/chat/sheet', () => ({
   SHEET_GROUP: 'sheet',
-  Sheet: ({ visible, children }: { visible: boolean; children: ReactNode }) =>
-    visible ? <div role="dialog">{children}</div> : null,
+  Sheet: () => {
+    throw new Error('the Computer picker is a system list sheet');
+  },
+}));
+vi.mock('../src/ui/primitives/system-list-sheet', () => ({
+  SystemListSheet: ({
+    visible,
+    sections,
+  }: {
+    visible: boolean;
+    sections: {
+      rows: {
+        kind: string;
+        testID?: string;
+        label: string;
+        selected?: boolean;
+        onPress?(): void;
+      }[];
+    }[];
+  }) =>
+    visible ? (
+      <div role="dialog">
+        {sections.flatMap((section) =>
+          section.rows.map((row) => (
+            <button
+              key={row.testID}
+              type="button"
+              data-testid={row.testID}
+              aria-pressed={row.selected === true}
+              onClick={row.onPress}
+            >
+              {row.label}
+            </button>
+          )),
+        )}
+      </div>
+    ) : null,
 }));
 vi.mock('../src/ui/primitives/settings-row', () => ({
   SettingsGroupItem: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -147,6 +188,7 @@ afterEach(() => {
   act(() => root?.unmount());
   root = undefined;
   fixture.replace.mockReset();
+  fixture.seed.mockReset();
   fixture.call.mockReset();
   fixture.scope = 'all';
   fixture.member = false;
@@ -181,6 +223,13 @@ it('creates a native Session by folder path even for a Team space Workspace row'
     cwd: '/work/app',
     text: 'Map the repository',
   });
+  expect(fixture.seed).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'created', {
+    text: 'Map the repository',
+    cwd: '/work/app',
+  });
+  expect(fixture.seed.mock.invocationCallOrder[0]).toBeLessThan(
+    fixture.replace.mock.invocationCallOrder[0]!,
+  );
   expect(fixture.replace).toHaveBeenCalledWith({
     pathname: '/session/[id]',
     params: {
@@ -224,6 +273,21 @@ it('keeps the draft and shows the Host refusal when creation fails', async () =>
     'Couldn’t start the Session.',
   );
   expect(fixture.replace).not.toHaveBeenCalled();
+});
+
+it('explains a Session refused in the Owner’s private folder', async () => {
+  const { MethodRefused } = await import('@botharness/host-client/client');
+  fixture.folder = { path: '/work/app', title: 'app' };
+  fixture.call.mockRejectedValue(
+    new MethodRefused('private-folder-owner-required', 'Host English text'),
+  );
+  const { view, click } = await render();
+  await click('type');
+  await click('send');
+  expect(view.querySelector('[role="alert"]')?.textContent).toContain(
+    "This overlaps the Owner's private folder. Only the Owner can grant it.",
+  );
+  expect(view.textContent).not.toContain('Host English text');
 });
 
 it('tells a member that only the Host Owner can start Sessions', async () => {

@@ -15,6 +15,33 @@ fun sessionDrawerWidthDp(windowWidthDp: Float): Float =
 fun sessionSettledReport(animating: Boolean, settledOpen: Boolean, lastReported: Boolean): Boolean? =
   if (animating) null else settledReport(settledOpen, lastReported)
 
+enum class DragOwner { Content, Drawer }
+
+/**
+ * Who takes a horizontal drag that starts while the Session drawer is closed (#6140). It can't
+ * follow a drag toward its own side, so the content keeps that one: a code block scrolls, a row
+ * swipes. A drag toward the opening side opens the drawer unless a scroller under the down can
+ * still scroll back.
+ */
+fun closedDrawerDragOwner(towardOpening: Boolean, scrollerCanScrollBack: Boolean): DragOwner =
+  if (!towardOpening || scrollerCanScrollBack) DragOwner.Content else DragOwner.Drawer
+
+enum class DragAxis { Horizontal, Vertical }
+
+/**
+ * The axis of a drag that moved [dx], [dy] px, or null while it is undecided. Half a touch slop
+ * decides a sideways drag, so the content can keep it before the drawer's own slop claims it.
+ */
+fun dragAxis(dx: Float, dy: Float, slop: Float): DragAxis? {
+  val x = kotlin.math.abs(dx)
+  val y = kotlin.math.abs(dy)
+  return when {
+    x > slop / 2 && x > y -> DragAxis.Horizontal
+    y > slop -> DragAxis.Vertical
+    else -> null
+  }
+}
+
 /** The smallest change in the open fraction worth reporting to JavaScript. */
 private const val PROGRESS_STEP = 0.01f
 

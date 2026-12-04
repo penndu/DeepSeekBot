@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle } from 'react-native-reanimated';
+import { Pressable } from '../../ui/primitives/press';
 import { useDesignTheme } from '../../ui/design/theme';
 import { useSystemReducedMotion } from '../../ui/primitives/use-system-reduced-motion';
 import { useStrings } from '../../ui/strings';

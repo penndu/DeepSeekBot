@@ -15,6 +15,7 @@ import { useDesignTheme } from '../design/theme';
 import { SystemSheet } from '../primitives/system-sheet';
 import type { SheetFrameProps } from './sheet-frame';
 import { sheetContentCap, sheetDetent, type SheetDetent } from './sheet-detent';
+import { sheetFill } from '../surface/system-surface';
 
 export function SheetFrame({
   visible,
@@ -42,6 +43,7 @@ export function SheetFrame({
       <Modal
         visible={visible}
         presentationStyle="pageSheet"
+        backdropColor={sheetFill('sheetModal')}
         animationType="slide"
         onRequestClose={onClose}
         onDismiss={onDismissed}

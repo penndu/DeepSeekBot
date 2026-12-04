@@ -1,21 +1,17 @@
-import type { ConnectionState } from '@botharness/host-client/client';
-import { ConnectionProgress, useConnectionProgress } from '../primitives/connection-progress';
+import { isHostReconnecting, type ConnectionState } from '@botharness/host-client/client-contract';
+import { Pressable } from '../primitives/press';
+import { ConnectionProgress, useConnectionPresence } from '../primitives/connection-progress';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
 import { useState, type ReactNode } from 'react';
 import type { NativeStackHeaderItem } from 'expo-router';
-import {
-  Platform,
-  Pressable,
-  View,
-  useWindowDimensions,
-  type LayoutChangeEvent,
-} from 'react-native';
+import { Platform, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { SharedValue } from 'react-native-reanimated';
 import type { ConversationEnvironment } from '../../host/conversation-environments';
 import { hostColorInk } from '@botharness/host-client/ui/design/host-look';
-import { materialSearchHeight, searchAppBarHeight } from '../design/material-search';
+import { materialSearchHeight } from '../design/material-search';
 import { useDesignTheme } from '../design/theme';
 import { headerLabelScaleCeiling } from '../design/capped-text';
 import { headerBarItem, space } from '../design/tokens';
@@ -26,42 +22,49 @@ import { HostGlyph } from './host-tile';
 import { FixedToolbar } from './fixed-toolbar';
 import { TabPageHeader } from './tab-page-header';
 import { TabNativeHeader, type TabHeaderSearch } from './tab-native-header';
-import { glassHeader } from '../chat/header-kind';
 import { ListEdgeFades } from './list-edge-fades';
 import {
   environmentChipShowsName,
   environmentChipSizes,
   nativeChipRoom,
 } from './environment-chip-fit';
+import { systemGlass } from '../surface/system-surface';
 
 export function useGlassHomeHeader(): boolean {
   const theme = useDesignTheme();
-  return Platform.OS === 'ios' && glassHeader;
+  return systemGlass();
 }
 
 export function HomeHeader({
   environment,
   connection,
   disruptedSince,
+  hasRoster = false,
   actions,
   search,
-  bar,
   nativeSearch,
   nativeItems,
+  scrollOffset,
   children,
 }: {
   environment: ConversationEnvironment;
   connection?: ConnectionState | undefined;
   disruptedSince?: number | undefined;
+  hasRoster?: boolean | undefined;
   actions?: ReactNode;
   search?: ReactNode;
-  bar?: ReactNode;
   nativeSearch?: TabHeaderSearch | undefined;
   nativeItems?: NativeStackHeaderItem[] | undefined;
+  scrollOffset: SharedValue<number>;
   children: ReactNode;
 }) {
   const t = useStrings();
-  const connectionLabel = useConnectionProgress(connection?.status, false, disruptedSince);
+  const { label: connectionLabel } = useConnectionPresence(
+    connection,
+    false,
+    disruptedSince,
+    hasRoster,
+  );
   const theme = useDesignTheme();
   const router = useRouter();
   const focused = useIsFocused();
@@ -71,23 +74,10 @@ export function HomeHeader({
   const native = Platform.OS === 'ios' && nativeSearch !== undefined;
   const glass = useGlassHomeHeader() && native;
   const android = Platform.OS === 'android';
-  const searchBar = android && bar !== undefined;
-  const minimumHeight = searchBar
-    ? insets.top + searchAppBarHeight(theme.fontScale)
-    : insets.top + space.x2 * 2 + materialSearchHeight(theme.fontScale);
-  const [measurement, setMeasurement] = useState({ searchBar, height: 0 });
-  const height = Math.max(
-    minimumHeight,
-    measurement.searchBar === searchBar ? measurement.height : 0,
-  );
-  const measure = ({ nativeEvent }: LayoutChangeEvent) => {
-    const next = nativeEvent.layout.height;
-    setMeasurement((previous) =>
-      previous.searchBar === searchBar && previous.height === next
-        ? previous
-        : { searchBar, height: next },
-    );
-  };
+  const minimumHeight = insets.top + space.x2 * 2 + materialSearchHeight(theme.fontScale);
+  const [measured, setMeasured] = useState(0);
+  const height = Math.max(minimumHeight, measured);
+  const measure = ({ nativeEvent }: LayoutChangeEvent) => setMeasured(nativeEvent.layout.height);
   const title = environment.kind === 'all' ? t.chats : environment.title;
   const chip = environmentChipSizes(theme.type, theme.fontScale, glass);
   const nativeRoom = native ? nativeChipRoom(window.width, insets) : undefined;
@@ -137,7 +127,15 @@ export function HomeHeader({
           {title}
         </Text>
       ) : null}
-      <ConnectionProgress active={connectionLabel !== undefined} />
+      <ConnectionProgress
+        active={connectionLabel !== undefined}
+        label={
+          (hasRoster && isHostReconnecting(connection, hasRoster)) ||
+          (connection?.status === 'reconnecting' && connection.cause === 'live-route-lost')
+            ? connectionLabel
+            : undefined
+        }
+      />
       {showsName ? <ChevronDownIcon color={theme.color.muted} size={chip.chevron} /> : null}
     </Pressable>
   );
@@ -149,21 +147,6 @@ export function HomeHeader({
       items={nativeItems}
       glass={glass}
     />
-  ) : searchBar ? (
-    <View
-      testID="home-header"
-      onLayout={measure}
-      style={{
-        backgroundColor: theme.color.base,
-        minHeight: android ? minimumHeight : undefined,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.x2,
-        paddingTop: insets.top,
-      }}
-    >
-      <View style={{ flex: 1 }}>{bar}</View>
-    </View>
   ) : (
     <TabPageHeader
       testID="home-header"
@@ -197,7 +180,7 @@ export function HomeHeader({
         <>
           <View style={{ flex: 1, marginTop: height }}>
             {children}
-            <ListEdgeFades />
+            <ListEdgeFades scrollOffset={scrollOffset} />
           </View>
           <FixedToolbar height={height}>{header}</FixedToolbar>
           <View
@@ -220,7 +203,7 @@ export function HomeHeader({
           ) : (
             <View style={{ flex: 1 }}>
               {children}
-              <ListEdgeFades />
+              <ListEdgeFades scrollOffset={scrollOffset} />
             </View>
           )}
         </View>

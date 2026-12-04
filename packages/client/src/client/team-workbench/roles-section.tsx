@@ -11,6 +11,7 @@ import type { BotHarnessTranslate } from '../locale.js';
 import type { TeamMember, TeamModeView } from '../team-bridge.js';
 import {
   MANAGE_MEMBERS,
+  canGrantAll,
   canManage,
   type MemberPermissions,
   type PermissionEntry,
@@ -52,7 +53,10 @@ export function RolesSection({
   pending,
   notice,
   inspected,
+  resources,
   onSelect,
+  onCreate,
+  onEdit,
   onChoose,
   onInspect,
 }: {
@@ -68,7 +72,10 @@ export function RolesSection({
   pending?: string | undefined;
   notice?: ReactNode;
   inspected: Inspection | undefined;
+  resources?(role: TeamRole): ReactNode;
   onSelect(roleId: string): void;
+  onCreate?(): void;
+  onEdit?(role: TeamRole): void;
   onChoose(role: TeamRole, id: string, choice: PermissionChoice): void;
   onInspect(member: TeamMember): void;
 }): ReactElement {
@@ -83,6 +90,19 @@ export function RolesSection({
       <ListColumn
         title={t('team.workbench.internalRoles')}
         count={roles.length}
+        toolbar={
+          onCreate === undefined ? undefined : (
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<Icon name="plus" />}
+              data-team-role-new=""
+              onClick={onCreate}
+            >
+              {t('team.roles.new')}
+            </Button>
+          )
+        }
         search={{ label: t('team.workbench.searchRoles'), value: query, onChange: setQuery }}
         status={
           roles.length > 0 && shown.length === 0 ? (
@@ -121,6 +141,19 @@ export function RolesSection({
               <Tag tone="quiet">{t('team.workbench.people', { people: role.memberCount })}</Tag>
             </>
           }
+          action={
+            onEdit !== undefined && canGrantAll(view.viewer, role.permissions) ? (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={t('team.roles.editNamed', { name: roleLabel(t, role) })}
+                data-team-role-edit={role.roleId}
+                onClick={() => onEdit(role)}
+              >
+                {t('team.roles.edit')}
+              </Button>
+            ) : undefined
+          }
           data={{ 'data-team-role-detail': role.roleId }}
         >
           {notice}
@@ -149,6 +182,7 @@ export function RolesSection({
               </Fragment>
             ))}
           </SettingsSection>
+          {resources?.(role)}
           {canManage(view.viewer, MANAGE_MEMBERS) ? (
             <Holders
               t={t}

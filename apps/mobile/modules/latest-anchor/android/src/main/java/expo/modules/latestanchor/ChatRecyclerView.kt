@@ -33,11 +33,27 @@ class ChatRecyclerCell(context: Context, app: AppContext) : ExpoView(context, ap
   override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = Unit
 }
 
+/**
+ * A native text row at full width. It owns its swipe left like a React row's ReplySwipe, so the
+ * end drawer opens only from blank chat space, and a swipe that starts beside the bubble replies.
+ */
+internal class TextRowBox(context: Context, val bubble: TextBubbleView) : FrameLayout(context) {
+  init {
+    clipChildren = false
+    setTag(com.facebook.react.R.id.view_tag_native_id, HORIZONTAL_SWIPE_OWNER)
+  }
+  override fun startViewTransition(view: View) = Unit
+  override fun onTouchEvent(event: MotionEvent) = bubble.rowTouch(event)
+}
+
 class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, app) {
   private companion object { const val CELL = 0; const val TEXT = 1; const val AVATAR = "avatar:" }
   private val density get() = resources.displayMetrics.density
   private val manager = LinearLayoutManager(context)
   private val recycler = object : RecyclerView(context) {
+    // Screen removal walks into native containers. A holder must lose its parent when recycled.
+    override fun startViewTransition(view: View) = Unit
+
     private var nativeGesture = false
     private var origin = 0f
     private var velocity: VelocityTracker? = null
@@ -89,7 +105,10 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   private var contentTop = 0
   private var contentBottom = 0
   private var ime = 0
+  private var imeTarget = 0
+  private var keyboardFloor = 0
   private var animatingIme = false
+  private var imeLayout = false
   private var lastWindow = ""
   private var lastContent = -1
   private var jump: Pair<String, Double>? = null
@@ -105,11 +124,6 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   private val onRowAction by EventDispatcher()
   /** Whether native rows may swipe to reply, as React rows do while a reply can be composed. */
   var rowSwipe = false
-    set(value) {
-      if (field == value) return
-      field = value
-      for (i in 0 until recycler.childCount) (recycler.getChildViewHolder(recycler.getChildAt(i)) as? Holder)?.bubble?.swipeOwner = value
-    }
   private val bubbleActions = object : BubbleActions {
     override val swipeEnabled get() = rowSwipe
     override fun press(view: TextBubbleView, row: TextRow) = rowAction("press", row, view)
@@ -123,11 +137,16 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   private val markdownSpans by lazy { MarkdownSpans(context) }
   /** Speaker avatars of group chats, one React cell per run, placed over the list by [placeAvatars]. */
   private val avatarLayer = object : FrameLayout(context), ReactPointerEventsView {
+    override fun startViewTransition(view: View) = holdForRemoval(view)
+    override fun endViewTransition(view: View) = releaseAfterRemoval(this, view)
     override val pointerEvents = PointerEvents.BOX_NONE
     init { clipChildren = false; clipToPadding = false }
   }
   private val avatars = mutableMapOf<String, ChatRecyclerCell>()
   private var speakerSlots = emptyMap<String, SpeakerSlot>()
+  /** The row each run's avatar sits beside, whose swipe to reply the avatar follows. */
+  private val besides = mutableMapOf<String, String>()
+  private val followSwipes = android.view.ViewTreeObserver.OnPreDrawListener { followRowSwipes(); true }
 
   private inner class Holder(val box: FrameLayout, val bubble: TextBubbleView? = null) : RecyclerView.ViewHolder(box)
   private val adapter = object : RecyclerView.Adapter<Holder>() {
@@ -135,11 +154,17 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
     override fun getItemCount() = keys.size
     override fun getItemViewType(position: Int) = if (textLayouts.containsKey(keys[position])) TEXT else CELL
     override fun onCreateViewHolder(parent: ViewGroup, type: Int): Holder {
-      val box = FrameLayout(context).apply { clipChildren = false }
-      if (type != TEXT) return Holder(box)
-      val bubble = TextBubbleView(context).also { it.actions = bubbleActions }
-      box.addView(bubble)
-      return Holder(box, bubble)
+      if (type == TEXT) {
+        val bubble = TextBubbleView(context).also { it.actions = bubbleActions }
+        return Holder(TextRowBox(context, bubble).apply { addView(bubble) }, bubble)
+      }
+      val box = object : FrameLayout(context) {
+        // React cells can move between holders while the outgoing screen is still attached.
+        override fun startViewTransition(view: View) = holdForRemoval(view)
+        override fun endViewTransition(view: View) = releaseAfterRemoval(this, view)
+        init { clipChildren = false }
+      }
+      return Holder(box)
     }
     override fun onBindViewHolder(holder: Holder, position: Int) {
       holder.box.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heightAt(position))
@@ -147,7 +172,6 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
       if (holder.bubble != null) {
         val layout = textLayouts[keys[position]]
         holder.bubble.layout = layout
-        holder.bubble.swipeOwner = rowSwipe
         layout?.frame?.let { frame ->
           val left = frame.left.toInt()
           val top = frame.top.toInt()
@@ -198,19 +222,23 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
       val next = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
       if (!animatingIme && next != ime) {
         ime = next
+        if (next > 0) imeTarget = next
         applyPadding()
         onKeyboardInset(mapOf("height" to ime / density))
       }
       insets
     }
     ViewCompat.setWindowInsetsAnimationCallback(recycler, object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
-      override fun onPrepare(animation: WindowInsetsAnimationCompat) { animatingIme = true }
+      override fun onPrepare(animation: WindowInsetsAnimationCompat) = imeStarted()
+      override fun onStart(animation: WindowInsetsAnimationCompat, bounds: WindowInsetsAnimationCompat.BoundsCompat): WindowInsetsAnimationCompat.BoundsCompat {
+        imeTarget = bounds.upperBound.bottom
+        return bounds
+      }
       override fun onProgress(insets: WindowInsetsCompat, running: MutableList<WindowInsetsAnimationCompat>): WindowInsetsCompat {
-        val next = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-        if (next != ime) { ime = next; applyPadding(); onKeyboardInset(mapOf("height" to ime / density)) }
+        imeProgress(insets.getInsets(WindowInsetsCompat.Type.ime()).bottom)
         return insets
       }
-      override fun onEnd(animation: WindowInsetsAnimationCompat) { animatingIme = false }
+      override fun onEnd(animation: WindowInsetsAnimationCompat) = imeEnded()
     })
   }
 
@@ -303,9 +331,29 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   }
   fun setTop(value: Double) { contentTop = (value * density).roundToInt(); applyPadding() }
   fun setBottom(value: Double) { contentBottom = (value * density).roundToInt(); applyPadding() }
+  fun setKeyboardFloor(value: Double) { keyboardFloor = (value * density).roundToInt(); applyPadding() }
+  internal fun imeStarted() { animatingIme = true }
+  internal fun imeEnded() {
+    animatingIme = false
+    publish()
+    onKeyboardInset(mapOf("height" to ime / density))
+  }
+  /** One inset-animation frame: padding and layout land in this frame, before its traversal, like the Composer. */
+  internal fun imeProgress(next: Int) {
+    if (next == ime) return
+    ime = next
+    imeLayout = true
+    try { applyPadding() } finally { imeLayout = false }
+    removeCallbacks(layoutChildren)
+    if (width <= 0 || height <= 0) return
+    recycler.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+    recycler.layout(0, 0, width, height)
+    positionJump()
+    publish()
+  }
   private fun applyPadding() {
     val anchor = anchor()
-    recycler.setPadding(0, contentTop + ime, 0, contentBottom)
+    recycler.setPadding(0, contentTop + keyboardLift(ime, imeTarget, keyboardFloor), 0, contentBottom)
     restore(anchor)
   }
   fun register(cell: ChatRecyclerCell, index: Int) {
@@ -324,7 +372,19 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   fun unregister(cell: ChatRecyclerCell) {
     cells.remove(cell)
     avatars.values.remove(cell)
-    (cell.parent as? ViewGroup)?.removeView(cell)
+    if (cell !in removing) (cell.parent as? ViewGroup)?.removeView(cell)
+  }
+
+  /**
+   * A popped screen asks every view to keep its children drawn until its transition ends, and then
+   * Fabric removes each React cell. Android's own transition keeps the old parent set, which would
+   * break moving the cell to another holder, so cells removed meanwhile stay in place instead (#6115).
+   */
+  private val removing = mutableSetOf<View>()
+  private fun holdForRemoval(view: View) { if (view is ChatRecyclerCell) removing.add(view) }
+  private fun releaseAfterRemoval(parent: ViewGroup, view: View) {
+    if (!removing.remove(view)) return
+    if (view.parent === parent && view !in cells) parent.removeView(view)
   }
   fun setSpeakerRows(rows: List<Map<String, Any?>>) {
     val next = rows.mapNotNull(SpeakerSlot::from).associateBy { it.key }
@@ -352,6 +412,7 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
       val known = runs[slot.group]
       runs[slot.group] = if (known == null) position..position else minOf(known.first, position)..maxOf(known.last, position)
     }
+    besides.clear()
     for ((group, cell) in avatars) {
       val run = runs[group]
       val last = run?.let { speakerSlots[keys[it.first]] }
@@ -364,11 +425,45 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
       }
       if (top == null) cell.visibility = INVISIBLE
       else {
+        val center = top + size / 2f
+        val rows = run!!.filter { speakerSlots[keys[it]]?.group == group }.map { keys[it] to visualTop(it)..(visualTop(it) + heightAt(it)) }
+        SpeakerPlacement.besideRow(rows, center)?.let { besides[group] = it }
         cell.visibility = VISIBLE
-        cell.translationX = style.rowInset * density
+        cell.translationX = style.rowInset * density + swipeOffset(besides[group])
         cell.translationY = top
       }
     }
+  }
+
+  /** Moves each avatar with the swipe to reply of the row it sits beside, so the whole row moves together. */
+  private fun followRowSwipes() {
+    if (avatars.isEmpty()) return
+    val inset = (textStyle ?: return).rowInset * density
+    for ((group, cell) in avatars) {
+      val key = besides[group] ?: continue
+      val x = inset + swipeOffset(key)
+      if (cell.translationX != x) cell.translationX = x
+    }
+  }
+
+  /** How far the row of [key] is swiped toward reply: a native row's bubble, or a React row's ReplySwipe content. */
+  private fun swipeOffset(key: String?): Float {
+    val row = key?.let(positions::get)?.let(manager::findViewByPosition) ?: return 0f
+    if (row is TextRowBox) return row.bubble.swipeOffset
+    val owner = findSwipeOwner(row) ?: return 0f
+    return if (owner.childCount == 0) 0f else owner.getChildAt(owner.childCount - 1).translationX
+  }
+
+  private fun findSwipeOwner(view: View, depth: Int = 0): ViewGroup? {
+    if (view !is ViewGroup || depth > 6) return null
+    if (view.getTag(com.facebook.react.R.id.view_tag_native_id) == HORIZONTAL_SWIPE_OWNER) return view
+    for (index in 0 until view.childCount) findSwipeOwner(view.getChildAt(index), depth + 1)?.let { return it }
+    return null
+  }
+
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    viewTreeObserver.addOnPreDrawListener(followSwipes)
   }
   private fun refresh(key: String) {
     val position = positions[key] ?: return
@@ -428,7 +523,7 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
     "contentOffset" to mapOf("x" to 0, "y" to (offset() + pull) / density),
     "contentSize" to mapOf("width" to width / density, "height" to total() / density),
     "layoutMeasurement" to mapOf("width" to width / density, "height" to height / density),
-    "contentInset" to mapOf("top" to 0, "bottom" to ime / density, "left" to 0, "right" to 0),
+    "contentInset" to mapOf("top" to 0, "bottom" to keyboardLift(ime, imeTarget, keyboardFloor) / density, "left" to 0, "right" to 0),
     "velocity" to mapOf("x" to 0, "y" to velocityY),
   )
   private fun publish() {
@@ -442,12 +537,14 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
       lastWindow = window
       onWindow(mapOf("start" to start, "end" to end, "width" to width / density))
     }
+    placeAvatars()
+    // While the keyboard moves an idle list only changes padding; JS hears the settled metrics once, at the end.
+    if (animatingIme && recycler.scrollState == RecyclerView.SCROLL_STATE_IDLE) return
     val size = total()
     if (lastContent != size) {
       lastContent = size
       onContentSize(mapOf("width" to width / density, "height" to size / density))
     }
-    placeAvatars()
     onScroll(metrics())
     onVisible(mapOf("indices" to (first..minOf(last, keys.lastIndex)).filter { heights.containsKey(keys[it]) && jump?.first != keys[it] }))
   }
@@ -471,6 +568,8 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
     }
   }
   override fun requestLayout() {
+    // An inset-animation frame lays the list out itself, so the window skips a full measure pass.
+    if (imeLayout) return
     super.requestLayout()
     // RecyclerView requests native relayout; Fabric owns only this outer frame.
     if (isAttachedToWindow) { removeCallbacks(layoutChildren); post(layoutChildren) }
@@ -478,7 +577,12 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   override fun onDetachedFromWindow() {
     recycler.stopScroll()
     removeCallbacks(layoutChildren)
+    viewTreeObserver.removeOnPreDrawListener(followSwipes)
     jump = null
     super.onDetachedFromWindow()
   }
 }
+
+/** The list's lift over [ime]: the keyboard covers the [floor] band (the tab bar) as it rises, on the same progress as the Composer. */
+internal fun keyboardLift(ime: Int, target: Int, floor: Int): Int =
+  if (ime <= 0) 0 else ime - (floor * ime.toFloat() / maxOf(target, ime)).roundToInt()

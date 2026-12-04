@@ -1,11 +1,12 @@
 import { memo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import {
   sessionInputPresentation,
   type SessionTranscriptItem,
 } from '@botharness/host-client/session-detail';
 import type { TurnTargetCatalog } from '@botharness/host-client/turn-target';
-import { space } from '../design/tokens';
+import { Pressable } from '../primitives/press';
+import { rowFill, space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
 import { ChevronDownIcon, ChevronUpIcon } from '../shell/icons';
 import { Text } from '../primitives/text';
@@ -137,7 +138,7 @@ function TranscriptInput({
           minHeight: theme.touch,
         }}
       >
-        <Text variant="meta" tone="muted" numberOfLines={2} style={{ flex: 1 }}>
+        <Text variant="meta" tone="muted" numberOfLines={2} style={rowFill}>
           {!open && input.kind === 'trigger' && input.preview
             ? `${label} · ${input.preview}`
             : label}

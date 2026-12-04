@@ -6,6 +6,7 @@
 - `apps/mobile/src/ui/{connection-presence,connection-recovery}.ts`
 - `apps/mobile/src/ui/primitives/{connection-progress,connection-failure-state,list-skeleton}.{ts,tsx}`
 - `apps/mobile/src/ui/chat/delivery-stack.tsx`
+- `apps/mobile/src/ui/chat/{conversation-message-actions.ts,message-bubble.tsx}`
 
 ## Terms
 
@@ -15,9 +16,9 @@
 
 ## Sub-features
 
-- `delivery`: outgoing bubbles remain normal for three seconds per attempt, then mute only while pending; failures retain explicit retry.
+- `delivery`: outgoing bubbles remain normal for three seconds per attempt, then mute only while pending. On Android, press and hold a failed bubble to open Retry and Delete.
 - `connection`: transient progress at the correct Channel/environment identity, fixed list geometry, actionable connection failure and retained permitted content/draft.
-- `chats-loading`: cold skeleton, retained same-source content during refresh, distinct empty/error results and retry.
+- `chats-loading`: cold standard loading indicator (no skeleton rows), retained same-source content during refresh, distinct empty/error results and retry.
 - `history-entry`: bottom-shaped loading and first real history frame at the bottom; explicit message focus is an exception.
 - `history-retry`: older-page failure and retry preserve the current reading anchor and messages.
 - `cloud-open`: loaded Cloud rows respond during directory refresh while current access and navigation intent remain authoritative.
@@ -32,8 +33,9 @@ Open Chats for a paired Computer or an authorized Cloud workspace. Open an ordin
 Native mobile checks use the assigned [shared-device queue](../../../../docs/agents/device-qa.md); Android uses its [Windows lane](../../../../docs/agents/android-device-qa.md). Freeze source and binary identities before starting. The Web Host helper does not drive Expo native geometry. Use a task-owned QA Host and controllable delay/failure transport, never an everyday conversation.
 
 1. Send a uniquely marked message with quick commitment, then with a response delayed beyond three seconds. Record normal → muted → committed appearance without a Sending caption or changed bubble position. Fail a send and use the bubble's retry action; check the new attempt interval. Repeat after virtualization and background return. Read the canonical Channel timeline to establish one committed message with the expected identity/content.
+   On Android, hold a failed bubble and choose Retry. Check that it uses the same message identity and produces one Host entry. Fail another send before the Host receives it, hold the bubble and choose Delete. Cancel once and verify the bubble remains, then confirm and check that only that bubble disappears. Verify that an ordinary committed bubble still enters selection on hold.
 2. Trigger ordinary connect and reconnect at Chats and in an open Channel. Observe platform-native progress to the right of the name inside the correct identity chip (not over its avatar), without a new banner row or list movement. Distinguish progress from Bot work. Trigger unreachable/refused states and operate their recovery actions; retain permitted history and draft, with no reconnect autosend.
-3. Open uncached Chats, warm-refresh it, return a successful empty result and fail its first read. Observe skeleton → content or explicit recovery, never simultaneous failure and misleading empty content. Change source/account while reads are pending and check stale results cannot populate the new view.
+3. Open uncached Chats, warm-refresh it, return a successful empty result and fail its first read. Observe loading indicator → content or explicit recovery, never simultaneous failure and misleading empty content. Change source/account while reads are pending and check stale results cannot populate the new view.
 4. Record the first visible content frame when opening cold/cached long history with variable-height Markdown and late images. Ordinary entry is at the bottom; a message link still targets its message. Repeat short/empty history, keyboard changes and live text resizing. A delayed scroll command or frame-count assertion alone is not proof of native placement. If loading cannot establish placement, exercise the visible Retry action and record the outcome.
 5. Scroll into old history during a stream, prepend a page, inject an older-page read failure and tap `history-retry`. Keep the same reading anchor, current messages and draft; inspect canonical history for duplicates. Follow/jump behavior remains controlled by the Human.
 6. Tap a loaded Cloud row during directory refresh. Verify immediate source-specific feedback and correct opening. Repeat with failed access, account replacement and rapid newer intent; an old completion must not reveal a different scope or take over navigation.

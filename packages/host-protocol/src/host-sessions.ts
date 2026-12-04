@@ -1,5 +1,6 @@
 import type { QuestionItem } from './wire';
 import type { SessionModelChoice } from './session-model';
+import type { TurnTarget } from './turn-target';
 
 export const HOST_SESSION_SORTS = ['last-human-turn', 'created', 'last-activity'] as const;
 export type HostSessionSort = (typeof HOST_SESSION_SORTS)[number];
@@ -103,6 +104,13 @@ export interface HostSessionFolderLook extends WorkspaceLook {
   favicon?: string;
 }
 
+export interface HostSessionProject {
+  key: string;
+  name: string;
+  root?: string;
+  worktree?: string;
+}
+
 export interface WorkspaceLookResult {
   path: string;
   look: WorkspaceLook | null;
@@ -114,6 +122,7 @@ export interface HostSessionRow {
   title?: string;
   folderName?: string;
   folderLook?: HostSessionFolderLook;
+  project?: HostSessionProject;
   cwd?: string;
   running: boolean;
   waiting?: true;
@@ -121,6 +130,7 @@ export interface HostSessionRow {
   attention?: HostSessionAttention;
   archived?: true;
   model?: { provider: string; model: string };
+  currentTarget?: TurnTarget;
   sortedAt?: number;
   lastPromptAt: number | null;
   updatedAt: number;

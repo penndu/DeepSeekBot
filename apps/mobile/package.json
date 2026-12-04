@@ -23,6 +23,7 @@
     "@botharness/pixel-banner": "0.1.0",
     "@expo/metro-runtime": "~58.0.17",
     "@expo/ui": "~58.0.29",
+    "@material/material-color-utilities": "0.3.0",
     "@stablelib/x25519": "2.0.1",
     "@tanstack/react-query": "^5.104.3",
     "entities": "^8.1.0",
@@ -48,6 +49,7 @@
     "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
     "expo-localization": "~58.0.5",
+    "expo-network": "~58.0.6",
     "expo-notifications": "~58.1.9",
     "expo-quick-actions": "6.0.2",
     "expo-router": "~58.0.32",
@@ -96,5 +98,19 @@
   "enriched-markdown": {
     "enableCodeHighlight": false,
     "enableMath": false
+  },
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-ui"
+        ]
+      }
+    }
+  },
+  "reanimated": {
+    "staticFeatureFlags": {
+      "ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS": true
+    }
   }
 }

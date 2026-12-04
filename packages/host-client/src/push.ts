@@ -195,53 +195,58 @@ export interface HostPush {
   unregister(host: SavedHost): Promise<void>;
 }
 
-export function createHostPush(carrier: HostCarrier, timeoutMs = 10_000): HostPush {
+export function createHostPush(
+  carrier: HostCarrier,
+  timeoutMs = 10_000,
+  run: <T>(work: () => Promise<T>) => Promise<T> = (work) => work(),
+): HostPush {
   const request = async (
     host: SavedHost,
     path: string,
     body?: Record<string, unknown>,
-  ): Promise<unknown> => {
-    const transport = encryptedCarrier({ raw: carrier, ...host });
-    try {
-      for (const route of host.routes) {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), timeoutMs);
-        let status: number;
-        let text: string;
-        try {
-          const response = await transport.request(`${route}${DEVICE_PREFIX}/push${path}`, {
-            method: body === undefined ? 'GET' : 'POST',
-            headers: { authorization: `Device ${host.credential}` },
-            signal: controller.signal,
-            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-          });
-          status = response.status;
-          text = await response.text();
-        } catch (error) {
-          if (isConnectRoute(route)) throw error;
-          continue;
-        } finally {
-          clearTimeout(timer);
+  ): Promise<unknown> =>
+    run(async () => {
+      const transport = encryptedCarrier({ raw: carrier, ...host, direct: false });
+      try {
+        for (const route of host.routes) {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), timeoutMs);
+          let status: number;
+          let text: string;
+          try {
+            const response = await transport.request(`${route}${DEVICE_PREFIX}/push${path}`, {
+              method: body === undefined ? 'GET' : 'POST',
+              headers: { authorization: `Device ${host.credential}` },
+              signal: controller.signal,
+              ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+            });
+            status = response.status;
+            text = await response.text();
+          } catch (error) {
+            if (isConnectRoute(route)) throw error;
+            continue;
+          } finally {
+            clearTimeout(timer);
+          }
+          let value: unknown;
+          try {
+            value = JSON.parse(text);
+          } catch (error) {
+            if (isConnectRoute(route)) throw error;
+            continue;
+          }
+          if (status === 200) return value;
+          const code = record(value)['code'];
+          if (typeof code === 'string' && status >= 400 && status < 500)
+            throw new PushRequestFailed(code as PushRefusal);
+          if (status === 502) throw new PushRequestFailed('push-send-failed');
+          if (isConnectRoute(route)) throw new PushRequestFailed('unreachable');
         }
-        let value: unknown;
-        try {
-          value = JSON.parse(text);
-        } catch (error) {
-          if (isConnectRoute(route)) throw error;
-          continue;
-        }
-        if (status === 200) return value;
-        const code = record(value)['code'];
-        if (typeof code === 'string' && status >= 400 && status < 500)
-          throw new PushRequestFailed(code as PushRefusal);
-        if (status === 502) throw new PushRequestFailed('push-send-failed');
-        if (isConnectRoute(route)) throw new PushRequestFailed('unreachable');
+        throw new PushRequestFailed('unreachable');
+      } finally {
+        transport.close?.();
       }
-      throw new PushRequestFailed('unreachable');
-    } finally {
-      transport.close?.();
-    }
-  };
+    });
 
   return {
     settings: async (host) => settingsOf(await request(host, '')),

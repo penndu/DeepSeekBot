@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { Pressable, View, type ColorValue } from 'react-native';
+import { Platform, View, type ColorValue } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   runOnJS,
@@ -10,16 +10,19 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { Pressable } from './press';
 import { haptic } from '../haptics';
 import { useDesignTheme, type DesignTheme } from '../design/theme';
+import { useMounted } from '../mounted';
 import { spring } from '../design/motion';
-import { space, swipeRow } from '../design/tokens';
+import { contrast } from '../design/resolve-theme';
+import { rowFill, space, swipeRow } from '../design/tokens';
 import { ContextMenuArea, nativeContextMenu } from './context-menu';
 import { showActionMenu } from './app-dialog';
-import { settleSwipe, swipeArmed } from './swipe-row-model';
+import { settleSwipe, swipeArmed, swipeOffset } from './swipe-row-model';
 import { Text } from './text';
 
-export type SwipeTone = 'accent' | 'warning' | 'danger' | 'neutral';
+export type SwipeTone = 'accent' | 'pin' | 'read' | 'warning' | 'danger' | 'neutral';
 
 export type SwipeAction = {
   key: string;
@@ -31,14 +34,24 @@ export type SwipeAction = {
 
 let openRow: (() => void) | undefined;
 
+export function closeSwipeRow(): void {
+  openRow?.();
+}
+
 function colors(theme: DesignTheme, tone: SwipeTone): { fill: string; ink: string } {
-  if (tone === 'accent') return { fill: theme.color.accent, ink: theme.color.onAccent };
+  if (tone === 'accent' || (tone === 'read' && Platform.OS !== 'android'))
+    return { fill: theme.color.accent, ink: theme.color.onAccent };
   if (tone === 'danger') return { fill: theme.color.danger, ink: theme.color.onDanger };
-  if (tone === 'warning')
-    return {
-      fill: theme.color.warning,
-      ink: theme.color[theme.scheme === 'dark' ? 'base' : 'fg'],
-    };
+  if (Platform.OS === 'android') {
+    if (tone === 'pin') return theme.tone.emphasis;
+    if (tone === 'read') return theme.tone.selected;
+    if (tone === 'neutral') return theme.tone.field;
+  }
+  if (tone === 'warning' || tone === 'pin') {
+    const fill = theme.color.warning;
+    const [base, fg] = [theme.color.base, theme.color.fg];
+    return { fill, ink: contrast(base, fill) > contrast(fg, fill) ? base : fg };
+  }
   return { fill: theme.layer.canvas.inset, ink: theme.color.fg };
 }
 
@@ -71,11 +84,13 @@ export function SwipeRow({
   children,
   testID,
   contextMenu = true,
+  fullSwipe = true,
 }: {
   actions: readonly SwipeAction[];
   children: ReactNode;
   testID?: string;
   contextMenu?: boolean;
+  fullSwipe?: boolean;
 }) {
   const theme = useDesignTheme();
   const reduced = useReducedMotion();
@@ -84,6 +99,12 @@ export function SwipeRow({
   const width = useSharedValue(0);
   const armed = useSharedValue(false);
   const [open, setOpen] = useState(false);
+  const [engaged, setEngaged] = useState(fullSwipe);
+  const prepare = useMounted<unknown>(() => {
+    if (engaged || typeof requestIdleCallback === 'undefined') return;
+    const idle = requestIdleCallback(() => setEngaged(true));
+    return () => cancelIdleCallback(idle);
+  }, [engaged]);
   const reveal = swipeRow.actionWidth * actions.length;
   const iconSize = theme.type.body.line;
   const self = useRef<() => void>(() => undefined);
@@ -106,6 +127,7 @@ export function SwipeRow({
   self.current = close;
 
   const claim = useCallback(() => {
+    setEngaged(true);
     if (openRow !== undefined && openRow !== self.current) openRow();
   }, []);
   const opened = useCallback(() => {
@@ -129,16 +151,16 @@ export function SwipeRow({
 
   const pan = Gesture.Pan()
     .enabled(actions.length > 0)
-    .activeOffsetX(open ? [-swipeRow.start, swipeRow.start] : -swipeRow.start)
+    .activeOffsetX(open || !fullSwipe ? [-swipeRow.start, swipeRow.start] : -swipeRow.start)
     .failOffsetY([-swipeRow.verticalFail, swipeRow.verticalFail])
     .onStart(() => {
       start.value = offset.value;
       runOnJS(claim)();
     })
     .onUpdate((event) => {
-      const next = Math.max(-width.value, Math.min(0, start.value + event.translationX));
+      const next = swipeOffset(start.value + event.translationX, reveal, width.value, fullSwipe);
       offset.value = next;
-      const over = swipeArmed(next, width.value);
+      const over = fullSwipe && swipeArmed(next, width.value);
       if (over !== armed.value) {
         armed.value = over;
         runOnJS(crossed)();
@@ -146,7 +168,7 @@ export function SwipeRow({
     })
     .onEnd((event) => {
       armed.value = false;
-      const settle = settleSwipe(offset.value, event.velocityX, reveal, width.value);
+      const settle = settleSwipe(offset.value, event.velocityX, reveal, width.value, fullSwipe);
       if (settle === 'full') {
         settleTo(-width.value);
         runOnJS(runFirst)();
@@ -164,6 +186,7 @@ export function SwipeRow({
   const first = actions[0];
   return (
     <View
+      ref={prepare}
       testID={testID}
       onLayout={(event) => {
         width.value = event.nativeEvent.layout.width;
@@ -186,15 +209,16 @@ export function SwipeRow({
             stripStyle,
           ]}
         >
-          {actions.map((action, index) => {
+          {(engaged ? actions : []).map((action, index) => {
             const { fill, ink } = colors(theme, action.tone);
             return (
               <Pressable
                 key={action.key}
                 testID={`swipe-action-${action.key}`}
+                accessibilityLabel={action.label}
                 onPress={() => run(action, true)}
                 style={({ pressed }) => ({
-                  ...(index === 0 ? { flex: 1, minWidth: swipeRow.actionWidth } : {}),
+                  ...(index === 0 ? { ...rowFill, minWidth: swipeRow.actionWidth } : {}),
                   width: index === 0 ? undefined : swipeRow.actionWidth,
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -205,14 +229,16 @@ export function SwipeRow({
                 })}
               >
                 {action.icon({ color: ink, size: iconSize })}
-                <Text
-                  variant="meta"
-                  strong
-                  numberOfLines={2}
-                  style={{ color: ink, textAlign: 'center' }}
-                >
-                  {action.label}
-                </Text>
+                {theme.largeText ? null : (
+                  <Text
+                    variant="meta"
+                    strong
+                    numberOfLines={2}
+                    style={{ color: ink, textAlign: 'center' }}
+                  >
+                    {action.label}
+                  </Text>
+                )}
               </Pressable>
             );
           })}

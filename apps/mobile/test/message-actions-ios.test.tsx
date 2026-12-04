@@ -187,3 +187,46 @@ it('renders an older message date and time as readable sheet text', () => {
     vi.useRealTimers();
   }
 });
+
+it('offers Reply in the iOS message menu and starts it after the sheet dismisses', () => {
+  const onReply = vi.fn();
+  const onClose = vi.fn();
+  const target = {
+    message,
+    anchor: { x: 0, y: 0, width: 1, height: 1 },
+    group: { first: true, last: true },
+  };
+  const markup = renderToStaticMarkup(
+    <MessageActions
+      target={target}
+      onClose={onClose}
+      onCopy={() => {}}
+      onReact={() => {}}
+      onShareText={() => {}}
+      onReply={onReply}
+    />,
+  );
+  expect(markup).toContain(t.reply.action);
+  native.actions.get(t.reply.action)?.();
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(onReply).not.toHaveBeenCalled();
+  native.dismiss();
+  expect(onReply).toHaveBeenCalledExactlyOnceWith(message);
+});
+
+it('leaves Reply out of the iOS menu when a reply cannot be composed or the message is not sent', () => {
+  const target = (delivery: ConversationMessage['delivery']) => ({
+    message: { ...message, delivery },
+    anchor: { x: 0, y: 0, width: 1, height: 1 },
+    group: { first: true, last: true },
+  });
+  const props = { onClose() {}, onCopy() {}, onReact() {}, onShareText() {} };
+  expect(
+    renderToStaticMarkup(<MessageActions target={target('committed')} {...props} />),
+  ).not.toContain(t.reply.action);
+  expect(
+    renderToStaticMarkup(
+      <MessageActions target={target('pending')} {...props} onReply={() => {}} />,
+    ),
+  ).not.toContain(t.reply.action);
+});

@@ -5,8 +5,12 @@ import { useMounted } from '../../ui/mounted';
 import { holdBack } from '../../ui/shell/back-owner';
 import { closeSessionDrawer } from './session-drawer-state';
 
-export function useSessionDrawerChrome(): RefCallback<ViewInstance> {
+export function useCloseSessionDrawerOnBlur(): void {
   useFocusEffect(useCallback(() => () => closeSessionDrawer(false), []));
+}
+
+export function useSessionDrawerChrome(): RefCallback<ViewInstance> {
+  useCloseSessionDrawerOnBlur();
   return useMounted<ViewInstance>(() => {
     const held = holdBack(() => {
       closeSessionDrawer();

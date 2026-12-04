@@ -157,6 +157,23 @@ describe('notification diagnostics', () => {
     expect(view.textContent).toContain(t.notificationBatteryManaged);
   });
 
+  it('offers the battery setting only while Keep connected is on and Android manages the app', async () => {
+    const read = vi
+      .fn<NotificationDiagnosticsPort['read']>()
+      .mockResolvedValueOnce(base)
+      .mockResolvedValueOnce(base)
+      .mockResolvedValueOnce({ ...base, batteryExempt: true });
+    const adapter = port({ read });
+    await render(adapter, false);
+    expect(view.querySelector('[data-testid="allow-background"]')).toBeNull();
+    await update(adapter, true, true);
+    expect(view.textContent).toContain(t.allowBackgroundHint);
+    await click('allow-background');
+    expect(runtime.open).toHaveBeenCalledOnce();
+    await act(async () => runtime.resume('active'));
+    expect(view.querySelector('[data-testid="allow-background"]')).toBeNull();
+  });
+
   it('drops stale permission facts when a resume read fails', async () => {
     const read = vi
       .fn<NotificationDiagnosticsPort['read']>()

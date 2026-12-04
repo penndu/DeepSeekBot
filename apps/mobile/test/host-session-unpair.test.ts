@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { computerEnvironmentKey } from '../src/host/conversation-environments';
 import { parseSavedHosts } from '@botharness/host-client/hosts';
 import { createHostDrawer } from '../src/ui/shell/host-drawer-model';
+import { serializeSavedHost as serializeMain } from '../../../packages/host-client/test/fixtures/saved-host-main';
 
 const secure = new Map<string, string>();
 const quickActions = vi.hoisted(() => ({ items: [] as Array<{ id: string }> }));
@@ -129,6 +130,7 @@ vi.mock('@botharness/host-client/inbox', () => ({
 vi.mock('../src/host/push-session', () => ({
   createPushSession: () => ({
     sync: syncPush,
+    enable: syncPush,
     forget: async (host: { hostId: string }) => void forgotten.push(host.hostId),
     retryFailed: async () => undefined,
     reflect() {},
@@ -281,6 +283,10 @@ it('refreshes push credentials after approved replacement without changing the s
   const replacement = { ...host('old'), deviceId: 'replacement', credential: 'replacement-secret' };
   await hostSession.replaceApprovedPairing(replacement, 'cred-old');
   expect(syncPush).toHaveBeenLastCalledWith([replacement, host('new')]);
+  expect(parseSavedHosts(secure.get('deepseekbot.hosts.v3'))).toEqual({
+    hosts: [replacement, host('new')],
+    current: 'new',
+  });
   expect(hostSession.getState().saved?.hostId).toBe('new');
 });
 
@@ -290,10 +296,44 @@ it('refreshes push routes after authenticated address recovery', async () => {
   const routes = ['https://replacement.example.ts.net:8443'];
   await hostSession.updateRoutes('old', 'cred-old', routes);
   expect(syncPush).toHaveBeenLastCalledWith([{ ...host('old'), routes }, host('new')]);
+  expect(JSON.parse(secure.get('deepseekbot.hosts.v3')!)).toStrictEqual({
+    hosts: [{ ...host('old'), routes }, host('new')].map(serializeMain),
+    current: 'new',
+  });
   expect(parseSavedHosts(secure.get('deepseekbot.hosts.v3'))).toEqual({
     hosts: [{ ...host('old'), routes }, host('new')],
     current: 'new',
   });
+});
+
+it('restores a private Host and its pinned LAN route from secure storage after an update', async () => {
+  const { hostSession } = await session('new');
+  const lan = 'http://192.168.1.3:32451';
+  const origin = 'https://relay.example.com';
+  const encryption = {
+    protocol: 'connect-noise-xk-v1' as const,
+    hostKey: 'ab'.repeat(32),
+    deviceKey: 'cd'.repeat(32),
+    privateRelay: { origin, token: 'ef'.repeat(32) },
+  };
+  const saved = { ...host('private'), routes: [origin], encryption };
+  const { loadSavedHosts, saveHosts } = await import('../src/host/saved-host');
+  await hostSession.pair(saved);
+  await hostSession.updateRoutes(saved.hostId, saved.credential, [lan, origin]);
+  const updated = {
+    ...saved,
+    routes: [lan, origin],
+    routeOrder: [origin, lan],
+    routePreference: lan,
+  };
+  const stored = await loadSavedHosts();
+  expect(stored.hosts.find((entry) => entry.hostId === saved.hostId)).toEqual({
+    ...saved,
+    routes: [lan, origin],
+  });
+  const hosts = stored.hosts.map((entry) => (entry.hostId === saved.hostId ? updated : entry));
+  await saveHosts({ ...stored, hosts });
+  expect(await loadSavedHosts()).toEqual({ ...stored, hosts });
 });
 
 it('allocates a selection revision synchronously for both an already-selected and a queued Host', async () => {
@@ -379,7 +419,7 @@ describe('unpairing a Computer', () => {
       ).map((entry) => entry.id),
     ).toEqual(['coder']);
     await vi.waitFor(() => expect(conversationFilter.getSnapshot()).toBe('all'));
-    expect(await result?.revoked).toBe(false);
+    expect(await result?.outcome).toBe('unreachable');
   });
 
   it('moves to the next Computer when the shown one is unpaired', async () => {

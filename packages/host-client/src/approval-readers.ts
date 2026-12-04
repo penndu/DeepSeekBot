@@ -1,3 +1,4 @@
+import { parseConnectorRuleName } from '@botharness/host-protocol/connector-rule';
 import type {
   QuestionAnswer,
   ShellPrefixApproval,
@@ -101,6 +102,7 @@ function isRule(value: unknown): value is WireApprovalRule {
     (row['role'] === 'orchestrator' || row['role'] === 'assignment') &&
     ruleKinds.has(row['kind']) &&
     optional(row['autoApprovedCount'], count) &&
+    optional(row['connector'], (name) => parseConnectorRuleName(name) !== undefined) &&
     optional(row['revokedAt'], text) &&
     optional(row['externalCreator'], (actor) => parseToolApprovalActor(actor) !== undefined)
   );

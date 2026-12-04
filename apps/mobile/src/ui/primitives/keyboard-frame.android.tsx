@@ -1,15 +1,11 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
-import Animated from 'react-native-reanimated';
-import { KeyboardProvider, KeyboardStickyView } from 'react-native-keyboard-controller';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { useChatBottom } from './chat-keyboard';
-import { useComposerDrop } from './composer-drop';
+import { useIslandKeyboardLift } from './keyboard-chat-scroll';
 import type { KeyboardChatFrameProps } from './keyboard-frame';
-
-export function useListBottomSafeArea(): number {
-  return 0;
-}
 
 export function KeyboardRoot({ children }: { children: ReactNode }) {
   return (
@@ -27,19 +23,18 @@ export function KeyboardChatFrame({
   onMount,
   onComposerLayout,
 }: KeyboardChatFrameProps) {
-  const { island } = useChatBottom();
-  const lowered = useComposerDrop(island);
+  const lift = useIslandKeyboardLift(useChatBottom().island);
+  const follow = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.value }] }));
   return (
     <View ref={onMount} style={{ flex: 1, backgroundColor }}>
       {background}
       <View style={{ flex: 1 }}>{children}</View>
-      <KeyboardStickyView
-        offset={{ closed: lowered.settled - island, opened: 0 }}
+      <Animated.View
         onLayout={onComposerLayout}
-        style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}
+        style={[{ position: 'absolute', left: 0, right: 0, bottom: 0 }, follow]}
       >
-        <Animated.View style={lowered.style}>{composer}</Animated.View>
-      </KeyboardStickyView>
+        {composer}
+      </Animated.View>
     </View>
   );
 }

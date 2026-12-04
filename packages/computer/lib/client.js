@@ -27,20 +27,12 @@ window.__ModuleLoader__.load({
 			enumerable: true
 		}) : target, mod));
 		//#endregion
+		let react_dom = require("react-dom");
+		react_dom = __toESM(react_dom, 1);
 		let react = require("react");
 		react = __toESM(react, 1);
 		let react_jsx_runtime = require("react/jsx-runtime");
 		let _deepseek_ai_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
-		let react_dom = require("react-dom");
-		react_dom = __toESM(react_dom, 1);
-		//#region packages/computer/src/client/bridge.ts
-		function setComputerAccess(rpc, botSlug, next) {
-			return rpc.call("/api", "botharness/computerAccessSet", { args: {
-				slug: botSlug,
-				enabled: next
-			} });
-		}
-		//#endregion
 		//#region packages/client/src/client/visible-interval.ts
 		function visibleInterval(run, ms, page = typeof document === "undefined" ? void 0 : document) {
 			let timer;
@@ -66,7 +58,7 @@ window.__ModuleLoader__.load({
 		//#endregion
 		//#region packages/computer/src/client/status-live.ts
 		const cancelled = (signal) => signal?.aborted === true && signal.reason?.name !== "TimeoutError";
-		function watchComputerStatus(observe, refresh) {
+		function watchComputerStatus(observe, refresh, waitingForViewer = false) {
 			const controller = new AbortController();
 			let reading = false;
 			const read = async () => {
@@ -78,11 +70,13 @@ window.__ModuleLoader__.load({
 					reading = false;
 				}
 			};
-			const stop = observe?.("computer", read) ?? visibleInterval(() => void read(), 15e3);
-			if (observe === void 0) read();
+			const stop = observe?.("computer", read);
+			const stopPoll = waitingForViewer || stop === void 0 ? visibleInterval(() => void read(), waitingForViewer ? 1e3 : 15e3) : void 0;
+			if (stop === void 0) read();
 			return () => {
 				controller.abort();
-				stop();
+				stop?.();
+				stopPoll?.();
 			};
 		}
 		//#endregion
@@ -392,10 +386,11 @@ window.__ModuleLoader__.load({
 				$$css: true
 			}
 		};
-		const Button = (0, react.forwardRef)(function Button({ variant = "ghost", size = "md", icon, className, xstyle, children, style, ...rest }, ref) {
+		const Button = (0, react.forwardRef)(function Button({ variant = "ghost", size = "md", type = "button", icon, className, xstyle, children, style, ...rest }, ref) {
 			const styled = props(styles$8.base, styles$8[size], styles$8[variant], xstyle);
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
 				ref,
+				type,
 				...rest,
 				className: joinClass(styled.className, className),
 				style: styled.style === void 0 ? style : {
@@ -2415,7 +2410,9 @@ window.__ModuleLoader__.load({
 			"local.error.settings": "无法打开系统设置。请手动打开“隐私与安全性”。",
 			"local.error.target": "操作目标已变更。请确认当前目标后重试。",
 			"local.error.request": "无法连接电脑服务。请检查 DSH 是否运行后重试。",
-			"local.error.setup": "电脑检查失败。请重试；若仍失败，请查看诊断日志。",
+			"local.error.setup": "电脑检查失败。你可以重试或查看诊断信息。",
+			"local.error.unsupported": "本机电脑不支持 {platform}（{arch}）。请选择容器电脑。",
+			"local.diagnostics": "查看诊断信息",
 			"local.open.accessibility": "打开辅助功能设置",
 			"local.open.screen": "打开屏幕录制设置",
 			"local.permissions.help": "允许运行 DSH 的应用访问这些权限，然后完全退出并重新打开该应用，再检查一次。",
@@ -2464,6 +2461,9 @@ window.__ModuleLoader__.load({
 			"entry.screen.title": "{name} 的屏幕",
 			"entry.shared": "这台电脑由本 profile 的所有 PersonaBot 共享：各自拥有自己的窗口，共享登录态与文件。",
 			"entry.access.title": "Computer Access",
+			"entry.access.loading": "正在读取电脑访问权限…",
+			"entry.access.unavailable": "访问权限不可用",
+			"entry.access.retry": "重试",
 			"entry.access.on": "Computer Access 已开启",
 			"entry.access.enable": "启用 Computer Access",
 			"entry.access.disable": "停用 Computer Access",
@@ -2479,6 +2479,9 @@ window.__ModuleLoader__.load({
 			"entry.chip.failed": "出错",
 			"entry.stop": "停止",
 			"entry.stopping": "停止中…",
+			"entry.stopping.detail": "先关闭屏幕，再停止容器。",
+			"entry.chip.preparing": "准备中…",
+			"entry.preparing": "准备好后 Bot 才能操作屏幕。",
 			"entry.reconnect": "重新连接",
 			"entry.connecting": "连接中",
 			"entry.reconnecting": "正在重新连接",
@@ -2561,7 +2564,9 @@ window.__ModuleLoader__.load({
 			"local.error.settings": "Could not open System Settings. Open Privacy & Security manually.",
 			"local.error.target": "The Computer target changed. Check the selected target and retry.",
 			"local.error.request": "Could not reach the computer service. Check that DSH is running and retry.",
-			"local.error.setup": "Computer setup failed. Retry; if it still fails, check the diagnostic logs.",
+			"local.error.setup": "Computer setup failed. Retry or open diagnostics.",
+			"local.error.unsupported": "Local Computer does not support {platform} ({arch}). Select Container Computer.",
+			"local.diagnostics": "Open diagnostics",
 			"local.open.accessibility": "Open Accessibility settings",
 			"local.open.screen": "Open Screen Recording settings",
 			"local.permissions.help": "Allow these permissions for the app running DSH, fully quit and reopen that app, then check again.",
@@ -2610,6 +2615,9 @@ window.__ModuleLoader__.load({
 			"entry.screen.title": "{name}'s screen",
 			"entry.shared": "This Computer is shared by every PersonaBot in the profile: each keeps its own window and they share logins and files.",
 			"entry.access.title": "Computer Access",
+			"entry.access.loading": "Loading Computer Access…",
+			"entry.access.unavailable": "Access unavailable",
+			"entry.access.retry": "Retry",
 			"entry.access.on": "Computer Access is on",
 			"entry.access.enable": "Enable Computer Access",
 			"entry.access.disable": "Disable Computer Access",
@@ -2625,6 +2633,9 @@ window.__ModuleLoader__.load({
 			"entry.chip.failed": "Error",
 			"entry.stop": "Stop",
 			"entry.stopping": "Stopping…",
+			"entry.stopping.detail": "Closing the screen, then stopping the container.",
+			"entry.chip.preparing": "Preparing…",
+			"entry.preparing": "The Bot can use the screen once this finishes.",
 			"entry.reconnect": "Reconnect",
 			"entry.connecting": "Connecting",
 			"entry.reconnecting": "Reconnecting",
@@ -2705,121 +2716,439 @@ window.__ModuleLoader__.load({
 			importing: "entry.phase.importing"
 		};
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useRefWithInit.mjs
-		const UNINITIALIZED = {};
-		/**
-		* A React.useRef() that is initialized with a function. Note that it accepts an optional
-		* initialization argument, so the initialization function doesn't need to be an inline closure.
-		*
-		* @usage
-		*   const ref = useRefWithInit(sortColumns, columns)
-		*/
-		function useRefWithInit(init, initArg) {
-			const ref = react.useRef(UNINITIALIZED);
-			if (ref.current === UNINITIALIZED) ref.current = init(initArg);
-			return ref;
+		//#region packages/client/src/client/ds/info-tip.tsx
+		function InfoTip({ label, text }) {
+			const id = (0, react.useId)();
+			const [hover, setHover] = (0, react.useState)(false);
+			const [focus, setFocus] = (0, react.useState)(false);
+			const [pinned, setPinned] = (0, react.useState)(false);
+			const open = hover || focus || pinned;
+			const anchor = (0, react.useRef)(null);
+			const bubble = (0, react.useRef)(null);
+			(0, react.useLayoutEffect)(() => {
+				const node = bubble.current;
+				const trigger = anchor.current;
+				if (!open || !node || !trigger) return;
+				const place = () => {
+					const target = trigger.getBoundingClientRect();
+					const gap = Number.parseFloat(getComputedStyle(trigger).fontSize) / 2 || 8;
+					node.style.left = "0px";
+					node.style.top = "0px";
+					const origin = node.getBoundingClientRect();
+					const left = Math.max(0, Math.min(target.left, window.innerWidth - origin.width));
+					node.style.left = `${left - origin.left}px`;
+					const below = target.bottom + gap;
+					const above = target.top - gap - origin.height;
+					const bottom = Math.max(0, window.innerHeight - origin.height);
+					const top = below + origin.height > window.innerHeight && above >= 0 ? above : Math.min(below, bottom);
+					node.style.top = `${top - origin.top}px`;
+				};
+				place();
+				window.addEventListener("resize", place);
+				window.addEventListener("scroll", place, true);
+				return () => {
+					window.removeEventListener("resize", place);
+					window.removeEventListener("scroll", place, true);
+				};
+			}, [open]);
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+				ref: anchor,
+				className: "bhx1n2onr6 bhx3nfvp2 bhx2lah0s",
+				onPointerEnter: () => {
+					setHover(true);
+				},
+				onPointerLeave: () => {
+					setHover(false);
+				},
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+					type: "button",
+					"aria-label": label,
+					"aria-describedby": open ? id : void 0,
+					"aria-expanded": pinned,
+					onFocus: () => {
+						setFocus(true);
+					},
+					onBlur: () => {
+						setFocus(false);
+						setPinned(false);
+					},
+					onClick: () => {
+						setPinned((value) => !value);
+					},
+					onKeyDown: (event) => {
+						if (event.key === "Escape" && open) {
+							event.stopPropagation();
+							setPinned(false);
+							setHover(false);
+							setFocus(false);
+						}
+					},
+					className: "bhx1n2onr6 bhx3nfvp2 bhx6s0dn4 bhxl56j7k bhx1x2ywmj bhx6nhqxt bhx1717udv bhxc342km bhx13u8aww bhxjbqb8w bhx1axu3v7 bhx1a36vn4 bhx1146j2 bhx1a2a7pz bhx1i94p6w bhx1s928wv bhx1j6awrg bhx1cel7k3",
+					children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+						width: "14",
+						height: "14",
+						viewBox: "0 0 14 14",
+						"aria-hidden": "true",
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+								cx: "7",
+								cy: "7",
+								r: "6",
+								fill: "none",
+								stroke: "currentColor",
+								strokeWidth: "1.2"
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+								d: "M7 6.2v3.6",
+								stroke: "currentColor",
+								strokeWidth: "1.3",
+								strokeLinecap: "round"
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+								cx: "7",
+								cy: "4.3",
+								r: "0.8",
+								fill: "currentColor"
+							})
+						]
+					})
+				}), open ? (0, react_dom.createPortal)(/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+					ref: bubble,
+					id,
+					role: "tooltip",
+					className: "bhxixxii4 bhxu96u03 bhx13vifvy bhxp6lfbs bhxezivpi bhx9f619 bhxj0jkb2 bhxgkfk6l bhx1odjw0f bhx1kz1gct bhxq23ktl bhx1i9s7pd bhx1k5awnc bhxb3z3mx bhx103lb5k bhx1779mkw bhxe5wb2f bhxo1l8bm bhx1fj9vlw bhxj0a0fe bhx47corl",
+					children: text
+				}), document.body) : null]
+			});
 		}
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/fastHooks.mjs
-		const hooks = [];
-		let currentInstance = void 0;
-		function getInstance() {
-			return currentInstance;
+		//#region packages/client/src/client/ds/settings-row.tsx
+		const SettingsGroupContext = (0, react.createContext)(false);
+		const styles$6 = {
+			rows: {
+				k1xSpc: "bhx78zum5",
+				kXwgrk: "bhxdt5ytf",
+				k7Eaqz: "bhxeuugli",
+				$$css: true
+			},
+			group: {
+				k1xSpc: "bhx78zum5",
+				kXwgrk: "bhxdt5ytf",
+				kOIVth: "bhx103m73q",
+				k7Eaqz: "bhxeuugli",
+				kg3NbH: "bhxf5xh8h bhx1ybuqwd bhx15ye9kl",
+				k8WAf4: "bhxggp0jn bhxdlu19q bhx13lanjt",
+				kaIpWk: "bhxdylm0v bhx1uxs1jp",
+				kVQacm: "bhx7giv3",
+				kWkggS: "bhx18mhnxz bhxm7pdw9",
+				kGVxlE: "bhx1yc4nx5 bhxs2xcy4",
+				$$css: true
+			},
+			row: {
+				k1xSpc: "bhx78zum5",
+				kGNEyG: "bhx6s0dn4 bhx4bgz6 bhx15bqsqq",
+				kXwgrk: "bhx1q0g3np bhxcxmu7o bhx1uptv2i",
+				kOIVth: "bhxfe3e77 bhx1bsqh3l bhx32nsh3",
+				k7Eaqz: "bhxeuugli",
+				kAzted: "bhx1bciaxd",
+				kB7OPa: "bhx9f619",
+				k8WAf4: "bhx1nxcsqp",
+				kg3NbH: "bhx1avbwx3",
+				kaIpWk: "bhx1voi8sm",
+				kWkggS: "bhx1auanwt",
+				kt9PQ7: "bhxxobqf9",
+				kfdmCh: "bhx1q0q8m5",
+				kL6WhQ: "bhx16stqrj bhx79v8zp bhx2jbcm5",
+				$$css: true
+			}
+		};
+		function SettingsRow({ title, icon, description, info, control, children, rootRef, data }) {
+			const id = (0, react.useId)();
+			const titleId = `${id}-title`;
+			const descriptionId = `${id}-description`;
+			const grouped = (0, react.useContext)(SettingsGroupContext);
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				ref: rootRef,
+				role: "group",
+				"aria-labelledby": titleId,
+				"aria-describedby": description === void 0 ? void 0 : descriptionId,
+				"data-settings-row": "",
+				...data,
+				...{
+					0: { className: "bhx78zum5 bhx6s0dn4 bhx4bgz6 bhx15bqsqq bhx1q0g3np bhxcxmu7o bhx1uptv2i bhxfe3e77 bhx1bsqh3l bhx32nsh3 bhxeuugli bhx1bciaxd bhx9f619 bhx1nxcsqp bhx1avbwx3 bhx1voi8sm bhx1auanwt bhxxobqf9 bhx1q0q8m5 bhx16stqrj bhx79v8zp bhx2jbcm5" },
+					1: { className: "bhx78zum5 bhx6s0dn4 bhx4bgz6 bhx15bqsqq bhx1q0g3np bhxcxmu7o bhx1uptv2i bhxfe3e77 bhx1bsqh3l bhx32nsh3 bhxeuugli bhx1bciaxd bhx9f619 bhx1nxcsqp bhx1avbwx3 bhx1auanwt bhxxobqf9 bhx1q0q8m5 bhx16stqrj bhx79v8zp bhx2jbcm5 bhxdylm0v" }
+				}[!!!grouped << 0],
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					className: "bhx78zum5 bhx1cy8zhl bhx1iyjqo2 bhxeuugli bhxvdlyrv",
+					children: [icon === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						"aria-hidden": "true",
+						className: "bhxrvj5dj bhx1ku5rj1 bhx2lah0s bhxtbbyp4 bhxe2ximv bhx14lg19",
+						children: icon
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bhx78zum5 bhxdt5ytf bhx1c459s5 bhx1iyjqo2 bhxs83m0k bhx1r8uery bhxeuugli",
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bhx78zum5 bhx6s0dn4 bhx1e5nl48 bhxeuugli",
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+									id: titleId,
+									className: "bhx103lb5k bhx1779mkw bhxe5wb2f bhx134zi0a bhxj0a0fe",
+									children: title
+								}), info === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(InfoTip, {
+									label: info.label,
+									text: info.text
+								})]
+							}),
+							description === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								id: descriptionId,
+								className: "bhx1axu3v7 bhxh82noc bhx1g71p44 bhxj0a0fe",
+								children: description
+							}),
+							children
+						]
+					})]
+				}), control === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					className: "bhx78zum5 bhx1a02dak bhx6s0dn4 bhx13a6bvl bhx403fy9 bhx3xz8fp bhxvdlyrv bhx2lah0s bhxeuugli bhxh9uqaf bhx1r6q2vj bhx1cnm762",
+					children: control
+				})]
+			});
 		}
-		function register(hook) {
-			hooks.push(hook);
+		function SettingsGroupPart({ children, rootRef, busy, role, label, data }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				ref: rootRef,
+				role,
+				"aria-label": label,
+				"aria-busy": busy,
+				"data-settings-part": "",
+				...data,
+				className: "bhx-default-marker bhxjp7ctv",
+				children
+			});
 		}
-		/**
-		* Wraps a component function to enable performance optimizations for internal hooks.
-		*
-		* **Performance Optimization:**
-		* Components wrapped with `fastComponent` have access to a shared "instance" context that enables
-		* specialized hook implementations to batch operations and reduce overhead. The wrapper creates a
-		* stable instance object that persists across renders, sets it as the current context, calls
-		* registered hooks before and after rendering, then clears the context. The primary benefit is
-		* with `useStore`, where multiple store subscriptions within the same component are collapsed into
-		* a single `useSyncExternalStore` subscription per store, significantly reducing re-render overhead.
-		* This optimization is only active on React 19+; on earlier versions `useStore` falls back to a
-		* separate subscription per call.
-		*
-		* **Requirements:**
-		* - The component function should follow standard React component patterns
-		* - `useStore` calls must keep a stable order and count across renders, as batched hooks are
-		*   matched by call index
-		* - Do not rely on the instance context outside of specialized hooks
-		*
-		* @param fn - The component function to wrap
-		* @returns A wrapped component with the same signature as the input function
-		*
-		* @example
-		* ```tsx
-		* // Wrapping a component to enable optimized useStore batching
-		* export const TooltipRoot = fastComponent(function TooltipRoot(props) {
-		*   // These useStore calls share a single subscription
-		*   const open = useStore(store, (state) => state.open);
-		*   const disabled = useStore(store, (state) => state.disabled);
-		*   const value = useStore(store, (state) => state.value);
-		*   // ...
-		* });
-		* ```
-		*/
-		function fastComponent(fn) {
-			const FastComponent = (props, forwardedRef) => {
-				const instance = useRefWithInit(createInstance).current;
-				let result;
-				try {
-					currentInstance = instance;
-					for (const hook of hooks) hook.before(instance);
-					result = fn(props, forwardedRef);
-					for (const hook of hooks) hook.after(instance);
-					instance.didInitialize = true;
-				} finally {
-					currentInstance = void 0;
-				}
-				return result;
-			};
-			FastComponent.displayName = fn.displayName || fn.name;
-			return FastComponent;
+		styles$6.row;
+		//#endregion
+		//#region packages/client/src/client/sidebar-card.tsx
+		const styles$5 = {
+			line: {
+				kVAEAm: "bhx1n2onr6",
+				$$css: true
+			},
+			stretch: {
+				kVAEAm: "bhx10l6tqk",
+				kpwlN0: "bhx10a8y8t",
+				$$css: true
+			},
+			stretched: {
+				kVAEAm: "bhx1n2onr6",
+				kfzvcC: "bhx47corl",
+				$$css: true
+			},
+			above: {
+				kVAEAm: "bhx1n2onr6",
+				$$css: true
+			}
+		};
+		function withStyle(base, extra) {
+			const added = extra === false ? void 0 : props(extra).className;
+			return added === void 0 ? base : `${base} ${added}`;
 		}
-		/**
-		* Wraps a component function with ref forwarding to enable performance optimizations for internal hooks.
-		*
-		* This is a convenience wrapper that combines `fastComponent` with `React.forwardRef`, enabling
-		* both performance optimizations and proper ref forwarding. See `fastComponent` for details on
-		* the performance benefits.
-		*
-		* @param fn - The component function that accepts props and a forwarded ref
-		* @returns A wrapped component with ref forwarding enabled
-		*
-		* @example
-		* ```tsx
-		* // Wrapping a component with ref forwarding and optimized hooks
-		* export const TooltipTrigger = fastComponentRef(function TooltipTrigger(
-		*   props,
-		*   forwardedRef
-		* ) {
-		*   const store = useContext(TooltipContext);
-		*   const open = useStore(store, (state) => state.open);
-		*   // ... component logic with ref
-		*   return <button ref={forwardedRef} {...props} />;
-		* });
-		* ```
-		*/
-		function fastComponentRef(fn) {
-			return /*#__PURE__*/ react.forwardRef(fastComponent(fn));
+		function SidebarCardList({ label, className, listRef, flush = false, children }) {
+			if ((0, react.useContext)(SettingsGroupContext)) {
+				const part = { className: "bhx-default-marker bhxjp7ctv bhxe8uvvx" };
+				return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
+					ref: listRef,
+					"aria-label": label,
+					"data-settings-part": "",
+					...part,
+					className: className === void 0 ? part.className : `${part.className} ${className}`,
+					children
+				});
+			}
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
+				ref: listRef,
+				"data-flush": flush || void 0,
+				className: className === void 0 ? "bh-card-list" : "bh-card-list " + className,
+				"aria-label": label,
+				children
+			});
 		}
-		function createInstance() {
-			return { didInitialize: false };
+		function SidebarCardRow({ icon, leading, iconLabel, selection, title, titleClassName, badge, summary, flipKey, hint, chips, chipActions, meta, trailing, trailingAlign, detail, onClick, onIntent, disabled, muted, mainClassName, dialog, expanded, controls, state, anchor }) {
+			const inGroup = (0, react.useContext)(SettingsGroupContext);
+			const titleId = (0, react.useId)();
+			const stretched = chipActions !== void 0 && onClick !== void 0 && selection === void 0;
+			const body = /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+				leading === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+					className: "bh-card-leading",
+					children: leading
+				}),
+				icon === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+					className: "bh-card-icon",
+					role: iconLabel === void 0 ? void 0 : "img",
+					"aria-label": iconLabel,
+					title: iconLabel,
+					children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ChannelSidebarIcon, {
+						name: icon,
+						size: 16
+					})
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+					className: "bh-card-body",
+					children: [
+						badge === void 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							id: titleId,
+							className: titleClassName === void 0 ? "bh-card-title" : "bh-card-title " + titleClassName,
+							children: title
+						}) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+							className: "bh-card-title-row",
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								id: titleId,
+								className: titleClassName === void 0 ? "bh-card-title" : "bh-card-title " + titleClassName,
+								children: title
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: "bh-card-badge",
+								children: badge
+							})]
+						}),
+						summary === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: "bh-card-summary",
+							children: summary
+						}),
+						chips === void 0 && chipActions === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+							className: "bh-card-chips",
+							children: [chips, chipActions === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: "bhxjp7ctv bhx67bb7w",
+								children: chipActions
+							})]
+						}),
+						meta === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: "bh-card-meta",
+							children: meta
+						})
+					]
+				})
+			] });
+			const className = mainClassName === void 0 ? "bh-card-main" : "bh-card-main " + mainClassName;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("li", {
+				className: "bh-card-row",
+				"data-settings-row": inGroup ? "" : void 0,
+				"data-muted": muted === true ? "true" : void 0,
+				"data-state": state,
+				"data-selected": selection?.checked === true ? "true" : void 0,
+				"data-anchor": anchor,
+				"data-flip-key": flipKey,
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					className: withStyle("bh-card-line", stretched && styles$5.line),
+					children: [selection?.multiple === true ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						className,
+						title: hint,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							className: "bh-card-checkbox",
+							type: "checkbox",
+							checked: selection.checked,
+							disabled,
+							onChange: onClick
+						}), body]
+					}) : onClick === void 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className,
+						title: hint,
+						children: body
+					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: withStyle(className, stretched && styles$5.stretch),
+						"aria-labelledby": stretched ? titleId : void 0,
+						title: hint,
+						disabled,
+						"aria-pressed": selection?.checked,
+						"aria-haspopup": dialog === true ? "dialog" : void 0,
+						"aria-expanded": expanded,
+						"aria-controls": controls,
+						onClick,
+						onPointerEnter: onIntent === void 0 ? void 0 : (event) => {
+							if (event.pointerType !== "touch") onIntent();
+						},
+						onFocus: onIntent,
+						children: stretched ? null : body
+					}), stretched ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: withStyle(className, styles$5.stretched),
+						children: body
+					}) : null] }), trailing === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						className: withStyle("bh-card-trailing", stretched && styles$5.above),
+						"data-card-trailing": trailingAlign,
+						children: trailing
+					})]
+				}), detail === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					id: controls,
+					className: "bh-card-detail",
+					children: detail
+				})]
+			});
 		}
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/empty.mjs
-		function NOOP() {}
-		const EMPTY_ARRAY = Object.freeze([]);
-		const EMPTY_OBJECT = Object.freeze({});
+		//#region packages/computer/src/settings.ts
+		const COMPUTER_SETTINGS_NAMESPACE = "botharness-computer";
+		const COMPUTER_EXPORT_DIR_FIELD = "exportDir";
+		const COMPUTER_IDLE_STOP_FIELD = "idleStopMinutes";
+		const COMPUTER_AUTO_ALLOW_FIELD = "autoAllowActions";
+		const COMPUTER_TARGET_FIELD = "target";
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useIsoLayoutEffect.mjs
-		const noop = () => {};
-		const useIsoLayoutEffect = typeof document !== "undefined" ? react.useLayoutEffect : noop;
+		//#region packages/client/src/client/ds/input.tsx
+		const Input = (0, react.forwardRef)(function Input({ icon, className, ...rest }, ref) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+				className: joinClass({ className: "bhx9f619 bhx3nfvp2 bhx6s0dn4 bhx12e6dxb bhxeuugli bhxisypcw bhx14i569m bhxvz6vxc bhxym0p2z bhx1ikcoup bhx1a2a7pz bhxay4pf5 bhx1g40iwv bhx1hc1fzr bhxozmhvb" }.className, className),
+				children: [icon == null ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+					className: "bhx3nfvp2 bhx2lah0s bhx1x2ywmj bhx6nhqxt bhx6s0dn4 bhxl56j7k bhx1axu3v7",
+					children: icon
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+					ref,
+					...rest,
+					className: "bhx1iyjqo2 bhxeuugli bhx1717udv bhxc342km bhx1a2a7pz bhxjbqb8w bhx103lb5k bhxjb2p0i bhx1779mkw bhxe5wb2f bhx1t6c47z"
+				})]
+			});
+		});
+		(0, react.forwardRef)(function HiddenFileInput({ className, ...props }, ref) {
+			const appearance = { className: "bhx10l6tqk bhx1i1rx1s bhxjm9jq1 bhxb3r6kr bhx1hyvwdk bhxuxw1ft" };
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+				ref,
+				...props,
+				type: "file",
+				tabIndex: -1,
+				...appearance,
+				className: joinClass(appearance.className, className)
+			});
+		});
+		//#endregion
+		//#region packages/client/src/client/ds/switch.tsx
+		function Switch({ checked, onChange, label, disabled = false, title, className }) {
+			const track = {
+				0: { className: "bhx9f619 bhx1n2onr6 bhx2lah0s bhxhtpqs2 bhx5ej1o7 bhx1717udv bhxc342km bhx1hir1rn bhx17wyupo bhxnyootd bhx1ypdohk bhxtgyt42 bhx1hc1fzr bhxijokvz bhx1a2a7pz bhx1i94p6w bhx1hl8ikr" },
+				1: { className: "bhx9f619 bhx1n2onr6 bhx2lah0s bhxhtpqs2 bhx5ej1o7 bhx1717udv bhxc342km bhx1hir1rn bhx1ypdohk bhxtgyt42 bhx1hc1fzr bhxijokvz bhx1a2a7pz bhx1i94p6w bhx1hl8ikr bhx1rolmtn bhx1gnnqk1" }
+			}[!!checked << 0];
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+				type: "button",
+				role: "switch",
+				"aria-checked": checked,
+				"aria-label": label,
+				title,
+				disabled,
+				className: joinClass(track.className, className),
+				onClick: () => {
+					onChange(!checked);
+				},
+				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { ...{
+					0: { className: "bhx10l6tqk bhxwa60dl bhxu96u03 bhx1lliihq bhx16m33ld bhx15ro3sd bhx13u8aww bhx1x7efqg bhx1dm6lkz bhxs12ov2 bhxjk0iim bhxtrec30 bhxtp3wbg" },
+					1: { className: "bhx10l6tqk bhxwa60dl bhxu96u03 bhx1lliihq bhx13u8aww bhxjk0iim bhxtrec30 bhxtp3wbg bhxxbn18l bhx1xd5puz bhxn8qxt5 bhxjtbsy0 bhxyl194i" }
+				}[!!checked << 0] })
+			});
+		}
+		//#endregion
+		//#region packages/computer/src/client/mounted-resource.ts
+		function useMountedResource(start, dependencies) {
+			const cleanup = (0, react.useRef)(void 0);
+			return (0, react.useCallback)((node) => {
+				cleanup.current?.();
+				cleanup.current = void 0;
+				if (node !== null) cleanup.current = start(node) || void 0;
+			}, dependencies);
+		}
 		//#endregion
 		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/formatErrorMessage.mjs
 		/**
@@ -2847,143 +3176,540 @@ window.__ModuleLoader__.load({
 		*/
 		const formatErrorMessage = createFormatErrorMessage("https://base-ui.com/production-error", "Base UI");
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/root/TooltipRootContext.mjs
-		const TooltipRootContext = /*#__PURE__*/ react.createContext(void 0);
-		function useTooltipRootContext(optional) {
-			const context = react.useContext(TooltipRootContext);
-			if (context === void 0 && !optional) throw new Error(formatErrorMessage(72));
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/positioner/MenuPositionerContext.mjs
+		const MenuPositionerContext = /*#__PURE__*/ react.createContext(void 0);
+		function useMenuPositionerContext(optional) {
+			const context = react.useContext(MenuPositionerContext);
+			if (context === void 0 && !optional) throw new Error(formatErrorMessage(33));
 			return context;
 		}
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useOnMount.mjs
-		/**
-		* A React.useEffect equivalent that runs once, when the component is mounted.
-		*/
-		function useOnMount(fn) {
-			react.useEffect(fn, EMPTY_ARRAY);
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/root/MenuRootContext.mjs
+		const MenuRootContext = /*#__PURE__*/ react.createContext(void 0);
+		function useMenuRootContext(optional) {
+			const context = react.useContext(MenuRootContext);
+			if (context === void 0 && !optional) throw new Error(formatErrorMessage(36));
+			return context;
 		}
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useTimeout.mjs
-		const EMPTY$1 = 0;
-		var Timeout = class Timeout {
-			static create() {
-				return new Timeout();
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useRefWithInit.mjs
+		const UNINITIALIZED = {};
+		/**
+		* A React.useRef() that is initialized with a function. Note that it accepts an optional
+		* initialization argument, so the initialization function doesn't need to be an inline closure.
+		*
+		* @usage
+		*   const ref = useRefWithInit(sortColumns, columns)
+		*/
+		function useRefWithInit(init, initArg) {
+			const ref = react.useRef(UNINITIALIZED);
+			if (ref.current === UNINITIALIZED) ref.current = init(initArg);
+			return ref;
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useMergedRefs.mjs
+		/**
+		* Merges refs into a single memoized callback ref or `null`.
+		* This makes sure multiple refs are updated together and have the same value.
+		*
+		* This function accepts up to four refs. If you need to merge more, or have an unspecified number of refs to merge,
+		* use `useMergedRefsN` instead.
+		*/
+		function useMergedRefs(a, b, c, d) {
+			const forkRef = useRefWithInit(createForkRef).current;
+			if (didChange(forkRef, a, b, c, d)) update(forkRef, [
+				a,
+				b,
+				c,
+				d
+			]);
+			return forkRef.callback;
+		}
+		/**
+		* Merges an array of refs into a single memoized callback ref or `null`.
+		*
+		* If you need to merge a fixed number (up to four) of refs, use `useMergedRefs` instead for better performance.
+		*/
+		function useMergedRefsN(refs) {
+			const forkRef = useRefWithInit(createForkRef).current;
+			if (didChangeN(forkRef, refs)) update(forkRef, refs);
+			return forkRef.callback;
+		}
+		function createForkRef() {
+			return {
+				callback: null,
+				cleanup: null,
+				refs: []
+			};
+		}
+		function didChange(forkRef, a, b, c, d) {
+			return forkRef.refs[0] !== a || forkRef.refs[1] !== b || forkRef.refs[2] !== c || forkRef.refs[3] !== d;
+		}
+		function didChangeN(forkRef, newRefs) {
+			return forkRef.refs.length !== newRefs.length || forkRef.refs.some((ref, index) => ref !== newRefs[index]);
+		}
+		function update(forkRef, refs) {
+			forkRef.refs = refs;
+			if (refs.every((ref) => ref == null)) {
+				forkRef.callback = null;
+				return;
 			}
-			currentId = EMPTY$1;
-			/**
-			* Executes `fn` after `delay`, clearing any previously scheduled call.
-			*/
-			start(delay, fn) {
-				this.clear();
-				this.currentId = setTimeout(() => {
-					this.currentId = EMPTY$1;
-					fn();
-				}, delay);
-			}
-			isStarted() {
-				return this.currentId !== EMPTY$1;
-			}
-			clear = () => {
-				if (this.currentId !== EMPTY$1) {
-					clearTimeout(this.currentId);
-					this.currentId = EMPTY$1;
+			forkRef.callback = (instance) => {
+				if (forkRef.cleanup) {
+					forkRef.cleanup();
+					forkRef.cleanup = null;
+				}
+				if (instance != null) {
+					const cleanupCallbacks = Array(refs.length).fill(null);
+					for (let i = 0; i < refs.length; i += 1) {
+						const ref = refs[i];
+						if (ref == null) continue;
+						switch (typeof ref) {
+							case "function": {
+								const refCleanup = ref(instance);
+								if (typeof refCleanup === "function") cleanupCallbacks[i] = refCleanup;
+								break;
+							}
+							case "object": ref.current = instance;
+						}
+					}
+					forkRef.cleanup = () => {
+						for (let i = 0; i < refs.length; i += 1) {
+							const ref = refs[i];
+							if (ref == null) continue;
+							switch (typeof ref) {
+								case "function": {
+									const cleanupCallback = cleanupCallbacks[i];
+									if (typeof cleanupCallback === "function") cleanupCallback();
+									else ref(null);
+									break;
+								}
+								case "object": ref.current = null;
+							}
+						}
+					};
 				}
 			};
-			disposeEffect = () => {
-				return this.clear;
-			};
-		};
-		/**
-		* A `setTimeout` with automatic cleanup and guard.
-		*/
-		function useTimeout() {
-			const timeout = useRefWithInit(Timeout.create).current;
-			useOnMount(timeout.disposeEffect);
-			return timeout;
 		}
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/platform/shared.mjs
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/reactVersion.mjs
+		const majorVersion = parseInt(react.version, 10);
+		function isReactVersionAtLeast(reactVersionToCheck) {
+			return majorVersion >= reactVersionToCheck;
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/getReactElementRef.mjs
 		/**
-		* Reads `navigator.userAgent` / `navigator.platform` (legacy but universally
-		* supported) into a normalized shape. In development, prefers the modern
-		* `navigator.userAgentData` API on Chromium to avoid DevTools warnings about
-		* the deprecated reads; that branch is dead-code-eliminated in production
-		* builds to keep the bundle small.
+		* Extracts the `ref` from a React element, handling different React versions.
+		*/
+		function getReactElementRef(element) {
+			if (!/*#__PURE__*/ react.isValidElement(element)) return null;
+			const reactElement = element;
+			const propsWithRef = reactElement.props;
+			return (isReactVersionAtLeast(19) ? propsWithRef?.ref : reactElement.ref) ?? null;
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/mergeObjects.mjs
+		function mergeObjects(a, b) {
+			if (a && !b) return a;
+			if (!a && b) return b;
+			if (a || b) return {
+				...a,
+				...b
+			};
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/empty.mjs
+		function NOOP() {}
+		const EMPTY_ARRAY = Object.freeze([]);
+		const EMPTY_OBJECT = Object.freeze({});
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/getStateAttributesProps.mjs
+		function getStateAttributesProps(state, customMapping) {
+			const props = {};
+			for (const key in state) {
+				const value = state[key];
+				if (customMapping?.hasOwnProperty(key)) {
+					const customProps = customMapping[key](value);
+					if (customProps != null) Object.assign(props, customProps);
+					continue;
+				}
+				if (value === true) props[`data-${key.toLowerCase()}`] = "";
+				else if (value) props[`data-${key.toLowerCase()}`] = value.toString();
+			}
+			return props;
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/resolveClassName.mjs
+		/**
+		* If the provided className is a string, it will be returned as is.
+		* Otherwise, the function will call the className function with the state as the first argument.
 		*
-		* Returns empty/zero values when `navigator` is undefined (SSR), so every
-		* derived flag safely evaluates to `false`.
+		* @param className
+		* @param state
 		*/
-		function readRawData() {
-			if (typeof navigator === "undefined") return {
-				userAgent: "",
-				platform: "",
-				maxTouchPoints: 0
-			};
-			return {
-				userAgent: navigator.userAgent,
-				platform: navigator.platform ?? "",
-				maxTouchPoints: navigator.maxTouchPoints ?? 0
-			};
+		function resolveClassName(className, state) {
+			return typeof className === "function" ? className(state) : className;
 		}
-		const { userAgent, platform: platform$1, maxTouchPoints } = readRawData();
-		const lowerUserAgent = userAgent.toLowerCase();
-		const lowerPlatform = platform$1.toLowerCase();
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/platform/os.mjs
-		/** iPhone, iPad (including iPadOS 13+ reporting as macOS), iPod. */
-		const ios = /^i(os$|p)/.test(lowerPlatform) || lowerPlatform === "macintel" && maxTouchPoints > 1;
-		/** Android phones, tablets, and embedded Android browsers. */
-		const ANDROID_STRING = "android";
-		const android = lowerPlatform === ANDROID_STRING || lowerUserAgent.includes(ANDROID_STRING);
-		/** macOS desktop. Excludes iPadOS, which reports as `MacIntel`. */
-		const mac = !ios && lowerPlatform.startsWith("mac");
-		lowerPlatform.startsWith("win");
-		!android && /^(linux|chrome os)/.test(lowerPlatform);
-		/** Any Apple OS (`mac || ios`). */
-		const apple = mac || ios;
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/platform/engine.mjs
-		/** WebKit: Safari, all iOS browsers, GNOME Web. Excludes Blink. */
-		const webkit = typeof CSS !== "undefined" && !!CSS.supports?.("-webkit-backdrop-filter:none");
-		!webkit && lowerUserAgent.includes("firefox");
-		!webkit && lowerUserAgent.includes("chrom");
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/platform/screen-reader.mjs
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/resolveStyle.mjs
 		/**
-		* The user *may* be using VoiceOver — actual activation is not detectable.
-		* True on any Apple platform (macOS, iOS, iPadOS).
+		* If the provided style is an object, it will be returned as is.
+		* Otherwise, the function will call the style function with the state as the first argument.
+		*
+		* @param style
+		* @param state
 		*/
-		const voiceOver = apple;
+		function resolveStyle(style, state) {
+			return typeof style === "function" ? style(state) : style;
+		}
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/platform/env.mjs
-		/** Running in jsdom or HappyDOM (used by unit tests). */
-		const jsdom = /jsdom|happydom/.test(lowerUserAgent);
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/merge-props/mergeProps.mjs
+		const EMPTY_PROPS = {};
+		/**
+		* Merges multiple sets of React props. It follows the Object.assign pattern where the rightmost object's fields overwrite
+		* the conflicting ones from others. This doesn't apply to event handlers, `className` and `style` props.
+		*
+		* Event handlers are merged and called in right-to-left order (rightmost handler executes first, leftmost last).
+		* For React synthetic events, the rightmost handler can prevent prior (left-positioned) handlers from executing
+		* by calling `event.preventBaseUIHandler()`. For non-synthetic events (custom events with primitive/object values),
+		* all handlers always execute without prevention capability.
+		*
+		* The `className` prop is merged by concatenating classes in right-to-left order (rightmost class appears first in the string).
+		* The `style` prop is merged with rightmost styles overwriting the prior ones.
+		*
+		* Props can either be provided as objects or as functions that take the previous props as an argument.
+		* The function will receive the merged props up to that point (going from left to right):
+		* so in the case of `(obj1, obj2, fn, obj3)`, `fn` will receive the merged props of `obj1` and `obj2`.
+		* The function is responsible for chaining event handlers if needed (that is, we don't run the merge logic).
+		*
+		* Event handlers returned by the functions are not automatically prevented when `preventBaseUIHandler` is called.
+		* They must check `event.baseUIHandlerPrevented` themselves and bail out if it's true.
+		*
+		* @important **`ref` is not merged.**
+		* @param a Props object to merge.
+		* @param b Props object to merge. The function will overwrite conflicting props from `a`.
+		* @param c Props object to merge. The function will overwrite conflicting props from previous parameters.
+		* @param d Props object to merge. The function will overwrite conflicting props from previous parameters.
+		* @param e Props object to merge. The function will overwrite conflicting props from previous parameters.
+		* @returns The merged props.
+		* @public
+		*/
+		function mergeProps(a, b, c, d, e) {
+			if (!c && !d && !e && !a) return createInitialMergedProps(b);
+			let merged = createInitialMergedProps(a);
+			if (b) merged = mergeInto(merged, b);
+			if (c) merged = mergeInto(merged, c);
+			if (d) merged = mergeInto(merged, d);
+			if (e) merged = mergeInto(merged, e);
+			return merged;
+		}
+		/**
+		* Merges an arbitrary number of React props using the same logic as {@link mergeProps}.
+		* This function accepts an array of props instead of individual arguments.
+		*
+		* This has slightly lower performance than {@link mergeProps} due to accepting an array
+		* instead of a fixed number of arguments. Prefer {@link mergeProps} when merging 5 or
+		* fewer prop sets for better performance.
+		*
+		* @param props Array of props to merge.
+		* @returns The merged props.
+		* @see mergeProps
+		* @public
+		*/
+		function mergePropsN(props) {
+			if (props.length === 0) return EMPTY_PROPS;
+			if (props.length === 1) return createInitialMergedProps(props[0]);
+			let merged = createInitialMergedProps(props[0]);
+			for (let i = 1; i < props.length; i += 1) merged = mergeInto(merged, props[i]);
+			return merged;
+		}
+		function createInitialMergedProps(inputProps) {
+			if (isPropsGetter(inputProps)) return { ...inputProps(EMPTY_PROPS) };
+			return copyInitialProps(inputProps);
+		}
+		function mergeInto(merged, inputProps) {
+			if (isPropsGetter(inputProps)) return inputProps(merged);
+			return mutablyMergeInto(merged, inputProps);
+		}
+		function copyInitialProps(inputProps) {
+			const copiedProps = { ...inputProps };
+			for (const propName in copiedProps) {
+				const propValue = copiedProps[propName];
+				if (isEventHandler(propName, propValue)) copiedProps[propName] = wrapEventHandler(propValue);
+			}
+			return copiedProps;
+		}
+		/**
+		* Merges two sets of props. In case of conflicts, the external props take precedence.
+		*/
+		function mutablyMergeInto(mergedProps, externalProps) {
+			if (!externalProps) return mergedProps;
+			for (const propName in externalProps) {
+				const externalPropValue = externalProps[propName];
+				switch (propName) {
+					case "style":
+						mergedProps[propName] = mergeObjects(mergedProps.style, externalPropValue);
+						break;
+					case "className":
+						mergedProps[propName] = mergeClassNames(mergedProps.className, externalPropValue);
+						break;
+					default: if (isEventHandler(propName, externalPropValue)) mergedProps[propName] = mergeEventHandlers(mergedProps[propName], externalPropValue);
+					else mergedProps[propName] = externalPropValue;
+				}
+			}
+			return mergedProps;
+		}
+		function isEventHandler(key, value) {
+			const code0 = key.charCodeAt(0);
+			const code1 = key.charCodeAt(1);
+			const code2 = key.charCodeAt(2);
+			return code0 === 111 && code1 === 110 && code2 >= 65 && code2 <= 90 && (typeof value === "function" || typeof value === "undefined");
+		}
+		function isPropsGetter(inputProps) {
+			return typeof inputProps === "function";
+		}
+		function mergeEventHandlers(ourHandler, theirHandler) {
+			if (!theirHandler) return ourHandler;
+			if (!ourHandler) return wrapEventHandler(theirHandler);
+			return (...args) => {
+				const event = args[0];
+				if (isSyntheticEvent(event)) {
+					const baseUIEvent = event;
+					makeEventPreventable(baseUIEvent);
+					const result = theirHandler(...args);
+					if (!baseUIEvent.baseUIHandlerPrevented) ourHandler?.(...args);
+					return result;
+				}
+				const result = theirHandler(...args);
+				ourHandler?.(...args);
+				return result;
+			};
+		}
+		function wrapEventHandler(handler) {
+			if (!handler) return handler;
+			return (...args) => {
+				const event = args[0];
+				if (isSyntheticEvent(event)) makeEventPreventable(event);
+				return handler(...args);
+			};
+		}
+		function makeEventPreventable(event) {
+			event.preventBaseUIHandler = () => {
+				event.baseUIHandlerPrevented = true;
+			};
+			return event;
+		}
+		function mergeClassNames(ourClassName, theirClassName) {
+			if (theirClassName) {
+				if (ourClassName) return theirClassName + " " + ourClassName;
+				return theirClassName;
+			}
+			return ourClassName;
+		}
+		function isSyntheticEvent(event) {
+			return event != null && typeof event === "object" && "nativeEvent" in event;
+		}
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/floating-ui-react/utils/event.mjs
-		function stopEvent(event) {
-			event.preventDefault();
-			event.stopPropagation();
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/useRenderElement.mjs
+		/**
+		* Renders a Base UI element.
+		*
+		* @param element The default HTML element to render. Can be overridden by the `render` prop.
+		* @param componentProps An object containing the `render` and `className` props to be used for element customization. Other props are ignored.
+		* @param params Additional parameters for rendering the element.
+		*/
+		function useRenderElement(element, componentProps, params = {}) {
+			let renderProp = componentProps.render;
+			if (params.enabled !== false) renderProp = unwrapLazyRenderProp(renderProp);
+			const outProps = useRenderElementProps(componentProps, params, renderProp);
+			if (params.enabled === false) return null;
+			const state = params.state ?? EMPTY_OBJECT;
+			return evaluateRenderProp(element, renderProp, outProps, state);
 		}
-		function isReactEvent(event) {
-			return "nativeEvent" in event;
+		/**
+		* Computes render element final props.
+		*/
+		function useRenderElementProps(componentProps, params, renderProp) {
+			const { className: classNameProp, style: styleProp } = componentProps;
+			const { state = EMPTY_OBJECT, ref, props, stateAttributesMapping, enabled = true } = params;
+			const className = enabled ? resolveClassName(classNameProp, state) : void 0;
+			const style = enabled ? resolveStyle(styleProp, state) : void 0;
+			const stateProps = enabled ? getStateAttributesProps(state, stateAttributesMapping) : EMPTY_OBJECT;
+			const resolvedProps = enabled && props ? resolveRenderFunctionProps(props) : void 0;
+			const outProps = enabled ? mergeObjects(stateProps, resolvedProps) ?? {} : EMPTY_OBJECT;
+			if (typeof document !== "undefined") {
+				if (!enabled) useMergedRefs(null, null);
+				else if (Array.isArray(ref)) outProps.ref = useMergedRefsN([
+					outProps.ref,
+					getReactElementRef(renderProp),
+					...ref
+				]);
+				else outProps.ref = useMergedRefs(outProps.ref, getReactElementRef(renderProp), ref);
+			}
+			if (!enabled) return EMPTY_OBJECT;
+			if (className !== void 0) outProps.className = mergeClassNames(outProps.className, className);
+			if (style !== void 0) outProps.style = mergeObjects(outProps.style, style);
+			return outProps;
 		}
-		function isVirtualClick(event) {
-			if (event.pointerType === "" && event.isTrusted) return true;
-			if (android && event.pointerType) return event.type === "click" && event.buttons === 1;
-			return event.detail === 0 && !event.pointerType;
+		function resolveRenderFunctionProps(props) {
+			if (Array.isArray(props)) return mergePropsN(props);
+			return mergeProps(void 0, props);
 		}
-		function isVirtualPointerEvent(event) {
-			if (jsdom) return false;
-			return !android && event.width === 0 && event.height === 0 || event.type === "pointerdown" && event.width === 1 && event.height === 1 && event.pressure === 0 && event.detail === 0 && event.pointerType === "mouse" && (android || event.buttons === 0) || event.width < 1 && event.height < 1 && event.pressure === 0 && event.detail === 0 && event.pointerType === "touch";
+		const REACT_LAZY_TYPE = Symbol.for("react.lazy");
+		function unwrapLazyRenderProp(render) {
+			if (render?.$$typeof !== REACT_LAZY_TYPE) return render;
+			const unwrapped = react.Children.toArray(render)[0];
+			return /*#__PURE__*/ react.isValidElement(unwrapped) ? unwrapped : render;
 		}
-		function isMouseLikePointerType(pointerType, strict) {
-			const values = ["mouse", "pen"];
-			if (!strict) values.push("", void 0);
-			return values.includes(pointerType);
+		function evaluateRenderProp(element, render, props, state) {
+			if (render) {
+				if (typeof render === "function") return render(props, state);
+				const mergedProps = mergeProps(props, render.props);
+				mergedProps.ref = props.ref;
+				return /*#__PURE__*/ react.cloneElement(render, mergedProps);
+			}
+			return renderTag(element, props);
 		}
-		function isClickLikeEvent(event) {
-			const type = event.type;
-			return type === "click" || type === "mousedown" || type === "keydown" || type === "keyup";
+		function renderTag(Tag, props) {
+			if (Tag === "button") return /*#__PURE__*/ (0, react.createElement)("button", {
+				type: "button",
+				...props,
+				key: props.key
+			});
+			if (Tag === "img") return /*#__PURE__*/ (0, react.createElement)("img", {
+				alt: "",
+				...props,
+				key: props.key
+			});
+			return /*#__PURE__*/ react.createElement(Tag, props);
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/TransitionStatusDataAttributes.mjs
+		/**
+		* Present when the component begins animating in.
+		*/
+		const startingStyle$2 = "data-starting-style";
+		/**
+		* Present when the component is animating out.
+		*/
+		const endingStyle$2 = "data-ending-style";
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/stateAttributesMapping.mjs
+		const STARTING_HOOK = { [startingStyle$2]: "" };
+		const ENDING_HOOK = { [endingStyle$2]: "" };
+		const transitionStatusMapping = { transitionStatus(value) {
+			if (value === "starting") return STARTING_HOOK;
+			if (value === "ending") return ENDING_HOOK;
+			return null;
+		} };
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/CommonPopupDataAttributes.mjs
+		/**
+		* Present when the popup is open.
+		*/
+		const open$1 = "data-open";
+		/**
+		* Present when the popup is closed.
+		*/
+		const closed$1 = "data-closed";
+		/**
+		* Present when the anchor is hidden.
+		*/
+		const anchorHidden = "data-anchor-hidden";
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/popupStateMapping.mjs
+		const TRIGGER_HOOK = { ["data-popup-open"]: "" };
+		const POPUP_OPEN_HOOK = { [open$1]: "" };
+		const POPUP_CLOSED_HOOK = { [closed$1]: "" };
+		const ANCHOR_HIDDEN_HOOK = { [anchorHidden]: "" };
+		const triggerOpenStateMapping = { open(value) {
+			if (value) return TRIGGER_HOOK;
+			return null;
+		} };
+		const popupStateMapping = {
+			open(value) {
+				if (value) return POPUP_OPEN_HOOK;
+				return POPUP_CLOSED_HOOK;
+			},
+			anchorHidden(value) {
+				if (value) return ANCHOR_HIDDEN_HOOK;
+				return null;
+			}
+		};
+		const popupTransitionStateMapping = {
+			...popupStateMapping,
+			...transitionStatusMapping
+		};
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/context-menu/root/ContextMenuRootContext.mjs
+		const ContextMenuRootContext = /*#__PURE__*/ react.createContext(void 0);
+		function useContextMenuRootContext(optional = true) {
+			const context = react.useContext(ContextMenuRootContext);
+			if (context === void 0 && !optional) throw new Error(formatErrorMessage(25));
+			return context;
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/reason-parts.mjs
+		const none = "none";
+		const triggerPress = "trigger-press";
+		const triggerHover = "trigger-hover";
+		const triggerFocus = "trigger-focus";
+		const outsidePress = "outside-press";
+		const itemPress = "item-press";
+		const focusOut = "focus-out";
+		const escapeKey = "escape-key";
+		const listNavigation = "list-navigation";
+		const keyboard = "keyboard";
+		const pointer = "pointer";
+		const siblingOpen = "sibling-open";
+		const disabled = "disabled";
+		const imperativeAction = "imperative-action";
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/filter-root/MenuFilterContext.mjs
+		/**
+		* The filter implementation that a filterable root hands to the parts below it. Only the roots
+		* `Menu.FilterProvider` renders import it, so a plain menu never bundles it. Parts whose whole
+		* structure differs are swapped as components; parts that only register with the filter call an
+		* injected hook, so a menu that never renders them doesn't bundle a second implementation.
+		*/
+		/** Static below a filter root: the implementation never changes, so subscribers never re-render. */
+		const MenuFilterImplContext = /*#__PURE__*/ react.createContext(null);
+		/**
+		* The filter implementation when the menu this part belongs to is filterable, otherwise `null`.
+		* `virtualFocus` marks a filter root; a plain `Menu.Root` never sets it. The result is fixed for
+		* a mounted part: a filter root can't appear above it without remounting it.
+		*/
+		function useMenuFilterImpl(scope = "root") {
+			const impl = react.useContext(MenuFilterImplContext);
+			const root = react.useContext(MenuRootContext);
+			if (impl === null || root === void 0) return null;
+			return (scope === "submenu-trigger" ? root.virtualFocus || root.parentVirtualFocus : root.virtualFocus) ? impl : null;
+		}
+		const UNFILTERED = {
+			visible: true,
+			ref: null
+		};
+		function useUnfilteredItem() {
+			return UNFILTERED;
+		}
+		/**
+		* Registers an item part with the filter of the menu it belongs to. A plain menu's items are
+		* always visible.
+		*/
+		function useMenuFilterItem(props, forwardedRef, scope = "root") {
+			const impl = useMenuFilterImpl(scope);
+			const item = ((scope === "submenu-trigger" ? impl?.useSubmenuTrigger : impl?.useItem) ?? useUnfilteredItem)({
+				label: props.label,
+				children: props.children,
+				render: props.render
+			});
+			const ref = useMergedRefs(forwardedRef, item.ref);
+			return {
+				visible: item.visible,
+				ref,
+				props: item.props
+			};
 		}
 		//#endregion
 		//#region node_modules/.pnpm/@floating-ui+utils@0.2.12/node_modules/@floating-ui/utils/dist/floating-ui.utils.dom.mjs
@@ -3099,6 +3825,966 @@ window.__ModuleLoader__.load({
 			return win.parent && Object.getPrototypeOf(win.parent) ? win.frameElement : null;
 		}
 		//#endregion
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/safeReact.mjs
+		/**
+		* A clone of the React namespace for reading APIs that may be missing in older
+		* supported React versions. Bundlers can rewrite direct `React.someNewApi`
+		* reads into named imports, which breaks React 17. Reading from this cloned
+		* object keeps those lookups optional.
+		*
+		* @see https://github.com/mui/material-ui/issues/41190#issuecomment-2040873379
+		*/
+		const SafeReact = { ...react };
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useStableCallback.mjs
+		const useInsertionEffect = SafeReact.useInsertionEffect;
+		const useSafeInsertionEffect = useInsertionEffect && useInsertionEffect !== SafeReact.useLayoutEffect ? useInsertionEffect : (fn) => fn();
+		/**
+		* Stabilizes the function passed so it's always the same between renders.
+		*
+		* The function becomes non-reactive to any values it captures.
+		* It can safely be passed as a dependency of `React.useMemo` and `React.useEffect` without re-triggering them if its captured values change.
+		*
+		* The function must only be called inside effects and event handlers, never during render (which throws an error).
+		*
+		* This hook is a more permissive version of React 19.2's `React.useEffectEvent` in that it can be passed through contexts and called in event handler props, not just effects.
+		*/
+		function useStableCallback(callback) {
+			const stable = useRefWithInit(createStableCallback).current;
+			stable.next = callback;
+			useSafeInsertionEffect(stable.effect);
+			return stable.trampoline;
+		}
+		function createStableCallback() {
+			const stable = {
+				next: void 0,
+				callback: assertNotCalled,
+				trampoline: (...args) => stable.callback?.(...args),
+				effect: () => {
+					stable.callback = stable.next;
+				}
+			};
+			return stable;
+		}
+		function assertNotCalled() {}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useIsoLayoutEffect.mjs
+		const noop = () => {};
+		const useIsoLayoutEffect = typeof document !== "undefined" ? react.useLayoutEffect : noop;
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/composite/root/CompositeRootContext.mjs
+		const CompositeRootContext = /*#__PURE__*/ react.createContext(void 0);
+		function useCompositeRootContext(optional = false) {
+			const context = react.useContext(CompositeRootContext);
+			if (context === void 0 && !optional) throw new Error(formatErrorMessage(16));
+			return context;
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/useFocusableWhenDisabled.mjs
+		function useFocusableWhenDisabled(parameters) {
+			const { focusableWhenDisabled, disabled, composite = false, tabIndex: tabIndexProp = 0, isNativeButton } = parameters;
+			const isFocusableComposite = composite && focusableWhenDisabled !== false;
+			const isNonFocusableComposite = composite && focusableWhenDisabled === false;
+			return { props: react.useMemo(() => {
+				const additionalProps = { onKeyDown(event) {
+					if (disabled && focusableWhenDisabled && event.key !== "Tab") event.preventDefault();
+				} };
+				if (!composite) {
+					additionalProps.tabIndex = tabIndexProp;
+					if (!isNativeButton && disabled) additionalProps.tabIndex = focusableWhenDisabled ? tabIndexProp : -1;
+				}
+				if (isNativeButton && (focusableWhenDisabled || isFocusableComposite) || !isNativeButton && disabled) additionalProps["aria-disabled"] = disabled;
+				if (isNativeButton && (!focusableWhenDisabled || isNonFocusableComposite)) additionalProps.disabled = disabled;
+				return additionalProps;
+			}, [
+				composite,
+				disabled,
+				focusableWhenDisabled,
+				isFocusableComposite,
+				isNonFocusableComposite,
+				isNativeButton,
+				tabIndexProp
+			]) };
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/owner.mjs
+		function ownerDocument(node) {
+			return node?.ownerDocument || document;
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/dispatchClickWithModifiers.mjs
+		/**
+		* Dispatches a constructed click on the target so it carries the source event's
+		* modifier state, which `click()` always reports as unpressed. Like `click()`,
+		* the untrusted click still runs native activation behavior (form submission,
+		* link navigation).
+		* `detail` defaults to 0 and `pointerType` to `''` (the native convention for
+		* keyboard-generated clicks). When the click represents a mouse gesture, pass
+		* `detail: 1` and `pointerType: 'mouse'` so consumers don't classify it as a
+		* keyboard activation.
+		*/
+		function dispatchClickWithModifiers(target, sourceEvent, { detail = 0, pointerType = "" } = {}) {
+			target.dispatchEvent(new (getWindow(target)).PointerEvent("click", {
+				bubbles: true,
+				cancelable: true,
+				composed: true,
+				detail,
+				pointerType,
+				shiftKey: sourceEvent.shiftKey,
+				ctrlKey: sourceEvent.ctrlKey,
+				altKey: sourceEvent.altKey,
+				metaKey: sourceEvent.metaKey
+			}));
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/use-button/useButton.mjs
+		function useButton(parameters = {}) {
+			const { disabled = false, focusableWhenDisabled, tabIndex = 0, native: isNativeButton = true, composite: compositeProp } = parameters;
+			const elementRef = react.useRef(null);
+			const compositeRootContext = useCompositeRootContext(true);
+			const isCompositeItem = compositeProp ?? compositeRootContext !== void 0;
+			const { props: focusableWhenDisabledProps } = useFocusableWhenDisabled({
+				focusableWhenDisabled,
+				disabled,
+				composite: isCompositeItem,
+				tabIndex,
+				isNativeButton
+			});
+			const updateDisabled = react.useCallback(() => {
+				const element = elementRef.current;
+				if (!isButtonElement(element)) return;
+				if (isCompositeItem && disabled && focusableWhenDisabledProps.disabled === void 0 && element.disabled) element.disabled = false;
+			}, [
+				disabled,
+				focusableWhenDisabledProps.disabled,
+				isCompositeItem
+			]);
+			useIsoLayoutEffect(updateDisabled, [updateDisabled]);
+			return {
+				getButtonProps: react.useCallback((externalProps = {}) => {
+					const { onClick: externalOnClick, onMouseDown: externalOnMouseDown, onKeyUp: externalOnKeyUp, onKeyDown: externalOnKeyDown, onPointerDown: externalOnPointerDown, ...otherExternalProps } = externalProps;
+					return mergeProps({
+						onClick(event) {
+							if (disabled) {
+								event.preventDefault();
+								return;
+							}
+							externalOnClick?.(event);
+						},
+						onMouseDown(event) {
+							if (!disabled) externalOnMouseDown?.(event);
+						},
+						onKeyDown(event) {
+							if (disabled) return;
+							makeEventPreventable(event);
+							externalOnKeyDown?.(event);
+							if (event.baseUIHandlerPrevented) return;
+							const isCurrentTarget = event.target === event.currentTarget;
+							const currentTarget = event.currentTarget;
+							const isButton = isButtonElement(currentTarget);
+							const isLink = !isNativeButton && isValidLinkElement(currentTarget);
+							const shouldClick = isCurrentTarget && (isNativeButton ? isButton : !isLink);
+							const isEnterKey = event.key === "Enter";
+							const isSpaceKey = event.key === " ";
+							const role = currentTarget.getAttribute("role");
+							const isTextNavigationRole = role?.startsWith("menuitem") || role === "option" || role === "gridcell";
+							if (isCurrentTarget && isCompositeItem && isSpaceKey) {
+								if (event.defaultPrevented && isTextNavigationRole) return;
+								event.preventDefault();
+								if (!isNativeButton || isButton) {
+									event.preventBaseUIHandler();
+									dispatchClickWithModifiers(currentTarget, event);
+								}
+								return;
+							}
+							if (!shouldClick || isNativeButton || !isSpaceKey && !isEnterKey) {
+								if (isCurrentTarget && isLink && isSpaceKey) event.preventDefault();
+								return;
+							}
+							if (event.defaultPrevented) return;
+							event.preventDefault();
+							if (isEnterKey) {
+								event.preventBaseUIHandler();
+								dispatchClickWithModifiers(currentTarget, event);
+							}
+						},
+						onKeyUp(event) {
+							if (disabled) return;
+							makeEventPreventable(event);
+							externalOnKeyUp?.(event);
+							if (event.target === event.currentTarget && isNativeButton && isCompositeItem && isButtonElement(event.currentTarget) && event.key === " ") {
+								event.preventDefault();
+								return;
+							}
+							if (event.baseUIHandlerPrevented) return;
+							if (event.target === event.currentTarget && !isNativeButton && !isCompositeItem && !event.defaultPrevented && event.key === " ") {
+								event.preventBaseUIHandler();
+								dispatchClickWithModifiers(event.currentTarget, event);
+							}
+						},
+						onPointerDown(event) {
+							if (disabled) {
+								event.preventDefault();
+								return;
+							}
+							externalOnPointerDown?.(event);
+						}
+					}, isNativeButton ? { type: "button" } : { role: "button" }, focusableWhenDisabledProps, otherExternalProps);
+				}, [
+					disabled,
+					focusableWhenDisabledProps,
+					isCompositeItem,
+					isNativeButton
+				]),
+				buttonRef: useStableCallback((element) => {
+					elementRef.current = element;
+					updateDisabled();
+				})
+			};
+		}
+		function isButtonElement(elem) {
+			return isHTMLElement(elem) && elem.tagName === "BUTTON";
+		}
+		function isValidLinkElement(elem) {
+			return isHTMLElement(elem) && elem.tagName === "A" && Boolean(elem.href);
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/platform/shared.mjs
+		/**
+		* Reads `navigator.userAgent` / `navigator.platform` (legacy but universally
+		* supported) into a normalized shape. In development, prefers the modern
+		* `navigator.userAgentData` API on Chromium to avoid DevTools warnings about
+		* the deprecated reads; that branch is dead-code-eliminated in production
+		* builds to keep the bundle small.
+		*
+		* Returns empty/zero values when `navigator` is undefined (SSR), so every
+		* derived flag safely evaluates to `false`.
+		*/
+		function readRawData() {
+			if (typeof navigator === "undefined") return {
+				userAgent: "",
+				platform: "",
+				maxTouchPoints: 0
+			};
+			return {
+				userAgent: navigator.userAgent,
+				platform: navigator.platform ?? "",
+				maxTouchPoints: navigator.maxTouchPoints ?? 0
+			};
+		}
+		const { userAgent, platform: platform$1, maxTouchPoints } = readRawData();
+		const lowerUserAgent = userAgent.toLowerCase();
+		const lowerPlatform = platform$1.toLowerCase();
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/platform/os.mjs
+		/** iPhone, iPad (including iPadOS 13+ reporting as macOS), iPod. */
+		const ios = /^i(os$|p)/.test(lowerPlatform) || lowerPlatform === "macintel" && maxTouchPoints > 1;
+		/** Android phones, tablets, and embedded Android browsers. */
+		const ANDROID_STRING = "android";
+		const android = lowerPlatform === ANDROID_STRING || lowerUserAgent.includes(ANDROID_STRING);
+		/** macOS desktop. Excludes iPadOS, which reports as `MacIntel`. */
+		const mac = !ios && lowerPlatform.startsWith("mac");
+		lowerPlatform.startsWith("win");
+		!android && /^(linux|chrome os)/.test(lowerPlatform);
+		/** Any Apple OS (`mac || ios`). */
+		const apple = mac || ios;
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/platform/engine.mjs
+		/** WebKit: Safari, all iOS browsers, GNOME Web. Excludes Blink. */
+		const webkit = typeof CSS !== "undefined" && !!CSS.supports?.("-webkit-backdrop-filter:none");
+		!webkit && lowerUserAgent.includes("firefox");
+		!webkit && lowerUserAgent.includes("chrom");
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/platform/screen-reader.mjs
+		/**
+		* The user *may* be using VoiceOver — actual activation is not detectable.
+		* True on any Apple platform (macOS, iOS, iPadOS).
+		*/
+		const voiceOver = apple;
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/platform/env.mjs
+		/** Running in jsdom or HappyDOM (used by unit tests). */
+		const jsdom = /jsdom|happydom/.test(lowerUserAgent);
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/item/useMenuItemCommonProps.mjs
+		function preventMouseDownDefault(event) {
+			event.preventDefault();
+		}
+		/**
+		* Returns common props shared by all menu item types.
+		* This hook extracts the shared logic for id, role, tabIndex, and interaction handlers.
+		*/
+		function useMenuItemCommonProps(params) {
+			const { closeOnClick, highlighted, id, nodeId, store, typingRef, itemRef, itemMetadata } = params;
+			const rootContext = useMenuRootContext();
+			const contextMenuContext = useContextMenuRootContext(true);
+			const isSubmenuTrigger = itemMetadata.type === "submenu-trigger";
+			const virtualFocus = isSubmenuTrigger ? rootContext.parentVirtualFocus : rootContext.virtualFocus;
+			const ariaSelected = (isSubmenuTrigger && rootContext.parent.type === "menu" ? rootContext.parent.store : rootContext.store).useState("webkitAriaSelected", highlighted);
+			const { events: menuEvents } = store.useState("floatingTreeRoot");
+			const open = store.useState("open");
+			const isContextMenu = contextMenuContext !== void 0;
+			const tabIndex = !virtualFocus && open && highlighted ? 0 : -1;
+			return react.useMemo(() => ({
+				id,
+				role: "menuitem",
+				tabIndex,
+				"aria-selected": ariaSelected,
+				onMouseDown: virtualFocus ? preventMouseDownDefault : void 0,
+				onKeyDown(event) {
+					if (event.key === " " && typingRef?.current) event.preventDefault();
+				},
+				onMouseMove(event) {
+					if (!nodeId) return;
+					menuEvents.emit("itemhover", {
+						nodeId,
+						target: event.currentTarget
+					});
+				},
+				onClick(event) {
+					if (closeOnClick) menuEvents.emit("close", {
+						domEvent: event.nativeEvent,
+						reason: itemPress
+					});
+				},
+				onMouseUp(event) {
+					if (contextMenuContext) {
+						const initialCursorPoint = contextMenuContext.initialCursorPointRef.current;
+						contextMenuContext.initialCursorPointRef.current = null;
+						if (isContextMenu && initialCursorPoint && Math.abs(event.clientX - initialCursorPoint.x) <= 1 && Math.abs(event.clientY - initialCursorPoint.y) <= 1) return;
+						if (isContextMenu && !mac && event.button === 2) return;
+					}
+					if (itemRef.current && store.context.allowMouseUpTriggerRef.current && (!isContextMenu || event.button === 2)) {
+						if (itemMetadata.type === "regular-item") dispatchClickWithModifiers(itemRef.current, event, {
+							detail: 1,
+							pointerType: "mouse"
+						});
+					}
+				}
+			}), [
+				closeOnClick,
+				tabIndex,
+				id,
+				menuEvents,
+				nodeId,
+				store.context.allowMouseUpTriggerRef,
+				typingRef,
+				itemRef,
+				contextMenuContext,
+				isContextMenu,
+				itemMetadata.type,
+				ariaSelected,
+				virtualFocus
+			]);
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/item/useMenuItem.mjs
+		const REGULAR_ITEM = { type: "regular-item" };
+		function useMenuItem(params) {
+			const { closeOnClick, disabled, highlighted, id, store, typingRef = store.context.typingRef, nativeButton, itemMetadata, nodeId } = params;
+			const itemRef = react.useRef(null);
+			const { getButtonProps, buttonRef } = useButton({
+				disabled,
+				focusableWhenDisabled: true,
+				native: nativeButton,
+				composite: true
+			});
+			const commonProps = useMenuItemCommonProps({
+				closeOnClick,
+				highlighted,
+				id,
+				nodeId,
+				store,
+				typingRef,
+				itemRef,
+				itemMetadata
+			});
+			const getItemProps = react.useCallback((externalProps) => {
+				return mergeProps(commonProps, { onMouseEnter(event) {
+					if (itemMetadata.type !== "submenu-trigger") return;
+					itemMetadata.setActive(event.nativeEvent);
+				} }, externalProps, getButtonProps);
+			}, [
+				commonProps,
+				getButtonProps,
+				itemMetadata
+			]);
+			const mergedRef = useMergedRefs(itemRef, buttonRef);
+			return react.useMemo(() => ({
+				getItemProps,
+				itemRef: mergedRef
+			}), [getItemProps, mergedRef]);
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/composite/list/CompositeListContext.mjs
+		const CompositeListContext = /*#__PURE__*/ react.createContext({
+			register: () => {},
+			unregister: () => {},
+			subscribeMapChange: () => () => {},
+			nextIndexRef: { current: 0 }
+		});
+		function useCompositeListContext() {
+			return react.useContext(CompositeListContext);
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/composite/list/useCompositeListItem.mjs
+		/**
+		* Used to register a list item and its index (DOM position) in the `CompositeList`.
+		*/
+		function useCompositeListItem(params = {}) {
+			const { guess, label, metadata, textRef, index: externalIndex } = params;
+			const { register, unregister, subscribeMapChange, nextIndexRef } = useCompositeListContext();
+			const indexRef = react.useRef(-1);
+			const [internalIndex, setInternalIndex] = react.useState(externalIndex == null && guess ? () => {
+				if (indexRef.current === -1) {
+					const newIndex = nextIndexRef.current;
+					nextIndexRef.current += 1;
+					indexRef.current = newIndex;
+				}
+				return indexRef.current;
+			} : -1);
+			const index = externalIndex ?? internalIndex;
+			const componentRef = react.useRef(null);
+			const ref = react.useCallback((node) => {
+				const previousNode = componentRef.current;
+				if (previousNode) unregister(previousNode);
+				componentRef.current = node;
+				if (node) register(node, {
+					metadata: metadata ?? null,
+					index: externalIndex ?? null,
+					label,
+					textRef
+				});
+			}, [
+				externalIndex,
+				register,
+				unregister,
+				metadata,
+				label,
+				textRef
+			]);
+			useIsoLayoutEffect(() => {
+				if (externalIndex != null) return;
+				return subscribeMapChange((map) => {
+					const i = componentRef.current ? map.get(componentRef.current)?.index : null;
+					if (i != null) setInternalIndex(i);
+				});
+			}, [externalIndex, subscribeMapChange]);
+			return {
+				ref,
+				index
+			};
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useForcedRerendering.mjs
+		/**
+		* Returns a function that forces a rerender.
+		*/
+		function useForcedRerendering() {
+			const [, setState] = react.useState({});
+			return react.useCallback(() => {
+				setState({});
+			}, []);
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useId.mjs
+		let globalId = 0;
+		function useGlobalId(idOverride, prefix = "mui") {
+			const defaultId = react.useRef(void 0);
+			const forceRerender = useForcedRerendering();
+			const id = idOverride ?? defaultId.current;
+			react.useEffect(() => {
+				if (defaultId.current == null) {
+					globalId += 1;
+					defaultId.current = `${prefix}-${globalId}`;
+					if (idOverride == null) forceRerender();
+				}
+			}, [
+				idOverride,
+				prefix,
+				forceRerender
+			]);
+			return id;
+		}
+		const maybeReactUseId = SafeReact.useId;
+		/**
+		*
+		* @example <div id={useId()} />
+		* @param {string | undefined} idOverride overrides the generated id when provided
+		* @param {string | undefined} prefix prefixes the generated id when provided
+		* @returns {string | undefined}
+		*/
+		function useId$2(idOverride, prefix) {
+			if (maybeReactUseId !== void 0) {
+				const reactId = maybeReactUseId();
+				return idOverride ?? (prefix ? `${prefix}-${reactId}` : reactId);
+			}
+			return useGlobalId(idOverride, prefix);
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/useBaseUiId.mjs
+		/**
+		* Wraps `useId` and prefixes generated `id`s with `base-ui-`
+		* @param {string | undefined} idOverride overrides the generated id when provided
+		* @returns {string | undefined}
+		*/
+		function useBaseUiId(idOverride) {
+			return useId$2(idOverride, "base-ui");
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/createBaseUIEventDetails.mjs
+		/**
+		* Maps a change `reason` string to the corresponding native event type.
+		*/
+		/**
+		* Details of custom change events emitted by Base UI components.
+		*/
+		/**
+		* Details of custom generic events emitted by Base UI components.
+		*/
+		/** Highlight navigation uses mouse events for hover and pointer events for leaving an item. */
+		/**
+		* Creates a Base UI event details object with the given reason and utilities
+		* for preventing Base UI's internal event handling.
+		*/
+		function createChangeEventDetails(reason, event, trigger, customProperties) {
+			let canceled = false;
+			let allowPropagation = false;
+			const custom = customProperties ?? EMPTY_OBJECT;
+			return {
+				reason,
+				event: event ?? new Event("base-ui"),
+				cancel() {
+					canceled = true;
+				},
+				allowPropagation() {
+					allowPropagation = true;
+				},
+				get isCanceled() {
+					return canceled;
+				},
+				get isPropagationAllowed() {
+					return allowPropagation;
+				},
+				trigger,
+				...custom
+			};
+		}
+		function createGenericEventDetails(reason, event, customProperties) {
+			const custom = customProperties ?? EMPTY_OBJECT;
+			return {
+				reason,
+				event: event ?? new Event("base-ui"),
+				...custom
+			};
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useOnMount.mjs
+		/**
+		* A React.useEffect equivalent that runs once, when the component is mounted.
+		*/
+		function useOnMount(fn) {
+			react.useEffect(fn, EMPTY_ARRAY);
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useAnimationFrame.mjs
+		/** Unlike `setTimeout`, rAF doesn't guarantee a positive integer return value, so we can't have
+		* a monomorphic `uint` type with `0` meaning empty.
+		* See warning note at:
+		* https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame#return_value */
+		const EMPTY$1 = null;
+		globalThis.requestAnimationFrame;
+		var Scheduler = class {
+			callbacks = [];
+			callbacksCount = 0;
+			nextId = 1;
+			startId = 1;
+			isScheduled = false;
+			tick = (timestamp) => {
+				this.isScheduled = false;
+				const currentCallbacks = this.callbacks;
+				const currentCallbacksCount = this.callbacksCount;
+				this.callbacks = [];
+				this.callbacksCount = 0;
+				this.startId = this.nextId;
+				if (currentCallbacksCount > 0) for (let i = 0; i < currentCallbacks.length; i += 1) currentCallbacks[i]?.(timestamp);
+			};
+			request(fn) {
+				const id = this.nextId;
+				this.nextId += 1;
+				this.callbacks.push(fn);
+				this.callbacksCount += 1;
+				if (!this.isScheduled || false) {
+					requestAnimationFrame(this.tick);
+					this.isScheduled = true;
+				}
+				return id;
+			}
+			cancel(id) {
+				const index = id - this.startId;
+				if (index < 0 || index >= this.callbacks.length) return;
+				if (this.callbacks[index] === null) return;
+				this.callbacks[index] = null;
+				this.callbacksCount -= 1;
+			}
+		};
+		let scheduler = new Scheduler();
+		var AnimationFrame = class AnimationFrame {
+			static create() {
+				return new AnimationFrame();
+			}
+			static request(fn) {
+				return scheduler.request(fn);
+			}
+			static cancel(id) {
+				return scheduler.cancel(id);
+			}
+			currentId = EMPTY$1;
+			/**
+			* Executes `fn` after `delay`, clearing any previously scheduled call.
+			*/
+			request(fn) {
+				this.cancel();
+				this.currentId = scheduler.request(() => {
+					this.currentId = EMPTY$1;
+					fn();
+				});
+			}
+			cancel = () => {
+				if (this.currentId !== EMPTY$1) {
+					scheduler.cancel(this.currentId);
+					this.currentId = EMPTY$1;
+				}
+			};
+			disposeEffect = () => {
+				return this.cancel;
+			};
+		};
+		/**
+		* A `requestAnimationFrame` with automatic cleanup and guard.
+		*/
+		function useAnimationFrame() {
+			const timeout = useRefWithInit(AnimationFrame.create).current;
+			useOnMount(timeout.disposeEffect);
+			return timeout;
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/useTransitionStatus.mjs
+		/**
+		* Provides a status string for CSS animations.
+		* @param open - a boolean that determines if the element is open.
+		* @param enableIdleState - a boolean that enables the `'idle'` state between `'starting'` and `'ending'`
+		* @param deferEndingState - a boolean that delays the `'ending'` state by a frame
+		* @param animateInitialOpen - a boolean that makes an element which mounts already open still go
+		*   through `'starting'`. Off by default so content that was open on the first render (a
+		*   `defaultOpen` popup on page load, SSR'd markup) doesn't animate in.
+		*/
+		function useTransitionStatus(open, enableIdleState = false, deferEndingState = false, animateInitialOpen = false) {
+			const [transitionStatus, setTransitionStatus] = react.useState(open && enableIdleState ? "idle" : void 0);
+			const [mounted, setMounted] = react.useState(open && !animateInitialOpen);
+			if (open && !mounted) {
+				setMounted(true);
+				setTransitionStatus("starting");
+			}
+			if (!open && mounted && transitionStatus !== "ending" && !deferEndingState) setTransitionStatus("ending");
+			if (!open && !mounted && transitionStatus === "ending") setTransitionStatus(void 0);
+			useIsoLayoutEffect(() => {
+				if (!open && mounted && transitionStatus !== "ending" && deferEndingState) {
+					const frame = AnimationFrame.request(() => {
+						setTransitionStatus("ending");
+					});
+					return () => {
+						AnimationFrame.cancel(frame);
+					};
+				}
+			}, [
+				open,
+				mounted,
+				transitionStatus,
+				deferEndingState
+			]);
+			useIsoLayoutEffect(() => {
+				if (!open || enableIdleState || transitionStatus === void 0) return;
+				const frame = AnimationFrame.request(() => {
+					setTransitionStatus(void 0);
+				});
+				return () => {
+					AnimationFrame.cancel(frame);
+				};
+			}, [
+				enableIdleState,
+				open,
+				transitionStatus
+			]);
+			useIsoLayoutEffect(() => {
+				if (!open || !enableIdleState) return;
+				if (open && mounted && transitionStatus !== "idle") setTransitionStatus("starting");
+				const frame = AnimationFrame.request(() => {
+					setTransitionStatus("idle");
+				});
+				return () => {
+					AnimationFrame.cancel(frame);
+				};
+			}, [
+				enableIdleState,
+				open,
+				mounted,
+				transitionStatus
+			]);
+			return {
+				mounted,
+				setMounted,
+				transitionStatus
+			};
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/resolveRef.mjs
+		/**
+		* If the provided argument is a ref object, returns its `current` value.
+		* Otherwise, returns the argument itself.
+		*/
+		function resolveRef(maybeRef) {
+			if (maybeRef == null) return maybeRef;
+			return "current" in maybeRef ? maybeRef.current : maybeRef;
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/getFiniteAnimations.mjs
+		/**
+		* Excludes infinite animations, whose finished promises never resolve while they run.
+		*/
+		function getFiniteAnimations(element, options) {
+			return element.getAnimations(options).filter((animation) => {
+				const timing = animation.effect?.getTiming();
+				return timing?.duration !== Infinity && timing?.iterations !== Infinity;
+			});
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/useAnimationsFinished.mjs
+		let pendingCallbacks = null;
+		/**
+		* Runs the callback in a synchronous flush before the browser paints, so that the
+		* browser doesn't paint an intermediate frame: https://github.com/mui/base-ui/issues/979
+		* Callbacks that become ready within the same microtask checkpoint (e.g. multiple elements
+		* whose animations finish together) are batched into a single commit:
+		* https://github.com/mui/base-ui/issues/5481
+		*/
+		function flushBeforePaint(fn) {
+			if (!pendingCallbacks) {
+				const callbacks = [];
+				pendingCallbacks = callbacks;
+				queueMicrotask(() => {
+					pendingCallbacks = null;
+					react_dom.flushSync(() => {
+						for (const callback of callbacks) callback();
+					});
+				});
+			}
+			pendingCallbacks.push(fn);
+		}
+		/**
+		* Executes a function once all animations have finished on the provided element.
+		* If an animation is canceled, waits for any replacement animations before executing.
+		* @param elementOrRef - The element to watch for animations.
+		* @param waitForStartingStyleRemoved - Whether to wait for [data-starting-style] to be removed before checking for animations.
+		* @param batch - Whether completions ready in the same microtask may be coalesced into a single
+		* commit. A batched callback runs before earlier callbacks' React updates have committed, so only
+		* opt in when the callback doesn't read state that another completion can change.
+		* @returns A function that takes a callback to execute once all animations have finished, and an optional AbortSignal to abort the callback
+		*/
+		function useAnimationsFinished(elementOrRef, waitForStartingStyleRemoved = false, batch = false) {
+			const frame = useAnimationFrame();
+			return useStableCallback((fnToExecute, signal = null) => {
+				frame.cancel();
+				const element = resolveRef(elementOrRef);
+				if (element == null) return;
+				const resolvedElement = element;
+				const done = () => {
+					if (!batch) {
+						react_dom.flushSync(fnToExecute);
+						return;
+					}
+					flushBeforePaint(() => {
+						if (!signal?.aborted) fnToExecute();
+					});
+				};
+				if (typeof resolvedElement.getAnimations !== "function" || globalThis.BASE_UI_ANIMATIONS_DISABLED) {
+					fnToExecute();
+					return;
+				}
+				function exec() {
+					Promise.all(getFiniteAnimations(resolvedElement).map((animation) => animation.finished.then(NOOP))).then(() => {
+						if (!signal?.aborted) done();
+					}, () => {
+						if (signal?.aborted) return;
+						if (getFiniteAnimations(resolvedElement).some((animation) => animation.pending || animation.playState !== "finished")) {
+							exec();
+							return;
+						}
+						done();
+					});
+				}
+				if (waitForStartingStyleRemoved) {
+					const startingStyleAttribute = startingStyle$2;
+					if (!resolvedElement.hasAttribute(startingStyleAttribute)) {
+						frame.request(exec);
+						return;
+					}
+					const attributeObserver = new MutationObserver(() => {
+						if (!resolvedElement.hasAttribute(startingStyleAttribute)) {
+							attributeObserver.disconnect();
+							exec();
+						}
+					});
+					attributeObserver.observe(resolvedElement, {
+						attributes: true,
+						attributeFilter: [startingStyleAttribute]
+					});
+					signal?.addEventListener("abort", () => attributeObserver.disconnect(), { once: true });
+					return;
+				}
+				frame.request(exec);
+			});
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/useOpenChangeComplete.mjs
+		/**
+		* Calls the provided function when the CSS open/close animation or transition completes.
+		*/
+		function useOpenChangeComplete(parameters) {
+			const { enabled = true, open, ref, batch = false, onComplete: onCompleteParam } = parameters;
+			const onComplete = useStableCallback(onCompleteParam);
+			const runOnceAnimationsFinish = useAnimationsFinished(ref, open, batch);
+			react.useEffect(() => {
+				if (!enabled) return;
+				const abortController = new AbortController();
+				runOnceAnimationsFinish(onComplete, abortController.signal);
+				return () => {
+					abortController.abort();
+				};
+			}, [
+				enabled,
+				open,
+				onComplete,
+				runOnceAnimationsFinish
+			]);
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/item/MenuItem.mjs
+		const MenuItemPlain = /*#__PURE__*/ react.forwardRef(function MenuItemPlain(componentProps, forwardedRef) {
+			const { render, className, id: idProp, label, nativeButton = false, disabled: disabledProp = false, closeOnClick = true, style, ...elementProps } = componentProps;
+			const { store } = useMenuRootContext();
+			const listItem = useCompositeListItem({
+				guess: true,
+				label
+			});
+			const id = useBaseUiId(idProp);
+			const rootDisabled = store.useState("disabled");
+			const highlighted = store.useState("isActive", listItem.index);
+			const nodeId = store.useState("floatingNodeId");
+			const itemProps = store.useState("itemProps");
+			const disabled = disabledProp || rootDisabled;
+			const { getItemProps, itemRef } = useMenuItem({
+				closeOnClick,
+				disabled,
+				highlighted,
+				id,
+				store,
+				nativeButton,
+				nodeId,
+				itemMetadata: REGULAR_ITEM
+			});
+			return useRenderElement("div", componentProps, {
+				state: {
+					disabled,
+					highlighted
+				},
+				props: [
+					itemProps,
+					elementProps,
+					getItemProps
+				],
+				ref: [
+					itemRef,
+					forwardedRef,
+					listItem.ref
+				]
+			});
+		});
+		const MenuItem = /*#__PURE__*/ react.forwardRef(function MenuItem(props, forwardedRef) {
+			const filterItem = useMenuFilterItem(props, forwardedRef);
+			if (!filterItem.visible) return null;
+			return /*#__PURE__*/ (0, react_jsx_runtime.jsx)(MenuItemPlain, {
+				...props,
+				ref: filterItem.ref
+			});
+		});
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useTimeout.mjs
+		const EMPTY = 0;
+		var Timeout = class Timeout {
+			static create() {
+				return new Timeout();
+			}
+			currentId = EMPTY;
+			/**
+			* Executes `fn` after `delay`, clearing any previously scheduled call.
+			*/
+			start(delay, fn) {
+				this.clear();
+				this.currentId = setTimeout(() => {
+					this.currentId = EMPTY;
+					fn();
+				}, delay);
+			}
+			isStarted() {
+				return this.currentId !== EMPTY;
+			}
+			clear = () => {
+				if (this.currentId !== EMPTY) {
+					clearTimeout(this.currentId);
+					this.currentId = EMPTY;
+				}
+			};
+			disposeEffect = () => {
+				return this.clear;
+			};
+		};
+		/**
+		* A `setTimeout` with automatic cleanup and guard.
+		*/
+		function useTimeout() {
+			const timeout = useRefWithInit(Timeout.create).current;
+			useOnMount(timeout.disposeEffect);
+			return timeout;
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/floating-ui-react/utils/event.mjs
+		function stopEvent(event) {
+			event.preventDefault();
+			event.stopPropagation();
+		}
+		function isReactEvent(event) {
+			return "nativeEvent" in event;
+		}
+		function isVirtualClick(event) {
+			if (event.pointerType === "" && event.isTrusted) return true;
+			if (android && event.pointerType) return event.type === "click" && event.buttons === 1;
+			return event.detail === 0 && !event.pointerType;
+		}
+		function isVirtualPointerEvent(event) {
+			if (jsdom) return false;
+			return !android && event.width === 0 && event.height === 0 || event.type === "pointerdown" && event.width === 1 && event.height === 1 && event.pressure === 0 && event.detail === 0 && event.pointerType === "mouse" && (android || event.buttons === 0) || event.width < 1 && event.height < 1 && event.pressure === 0 && event.detail === 0 && event.pointerType === "touch";
+		}
+		function isMouseLikePointerType(pointerType, strict) {
+			const values = ["mouse", "pen"];
+			if (!strict) values.push("", void 0);
+			return values.includes(pointerType);
+		}
+		function isClickLikeEvent(event) {
+			const type = event.type;
+			return type === "click" || type === "mousedown" || type === "keydown" || type === "keyup";
+		}
+		//#endregion
 		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/shadowDom.mjs
 		function activeElement(doc) {
 			let element = doc.activeElement;
@@ -3142,63 +4828,6 @@ window.__ModuleLoader__.load({
 		const ARROW_RIGHT$1 = "ArrowRight";
 		const ARROW_UP$1 = "ArrowUp";
 		const ARROW_DOWN$1 = "ArrowDown";
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/TransitionStatusDataAttributes.mjs
-		/**
-		* Present when the component begins animating in.
-		*/
-		const startingStyle$2 = "data-starting-style";
-		/**
-		* Present when the component is animating out.
-		*/
-		const endingStyle$2 = "data-ending-style";
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/stateAttributesMapping.mjs
-		const STARTING_HOOK = { [startingStyle$2]: "" };
-		const ENDING_HOOK = { [endingStyle$2]: "" };
-		const transitionStatusMapping = { transitionStatus(value) {
-			if (value === "starting") return STARTING_HOOK;
-			if (value === "ending") return ENDING_HOOK;
-			return null;
-		} };
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/CommonPopupDataAttributes.mjs
-		/**
-		* Present when the popup is open.
-		*/
-		const open$1 = "data-open";
-		/**
-		* Present when the popup is closed.
-		*/
-		const closed$1 = "data-closed";
-		/**
-		* Present when the anchor is hidden.
-		*/
-		const anchorHidden = "data-anchor-hidden";
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/popupStateMapping.mjs
-		const TRIGGER_HOOK = { ["data-popup-open"]: "" };
-		const POPUP_OPEN_HOOK = { [open$1]: "" };
-		const POPUP_CLOSED_HOOK = { [closed$1]: "" };
-		const ANCHOR_HIDDEN_HOOK = { [anchorHidden]: "" };
-		const triggerOpenStateMapping = { open(value) {
-			if (value) return TRIGGER_HOOK;
-			return null;
-		} };
-		const popupStateMapping = {
-			open(value) {
-				if (value) return POPUP_OPEN_HOOK;
-				return POPUP_CLOSED_HOOK;
-			},
-			anchorHidden(value) {
-				if (value) return ANCHOR_HIDDEN_HOOK;
-				return null;
-			}
-		};
-		const popupTransitionStateMapping = {
-			...popupStateMapping,
-			...transitionStatusMapping
-		};
 		/**
 		* Present when the trigger is disabled, either by the `disabled` prop or by a parent `<Tooltip.Root>` component.
 		*/
@@ -3265,69 +4894,6 @@ window.__ModuleLoader__.load({
 		function isHoverOpenEvent(openEventType) {
 			return openEventType?.includes("mouse") && openEventType !== "mousedown";
 		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/createBaseUIEventDetails.mjs
-		/**
-		* Maps a change `reason` string to the corresponding native event type.
-		*/
-		/**
-		* Details of custom change events emitted by Base UI components.
-		*/
-		/**
-		* Details of custom generic events emitted by Base UI components.
-		*/
-		/** Highlight navigation uses mouse events for hover and pointer events for leaving an item. */
-		/**
-		* Creates a Base UI event details object with the given reason and utilities
-		* for preventing Base UI's internal event handling.
-		*/
-		function createChangeEventDetails(reason, event, trigger, customProperties) {
-			let canceled = false;
-			let allowPropagation = false;
-			const custom = customProperties ?? EMPTY_OBJECT;
-			return {
-				reason,
-				event: event ?? new Event("base-ui"),
-				cancel() {
-					canceled = true;
-				},
-				allowPropagation() {
-					allowPropagation = true;
-				},
-				get isCanceled() {
-					return canceled;
-				},
-				get isPropagationAllowed() {
-					return allowPropagation;
-				},
-				trigger,
-				...custom
-			};
-		}
-		function createGenericEventDetails(reason, event, customProperties) {
-			const custom = customProperties ?? EMPTY_OBJECT;
-			return {
-				reason,
-				event: event ?? new Event("base-ui"),
-				...custom
-			};
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/reason-parts.mjs
-		const none = "none";
-		const triggerPress = "trigger-press";
-		const triggerHover = "trigger-hover";
-		const triggerFocus = "trigger-focus";
-		const outsidePress = "outside-press";
-		const itemPress = "item-press";
-		const focusOut = "focus-out";
-		const escapeKey = "escape-key";
-		const listNavigation = "list-navigation";
-		const keyboard = "keyboard";
-		const pointer = "pointer";
-		const siblingOpen = "sibling-open";
-		const disabled = "disabled";
-		const imperativeAction = "imperative-action";
 		//#endregion
 		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/floating-ui-react/components/FloatingDelayGroup.mjs
 		const FloatingDelayGroupContext = /*#__PURE__*/ react.createContext({
@@ -3478,91 +5044,6 @@ window.__ModuleLoader__.load({
 			};
 		}
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useMergedRefs.mjs
-		/**
-		* Merges refs into a single memoized callback ref or `null`.
-		* This makes sure multiple refs are updated together and have the same value.
-		*
-		* This function accepts up to four refs. If you need to merge more, or have an unspecified number of refs to merge,
-		* use `useMergedRefsN` instead.
-		*/
-		function useMergedRefs(a, b, c, d) {
-			const forkRef = useRefWithInit(createForkRef).current;
-			if (didChange(forkRef, a, b, c, d)) update(forkRef, [
-				a,
-				b,
-				c,
-				d
-			]);
-			return forkRef.callback;
-		}
-		/**
-		* Merges an array of refs into a single memoized callback ref or `null`.
-		*
-		* If you need to merge a fixed number (up to four) of refs, use `useMergedRefs` instead for better performance.
-		*/
-		function useMergedRefsN(refs) {
-			const forkRef = useRefWithInit(createForkRef).current;
-			if (didChangeN(forkRef, refs)) update(forkRef, refs);
-			return forkRef.callback;
-		}
-		function createForkRef() {
-			return {
-				callback: null,
-				cleanup: null,
-				refs: []
-			};
-		}
-		function didChange(forkRef, a, b, c, d) {
-			return forkRef.refs[0] !== a || forkRef.refs[1] !== b || forkRef.refs[2] !== c || forkRef.refs[3] !== d;
-		}
-		function didChangeN(forkRef, newRefs) {
-			return forkRef.refs.length !== newRefs.length || forkRef.refs.some((ref, index) => ref !== newRefs[index]);
-		}
-		function update(forkRef, refs) {
-			forkRef.refs = refs;
-			if (refs.every((ref) => ref == null)) {
-				forkRef.callback = null;
-				return;
-			}
-			forkRef.callback = (instance) => {
-				if (forkRef.cleanup) {
-					forkRef.cleanup();
-					forkRef.cleanup = null;
-				}
-				if (instance != null) {
-					const cleanupCallbacks = Array(refs.length).fill(null);
-					for (let i = 0; i < refs.length; i += 1) {
-						const ref = refs[i];
-						if (ref == null) continue;
-						switch (typeof ref) {
-							case "function": {
-								const refCleanup = ref(instance);
-								if (typeof refCleanup === "function") cleanupCallbacks[i] = refCleanup;
-								break;
-							}
-							case "object": ref.current = instance;
-						}
-					}
-					forkRef.cleanup = () => {
-						for (let i = 0; i < refs.length; i += 1) {
-							const ref = refs[i];
-							if (ref == null) continue;
-							switch (typeof ref) {
-								case "function": {
-									const cleanupCallback = cleanupCallbacks[i];
-									if (typeof cleanupCallback === "function") cleanupCallback();
-									else ref(null);
-									break;
-								}
-								case "object": ref.current = null;
-							}
-						}
-					};
-				}
-			};
-		}
-		//#endregion
 		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useValueAsRef.mjs
 		/**
 		* Untracks the provided value by turning it into a ref to remove its reactivity.
@@ -3584,136 +5065,6 @@ window.__ModuleLoader__.load({
 				}
 			};
 			return latest;
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/safeReact.mjs
-		/**
-		* A clone of the React namespace for reading APIs that may be missing in older
-		* supported React versions. Bundlers can rewrite direct `React.someNewApi`
-		* reads into named imports, which breaks React 17. Reading from this cloned
-		* object keeps those lookups optional.
-		*
-		* @see https://github.com/mui/material-ui/issues/41190#issuecomment-2040873379
-		*/
-		const SafeReact = { ...react };
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useStableCallback.mjs
-		const useInsertionEffect = SafeReact.useInsertionEffect;
-		const useSafeInsertionEffect = useInsertionEffect && useInsertionEffect !== SafeReact.useLayoutEffect ? useInsertionEffect : (fn) => fn();
-		/**
-		* Stabilizes the function passed so it's always the same between renders.
-		*
-		* The function becomes non-reactive to any values it captures.
-		* It can safely be passed as a dependency of `React.useMemo` and `React.useEffect` without re-triggering them if its captured values change.
-		*
-		* The function must only be called inside effects and event handlers, never during render (which throws an error).
-		*
-		* This hook is a more permissive version of React 19.2's `React.useEffectEvent` in that it can be passed through contexts and called in event handler props, not just effects.
-		*/
-		function useStableCallback(callback) {
-			const stable = useRefWithInit(createStableCallback).current;
-			stable.next = callback;
-			useSafeInsertionEffect(stable.effect);
-			return stable.trampoline;
-		}
-		function createStableCallback() {
-			const stable = {
-				next: void 0,
-				callback: assertNotCalled,
-				trampoline: (...args) => stable.callback?.(...args),
-				effect: () => {
-					stable.callback = stable.next;
-				}
-			};
-			return stable;
-		}
-		function assertNotCalled() {}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useAnimationFrame.mjs
-		/** Unlike `setTimeout`, rAF doesn't guarantee a positive integer return value, so we can't have
-		* a monomorphic `uint` type with `0` meaning empty.
-		* See warning note at:
-		* https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame#return_value */
-		const EMPTY = null;
-		globalThis.requestAnimationFrame;
-		var Scheduler = class {
-			callbacks = [];
-			callbacksCount = 0;
-			nextId = 1;
-			startId = 1;
-			isScheduled = false;
-			tick = (timestamp) => {
-				this.isScheduled = false;
-				const currentCallbacks = this.callbacks;
-				const currentCallbacksCount = this.callbacksCount;
-				this.callbacks = [];
-				this.callbacksCount = 0;
-				this.startId = this.nextId;
-				if (currentCallbacksCount > 0) for (let i = 0; i < currentCallbacks.length; i += 1) currentCallbacks[i]?.(timestamp);
-			};
-			request(fn) {
-				const id = this.nextId;
-				this.nextId += 1;
-				this.callbacks.push(fn);
-				this.callbacksCount += 1;
-				if (!this.isScheduled || false) {
-					requestAnimationFrame(this.tick);
-					this.isScheduled = true;
-				}
-				return id;
-			}
-			cancel(id) {
-				const index = id - this.startId;
-				if (index < 0 || index >= this.callbacks.length) return;
-				if (this.callbacks[index] === null) return;
-				this.callbacks[index] = null;
-				this.callbacksCount -= 1;
-			}
-		};
-		let scheduler = new Scheduler();
-		var AnimationFrame = class AnimationFrame {
-			static create() {
-				return new AnimationFrame();
-			}
-			static request(fn) {
-				return scheduler.request(fn);
-			}
-			static cancel(id) {
-				return scheduler.cancel(id);
-			}
-			currentId = EMPTY;
-			/**
-			* Executes `fn` after `delay`, clearing any previously scheduled call.
-			*/
-			request(fn) {
-				this.cancel();
-				this.currentId = scheduler.request(() => {
-					this.currentId = EMPTY;
-					fn();
-				});
-			}
-			cancel = () => {
-				if (this.currentId !== EMPTY) {
-					scheduler.cancel(this.currentId);
-					this.currentId = EMPTY;
-				}
-			};
-			disposeEffect = () => {
-				return this.cancel;
-			};
-		};
-		/**
-		* A `requestAnimationFrame` with automatic cleanup and guard.
-		*/
-		function useAnimationFrame() {
-			const timeout = useRefWithInit(AnimationFrame.create).current;
-			useOnMount(timeout.disposeEffect);
-			return timeout;
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/owner.mjs
-		function ownerDocument(node) {
-			return node?.ownerDocument || document;
 		}
 		//#endregion
 		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/visuallyHidden.mjs
@@ -4209,340 +5560,6 @@ window.__ModuleLoader__.load({
 			return applyAttributeToOthers(avoidElements, body, ariaHidden, { mark });
 		}
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useForcedRerendering.mjs
-		/**
-		* Returns a function that forces a rerender.
-		*/
-		function useForcedRerendering() {
-			const [, setState] = react.useState({});
-			return react.useCallback(() => {
-				setState({});
-			}, []);
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useId.mjs
-		let globalId = 0;
-		function useGlobalId(idOverride, prefix = "mui") {
-			const defaultId = react.useRef(void 0);
-			const forceRerender = useForcedRerendering();
-			const id = idOverride ?? defaultId.current;
-			react.useEffect(() => {
-				if (defaultId.current == null) {
-					globalId += 1;
-					defaultId.current = `${prefix}-${globalId}`;
-					if (idOverride == null) forceRerender();
-				}
-			}, [
-				idOverride,
-				prefix,
-				forceRerender
-			]);
-			return id;
-		}
-		const maybeReactUseId = SafeReact.useId;
-		/**
-		*
-		* @example <div id={useId()} />
-		* @param {string | undefined} idOverride overrides the generated id when provided
-		* @param {string | undefined} prefix prefixes the generated id when provided
-		* @returns {string | undefined}
-		*/
-		function useId$5(idOverride, prefix) {
-			if (maybeReactUseId !== void 0) {
-				const reactId = maybeReactUseId();
-				return idOverride ?? (prefix ? `${prefix}-${reactId}` : reactId);
-			}
-			return useGlobalId(idOverride, prefix);
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/reactVersion.mjs
-		const majorVersion = parseInt(react.version, 10);
-		function isReactVersionAtLeast(reactVersionToCheck) {
-			return majorVersion >= reactVersionToCheck;
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/getReactElementRef.mjs
-		/**
-		* Extracts the `ref` from a React element, handling different React versions.
-		*/
-		function getReactElementRef(element) {
-			if (!/*#__PURE__*/ react.isValidElement(element)) return null;
-			const reactElement = element;
-			const propsWithRef = reactElement.props;
-			return (isReactVersionAtLeast(19) ? propsWithRef?.ref : reactElement.ref) ?? null;
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/mergeObjects.mjs
-		function mergeObjects(a, b) {
-			if (a && !b) return a;
-			if (!a && b) return b;
-			if (a || b) return {
-				...a,
-				...b
-			};
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/getStateAttributesProps.mjs
-		function getStateAttributesProps(state, customMapping) {
-			const props = {};
-			for (const key in state) {
-				const value = state[key];
-				if (customMapping?.hasOwnProperty(key)) {
-					const customProps = customMapping[key](value);
-					if (customProps != null) Object.assign(props, customProps);
-					continue;
-				}
-				if (value === true) props[`data-${key.toLowerCase()}`] = "";
-				else if (value) props[`data-${key.toLowerCase()}`] = value.toString();
-			}
-			return props;
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/resolveClassName.mjs
-		/**
-		* If the provided className is a string, it will be returned as is.
-		* Otherwise, the function will call the className function with the state as the first argument.
-		*
-		* @param className
-		* @param state
-		*/
-		function resolveClassName(className, state) {
-			return typeof className === "function" ? className(state) : className;
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/resolveStyle.mjs
-		/**
-		* If the provided style is an object, it will be returned as is.
-		* Otherwise, the function will call the style function with the state as the first argument.
-		*
-		* @param style
-		* @param state
-		*/
-		function resolveStyle(style, state) {
-			return typeof style === "function" ? style(state) : style;
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/merge-props/mergeProps.mjs
-		const EMPTY_PROPS = {};
-		/**
-		* Merges multiple sets of React props. It follows the Object.assign pattern where the rightmost object's fields overwrite
-		* the conflicting ones from others. This doesn't apply to event handlers, `className` and `style` props.
-		*
-		* Event handlers are merged and called in right-to-left order (rightmost handler executes first, leftmost last).
-		* For React synthetic events, the rightmost handler can prevent prior (left-positioned) handlers from executing
-		* by calling `event.preventBaseUIHandler()`. For non-synthetic events (custom events with primitive/object values),
-		* all handlers always execute without prevention capability.
-		*
-		* The `className` prop is merged by concatenating classes in right-to-left order (rightmost class appears first in the string).
-		* The `style` prop is merged with rightmost styles overwriting the prior ones.
-		*
-		* Props can either be provided as objects or as functions that take the previous props as an argument.
-		* The function will receive the merged props up to that point (going from left to right):
-		* so in the case of `(obj1, obj2, fn, obj3)`, `fn` will receive the merged props of `obj1` and `obj2`.
-		* The function is responsible for chaining event handlers if needed (that is, we don't run the merge logic).
-		*
-		* Event handlers returned by the functions are not automatically prevented when `preventBaseUIHandler` is called.
-		* They must check `event.baseUIHandlerPrevented` themselves and bail out if it's true.
-		*
-		* @important **`ref` is not merged.**
-		* @param a Props object to merge.
-		* @param b Props object to merge. The function will overwrite conflicting props from `a`.
-		* @param c Props object to merge. The function will overwrite conflicting props from previous parameters.
-		* @param d Props object to merge. The function will overwrite conflicting props from previous parameters.
-		* @param e Props object to merge. The function will overwrite conflicting props from previous parameters.
-		* @returns The merged props.
-		* @public
-		*/
-		function mergeProps(a, b, c, d, e) {
-			if (!c && !d && !e && !a) return createInitialMergedProps(b);
-			let merged = createInitialMergedProps(a);
-			if (b) merged = mergeInto(merged, b);
-			if (c) merged = mergeInto(merged, c);
-			if (d) merged = mergeInto(merged, d);
-			if (e) merged = mergeInto(merged, e);
-			return merged;
-		}
-		/**
-		* Merges an arbitrary number of React props using the same logic as {@link mergeProps}.
-		* This function accepts an array of props instead of individual arguments.
-		*
-		* This has slightly lower performance than {@link mergeProps} due to accepting an array
-		* instead of a fixed number of arguments. Prefer {@link mergeProps} when merging 5 or
-		* fewer prop sets for better performance.
-		*
-		* @param props Array of props to merge.
-		* @returns The merged props.
-		* @see mergeProps
-		* @public
-		*/
-		function mergePropsN(props) {
-			if (props.length === 0) return EMPTY_PROPS;
-			if (props.length === 1) return createInitialMergedProps(props[0]);
-			let merged = createInitialMergedProps(props[0]);
-			for (let i = 1; i < props.length; i += 1) merged = mergeInto(merged, props[i]);
-			return merged;
-		}
-		function createInitialMergedProps(inputProps) {
-			if (isPropsGetter(inputProps)) return { ...inputProps(EMPTY_PROPS) };
-			return copyInitialProps(inputProps);
-		}
-		function mergeInto(merged, inputProps) {
-			if (isPropsGetter(inputProps)) return inputProps(merged);
-			return mutablyMergeInto(merged, inputProps);
-		}
-		function copyInitialProps(inputProps) {
-			const copiedProps = { ...inputProps };
-			for (const propName in copiedProps) {
-				const propValue = copiedProps[propName];
-				if (isEventHandler(propName, propValue)) copiedProps[propName] = wrapEventHandler(propValue);
-			}
-			return copiedProps;
-		}
-		/**
-		* Merges two sets of props. In case of conflicts, the external props take precedence.
-		*/
-		function mutablyMergeInto(mergedProps, externalProps) {
-			if (!externalProps) return mergedProps;
-			for (const propName in externalProps) {
-				const externalPropValue = externalProps[propName];
-				switch (propName) {
-					case "style":
-						mergedProps[propName] = mergeObjects(mergedProps.style, externalPropValue);
-						break;
-					case "className":
-						mergedProps[propName] = mergeClassNames(mergedProps.className, externalPropValue);
-						break;
-					default: if (isEventHandler(propName, externalPropValue)) mergedProps[propName] = mergeEventHandlers(mergedProps[propName], externalPropValue);
-					else mergedProps[propName] = externalPropValue;
-				}
-			}
-			return mergedProps;
-		}
-		function isEventHandler(key, value) {
-			const code0 = key.charCodeAt(0);
-			const code1 = key.charCodeAt(1);
-			const code2 = key.charCodeAt(2);
-			return code0 === 111 && code1 === 110 && code2 >= 65 && code2 <= 90 && (typeof value === "function" || typeof value === "undefined");
-		}
-		function isPropsGetter(inputProps) {
-			return typeof inputProps === "function";
-		}
-		function mergeEventHandlers(ourHandler, theirHandler) {
-			if (!theirHandler) return ourHandler;
-			if (!ourHandler) return wrapEventHandler(theirHandler);
-			return (...args) => {
-				const event = args[0];
-				if (isSyntheticEvent(event)) {
-					const baseUIEvent = event;
-					makeEventPreventable(baseUIEvent);
-					const result = theirHandler(...args);
-					if (!baseUIEvent.baseUIHandlerPrevented) ourHandler?.(...args);
-					return result;
-				}
-				const result = theirHandler(...args);
-				ourHandler?.(...args);
-				return result;
-			};
-		}
-		function wrapEventHandler(handler) {
-			if (!handler) return handler;
-			return (...args) => {
-				const event = args[0];
-				if (isSyntheticEvent(event)) makeEventPreventable(event);
-				return handler(...args);
-			};
-		}
-		function makeEventPreventable(event) {
-			event.preventBaseUIHandler = () => {
-				event.baseUIHandlerPrevented = true;
-			};
-			return event;
-		}
-		function mergeClassNames(ourClassName, theirClassName) {
-			if (theirClassName) {
-				if (ourClassName) return theirClassName + " " + ourClassName;
-				return theirClassName;
-			}
-			return ourClassName;
-		}
-		function isSyntheticEvent(event) {
-			return event != null && typeof event === "object" && "nativeEvent" in event;
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/useRenderElement.mjs
-		/**
-		* Renders a Base UI element.
-		*
-		* @param element The default HTML element to render. Can be overridden by the `render` prop.
-		* @param componentProps An object containing the `render` and `className` props to be used for element customization. Other props are ignored.
-		* @param params Additional parameters for rendering the element.
-		*/
-		function useRenderElement(element, componentProps, params = {}) {
-			let renderProp = componentProps.render;
-			if (params.enabled !== false) renderProp = unwrapLazyRenderProp(renderProp);
-			const outProps = useRenderElementProps(componentProps, params, renderProp);
-			if (params.enabled === false) return null;
-			const state = params.state ?? EMPTY_OBJECT;
-			return evaluateRenderProp(element, renderProp, outProps, state);
-		}
-		/**
-		* Computes render element final props.
-		*/
-		function useRenderElementProps(componentProps, params, renderProp) {
-			const { className: classNameProp, style: styleProp } = componentProps;
-			const { state = EMPTY_OBJECT, ref, props, stateAttributesMapping, enabled = true } = params;
-			const className = enabled ? resolveClassName(classNameProp, state) : void 0;
-			const style = enabled ? resolveStyle(styleProp, state) : void 0;
-			const stateProps = enabled ? getStateAttributesProps(state, stateAttributesMapping) : EMPTY_OBJECT;
-			const resolvedProps = enabled && props ? resolveRenderFunctionProps(props) : void 0;
-			const outProps = enabled ? mergeObjects(stateProps, resolvedProps) ?? {} : EMPTY_OBJECT;
-			if (typeof document !== "undefined") {
-				if (!enabled) useMergedRefs(null, null);
-				else if (Array.isArray(ref)) outProps.ref = useMergedRefsN([
-					outProps.ref,
-					getReactElementRef(renderProp),
-					...ref
-				]);
-				else outProps.ref = useMergedRefs(outProps.ref, getReactElementRef(renderProp), ref);
-			}
-			if (!enabled) return EMPTY_OBJECT;
-			if (className !== void 0) outProps.className = mergeClassNames(outProps.className, className);
-			if (style !== void 0) outProps.style = mergeObjects(outProps.style, style);
-			return outProps;
-		}
-		function resolveRenderFunctionProps(props) {
-			if (Array.isArray(props)) return mergePropsN(props);
-			return mergeProps(void 0, props);
-		}
-		const REACT_LAZY_TYPE = Symbol.for("react.lazy");
-		function unwrapLazyRenderProp(render) {
-			if (render?.$$typeof !== REACT_LAZY_TYPE) return render;
-			const unwrapped = react.Children.toArray(render)[0];
-			return /*#__PURE__*/ react.isValidElement(unwrapped) ? unwrapped : render;
-		}
-		function evaluateRenderProp(element, render, props, state) {
-			if (render) {
-				if (typeof render === "function") return render(props, state);
-				const mergedProps = mergeProps(props, render.props);
-				mergedProps.ref = props.ref;
-				return /*#__PURE__*/ react.cloneElement(render, mergedProps);
-			}
-			return renderTag(element, props);
-		}
-		function renderTag(Tag, props) {
-			if (Tag === "button") return /*#__PURE__*/ (0, react.createElement)("button", {
-				type: "button",
-				...props,
-				key: props.key
-			});
-			if (Tag === "img") return /*#__PURE__*/ (0, react.createElement)("img", {
-				alt: "",
-				...props,
-				key: props.key
-			});
-			return /*#__PURE__*/ react.createElement(Tag, props);
-		}
-		//#endregion
 		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/constants.mjs
 		const DISABLED_TRANSITIONS_STYLE = { style: { transition: "none" } };
 		/**
@@ -4574,7 +5591,7 @@ window.__ModuleLoader__.load({
 		const attr = createAttribute("portal");
 		function useFloatingPortalNode(props = {}) {
 			const { ref, container: containerProp, componentProps = EMPTY_OBJECT, elementProps } = props;
-			const uniqueId = useId$5();
+			const uniqueId = useId$2();
 			const parentPortalNode = usePortalContext()?.portalNode;
 			const [containerElement, setContainerElement] = react.useState(null);
 			const [portalNode, setPortalNode] = react.useState(null);
@@ -4758,7 +5775,7 @@ window.__ModuleLoader__.load({
 		* @see https://floating-ui.com/docs/FloatingTree
 		*/
 		function useFloatingNodeId(externalTree) {
-			const id = useId$5();
+			const id = useId$2();
 			const tree = useFloatingTree(externalTree);
 			const parentId = useFloatingParentNodeId();
 			useIsoLayoutEffect(() => {
@@ -4812,16 +5829,6 @@ window.__ModuleLoader__.load({
 				value: tree,
 				children
 			});
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/resolveRef.mjs
-		/**
-		* If the provided argument is a ref object, returns its `current` value.
-		* Otherwise, returns the argument itself.
-		*/
-		function resolveRef(maybeRef) {
-			if (maybeRef == null) return maybeRef;
-			return "current" in maybeRef ? maybeRef.current : maybeRef;
 		}
 		//#endregion
 		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/floating-ui-react/components/FloatingFocusManager.mjs
@@ -5897,196 +6904,6 @@ window.__ModuleLoader__.load({
 			return store;
 		}
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/useTransitionStatus.mjs
-		/**
-		* Provides a status string for CSS animations.
-		* @param open - a boolean that determines if the element is open.
-		* @param enableIdleState - a boolean that enables the `'idle'` state between `'starting'` and `'ending'`
-		* @param deferEndingState - a boolean that delays the `'ending'` state by a frame
-		* @param animateInitialOpen - a boolean that makes an element which mounts already open still go
-		*   through `'starting'`. Off by default so content that was open on the first render (a
-		*   `defaultOpen` popup on page load, SSR'd markup) doesn't animate in.
-		*/
-		function useTransitionStatus(open, enableIdleState = false, deferEndingState = false, animateInitialOpen = false) {
-			const [transitionStatus, setTransitionStatus] = react.useState(open && enableIdleState ? "idle" : void 0);
-			const [mounted, setMounted] = react.useState(open && !animateInitialOpen);
-			if (open && !mounted) {
-				setMounted(true);
-				setTransitionStatus("starting");
-			}
-			if (!open && mounted && transitionStatus !== "ending" && !deferEndingState) setTransitionStatus("ending");
-			if (!open && !mounted && transitionStatus === "ending") setTransitionStatus(void 0);
-			useIsoLayoutEffect(() => {
-				if (!open && mounted && transitionStatus !== "ending" && deferEndingState) {
-					const frame = AnimationFrame.request(() => {
-						setTransitionStatus("ending");
-					});
-					return () => {
-						AnimationFrame.cancel(frame);
-					};
-				}
-			}, [
-				open,
-				mounted,
-				transitionStatus,
-				deferEndingState
-			]);
-			useIsoLayoutEffect(() => {
-				if (!open || enableIdleState || transitionStatus === void 0) return;
-				const frame = AnimationFrame.request(() => {
-					setTransitionStatus(void 0);
-				});
-				return () => {
-					AnimationFrame.cancel(frame);
-				};
-			}, [
-				enableIdleState,
-				open,
-				transitionStatus
-			]);
-			useIsoLayoutEffect(() => {
-				if (!open || !enableIdleState) return;
-				if (open && mounted && transitionStatus !== "idle") setTransitionStatus("starting");
-				const frame = AnimationFrame.request(() => {
-					setTransitionStatus("idle");
-				});
-				return () => {
-					AnimationFrame.cancel(frame);
-				};
-			}, [
-				enableIdleState,
-				open,
-				mounted,
-				transitionStatus
-			]);
-			return {
-				mounted,
-				setMounted,
-				transitionStatus
-			};
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/getFiniteAnimations.mjs
-		/**
-		* Excludes infinite animations, whose finished promises never resolve while they run.
-		*/
-		function getFiniteAnimations(element, options) {
-			return element.getAnimations(options).filter((animation) => {
-				const timing = animation.effect?.getTiming();
-				return timing?.duration !== Infinity && timing?.iterations !== Infinity;
-			});
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/useAnimationsFinished.mjs
-		let pendingCallbacks = null;
-		/**
-		* Runs the callback in a synchronous flush before the browser paints, so that the
-		* browser doesn't paint an intermediate frame: https://github.com/mui/base-ui/issues/979
-		* Callbacks that become ready within the same microtask checkpoint (e.g. multiple elements
-		* whose animations finish together) are batched into a single commit:
-		* https://github.com/mui/base-ui/issues/5481
-		*/
-		function flushBeforePaint(fn) {
-			if (!pendingCallbacks) {
-				const callbacks = [];
-				pendingCallbacks = callbacks;
-				queueMicrotask(() => {
-					pendingCallbacks = null;
-					react_dom.flushSync(() => {
-						for (const callback of callbacks) callback();
-					});
-				});
-			}
-			pendingCallbacks.push(fn);
-		}
-		/**
-		* Executes a function once all animations have finished on the provided element.
-		* If an animation is canceled, waits for any replacement animations before executing.
-		* @param elementOrRef - The element to watch for animations.
-		* @param waitForStartingStyleRemoved - Whether to wait for [data-starting-style] to be removed before checking for animations.
-		* @param batch - Whether completions ready in the same microtask may be coalesced into a single
-		* commit. A batched callback runs before earlier callbacks' React updates have committed, so only
-		* opt in when the callback doesn't read state that another completion can change.
-		* @returns A function that takes a callback to execute once all animations have finished, and an optional AbortSignal to abort the callback
-		*/
-		function useAnimationsFinished(elementOrRef, waitForStartingStyleRemoved = false, batch = false) {
-			const frame = useAnimationFrame();
-			return useStableCallback((fnToExecute, signal = null) => {
-				frame.cancel();
-				const element = resolveRef(elementOrRef);
-				if (element == null) return;
-				const resolvedElement = element;
-				const done = () => {
-					if (!batch) {
-						react_dom.flushSync(fnToExecute);
-						return;
-					}
-					flushBeforePaint(() => {
-						if (!signal?.aborted) fnToExecute();
-					});
-				};
-				if (typeof resolvedElement.getAnimations !== "function" || globalThis.BASE_UI_ANIMATIONS_DISABLED) {
-					fnToExecute();
-					return;
-				}
-				function exec() {
-					Promise.all(getFiniteAnimations(resolvedElement).map((animation) => animation.finished.then(NOOP))).then(() => {
-						if (!signal?.aborted) done();
-					}, () => {
-						if (signal?.aborted) return;
-						if (getFiniteAnimations(resolvedElement).some((animation) => animation.pending || animation.playState !== "finished")) {
-							exec();
-							return;
-						}
-						done();
-					});
-				}
-				if (waitForStartingStyleRemoved) {
-					const startingStyleAttribute = startingStyle$2;
-					if (!resolvedElement.hasAttribute(startingStyleAttribute)) {
-						frame.request(exec);
-						return;
-					}
-					const attributeObserver = new MutationObserver(() => {
-						if (!resolvedElement.hasAttribute(startingStyleAttribute)) {
-							attributeObserver.disconnect();
-							exec();
-						}
-					});
-					attributeObserver.observe(resolvedElement, {
-						attributes: true,
-						attributeFilter: [startingStyleAttribute]
-					});
-					signal?.addEventListener("abort", () => attributeObserver.disconnect(), { once: true });
-					return;
-				}
-				frame.request(exec);
-			});
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/useOpenChangeComplete.mjs
-		/**
-		* Calls the provided function when the CSS open/close animation or transition completes.
-		*/
-		function useOpenChangeComplete(parameters) {
-			const { enabled = true, open, ref, batch = false, onComplete: onCompleteParam } = parameters;
-			const onComplete = useStableCallback(onCompleteParam);
-			const runOnceAnimationsFinish = useAnimationsFinished(ref, open, batch);
-			react.useEffect(() => {
-				if (!enabled) return;
-				const abortController = new AbortController();
-				runOnceAnimationsFinish(onComplete, abortController.signal);
-				return () => {
-					abortController.abort();
-				};
-			}, [
-				enabled,
-				open,
-				onComplete,
-				runOnceAnimationsFinish
-			]);
-		}
-		//#endregion
 		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/useUnmountAfterClose.mjs
 		/**
 		* Keeps a popup mounted through its closing animation and unmounts it once the animation
@@ -6173,7 +6990,7 @@ window.__ModuleLoader__.load({
 		* floating element instead of the default positioner.
 		*/
 		function usePopupRootStore(createStore, treatPopupAsFloatingElement = false) {
-			const floatingId = useId$5();
+			const floatingId = useId$2();
 			const nested = useFloatingParentNodeId() != null;
 			const store = useRefWithInit(() => createStore(floatingId, nested)).current;
 			useSyncedFloatingRootContext({
@@ -6727,6 +7544,98 @@ window.__ModuleLoader__.load({
 		var require_with_selector = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			module.exports = require_with_selector_production();
 		}));
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/fastHooks.mjs
+		const hooks = [];
+		let currentInstance = void 0;
+		function getInstance() {
+			return currentInstance;
+		}
+		function register(hook) {
+			hooks.push(hook);
+		}
+		/**
+		* Wraps a component function to enable performance optimizations for internal hooks.
+		*
+		* **Performance Optimization:**
+		* Components wrapped with `fastComponent` have access to a shared "instance" context that enables
+		* specialized hook implementations to batch operations and reduce overhead. The wrapper creates a
+		* stable instance object that persists across renders, sets it as the current context, calls
+		* registered hooks before and after rendering, then clears the context. The primary benefit is
+		* with `useStore`, where multiple store subscriptions within the same component are collapsed into
+		* a single `useSyncExternalStore` subscription per store, significantly reducing re-render overhead.
+		* This optimization is only active on React 19+; on earlier versions `useStore` falls back to a
+		* separate subscription per call.
+		*
+		* **Requirements:**
+		* - The component function should follow standard React component patterns
+		* - `useStore` calls must keep a stable order and count across renders, as batched hooks are
+		*   matched by call index
+		* - Do not rely on the instance context outside of specialized hooks
+		*
+		* @param fn - The component function to wrap
+		* @returns A wrapped component with the same signature as the input function
+		*
+		* @example
+		* ```tsx
+		* // Wrapping a component to enable optimized useStore batching
+		* export const TooltipRoot = fastComponent(function TooltipRoot(props) {
+		*   // These useStore calls share a single subscription
+		*   const open = useStore(store, (state) => state.open);
+		*   const disabled = useStore(store, (state) => state.disabled);
+		*   const value = useStore(store, (state) => state.value);
+		*   // ...
+		* });
+		* ```
+		*/
+		function fastComponent(fn) {
+			const FastComponent = (props, forwardedRef) => {
+				const instance = useRefWithInit(createInstance).current;
+				let result;
+				try {
+					currentInstance = instance;
+					for (const hook of hooks) hook.before(instance);
+					result = fn(props, forwardedRef);
+					for (const hook of hooks) hook.after(instance);
+					instance.didInitialize = true;
+				} finally {
+					currentInstance = void 0;
+				}
+				return result;
+			};
+			FastComponent.displayName = fn.displayName || fn.name;
+			return FastComponent;
+		}
+		/**
+		* Wraps a component function with ref forwarding to enable performance optimizations for internal hooks.
+		*
+		* This is a convenience wrapper that combines `fastComponent` with `React.forwardRef`, enabling
+		* both performance optimizations and proper ref forwarding. See `fastComponent` for details on
+		* the performance benefits.
+		*
+		* @param fn - The component function that accepts props and a forwarded ref
+		* @returns A wrapped component with ref forwarding enabled
+		*
+		* @example
+		* ```tsx
+		* // Wrapping a component with ref forwarding and optimized hooks
+		* export const TooltipTrigger = fastComponentRef(function TooltipTrigger(
+		*   props,
+		*   forwardedRef
+		* ) {
+		*   const store = useContext(TooltipContext);
+		*   const open = useStore(store, (state) => state.open);
+		*   // ... component logic with ref
+		*   return <button ref={forwardedRef} {...props} />;
+		* });
+		* ```
+		*/
+		function fastComponentRef(fn) {
+			return /*#__PURE__*/ react.forwardRef(fastComponent(fn));
+		}
+		function createInstance() {
+			return { didInitialize: false };
+		}
 		//#endregion
 		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/store/useStore.mjs
 		var import_shim = require_shim();
@@ -9733,386 +10642,244 @@ window.__ModuleLoader__.load({
 			};
 		};
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/store/TooltipStore.mjs
-		const selectors$2 = {
-			...popupStoreSelectors,
-			disabled: (state) => state.disabled,
-			instantType: (state) => state.instantType,
-			isInstantPhase: (state) => state.isInstantPhase,
-			trackCursorAxis: (state) => state.trackCursorAxis,
-			disableHoverablePopup: (state) => state.disableHoverablePopup,
-			lastOpenChangeReason: (state) => state.openChangeReason,
-			closeOnClick: (state) => state.closeOnClick,
-			appliedTriggerProps: (state, apply) => apply ? state.activeTriggerProps : void 0,
-			closeDelay: (state) => state.closeDelay,
-			adaptiveOrigin: (state) => state.adaptiveOrigin
-		};
-		/**
-		* The store view that detached handle-backed triggers read from. Both the real `TooltipStore` and
-		* the inert fallback store satisfy it, so a trigger can read from whichever store the handle
-		* currently exposes. Narrowed to the members a trigger actually uses — the trigger-data members plus
-		* `setOpen`/`cancelPendingOpen` (called directly by the trigger) and `useSyncedValue` — so the
-		* exposed surface can't bypass the open-change pipeline; on the detached fallback store every one of
-		* these mutations is a no-op.
-		*/
-		var TooltipStore = class extends ReactStore {
-			constructor(initialState, floatingId, nested) {
-				const triggerElements = new PopupTriggerMap();
-				super(createInitialState$2(initialState, triggerElements, floatingId, nested), createInitialContext$2(triggerElements), selectors$2);
-			}
-			setOpen = (nextOpen, eventDetails) => {
-				applyPopupOpenChange(this, nextOpen, eventDetails, { extraState: { openChangeReason: eventDetails.reason } });
-			};
-			cancelPendingOpen(event) {
-				this.state.floatingRootContext.dispatchOpenChange(false, createChangeEventDetails(triggerPress, event));
-			}
-		};
-		function createInitialState$2(initialState, triggerElements, floatingId, nested = false) {
-			return {
-				...createInitialPopupStoreState(triggerElements, floatingId, nested),
-				disabled: false,
-				instantType: void 0,
-				isInstantPhase: false,
-				trackCursorAxis: "none",
-				disableHoverablePopup: false,
-				openChangeReason: null,
-				closeOnClick: true,
-				closeDelay: 0,
-				adaptiveOrigin: void 0,
-				...initialState
-			};
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/toolbar/root/ToolbarRootContext.mjs
+		const ToolbarRootContext = /*#__PURE__*/ react.createContext(void 0);
+		function useToolbarRootContext(optional) {
+			const context = react.useContext(ToolbarRootContext);
+			if (context === void 0 && !optional) throw new Error(formatErrorMessage(69));
+			return context;
 		}
-		function createInitialContext$2(triggerElements) {
-			return {
-				popupRef: /*#__PURE__*/ react.createRef(),
-				onOpenChange: void 0,
-				onOpenChangeComplete: void 0,
-				triggerElements
-			};
+		const COMPOSITE_KEYS = /* @__PURE__ */ new Set([
+			"ArrowUp",
+			"ArrowDown",
+			"ArrowLeft",
+			"ArrowRight",
+			"Home",
+			"End"
+		]);
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/getDisabledMountTransitionStyles.mjs
+		function getDisabledMountTransitionStyles(transitionStatus) {
+			return transitionStatus === "starting" ? DISABLED_TRANSITIONS_STYLE : EMPTY_OBJECT;
 		}
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/root/TooltipRoot.mjs
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/submenu-root/MenuSubmenuRootContext.mjs
+		const MenuSubmenuRootContext = /*#__PURE__*/ react.createContext(void 0);
+		function useMenuSubmenuRootContext() {
+			return react.useContext(MenuSubmenuRootContext);
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/resolveRenderedId.mjs
 		/**
-		* Groups all parts of the tooltip.
-		* Doesn't render its own HTML element.
+		* Resolves an element's id using the same precedence as `useRenderElement`.
+		* Returns `''` when the element renders with an explicitly empty id, which consumers must treat
+		* as "no id" rather than falling back to the generated one, so ARIA relationships never reference
+		* an id no element carries. Render callbacks are opaque and are expected to use the id passed to
+		* them.
 		*
-		* Documentation: [Base UI Tooltip](https://base-ui.com/react/components/tooltip)
+		* @internal
 		*/
-		const TooltipRoot = fastComponent(function TooltipRoot(props) {
-			const { disabled: disabled$1 = false, defaultOpen = false, open: openProp, disableHoverablePopup = false, trackCursorAxis = "none", actionsRef, onOpenChange, onOpenChangeComplete, handle, triggerId: triggerIdProp, defaultTriggerId: defaultTriggerIdProp = null, children } = props;
-			const store = usePopupRootStore((floatingId, nested) => new TooltipStore({
-				open: defaultOpen,
-				openProp,
-				activeTriggerId: defaultTriggerIdProp,
-				triggerIdProp
-			}, floatingId, nested));
-			store.useControlledProp("openProp", openProp);
-			store.useControlledProp("triggerIdProp", triggerIdProp);
-			store.useContextCallback("onOpenChange", onOpenChange);
-			store.useContextCallback("onOpenChangeComplete", onOpenChangeComplete);
-			const openState = store.useState("open");
-			const open = !disabled$1 && openState;
-			const activeTriggerId = store.useState("activeTriggerId");
+		function resolveRenderedId(props, fallbackId) {
+			const render = unwrapLazyRenderProp(props.render);
+			if (/*#__PURE__*/ react.isValidElement(render)) {
+				const renderProps = render.props;
+				if (Object.hasOwn(renderProps, "id")) return renderProps.id ?? "";
+			}
+			return props.id ?? fallbackId;
+		}
+		/**
+		* Resolves the element's id and returns a ref that publishes it to the owner while mounted.
+		* A generated fallback is never published as an override, so removing an explicit id lets the
+		* element return to the generated one.
+		*
+		* @internal
+		*/
+		function useRenderedId(props, defaultId, setId) {
+			const id = resolveRenderedId(props, defaultId);
+			const registeredId = id === defaultId ? void 0 : id;
+			return [id, react.useCallback((element) => setId?.(element ? registeredId : void 0), [registeredId, setId])];
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/resolvePopupLabel.mjs
+		function resolvePopupLabel(props, activeTriggerElement, activeTriggerId) {
+			const render = unwrapLazyRenderProp(props.render);
+			const renderedElementProps = /*#__PURE__*/ react.isValidElement(render) ? render.props : void 0;
+			const ariaLabel = props["aria-label"] ?? renderedElementProps?.["aria-label"];
+			let ariaLabelledBy = props["aria-labelledby"] ?? renderedElementProps?.["aria-labelledby"];
+			if (ariaLabelledBy == null && !ariaLabel) ariaLabelledBy = activeTriggerElement ? activeTriggerElement.id || void 0 : activeTriggerId || void 0;
+			return ariaLabelledBy;
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/popup/MenuPopup.mjs
+		/**
+		* @internal
+		*/
+		const MenuPopupPlain = /*#__PURE__*/ react.forwardRef(function MenuPopupPlain(componentProps, forwardedRef) {
+			const { render, className, style, finalFocus, id: idProp, initialFocus: initialFocusProp, ...elementProps } = componentProps;
+			const { store, defaultFloatingId, setRenderedFloatingId, virtualFocus, orientation } = useMenuRootContext();
+			const inheritedSubmenuRootContext = useMenuSubmenuRootContext();
+			const { side, align } = useMenuPositionerContext();
+			const insideToolbar = useToolbarRootContext(true) != null;
+			const open = store.useState("open");
+			const transitionStatus = store.useState("transitionStatus");
+			const popupProps = store.useState("popupProps");
 			const mounted = store.useState("mounted");
-			const payload = store.useState("payload");
-			store.useSyncedValues({
-				trackCursorAxis,
-				disableHoverablePopup,
-				disabled: disabled$1
-			});
-			useImplicitActiveTrigger(store, { closeOnActiveTriggerUnmount: true });
-			const { forceUnmount, transitionStatus } = useOpenStateTransitions(open, store);
-			const isInstantPhase = store.useState("isInstantPhase");
 			const instantType = store.useState("instantType");
+			const activeTriggerElement = store.useState("activeTriggerElement");
+			const parent = store.useState("parent");
 			const lastOpenChangeReason = store.useState("lastOpenChangeReason");
-			const previousInstantTypeRef = react.useRef(null);
-			useIsoLayoutEffect(() => {
-				if (openState && disabled$1) store.setOpen(false, createChangeEventDetails(disabled));
-			}, [
-				openState,
-				disabled$1,
-				store
-			]);
-			useIsoLayoutEffect(() => {
-				if (transitionStatus === "ending" && lastOpenChangeReason === "none" || transitionStatus !== "ending" && isInstantPhase) {
-					if (instantType !== "delay") previousInstantTypeRef.current = instantType;
-					store.set("instantType", "delay");
-				} else if (previousInstantTypeRef.current !== null) {
-					store.set("instantType", previousInstantTypeRef.current);
-					previousInstantTypeRef.current = null;
-				}
-			}, [
-				transitionStatus,
-				isInstantPhase,
-				lastOpenChangeReason,
-				instantType,
-				store
-			]);
-			useIsoLayoutEffect(() => {
-				if (open) {
-					if (activeTriggerId == null) store.set("payload", void 0);
-				}
-			}, [
-				store,
-				activeTriggerId,
-				open
-			]);
-			react.useImperativeHandle(actionsRef, () => ({
-				unmount: forceUnmount,
-				close: () => store.setOpen(false, createChangeEventDetails(imperativeAction))
-			}), [forceUnmount, store]);
-			const shouldRenderInteractions = open || mounted || !disabled$1 && trackCursorAxis !== "none";
-			return /*#__PURE__*/ (0, react_jsx_runtime.jsxs)(TooltipRootContext.Provider, {
-				value: store,
-				children: [
-					handle && /*#__PURE__*/ (0, react_jsx_runtime.jsx)(PopupHandleAttachment, {
-						handle,
-						store
-					}),
-					shouldRenderInteractions && /*#__PURE__*/ (0, react_jsx_runtime.jsx)(TooltipInteractions, {
-						store,
-						disabled: disabled$1,
-						trackCursorAxis
-					}),
-					typeof children === "function" ? children({ payload }) : children
-				]
-			});
-		});
-		function TooltipInteractions({ store, disabled, trackCursorAxis }) {
-			const floatingRootContext = store.useState("floatingRootContext");
-			const dismiss = useDismiss(floatingRootContext, {
-				enabled: !disabled,
-				referencePress: () => store.select("closeOnClick")
-			});
-			const clientPoint = useClientPoint(floatingRootContext, {
-				enabled: !disabled && trackCursorAxis !== "none",
-				axis: trackCursorAxis === "none" ? void 0 : trackCursorAxis
-			});
-			const triggerProps = react.useMemo(() => mergeProps(clientPoint.reference, dismiss.reference), [clientPoint.reference, dismiss.reference]);
-			usePopupInteractionProps(store, {
-				activeTriggerProps: triggerProps,
-				inactiveTriggerProps: triggerProps,
-				popupProps: dismiss.floating ?? EMPTY_OBJECT
-			});
-			return null;
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/useBaseUiId.mjs
-		/**
-		* Wraps `useId` and prefixes generated `id`s with `base-ui-`
-		* @param {string | undefined} idOverride overrides the generated id when provided
-		* @returns {string | undefined}
-		*/
-		function useBaseUiId(idOverride) {
-			return useId$5(idOverride, "base-ui");
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/provider/TooltipProviderContext.mjs
-		/**
-		* Holds the provider's `delay` value. `closeDelay` is handled by the delay group.
-		*/
-		const TooltipProviderContext = /*#__PURE__*/ react.createContext(void 0);
-		function useTooltipProviderContext() {
-			return react.useContext(TooltipProviderContext);
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/trigger/TooltipTrigger.mjs
-		const TOOLTIP_TRIGGER_IDENTIFIER = "data-base-ui-tooltip-trigger";
-		function getTargetElement(event) {
-			const target = getTarget(event);
-			return isElement(target) ? target : null;
-		}
-		/**
-		* An element to attach the tooltip to.
-		* Renders a `<button>` element.
-		*
-		* Documentation: [Base UI Tooltip](https://base-ui.com/react/components/tooltip)
-		*/
-		const TooltipTrigger = fastComponentRef(function TooltipTrigger(componentProps, forwardedRef) {
-			const { render, className, style, handle, payload, disabled: disabledProp, delay, closeOnClick = true, closeDelay, id: idProp, ...elementProps } = componentProps;
-			const rootContext = useTooltipRootContext(true);
-			const store = usePopupHandleStore(handle) ?? rootContext;
-			if (!store) throw new Error(formatErrorMessage(82));
-			const thisTriggerId = useBaseUiId(idProp);
-			const isTriggerActive = store.useState("isTriggerActive", thisTriggerId);
-			const isOpenedByThisTrigger = store.useState("isOpenedByTrigger", thisTriggerId);
-			const floatingRootContext = store.useState("floatingRootContext");
-			const triggerElementRef = react.useRef(null);
-			const closeDelayWithDefault = closeDelay ?? 0;
-			const { registerTrigger, isMountedByThisTrigger } = useTriggerDataForwarding(thisTriggerId, triggerElementRef, store, {
-				payload,
-				closeOnClick,
-				closeDelay: closeDelayWithDefault
-			});
-			const providerDelay = useTooltipProviderContext();
-			const { activeIdRef, delayRef, isInstantPhase, hasProvider } = useDelayGroup(floatingRootContext, { open: isOpenedByThisTrigger });
-			const hoverInteraction = useHoverInteractionSharedState(floatingRootContext);
-			store.useSyncedValue("isInstantPhase", isInstantPhase);
-			const rootDisabled = store.useState("disabled");
-			const disabled = disabledProp ?? rootDisabled;
-			const disabledRef = useValueAsRef(disabled);
-			const trackCursorAxis = store.useState("trackCursorAxis");
-			const disableHoverablePopup = store.useState("disableHoverablePopup");
-			const isNestedTriggerHoveredRef = react.useRef(false);
-			const nestedTriggerOpenTimeout = useTimeout();
-			const pointerTypeRef = react.useRef(void 0);
-			function getOpenDelay() {
-				if (hasProvider && activeIdRef.current != null) return 0;
-				return delay ?? providerDelay ?? 600;
-			}
-			function isEnabledNestedTriggerTarget(target) {
-				const triggerEl = triggerElementRef.current;
-				if (!triggerEl || !target) return false;
-				const nearestTrigger = closest(target, `[${TOOLTIP_TRIGGER_IDENTIFIER}]`);
-				return nearestTrigger !== null && nearestTrigger !== triggerEl && contains(triggerEl, nearestTrigger);
-			}
-			function detectNestedTriggerHover(target) {
-				const nestedTriggerHovered = isEnabledNestedTriggerTarget(target);
-				isNestedTriggerHoveredRef.current = nestedTriggerHovered;
-				if (nestedTriggerHovered) {
-					hoverInteraction.openChangeTimeout.clear();
-					hoverInteraction.restTimeout.clear();
-					hoverInteraction.restTimeoutPending = false;
-					nestedTriggerOpenTimeout.clear();
-				}
-				return nestedTriggerHovered;
-			}
-			const hoverProps = useHoverReferenceInteraction(floatingRootContext, {
-				enabled: !disabled,
-				mouseOnly: true,
-				move: false,
-				handleClose: !disableHoverablePopup && trackCursorAxis !== "both" ? safePolygon() : null,
-				restMs: getOpenDelay,
-				delay() {
-					if (closeDelay == null && hasProvider) return { close: getDelay(delayRef.current, "close") };
-					return { close: closeDelayWithDefault };
-				},
-				triggerElementRef,
-				isActiveTrigger: isTriggerActive,
-				isClosing: () => store.select("transitionStatus") === "ending",
-				shouldOpen() {
-					return !isNestedTriggerHoveredRef.current;
-				}
-			});
-			const focusProps = useFocus(floatingRootContext, { enabled: !disabled }).reference;
-			const handleNestedTriggerHover = (event) => {
-				const wasNestedTriggerHovered = isNestedTriggerHoveredRef.current;
-				const target = getTargetElement(event);
-				const nestedTriggerHovered = detectNestedTriggerHover(target);
-				const triggerEl = triggerElementRef.current;
-				const targetInsideTrigger = triggerEl && target && contains(triggerEl, target);
-				if (nestedTriggerHovered && store.select("open") && store.select("lastOpenChangeReason") === "trigger-hover") {
-					store.setOpen(false, createChangeEventDetails(triggerHover, event));
-					return;
-				}
-				if (wasNestedTriggerHovered && !nestedTriggerHovered && targetInsideTrigger && !disabledRef.current && !store.select("open") && triggerEl && isMouseLikePointerType(pointerTypeRef.current)) {
-					const open = () => {
-						if (!isNestedTriggerHoveredRef.current && !disabledRef.current && !store.select("open")) store.setOpen(true, createChangeEventDetails(triggerHover, event, triggerEl));
-					};
-					const openDelay = getOpenDelay();
-					if (openDelay === 0) {
-						nestedTriggerOpenTimeout.clear();
-						open();
-					} else nestedTriggerOpenTimeout.start(openDelay, open);
-				}
+			const rootId = store.useState("rootId");
+			const floatingContext = store.useState("floatingRootContext");
+			const floatingTreeRoot = store.useState("floatingTreeRoot");
+			const closeDelay = store.useState("closeDelay");
+			const hoverEnabled = store.useState("hoverEnabled");
+			const disabled = store.useState("disabled");
+			const openMethod = store.useState("openMethod");
+			const activeTriggerId = store.useState("activeTriggerId");
+			const listElement = store.useState("listElement");
+			const [id, registerIdRef] = useRenderedId(componentProps, defaultFloatingId, setRenderedFloatingId);
+			const ariaLabelledBy = resolvePopupLabel(componentProps, activeTriggerElement, activeTriggerId);
+			const submenuRootContext = parent.type === "menu" ? inheritedSubmenuRootContext : void 0;
+			const isContextMenu = parent.type === "context-menu";
+			let initialFocus = initialFocusProp ?? parent.type !== "menu";
+			if (initialFocusProp === void 0 && listElement && parent.type !== "menu") initialFocus = () => {
+				if (store.state.activeIndex !== null) return false;
+				return listElement;
 			};
-			const rootTriggerProps = store.useState("appliedTriggerProps", isMountedByThisTrigger || trackCursorAxis !== "none");
-			return useRenderElement("button", componentProps, {
-				state: { open: isOpenedByThisTrigger },
+			useOpenChangeComplete({
+				open,
+				ref: store.context.popupRef,
+				onComplete() {
+					if (open) store.context.onOpenChangeComplete?.(true);
+				}
+			});
+			react.useEffect(() => {
+				function handleClose(event) {
+					store.setOpen(false, createChangeEventDetails(event.reason, event.domEvent));
+				}
+				floatingTreeRoot.events.on("close", handleClose);
+				return () => {
+					floatingTreeRoot.events.off("close", handleClose);
+				};
+			}, [floatingTreeRoot.events, store]);
+			useHoverFloatingInteraction(floatingContext, {
+				enabled: hoverEnabled && !disabled && !isContextMenu && parent.type !== "menubar",
+				closeDelay
+			});
+			const setPopupElement = store.useStateSetter("popupElement");
+			const { parentVirtualFocusRef, handleFocus } = (react.useContext(MenuFilterImplContext)?.useParentHandoff ?? useNoParentHandoff)(store, parent, open, virtualFocus);
+			const element = useRenderElement("div", componentProps, {
+				state: {
+					transitionStatus,
+					side,
+					align,
+					open,
+					nested: parent.type === "menu",
+					instant: instantType
+				},
 				ref: [
 					forwardedRef,
-					registerTrigger,
-					triggerElementRef
+					store.context.popupRef,
+					setPopupElement,
+					registerIdRef
 				],
+				stateAttributesMapping: popupTransitionStateMapping,
 				props: [
-					hoverProps,
-					focusProps,
-					rootTriggerProps,
+					popupProps,
 					{
-						onMouseOver(event) {
-							handleNestedTriggerHover(event.nativeEvent);
+						id,
+						...listElement ? { role: "presentation" } : {
+							role: "menu",
+							"aria-orientation": orientation === "horizontal" ? "horizontal" : void 0,
+							"aria-labelledby": ariaLabelledBy
 						},
-						onFocus(event) {
-							if (isEnabledNestedTriggerTarget(getTargetElement(event.nativeEvent))) event.preventBaseUIHandler();
+						onKeyDown(event) {
+							submenuRootContext?.onPopupKeyDown?.(event);
+							if (insideToolbar && COMPOSITE_KEYS.has(event.key)) event.stopPropagation();
 						},
-						onMouseLeave() {
-							isNestedTriggerHoveredRef.current = false;
-							nestedTriggerOpenTimeout.clear();
-							pointerTypeRef.current = void 0;
-						},
-						onPointerEnter(event) {
-							pointerTypeRef.current = event.pointerType;
-						},
-						onPointerDown(event) {
-							pointerTypeRef.current = event.pointerType;
-							store.set("closeOnClick", closeOnClick);
-							if (closeOnClick && !store.select("open")) store.cancelPendingOpen(event.nativeEvent);
-						},
-						onClick(event) {
-							if (closeOnClick && !store.select("open")) store.cancelPendingOpen(event.nativeEvent);
-						},
-						id: thisTriggerId,
-						[triggerDisabled]: disabled ? "" : void 0,
-						[TOOLTIP_TRIGGER_IDENTIFIER]: disabled ? void 0 : ""
+						onFocus: handleFocus
 					},
-					elementProps
-				],
-				stateAttributesMapping: triggerOpenStateMapping
+					getDisabledMountTransitionStyles(transitionStatus),
+					elementProps,
+					{ "data-rootownerid": rootId }
+				]
+			});
+			let returnFocus = parent.type === void 0 || isContextMenu;
+			if (activeTriggerElement || parent.type === "menubar" && lastOpenChangeReason !== "outside-press") returnFocus = true;
+			const dynamicReturnFocus = submenuRootContext?.getReturnElement ?? parentVirtualFocusRef;
+			return /*#__PURE__*/ (0, react_jsx_runtime.jsx)(FloatingFocusManager, {
+				context: floatingContext,
+				openInteractionType: openMethod,
+				modal: isContextMenu,
+				disabled: !mounted,
+				returnFocus: finalFocus ?? dynamicReturnFocus ?? returnFocus,
+				explicitReturnFocus: finalFocus === void 0 && dynamicReturnFocus ? false : void 0,
+				initialFocus,
+				restoreFocus: true,
+				getInsideElements: parent.type === void 0 ? () => [store.context.beforeTriggerFocusGuardRef.current] : void 0,
+				externalTree: parent.type !== "menubar" ? floatingTreeRoot : void 0,
+				previousFocusableElement: activeTriggerElement,
+				nextFocusableElement: parent.type === void 0 ? store.context.triggerFocusTargetRef : void 0,
+				beforeContentFocusGuardRef: store.context.beforeContentFocusGuardRef,
+				children: element
+			});
+		});
+		const NO_PARENT_HANDOFF = {
+			parentVirtualFocusRef: void 0,
+			handleFocus: void 0
+		};
+		function useNoParentHandoff() {
+			return NO_PARENT_HANDOFF;
+		}
+		/**
+		* A container for the menu items.
+		* Renders a `<div>` element.
+		*
+		* Documentation: [Base UI Menu](https://base-ui.com/react/components/menu)
+		*/
+		const MenuPopup = /*#__PURE__*/ react.forwardRef(function MenuPopup(props, forwardedRef) {
+			const Popup = useMenuFilterImpl()?.Popup ?? MenuPopupPlain;
+			return /*#__PURE__*/ (0, react_jsx_runtime.jsx)(Popup, {
+				...props,
+				ref: forwardedRef
 			});
 		});
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/portal/TooltipPortalContext.mjs
-		const TooltipPortalContext = /*#__PURE__*/ react.createContext(void 0);
-		function useTooltipPortalContext() {
-			const value = react.useContext(TooltipPortalContext);
-			if (value === void 0) throw new Error(formatErrorMessage(70));
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/portal/MenuPortalContext.mjs
+		const MenuPortalContext = /*#__PURE__*/ react.createContext(void 0);
+		function useMenuPortalContext() {
+			const value = react.useContext(MenuPortalContext);
+			if (value === void 0) throw new Error(formatErrorMessage(32));
 			return value;
 		}
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/FloatingPortalLite.mjs
-		/**
-		* `FloatingPortal` includes tabbable logic handling for focus management.
-		* For components that don't need tabbable logic, use `FloatingPortalLite`.
-		* @internal
-		*/
-		const FloatingPortalLite = /*#__PURE__*/ react.forwardRef(function FloatingPortalLite(componentProps, forwardedRef) {
-			const { children, container, className, render, style, ...elementProps } = componentProps;
-			const { node: portalNode, subtree: portalSubtree } = useFloatingPortalNode({
-				container,
-				ref: forwardedRef,
-				componentProps,
-				elementProps
-			});
-			if (!portalSubtree && !portalNode) return null;
-			return /*#__PURE__*/ (0, react_jsx_runtime.jsxs)(react.Fragment, { children: [portalSubtree, portalNode && /*#__PURE__*/ react_dom.createPortal(children, portalNode)] });
-		});
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/portal/TooltipPortal.mjs
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/portal/MenuPortal.mjs
 		/**
 		* A portal element that moves the popup to a different part of the DOM.
 		* By default, the portal element is appended to `<body>`.
 		* Renders a `<div>` element.
 		*
-		* Documentation: [Base UI Tooltip](https://base-ui.com/react/components/tooltip)
+		* Documentation: [Base UI Menu](https://base-ui.com/react/components/menu)
 		*/
-		const TooltipPortal = /*#__PURE__*/ react.forwardRef(function TooltipPortal(props, forwardedRef) {
+		const MenuPortal = /*#__PURE__*/ react.forwardRef(function MenuPortal(props, forwardedRef) {
 			const { keepMounted = false, ...portalProps } = props;
-			if (!(useTooltipRootContext().useState("mounted") || keepMounted)) return null;
-			return /*#__PURE__*/ (0, react_jsx_runtime.jsx)(TooltipPortalContext.Provider, {
+			const { store, parent } = useMenuRootContext();
+			if (!(store.useState("mounted") || keepMounted)) return null;
+			const portalOwnerRole = parent.type === "menu" || parent.type === "menubar" ? "group" : void 0;
+			return /*#__PURE__*/ (0, react_jsx_runtime.jsx)(MenuPortalContext.Provider, {
 				value: keepMounted,
-				children: /*#__PURE__*/ (0, react_jsx_runtime.jsx)(FloatingPortalLite, {
+				children: /*#__PURE__*/ (0, react_jsx_runtime.jsx)(FloatingPortal, {
 					ref: forwardedRef,
-					...portalProps
+					...portalProps,
+					portalOwnerRole
 				})
 			});
 		});
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/positioner/TooltipPositionerContext.mjs
-		const TooltipPositionerContext = /*#__PURE__*/ react.createContext(void 0);
-		function useTooltipPositionerContext() {
-			const context = react.useContext(TooltipPositionerContext);
-			if (context === void 0) throw new Error(formatErrorMessage(71));
-			return context;
+		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/inertValue.mjs
+		function inertValue(value) {
+			if (isReactVersionAtLeast(19)) return value;
+			return value ? "true" : void 0;
 		}
 		//#endregion
 		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/floating-ui-react/hooks/useFloating.mjs
@@ -10648,1597 +11415,6 @@ window.__ModuleLoader__.load({
 			return param != null && "current" in param;
 		}
 		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/getDisabledMountTransitionStyles.mjs
-		function getDisabledMountTransitionStyles(transitionStatus) {
-			return transitionStatus === "starting" ? DISABLED_TRANSITIONS_STYLE : EMPTY_OBJECT;
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/usePositioner.mjs
-		/**
-		* Renders the shared outer Positioner element used by popup components.
-		* Applies the common role, hidden state, transition styles, state attributes, and optional inert styling.
-		*/
-		function usePositioner(componentProps, state, { styles, transitionStatus, props, refs, hidden, inert = false }) {
-			const style = { ...styles };
-			if (inert) style.pointerEvents = "none";
-			return useRenderElement("div", componentProps, {
-				state,
-				ref: refs,
-				props: [
-					{
-						role: "presentation",
-						hidden,
-						style
-					},
-					getDisabledMountTransitionStyles(transitionStatus),
-					props
-				],
-				stateAttributesMapping: popupStateMapping
-			});
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/positioner/TooltipPositioner.mjs
-		/**
-		* Positions the tooltip against the trigger.
-		* Renders a `<div>` element.
-		*
-		* Documentation: [Base UI Tooltip](https://base-ui.com/react/components/tooltip)
-		*/
-		const TooltipPositioner = /*#__PURE__*/ react.forwardRef(function TooltipPositioner(componentProps, forwardedRef) {
-			const { render, className, anchor, positionMethod = "absolute", side = "top", align = "center", sideOffset = 0, alignOffset = 0, collisionBoundary = "clipping-ancestors", collisionPadding = 5, arrowPadding = 5, sticky = false, disableAnchorTracking = false, collisionAvoidance = POPUP_COLLISION_AVOIDANCE, style, ...elementProps } = componentProps;
-			const store = useTooltipRootContext();
-			const keepMounted = useTooltipPortalContext();
-			const open = store.useState("open");
-			const mounted = store.useState("mounted");
-			const trackCursorAxis = store.useState("trackCursorAxis");
-			const disableHoverablePopup = store.useState("disableHoverablePopup");
-			const floatingRootContext = store.useState("floatingRootContext");
-			const instantType = store.useState("instantType");
-			const transitionStatus = store.useState("transitionStatus");
-			const positioning = useAnchorPositioning({
-				anchor,
-				positionMethod,
-				floatingRootContext,
-				mounted,
-				side,
-				sideOffset,
-				align,
-				alignOffset,
-				collisionBoundary,
-				collisionPadding,
-				sticky,
-				arrowPadding,
-				disableAnchorTracking,
-				keepMounted,
-				collisionAvoidance,
-				adaptiveOrigin: store.useState("adaptiveOrigin")
-			});
-			const element = usePositioner(componentProps, react.useMemo(() => ({
-				open,
-				side: positioning.side,
-				align: positioning.align,
-				anchorHidden: positioning.anchorHidden,
-				instant: trackCursorAxis !== "none" ? "tracking-cursor" : instantType
-			}), [
-				open,
-				positioning.side,
-				positioning.align,
-				positioning.anchorHidden,
-				trackCursorAxis,
-				instantType
-			]), {
-				styles: positioning.positionerStyles,
-				transitionStatus,
-				props: elementProps,
-				refs: [forwardedRef, store.useStateSetter("positionerElement")],
-				hidden: !mounted,
-				inert: !open || trackCursorAxis === "both" || disableHoverablePopup
-			});
-			return /*#__PURE__*/ (0, react_jsx_runtime.jsx)(TooltipPositionerContext.Provider, {
-				value: positioning,
-				children: element
-			});
-		});
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/popup/TooltipPopup.mjs
-		/**
-		* A container for the tooltip contents.
-		* Renders a `<div>` element.
-		*
-		* Documentation: [Base UI Tooltip](https://base-ui.com/react/components/tooltip)
-		*/
-		const TooltipPopup = /*#__PURE__*/ react.forwardRef(function TooltipPopup(componentProps, forwardedRef) {
-			const { render, className, style, ...elementProps } = componentProps;
-			const store = useTooltipRootContext();
-			const { side, align } = useTooltipPositionerContext();
-			const open = store.useState("open");
-			const instantType = store.useState("instantType");
-			const transitionStatus = store.useState("transitionStatus");
-			const popupProps = store.useState("popupProps");
-			const floatingContext = store.useState("floatingRootContext");
-			const disabled = store.useState("disabled");
-			const closeDelay = store.useState("closeDelay");
-			useOpenChangeComplete({
-				open,
-				ref: store.context.popupRef,
-				onComplete() {
-					if (open) store.context.onOpenChangeComplete?.(true);
-				}
-			});
-			useHoverFloatingInteraction(floatingContext, {
-				enabled: !disabled,
-				closeDelay
-			});
-			const setPopupElement = store.useStateSetter("popupElement");
-			return useRenderElement("div", componentProps, {
-				state: {
-					open,
-					side,
-					align,
-					instant: instantType,
-					transitionStatus
-				},
-				ref: [
-					forwardedRef,
-					store.context.popupRef,
-					setPopupElement
-				],
-				props: [
-					FOCUSABLE_POPUP_PROPS,
-					popupProps,
-					getDisabledMountTransitionStyles(transitionStatus),
-					elementProps
-				],
-				stateAttributesMapping: popupTransitionStateMapping
-			});
-		});
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/inertValue.mjs
-		function inertValue(value) {
-			if (isReactVersionAtLeast(19)) return value;
-			return value ? "true" : void 0;
-		}
-		//#endregion
-		//#region packages/client/src/client/ds/tobs-tokens.generated.ts
-		const TOBS_STYLES = {
-			a: {
-				"--tobs-style-text-ui-size": "13px",
-				"--tobs-style-text-ui-line": "20px",
-				"--tobs-style-text-message-size": "13px",
-				"--tobs-style-text-message-line": "20px",
-				"--tobs-style-text-section-title": "var(--tobs-ink-tertiary)",
-				"--tobs-style-control-height": "28px",
-				"--tobs-style-control-height-small": "24px",
-				"--tobs-style-control-height-large": "32px",
-				"--tobs-style-row-nav": "28px",
-				"--tobs-style-row-list": "40px",
-				"--tobs-style-icon-size": "16px",
-				"--tobs-style-icon-slot": "20px",
-				"--tobs-style-list-gap": "0px",
-				"--tobs-style-list-group-radius": "10px",
-				"--tobs-style-list-group-fill": "var(--tobs-layer-raised)",
-				"--tobs-style-list-item-radius": "0px",
-				"--tobs-style-list-item-fill": "var(--tobs-layer-clear)",
-				"--tobs-style-list-item-padding": "0px",
-				"--tobs-style-list-separator": "var(--tobs-line-divider)",
-				"--tobs-style-list-item-padding-block": "6px",
-				"--tobs-style-list-group-padding-inline": "12px",
-				"--tobs-style-list-group-padding-block": "4px",
-				"--tobs-style-list-group-edge": "var(--tobs-layer-clear)",
-				"--tobs-style-radius-control": "6px",
-				"--tobs-style-radius-field": "6px",
-				"--tobs-style-radius-container": "10px",
-				"--tobs-style-radius-menu": "10px",
-				"--tobs-style-radius-dialog": "14px",
-				"--tobs-style-radius-nav-selected": "6px",
-				"--tobs-style-radius-chip": "6px",
-				"--tobs-style-radius-segmented": "6px",
-				"--tobs-style-radius-composer": "14px",
-				"--tobs-style-radius-bubble": "14px",
-				"--tobs-style-radius-card": "10px",
-				"--tobs-style-radius-sheet": "14px",
-				"--tobs-style-radius-small": "6px",
-				"--tobs-style-chip-height": "24px",
-				"--tobs-style-nav-selected-fill": "var(--tobs-state-selected)",
-				"--tobs-style-nav-selected-ink": "var(--tobs-state-selected-ink)",
-				"--tobs-style-nav-selected-icon": "var(--tobs-state-selected-ink)",
-				"--tobs-style-surface-list-backdrop": "var(--tobs-layer-sheet)",
-				"--tobs-style-surface-nav": "var(--tobs-layer-nav)",
-				"--tobs-style-surface-nav-edge": "var(--tobs-line-divider)",
-				"--tobs-style-on-page-field": "var(--tobs-layer-well)",
-				"--tobs-style-on-page-field-edge": "var(--tobs-layer-clear)",
-				"--tobs-style-on-page-track": "var(--tobs-layer-well)",
-				"--tobs-style-on-page-secondary": "var(--tobs-layer-well)",
-				"--tobs-style-on-page-secondary-edge": "var(--tobs-layer-clear)",
-				"--tobs-style-on-card-field": "var(--tobs-layer-field)",
-				"--tobs-style-on-card-field-edge": "var(--tobs-line-edge)",
-				"--tobs-style-on-card-track": "var(--tobs-layer-well)",
-				"--tobs-style-on-card-secondary": "var(--tobs-layer-well)",
-				"--tobs-style-on-card-secondary-edge": "var(--tobs-layer-clear)",
-				"--tobs-style-switch-width": "30px",
-				"--tobs-style-switch-height": "18px",
-				"--tobs-style-switch-thumb-on": "14px",
-				"--tobs-style-switch-thumb-off": "14px",
-				"--tobs-style-switch-thumb-off-fill": "var(--tobs-accent-on-selection)",
-				"--tobs-style-switch-thumb-off-shadow": "var(--tobs-line-strong)",
-				"--tobs-style-segmented-selected-fill": "var(--tobs-layer-field)",
-				"--tobs-style-segmented-selected-ink": "var(--tobs-ink-primary)",
-				"--tobs-style-segmented-edge": "var(--tobs-layer-clear)",
-				"--tobs-style-button-secondary-ink": "var(--tobs-ink-primary)",
-				"--tobs-style-choice-fill": "var(--tobs-layer-raised)",
-				"--tobs-style-choice-selected-fill": "var(--tobs-accent-tint)",
-				"--tobs-style-choice-selected-ring": "var(--tobs-layer-clear)",
-				"--tobs-style-choice-selected-ink": "var(--tobs-ink-primary)",
-				"--tobs-style-choice-padding": "4px"
-			},
-			b: {
-				"--tobs-style-text-ui-size": "13px",
-				"--tobs-style-text-ui-line": "18px",
-				"--tobs-style-text-message-size": "13px",
-				"--tobs-style-text-message-line": "20px",
-				"--tobs-style-text-section-title": "var(--tobs-ink-tertiary)",
-				"--tobs-style-control-height": "24px",
-				"--tobs-style-control-height-small": "24px",
-				"--tobs-style-control-height-large": "32px",
-				"--tobs-style-row-nav": "28px",
-				"--tobs-style-row-list": "44px",
-				"--tobs-style-icon-size": "16px",
-				"--tobs-style-icon-slot": "20px",
-				"--tobs-style-list-gap": "0px",
-				"--tobs-style-list-group-radius": "10px",
-				"--tobs-style-list-group-fill": "var(--tobs-layer-elevated)",
-				"--tobs-style-list-item-radius": "0px",
-				"--tobs-style-list-item-fill": "var(--tobs-layer-clear)",
-				"--tobs-style-list-item-padding": "0px",
-				"--tobs-style-list-separator": "var(--tobs-line-divider)",
-				"--tobs-style-list-item-padding-block": "8px",
-				"--tobs-style-list-group-padding-inline": "16px",
-				"--tobs-style-list-group-padding-block": "0px",
-				"--tobs-style-list-group-edge": "var(--tobs-line-edge)",
-				"--tobs-style-radius-control": "6px",
-				"--tobs-style-radius-field": "6px",
-				"--tobs-style-radius-container": "10px",
-				"--tobs-style-radius-menu": "10px",
-				"--tobs-style-radius-dialog": "12px",
-				"--tobs-style-radius-nav-selected": "6px",
-				"--tobs-style-radius-chip": "6px",
-				"--tobs-style-radius-segmented": "6px",
-				"--tobs-style-radius-composer": "14px",
-				"--tobs-style-radius-bubble": "14px",
-				"--tobs-style-radius-card": "10px",
-				"--tobs-style-radius-sheet": "12px",
-				"--tobs-style-radius-small": "6px",
-				"--tobs-style-chip-height": "24px",
-				"--tobs-style-nav-selected-fill": "var(--tobs-accent-selection)",
-				"--tobs-style-nav-selected-ink": "var(--tobs-accent-on-selection)",
-				"--tobs-style-nav-selected-icon": "var(--tobs-accent-on-selection)",
-				"--tobs-style-surface-list-backdrop": "var(--tobs-layer-raised)",
-				"--tobs-style-surface-nav": "var(--tobs-layer-well)",
-				"--tobs-style-surface-nav-edge": "var(--tobs-line-divider)",
-				"--tobs-style-on-page-field": "var(--tobs-layer-well)",
-				"--tobs-style-on-page-field-edge": "var(--tobs-layer-clear)",
-				"--tobs-style-on-page-track": "var(--tobs-layer-well)",
-				"--tobs-style-on-page-secondary": "var(--tobs-layer-well)",
-				"--tobs-style-on-page-secondary-edge": "var(--tobs-layer-clear)",
-				"--tobs-style-on-card-field": "var(--tobs-layer-field)",
-				"--tobs-style-on-card-field-edge": "var(--tobs-line-edge)",
-				"--tobs-style-on-card-track": "var(--tobs-layer-well)",
-				"--tobs-style-on-card-secondary": "var(--tobs-layer-well)",
-				"--tobs-style-on-card-secondary-edge": "var(--tobs-layer-clear)",
-				"--tobs-style-switch-width": "30px",
-				"--tobs-style-switch-height": "18px",
-				"--tobs-style-switch-thumb-on": "14px",
-				"--tobs-style-switch-thumb-off": "14px",
-				"--tobs-style-switch-thumb-off-fill": "var(--tobs-accent-on-selection)",
-				"--tobs-style-switch-thumb-off-shadow": "var(--tobs-line-strong)",
-				"--tobs-style-segmented-selected-fill": "var(--tobs-layer-field)",
-				"--tobs-style-segmented-selected-ink": "var(--tobs-ink-primary)",
-				"--tobs-style-segmented-edge": "var(--tobs-layer-clear)",
-				"--tobs-style-button-secondary-ink": "var(--tobs-ink-primary)",
-				"--tobs-style-choice-fill": "var(--tobs-layer-clear)",
-				"--tobs-style-choice-selected-fill": "var(--tobs-layer-clear)",
-				"--tobs-style-choice-selected-ring": "var(--tobs-accent-solid)",
-				"--tobs-style-choice-selected-ink": "var(--tobs-ink-primary)",
-				"--tobs-style-choice-padding": "2px"
-			},
-			c: {
-				"--tobs-style-text-ui-size": "14px",
-				"--tobs-style-text-ui-line": "20px",
-				"--tobs-style-text-message-size": "14px",
-				"--tobs-style-text-message-line": "20px",
-				"--tobs-style-text-section-title": "var(--tobs-accent-ink)",
-				"--tobs-style-control-height": "32px",
-				"--tobs-style-control-height-small": "28px",
-				"--tobs-style-control-height-large": "40px",
-				"--tobs-style-row-nav": "36px",
-				"--tobs-style-row-list": "52px",
-				"--tobs-style-icon-size": "16px",
-				"--tobs-style-icon-slot": "20px",
-				"--tobs-style-list-gap": "2px",
-				"--tobs-style-list-group-radius": "20px",
-				"--tobs-style-list-group-fill": "var(--tobs-layer-clear)",
-				"--tobs-style-list-item-radius": "4px",
-				"--tobs-style-list-item-fill": "var(--tobs-layer-raised)",
-				"--tobs-style-list-item-padding": "16px",
-				"--tobs-style-list-separator": "var(--tobs-layer-clear)",
-				"--tobs-style-list-item-padding-block": "8px",
-				"--tobs-style-list-group-padding-inline": "0px",
-				"--tobs-style-list-group-padding-block": "0px",
-				"--tobs-style-list-group-edge": "var(--tobs-layer-clear)",
-				"--tobs-style-radius-control": "9999px",
-				"--tobs-style-radius-field": "9999px",
-				"--tobs-style-radius-container": "16px",
-				"--tobs-style-radius-menu": "16px",
-				"--tobs-style-radius-dialog": "28px",
-				"--tobs-style-radius-nav-selected": "9999px",
-				"--tobs-style-radius-chip": "9999px",
-				"--tobs-style-radius-segmented": "9999px",
-				"--tobs-style-radius-composer": "28px",
-				"--tobs-style-radius-bubble": "20px",
-				"--tobs-style-radius-card": "20px",
-				"--tobs-style-radius-sheet": "28px",
-				"--tobs-style-radius-small": "10px",
-				"--tobs-style-chip-height": "32px",
-				"--tobs-style-nav-selected-fill": "var(--tobs-accent-container)",
-				"--tobs-style-nav-selected-ink": "var(--tobs-accent-on-container)",
-				"--tobs-style-nav-selected-icon": "var(--tobs-accent-on-container)",
-				"--tobs-style-surface-list-backdrop": "var(--tobs-layer-canvas)",
-				"--tobs-style-surface-nav": "var(--tobs-layer-canvas)",
-				"--tobs-style-surface-nav-edge": "var(--tobs-layer-clear)",
-				"--tobs-style-on-page-field": "var(--tobs-layer-well)",
-				"--tobs-style-on-page-field-edge": "var(--tobs-layer-clear)",
-				"--tobs-style-on-page-track": "var(--tobs-layer-well)",
-				"--tobs-style-on-page-secondary": "var(--tobs-layer-well)",
-				"--tobs-style-on-page-secondary-edge": "var(--tobs-layer-clear)",
-				"--tobs-style-on-card-field": "var(--tobs-layer-clear)",
-				"--tobs-style-on-card-field-edge": "var(--tobs-line-edge)",
-				"--tobs-style-on-card-track": "var(--tobs-layer-well)",
-				"--tobs-style-on-card-secondary": "var(--tobs-layer-clear)",
-				"--tobs-style-on-card-secondary-edge": "var(--tobs-line-edge)",
-				"--tobs-style-switch-width": "40px",
-				"--tobs-style-switch-height": "24px",
-				"--tobs-style-switch-thumb-on": "16px",
-				"--tobs-style-switch-thumb-off": "12px",
-				"--tobs-style-switch-thumb-off-fill": "var(--tobs-ink-tertiary)",
-				"--tobs-style-switch-thumb-off-shadow": "var(--tobs-layer-clear)",
-				"--tobs-style-segmented-selected-fill": "var(--tobs-accent-container)",
-				"--tobs-style-segmented-selected-ink": "var(--tobs-accent-on-container)",
-				"--tobs-style-segmented-edge": "var(--tobs-line-edge)",
-				"--tobs-style-button-secondary-ink": "var(--tobs-accent-ink)",
-				"--tobs-style-choice-fill": "var(--tobs-layer-raised)",
-				"--tobs-style-choice-selected-fill": "var(--tobs-accent-container)",
-				"--tobs-style-choice-selected-ring": "var(--tobs-layer-clear)",
-				"--tobs-style-choice-selected-ink": "var(--tobs-accent-on-container)",
-				"--tobs-style-choice-padding": "8px"
-			}
-		};
-		const TOBS_BREAKPOINTS = {
-			medium: "600px",
-			expanded: "840px"
-		};
-		Object.keys(TOBS_STYLES);
-		//#endregion
-		//#region packages/client/src/client/appearance-scope.ts
-		const APPEARANCE_CLASS = "bh-appearance-scope";
-		//#endregion
-		//#region packages/client/src/client/ds/kbd.tsx
-		const KEY_NAMES = {
-			Mod: "Ctrl",
-			Shift: "Shift",
-			Enter: "Enter",
-			Alt: "Alt"
-		};
-		function isApplePlatform(source) {
-			const resolved = source ?? (typeof navigator === "undefined" ? void 0 : navigator);
-			const platform = resolved?.userAgentData?.platform ?? resolved?.platform ?? "";
-			return /mac|iphone|ipad|ipod/iu.test(platform);
-		}
-		function shortcutKeyLabel(key, apple) {
-			if (key === "Mod") return apple ? "⌘" : "Ctrl";
-			if (key === "Alt") return apple ? "⌥" : "Alt";
-			if (key === "Shift") return "⇧";
-			if (key === "Enter") return "↵";
-			return key;
-		}
-		function shortcutKeyName(key, apple) {
-			if (key === "Mod" && apple) return "Command";
-			if (key === "Alt" && apple) return "Option";
-			return KEY_NAMES[key] ?? key;
-		}
-		function Kbd({ shortcutKey, apple = isApplePlatform() }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("kbd", {
-				title: shortcutKeyName(shortcutKey, apple),
-				className: "bhx3nfvp2 bhx6s0dn4 bhxl56j7k bhx1oslful bhx17rw0jw bhx1w8vjyx bhx1sfpsak bhx1y0btm7 bhx7vmdhn bhx1cx41gz bhxibs1lc bhx24dycr bhxjb2p0i bhxgowt09 bhxo5v014 bhxuxw1ft",
-				children: shortcutKeyLabel(shortcutKey, apple)
-			});
-		}
-		function KeyCombo({ keys, apple = isApplePlatform() }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-				"data-key-combo": keys.join("+"),
-				className: "bhx3nfvp2 bhx6s0dn4 bhx5v8n67 bhxxymvpz",
-				children: keys.map((key) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Kbd, {
-					shortcutKey: key,
-					apple
-				}, key))
-			});
-		}
-		//#endregion
-		//#region packages/client/src/client/ds/tooltip.tsx
-		const shared = globalThis;
-		const InstantTooltips = shared[Symbol.for("botharness.instant-tooltips")] ??= (0, react.createContext)(false);
-		const DEFAULT_DELAY_MS = 500;
-		function clipped(node) {
-			if (node === null) return false;
-			const target = node.querySelector("[data-tooltip-clip]") ?? node;
-			return target.scrollWidth > target.clientWidth + 1 || target.scrollHeight > target.clientHeight + 1;
-		}
-		function Tooltip({ label, shortcutKeys, side = "top", align = "center", delayMs = DEFAULT_DELAY_MS, gap = 6, disabled = false, maxWidth = 280, openOnClick = false, onlyWhenClipped = false, children }) {
-			const instant = (0, react.useContext)(InstantTooltips);
-			const descriptionId = (0, react.useId)();
-			const trigger = (0, react.useRef)(null);
-			const [open, setOpen] = (0, react.useState)(false);
-			const attach = (0, react.useCallback)((node) => {
-				trigger.current = node;
-			}, []);
-			const text = typeof label === "function" ? label() : label;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(TooltipRoot, {
-				open,
-				disabled: disabled || text === "",
-				onOpenChange: (next) => {
-					if (next && onlyWhenClipped && !clipped(trigger.current)) return;
-					setOpen(next);
-				},
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(TooltipTrigger, {
-					ref: attach,
-					"aria-describedby": open ? descriptionId : void 0,
-					delay: instant ? 0 : delayMs,
-					closeOnClick: !openOnClick,
-					render: children,
-					onClick: openOnClick ? () => setOpen((value) => !value) : void 0
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TooltipPortal, { children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TooltipPositioner, {
-					side,
-					align,
-					sideOffset: gap,
-					collisionPadding: 8,
-					className: "bhx1i7x82i bhx47corl",
-					children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(TooltipPopup, {
-						id: descriptionId,
-						role: "tooltip",
-						className: [APPEARANCE_CLASS, { className: "bhx9f619 bhx3nfvp2 bhx6s0dn4 bhx1e5nl48 bhx1bcthrq bhx7em7do bhxvz6vxc bhxdoljrk bhxwm96u7 bhxh82noc bhx1g71p44 bhxj0a0fe bhxpv5g7k bhx1cbrp87 bhx1u6grsq" }.className].join(" "),
-						style: { maxWidth },
-						children: [text, shortcutKeys === void 0 || shortcutKeys.length === 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-							className: "bhx3nfvp2 bhxwm96u7 bhxf9vgkq",
-							children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(KeyCombo, { keys: shortcutKeys })
-						})]
-					})
-				}) })]
-			});
-		}
-		//#endregion
-		//#region packages/client/src/client/ds/info-tip.tsx
-		function InfoTip({ label, text }) {
-			const id = (0, react.useId)();
-			const [hover, setHover] = (0, react.useState)(false);
-			const [focus, setFocus] = (0, react.useState)(false);
-			const [pinned, setPinned] = (0, react.useState)(false);
-			const open = hover || focus || pinned;
-			const anchor = (0, react.useRef)(null);
-			const bubble = (0, react.useRef)(null);
-			(0, react.useLayoutEffect)(() => {
-				const node = bubble.current;
-				const trigger = anchor.current;
-				if (!open || !node || !trigger) return;
-				const place = () => {
-					const target = trigger.getBoundingClientRect();
-					const gap = Number.parseFloat(getComputedStyle(trigger).fontSize) / 2 || 8;
-					node.style.left = "0px";
-					node.style.top = "0px";
-					const origin = node.getBoundingClientRect();
-					const left = Math.max(0, Math.min(target.left, window.innerWidth - origin.width));
-					node.style.left = `${left - origin.left}px`;
-					const below = target.bottom + gap;
-					const above = target.top - gap - origin.height;
-					const top = below + origin.height > window.innerHeight && above >= 0 ? above : below;
-					node.style.top = `${top - origin.top}px`;
-				};
-				place();
-				window.addEventListener("resize", place);
-				window.addEventListener("scroll", place, true);
-				return () => {
-					window.removeEventListener("resize", place);
-					window.removeEventListener("scroll", place, true);
-				};
-			}, [open]);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-				ref: anchor,
-				className: "bhx1n2onr6 bhx3nfvp2 bhx2lah0s",
-				onPointerEnter: () => {
-					setHover(true);
-				},
-				onPointerLeave: () => {
-					setHover(false);
-				},
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-					type: "button",
-					"aria-label": label,
-					"aria-describedby": open ? id : void 0,
-					"aria-expanded": pinned,
-					onFocus: () => {
-						setFocus(true);
-					},
-					onBlur: () => {
-						setFocus(false);
-						setPinned(false);
-					},
-					onClick: () => {
-						setPinned((value) => !value);
-					},
-					onKeyDown: (event) => {
-						if (event.key === "Escape" && open) {
-							event.stopPropagation();
-							setPinned(false);
-							setHover(false);
-							setFocus(false);
-						}
-					},
-					className: "bhx3nfvp2 bhx6s0dn4 bhxl56j7k bhx1x2ywmj bhx6nhqxt bhx1717udv bhxc342km bhx13u8aww bhxjbqb8w bhx1axu3v7 bhx1a36vn4 bhx1146j2 bhx1a2a7pz bhx1i94p6w",
-					children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
-						width: "14",
-						height: "14",
-						viewBox: "0 0 14 14",
-						"aria-hidden": "true",
-						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
-								cx: "7",
-								cy: "7",
-								r: "6",
-								fill: "none",
-								stroke: "currentColor",
-								strokeWidth: "1.2"
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
-								d: "M7 6.2v3.6",
-								stroke: "currentColor",
-								strokeWidth: "1.3",
-								strokeLinecap: "round"
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
-								cx: "7",
-								cy: "4.3",
-								r: "0.8",
-								fill: "currentColor"
-							})
-						]
-					})
-				}), open ? (0, react_dom.createPortal)(/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-					ref: bubble,
-					id,
-					role: "tooltip",
-					className: "bhxixxii4 bhxu96u03 bhx13vifvy bhxp6lfbs bhxezivpi bhx1jkqq1h bhx1kz1gct bhxq23ktl bhx1i9s7pd bhx1k5awnc bhxb3z3mx bhx103lb5k bhx1779mkw bhxe5wb2f bhxo1l8bm bhx1fj9vlw bhxj0a0fe bhx47corl",
-					children: text
-				}), document.body) : null]
-			});
-		}
-		//#endregion
-		//#region packages/client/src/client/ds/settings-row.tsx
-		const SettingsGroupContext = (0, react.createContext)(false);
-		const styles$6 = {
-			rows: {
-				k1xSpc: "bhx78zum5",
-				kXwgrk: "bhxdt5ytf",
-				k7Eaqz: "bhxeuugli",
-				$$css: true
-			},
-			group: {
-				k1xSpc: "bhx78zum5",
-				kXwgrk: "bhxdt5ytf",
-				kOIVth: "bhx103m73q",
-				k7Eaqz: "bhxeuugli",
-				kg3NbH: "bhxf5xh8h bhx1ybuqwd bhx15ye9kl",
-				k8WAf4: "bhxggp0jn bhxdlu19q bhx13lanjt",
-				kaIpWk: "bhxdylm0v bhx1uxs1jp",
-				kVQacm: "bhx7giv3",
-				kWkggS: "bhx18mhnxz bhxm7pdw9",
-				kGVxlE: "bhx1yc4nx5 bhxs2xcy4",
-				$$css: true
-			},
-			row: {
-				k1xSpc: "bhx78zum5",
-				kGNEyG: "bhx6s0dn4 bhx4bgz6 bhx15bqsqq",
-				kXwgrk: "bhx1q0g3np bhxcxmu7o bhx1uptv2i",
-				kOIVth: "bhxfe3e77 bhx1bsqh3l bhx32nsh3",
-				k7Eaqz: "bhxeuugli",
-				kAzted: "bhx1bciaxd",
-				kB7OPa: "bhx9f619",
-				k8WAf4: "bhx1nxcsqp",
-				kg3NbH: "bhx1avbwx3",
-				kaIpWk: "bhx1voi8sm",
-				kWkggS: "bhx1auanwt",
-				kt9PQ7: "bhxxobqf9",
-				kfdmCh: "bhx1q0q8m5",
-				kL6WhQ: "bhx16stqrj bhx79v8zp bhx2jbcm5",
-				$$css: true
-			}
-		};
-		function SettingsRow({ title, icon, description, info, control, children, rootRef, data }) {
-			const id = (0, react.useId)();
-			const titleId = `${id}-title`;
-			const descriptionId = `${id}-description`;
-			const grouped = (0, react.useContext)(SettingsGroupContext);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-				ref: rootRef,
-				role: "group",
-				"aria-labelledby": titleId,
-				"aria-describedby": description === void 0 ? void 0 : descriptionId,
-				"data-settings-row": "",
-				...data,
-				...{
-					0: { className: "bhx78zum5 bhx6s0dn4 bhx4bgz6 bhx15bqsqq bhx1q0g3np bhxcxmu7o bhx1uptv2i bhxfe3e77 bhx1bsqh3l bhx32nsh3 bhxeuugli bhx1bciaxd bhx9f619 bhx1nxcsqp bhx1avbwx3 bhx1voi8sm bhx1auanwt bhxxobqf9 bhx1q0q8m5 bhx16stqrj bhx79v8zp bhx2jbcm5" },
-					1: { className: "bhx78zum5 bhx6s0dn4 bhx4bgz6 bhx15bqsqq bhx1q0g3np bhxcxmu7o bhx1uptv2i bhxfe3e77 bhx1bsqh3l bhx32nsh3 bhxeuugli bhx1bciaxd bhx9f619 bhx1nxcsqp bhx1avbwx3 bhx1auanwt bhxxobqf9 bhx1q0q8m5 bhx16stqrj bhx79v8zp bhx2jbcm5 bhxdylm0v" }
-				}[!!!grouped << 0],
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-					className: "bhx78zum5 bhx1cy8zhl bhx1iyjqo2 bhxeuugli bhxvdlyrv",
-					children: [icon === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-						"aria-hidden": "true",
-						className: "bhxrvj5dj bhx1ku5rj1 bhx2lah0s bhxtbbyp4 bhxe2ximv bhx14lg19",
-						children: icon
-					}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bhx78zum5 bhxdt5ytf bhx1c459s5 bhx1iyjqo2 bhxs83m0k bhx1r8uery bhxeuugli",
-						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bhx78zum5 bhx6s0dn4 bhx1e5nl48 bhxeuugli",
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-									id: titleId,
-									className: "bhx103lb5k bhx1779mkw bhxe5wb2f bhx134zi0a bhxj0a0fe",
-									children: title
-								}), info === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(InfoTip, {
-									label: info.label,
-									text: info.text
-								})]
-							}),
-							description === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								id: descriptionId,
-								className: "bhx1axu3v7 bhxh82noc bhx1g71p44 bhxj0a0fe",
-								children: description
-							}),
-							children
-						]
-					})]
-				}), control === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-					className: "bhx78zum5 bhx1a02dak bhx6s0dn4 bhx13a6bvl bhx403fy9 bhx3xz8fp bhxvdlyrv bhx2lah0s bhxeuugli bhxh9uqaf bhx1r6q2vj bhx1cnm762",
-					children: control
-				})]
-			});
-		}
-		function SettingsGroupPart({ children, rootRef, busy, role, label, data }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-				ref: rootRef,
-				role,
-				"aria-label": label,
-				"aria-busy": busy,
-				"data-settings-part": "",
-				...data,
-				className: "bhx-default-marker bhxjp7ctv",
-				children
-			});
-		}
-		styles$6.row;
-		//#endregion
-		//#region packages/client/src/client/sidebar-card.tsx
-		const styles$5 = {
-			line: {
-				kVAEAm: "bhx1n2onr6",
-				$$css: true
-			},
-			stretch: {
-				kVAEAm: "bhx10l6tqk",
-				kpwlN0: "bhx10a8y8t",
-				$$css: true
-			},
-			stretched: {
-				kVAEAm: "bhx1n2onr6",
-				kfzvcC: "bhx47corl",
-				$$css: true
-			},
-			above: {
-				kVAEAm: "bhx1n2onr6",
-				$$css: true
-			}
-		};
-		function withStyle(base, extra) {
-			const added = extra === false ? void 0 : props(extra).className;
-			return added === void 0 ? base : `${base} ${added}`;
-		}
-		function SidebarCardList({ label, className, listRef, flush = false, children }) {
-			if ((0, react.useContext)(SettingsGroupContext)) {
-				const part = { className: "bhx-default-marker bhxjp7ctv bhxe8uvvx" };
-				return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
-					ref: listRef,
-					"aria-label": label,
-					"data-settings-part": "",
-					...part,
-					className: className === void 0 ? part.className : `${part.className} ${className}`,
-					children
-				});
-			}
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
-				ref: listRef,
-				"data-flush": flush || void 0,
-				className: className === void 0 ? "bh-card-list" : "bh-card-list " + className,
-				"aria-label": label,
-				children
-			});
-		}
-		function SidebarCardRow({ icon, leading, iconLabel, selection, title, titleClassName, badge, summary, flipKey, hint, chips, chipActions, meta, trailing, trailingAlign, detail, onClick, onIntent, disabled, muted, mainClassName, dialog, expanded, controls, state, anchor }) {
-			const inGroup = (0, react.useContext)(SettingsGroupContext);
-			const titleId = (0, react.useId)();
-			const stretched = chipActions !== void 0 && onClick !== void 0 && selection === void 0;
-			const body = /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-				leading === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-					className: "bh-card-leading",
-					children: leading
-				}),
-				icon === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-					className: "bh-card-icon",
-					role: iconLabel === void 0 ? void 0 : "img",
-					"aria-label": iconLabel,
-					title: iconLabel,
-					children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ChannelSidebarIcon, {
-						name: icon,
-						size: 16
-					})
-				}),
-				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-					className: "bh-card-body",
-					children: [
-						badge === void 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-							id: titleId,
-							className: titleClassName === void 0 ? "bh-card-title" : "bh-card-title " + titleClassName,
-							children: title
-						}) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-							className: "bh-card-title-row",
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-								id: titleId,
-								className: titleClassName === void 0 ? "bh-card-title" : "bh-card-title " + titleClassName,
-								children: title
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-								className: "bh-card-badge",
-								children: badge
-							})]
-						}),
-						summary === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-							className: "bh-card-summary",
-							children: summary
-						}),
-						chips === void 0 && chipActions === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-							className: "bh-card-chips",
-							children: [chips, chipActions === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-								className: "bhxjp7ctv bhx67bb7w",
-								children: chipActions
-							})]
-						}),
-						meta === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-							className: "bh-card-meta",
-							children: meta
-						})
-					]
-				})
-			] });
-			const className = mainClassName === void 0 ? "bh-card-main" : "bh-card-main " + mainClassName;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("li", {
-				className: "bh-card-row",
-				"data-settings-row": inGroup ? "" : void 0,
-				"data-muted": muted === true ? "true" : void 0,
-				"data-state": state,
-				"data-selected": selection?.checked === true ? "true" : void 0,
-				"data-anchor": anchor,
-				"data-flip-key": flipKey,
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-					className: withStyle("bh-card-line", stretched && styles$5.line),
-					children: [selection?.multiple === true ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
-						className,
-						title: hint,
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
-							className: "bh-card-checkbox",
-							type: "checkbox",
-							checked: selection.checked,
-							disabled,
-							onChange: onClick
-						}), body]
-					}) : onClick === void 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className,
-						title: hint,
-						children: body
-					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: withStyle(className, stretched && styles$5.stretch),
-						"aria-labelledby": stretched ? titleId : void 0,
-						title: hint,
-						disabled,
-						"aria-pressed": selection?.checked,
-						"aria-haspopup": dialog === true ? "dialog" : void 0,
-						"aria-expanded": expanded,
-						"aria-controls": controls,
-						onClick,
-						onPointerEnter: onIntent === void 0 ? void 0 : (event) => {
-							if (event.pointerType !== "touch") onIntent();
-						},
-						onFocus: onIntent,
-						children: stretched ? null : body
-					}), stretched ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: withStyle(className, styles$5.stretched),
-						children: body
-					}) : null] }), trailing === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-						className: withStyle("bh-card-trailing", stretched && styles$5.above),
-						"data-card-trailing": trailingAlign,
-						children: trailing
-					})]
-				}), detail === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-					id: controls,
-					className: "bh-card-detail",
-					children: detail
-				})]
-			});
-		}
-		//#endregion
-		//#region packages/computer/src/settings.ts
-		const COMPUTER_SETTINGS_NAMESPACE = "botharness-computer";
-		const COMPUTER_EXPORT_DIR_FIELD = "exportDir";
-		const COMPUTER_IDLE_STOP_FIELD = "idleStopMinutes";
-		const COMPUTER_AUTO_ALLOW_FIELD = "autoAllowActions";
-		const COMPUTER_TARGET_FIELD = "target";
-		//#endregion
-		//#region packages/client/src/client/ds/input.tsx
-		const Input = (0, react.forwardRef)(function Input({ icon, className, ...rest }, ref) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-				className: joinClass({ className: "bhx9f619 bhx3nfvp2 bhx6s0dn4 bhx12e6dxb bhxeuugli bhxisypcw bhx14i569m bhxvz6vxc bhxym0p2z bhx1ikcoup bhx1a2a7pz bhxay4pf5 bhx1g40iwv bhx1hc1fzr bhxozmhvb" }.className, className),
-				children: [icon == null ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-					className: "bhx3nfvp2 bhx2lah0s bhx1x2ywmj bhx6nhqxt bhx6s0dn4 bhxl56j7k bhx1axu3v7",
-					children: icon
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
-					ref,
-					...rest,
-					className: "bhx1iyjqo2 bhxeuugli bhx1717udv bhxc342km bhx1a2a7pz bhxjbqb8w bhx103lb5k bhxjb2p0i bhx1779mkw bhxe5wb2f bhx1t6c47z"
-				})]
-			});
-		});
-		(0, react.forwardRef)(function HiddenFileInput({ className, ...props }, ref) {
-			const appearance = { className: "bhx10l6tqk bhx1i1rx1s bhxjm9jq1 bhxb3r6kr bhx1hyvwdk bhxuxw1ft" };
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
-				ref,
-				...props,
-				type: "file",
-				tabIndex: -1,
-				...appearance,
-				className: joinClass(appearance.className, className)
-			});
-		});
-		//#endregion
-		//#region packages/client/src/client/ds/switch.tsx
-		function Switch({ checked, onChange, label, disabled = false, title, className }) {
-			const track = {
-				0: { className: "bhx9f619 bhx1n2onr6 bhx2lah0s bhxhtpqs2 bhx5ej1o7 bhx1717udv bhxc342km bhx1hir1rn bhx17wyupo bhxnyootd bhx1ypdohk bhxtgyt42 bhx1hc1fzr bhxijokvz bhx1a2a7pz bhx1i94p6w bhx1hl8ikr" },
-				1: { className: "bhx9f619 bhx1n2onr6 bhx2lah0s bhxhtpqs2 bhx5ej1o7 bhx1717udv bhxc342km bhx1hir1rn bhx1ypdohk bhxtgyt42 bhx1hc1fzr bhxijokvz bhx1a2a7pz bhx1i94p6w bhx1hl8ikr bhx1rolmtn bhx1gnnqk1" }
-			}[!!checked << 0];
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-				type: "button",
-				role: "switch",
-				"aria-checked": checked,
-				"aria-label": label,
-				title,
-				disabled,
-				className: joinClass(track.className, className),
-				onClick: () => {
-					onChange(!checked);
-				},
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { ...{
-					0: { className: "bhx10l6tqk bhxwa60dl bhxu96u03 bhx1lliihq bhx16m33ld bhx15ro3sd bhx13u8aww bhx1x7efqg bhx1dm6lkz bhxs12ov2 bhxjk0iim bhxtrec30 bhxtp3wbg" },
-					1: { className: "bhx10l6tqk bhxwa60dl bhxu96u03 bhx1lliihq bhx13u8aww bhxjk0iim bhxtrec30 bhxtp3wbg bhxxbn18l bhx1xd5puz bhxn8qxt5 bhxjtbsy0 bhxyl194i" }
-				}[!!checked << 0] })
-			});
-		}
-		//#endregion
-		//#region packages/computer/src/client/mounted-resource.ts
-		function useMountedResource(start, dependencies) {
-			const cleanup = (0, react.useRef)(void 0);
-			return (0, react.useCallback)((node) => {
-				cleanup.current?.();
-				cleanup.current = void 0;
-				if (node !== null) cleanup.current = start(node) || void 0;
-			}, dependencies);
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/positioner/MenuPositionerContext.mjs
-		const MenuPositionerContext = /*#__PURE__*/ react.createContext(void 0);
-		function useMenuPositionerContext(optional) {
-			const context = react.useContext(MenuPositionerContext);
-			if (context === void 0 && !optional) throw new Error(formatErrorMessage(33));
-			return context;
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/root/MenuRootContext.mjs
-		const MenuRootContext = /*#__PURE__*/ react.createContext(void 0);
-		function useMenuRootContext(optional) {
-			const context = react.useContext(MenuRootContext);
-			if (context === void 0 && !optional) throw new Error(formatErrorMessage(36));
-			return context;
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/context-menu/root/ContextMenuRootContext.mjs
-		const ContextMenuRootContext = /*#__PURE__*/ react.createContext(void 0);
-		function useContextMenuRootContext(optional = true) {
-			const context = react.useContext(ContextMenuRootContext);
-			if (context === void 0 && !optional) throw new Error(formatErrorMessage(25));
-			return context;
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/filter-root/MenuFilterContext.mjs
-		/**
-		* The filter implementation that a filterable root hands to the parts below it. Only the roots
-		* `Menu.FilterProvider` renders import it, so a plain menu never bundles it. Parts whose whole
-		* structure differs are swapped as components; parts that only register with the filter call an
-		* injected hook, so a menu that never renders them doesn't bundle a second implementation.
-		*/
-		/** Static below a filter root: the implementation never changes, so subscribers never re-render. */
-		const MenuFilterImplContext = /*#__PURE__*/ react.createContext(null);
-		/**
-		* The filter implementation when the menu this part belongs to is filterable, otherwise `null`.
-		* `virtualFocus` marks a filter root; a plain `Menu.Root` never sets it. The result is fixed for
-		* a mounted part: a filter root can't appear above it without remounting it.
-		*/
-		function useMenuFilterImpl(scope = "root") {
-			const impl = react.useContext(MenuFilterImplContext);
-			const root = react.useContext(MenuRootContext);
-			if (impl === null || root === void 0) return null;
-			return (scope === "submenu-trigger" ? root.virtualFocus || root.parentVirtualFocus : root.virtualFocus) ? impl : null;
-		}
-		const UNFILTERED = {
-			visible: true,
-			ref: null
-		};
-		function useUnfilteredItem() {
-			return UNFILTERED;
-		}
-		/**
-		* Registers an item part with the filter of the menu it belongs to. A plain menu's items are
-		* always visible.
-		*/
-		function useMenuFilterItem(props, forwardedRef, scope = "root") {
-			const impl = useMenuFilterImpl(scope);
-			const item = ((scope === "submenu-trigger" ? impl?.useSubmenuTrigger : impl?.useItem) ?? useUnfilteredItem)({
-				label: props.label,
-				children: props.children,
-				render: props.render
-			});
-			const ref = useMergedRefs(forwardedRef, item.ref);
-			return {
-				visible: item.visible,
-				ref,
-				props: item.props
-			};
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/composite/root/CompositeRootContext.mjs
-		const CompositeRootContext = /*#__PURE__*/ react.createContext(void 0);
-		function useCompositeRootContext(optional = false) {
-			const context = react.useContext(CompositeRootContext);
-			if (context === void 0 && !optional) throw new Error(formatErrorMessage(16));
-			return context;
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/useFocusableWhenDisabled.mjs
-		function useFocusableWhenDisabled(parameters) {
-			const { focusableWhenDisabled, disabled, composite = false, tabIndex: tabIndexProp = 0, isNativeButton } = parameters;
-			const isFocusableComposite = composite && focusableWhenDisabled !== false;
-			const isNonFocusableComposite = composite && focusableWhenDisabled === false;
-			return { props: react.useMemo(() => {
-				const additionalProps = { onKeyDown(event) {
-					if (disabled && focusableWhenDisabled && event.key !== "Tab") event.preventDefault();
-				} };
-				if (!composite) {
-					additionalProps.tabIndex = tabIndexProp;
-					if (!isNativeButton && disabled) additionalProps.tabIndex = focusableWhenDisabled ? tabIndexProp : -1;
-				}
-				if (isNativeButton && (focusableWhenDisabled || isFocusableComposite) || !isNativeButton && disabled) additionalProps["aria-disabled"] = disabled;
-				if (isNativeButton && (!focusableWhenDisabled || isNonFocusableComposite)) additionalProps.disabled = disabled;
-				return additionalProps;
-			}, [
-				composite,
-				disabled,
-				focusableWhenDisabled,
-				isFocusableComposite,
-				isNonFocusableComposite,
-				isNativeButton,
-				tabIndexProp
-			]) };
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/dispatchClickWithModifiers.mjs
-		/**
-		* Dispatches a constructed click on the target so it carries the source event's
-		* modifier state, which `click()` always reports as unpressed. Like `click()`,
-		* the untrusted click still runs native activation behavior (form submission,
-		* link navigation).
-		* `detail` defaults to 0 and `pointerType` to `''` (the native convention for
-		* keyboard-generated clicks). When the click represents a mouse gesture, pass
-		* `detail: 1` and `pointerType: 'mouse'` so consumers don't classify it as a
-		* keyboard activation.
-		*/
-		function dispatchClickWithModifiers(target, sourceEvent, { detail = 0, pointerType = "" } = {}) {
-			target.dispatchEvent(new (getWindow(target)).PointerEvent("click", {
-				bubbles: true,
-				cancelable: true,
-				composed: true,
-				detail,
-				pointerType,
-				shiftKey: sourceEvent.shiftKey,
-				ctrlKey: sourceEvent.ctrlKey,
-				altKey: sourceEvent.altKey,
-				metaKey: sourceEvent.metaKey
-			}));
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/use-button/useButton.mjs
-		function useButton(parameters = {}) {
-			const { disabled = false, focusableWhenDisabled, tabIndex = 0, native: isNativeButton = true, composite: compositeProp } = parameters;
-			const elementRef = react.useRef(null);
-			const compositeRootContext = useCompositeRootContext(true);
-			const isCompositeItem = compositeProp ?? compositeRootContext !== void 0;
-			const { props: focusableWhenDisabledProps } = useFocusableWhenDisabled({
-				focusableWhenDisabled,
-				disabled,
-				composite: isCompositeItem,
-				tabIndex,
-				isNativeButton
-			});
-			const updateDisabled = react.useCallback(() => {
-				const element = elementRef.current;
-				if (!isButtonElement(element)) return;
-				if (isCompositeItem && disabled && focusableWhenDisabledProps.disabled === void 0 && element.disabled) element.disabled = false;
-			}, [
-				disabled,
-				focusableWhenDisabledProps.disabled,
-				isCompositeItem
-			]);
-			useIsoLayoutEffect(updateDisabled, [updateDisabled]);
-			return {
-				getButtonProps: react.useCallback((externalProps = {}) => {
-					const { onClick: externalOnClick, onMouseDown: externalOnMouseDown, onKeyUp: externalOnKeyUp, onKeyDown: externalOnKeyDown, onPointerDown: externalOnPointerDown, ...otherExternalProps } = externalProps;
-					return mergeProps({
-						onClick(event) {
-							if (disabled) {
-								event.preventDefault();
-								return;
-							}
-							externalOnClick?.(event);
-						},
-						onMouseDown(event) {
-							if (!disabled) externalOnMouseDown?.(event);
-						},
-						onKeyDown(event) {
-							if (disabled) return;
-							makeEventPreventable(event);
-							externalOnKeyDown?.(event);
-							if (event.baseUIHandlerPrevented) return;
-							const isCurrentTarget = event.target === event.currentTarget;
-							const currentTarget = event.currentTarget;
-							const isButton = isButtonElement(currentTarget);
-							const isLink = !isNativeButton && isValidLinkElement(currentTarget);
-							const shouldClick = isCurrentTarget && (isNativeButton ? isButton : !isLink);
-							const isEnterKey = event.key === "Enter";
-							const isSpaceKey = event.key === " ";
-							const role = currentTarget.getAttribute("role");
-							const isTextNavigationRole = role?.startsWith("menuitem") || role === "option" || role === "gridcell";
-							if (isCurrentTarget && isCompositeItem && isSpaceKey) {
-								if (event.defaultPrevented && isTextNavigationRole) return;
-								event.preventDefault();
-								if (!isNativeButton || isButton) {
-									event.preventBaseUIHandler();
-									dispatchClickWithModifiers(currentTarget, event);
-								}
-								return;
-							}
-							if (!shouldClick || isNativeButton || !isSpaceKey && !isEnterKey) {
-								if (isCurrentTarget && isLink && isSpaceKey) event.preventDefault();
-								return;
-							}
-							if (event.defaultPrevented) return;
-							event.preventDefault();
-							if (isEnterKey) {
-								event.preventBaseUIHandler();
-								dispatchClickWithModifiers(currentTarget, event);
-							}
-						},
-						onKeyUp(event) {
-							if (disabled) return;
-							makeEventPreventable(event);
-							externalOnKeyUp?.(event);
-							if (event.target === event.currentTarget && isNativeButton && isCompositeItem && isButtonElement(event.currentTarget) && event.key === " ") {
-								event.preventDefault();
-								return;
-							}
-							if (event.baseUIHandlerPrevented) return;
-							if (event.target === event.currentTarget && !isNativeButton && !isCompositeItem && !event.defaultPrevented && event.key === " ") {
-								event.preventBaseUIHandler();
-								dispatchClickWithModifiers(event.currentTarget, event);
-							}
-						},
-						onPointerDown(event) {
-							if (disabled) {
-								event.preventDefault();
-								return;
-							}
-							externalOnPointerDown?.(event);
-						}
-					}, isNativeButton ? { type: "button" } : { role: "button" }, focusableWhenDisabledProps, otherExternalProps);
-				}, [
-					disabled,
-					focusableWhenDisabledProps,
-					isCompositeItem,
-					isNativeButton
-				]),
-				buttonRef: useStableCallback((element) => {
-					elementRef.current = element;
-					updateDisabled();
-				})
-			};
-		}
-		function isButtonElement(elem) {
-			return isHTMLElement(elem) && elem.tagName === "BUTTON";
-		}
-		function isValidLinkElement(elem) {
-			return isHTMLElement(elem) && elem.tagName === "A" && Boolean(elem.href);
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/item/useMenuItemCommonProps.mjs
-		function preventMouseDownDefault(event) {
-			event.preventDefault();
-		}
-		/**
-		* Returns common props shared by all menu item types.
-		* This hook extracts the shared logic for id, role, tabIndex, and interaction handlers.
-		*/
-		function useMenuItemCommonProps(params) {
-			const { closeOnClick, highlighted, id, nodeId, store, typingRef, itemRef, itemMetadata } = params;
-			const rootContext = useMenuRootContext();
-			const contextMenuContext = useContextMenuRootContext(true);
-			const isSubmenuTrigger = itemMetadata.type === "submenu-trigger";
-			const virtualFocus = isSubmenuTrigger ? rootContext.parentVirtualFocus : rootContext.virtualFocus;
-			const ariaSelected = (isSubmenuTrigger && rootContext.parent.type === "menu" ? rootContext.parent.store : rootContext.store).useState("webkitAriaSelected", highlighted);
-			const { events: menuEvents } = store.useState("floatingTreeRoot");
-			const open = store.useState("open");
-			const isContextMenu = contextMenuContext !== void 0;
-			const tabIndex = !virtualFocus && open && highlighted ? 0 : -1;
-			return react.useMemo(() => ({
-				id,
-				role: "menuitem",
-				tabIndex,
-				"aria-selected": ariaSelected,
-				onMouseDown: virtualFocus ? preventMouseDownDefault : void 0,
-				onKeyDown(event) {
-					if (event.key === " " && typingRef?.current) event.preventDefault();
-				},
-				onMouseMove(event) {
-					if (!nodeId) return;
-					menuEvents.emit("itemhover", {
-						nodeId,
-						target: event.currentTarget
-					});
-				},
-				onClick(event) {
-					if (closeOnClick) menuEvents.emit("close", {
-						domEvent: event.nativeEvent,
-						reason: itemPress
-					});
-				},
-				onMouseUp(event) {
-					if (contextMenuContext) {
-						const initialCursorPoint = contextMenuContext.initialCursorPointRef.current;
-						contextMenuContext.initialCursorPointRef.current = null;
-						if (isContextMenu && initialCursorPoint && Math.abs(event.clientX - initialCursorPoint.x) <= 1 && Math.abs(event.clientY - initialCursorPoint.y) <= 1) return;
-						if (isContextMenu && !mac && event.button === 2) return;
-					}
-					if (itemRef.current && store.context.allowMouseUpTriggerRef.current && (!isContextMenu || event.button === 2)) {
-						if (itemMetadata.type === "regular-item") dispatchClickWithModifiers(itemRef.current, event, {
-							detail: 1,
-							pointerType: "mouse"
-						});
-					}
-				}
-			}), [
-				closeOnClick,
-				tabIndex,
-				id,
-				menuEvents,
-				nodeId,
-				store.context.allowMouseUpTriggerRef,
-				typingRef,
-				itemRef,
-				contextMenuContext,
-				isContextMenu,
-				itemMetadata.type,
-				ariaSelected,
-				virtualFocus
-			]);
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/item/useMenuItem.mjs
-		const REGULAR_ITEM = { type: "regular-item" };
-		function useMenuItem(params) {
-			const { closeOnClick, disabled, highlighted, id, store, typingRef = store.context.typingRef, nativeButton, itemMetadata, nodeId } = params;
-			const itemRef = react.useRef(null);
-			const { getButtonProps, buttonRef } = useButton({
-				disabled,
-				focusableWhenDisabled: true,
-				native: nativeButton,
-				composite: true
-			});
-			const commonProps = useMenuItemCommonProps({
-				closeOnClick,
-				highlighted,
-				id,
-				nodeId,
-				store,
-				typingRef,
-				itemRef,
-				itemMetadata
-			});
-			const getItemProps = react.useCallback((externalProps) => {
-				return mergeProps(commonProps, { onMouseEnter(event) {
-					if (itemMetadata.type !== "submenu-trigger") return;
-					itemMetadata.setActive(event.nativeEvent);
-				} }, externalProps, getButtonProps);
-			}, [
-				commonProps,
-				getButtonProps,
-				itemMetadata
-			]);
-			const mergedRef = useMergedRefs(itemRef, buttonRef);
-			return react.useMemo(() => ({
-				getItemProps,
-				itemRef: mergedRef
-			}), [getItemProps, mergedRef]);
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/composite/list/CompositeListContext.mjs
-		const CompositeListContext = /*#__PURE__*/ react.createContext({
-			register: () => {},
-			unregister: () => {},
-			subscribeMapChange: () => () => {},
-			nextIndexRef: { current: 0 }
-		});
-		function useCompositeListContext() {
-			return react.useContext(CompositeListContext);
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/composite/list/useCompositeListItem.mjs
-		/**
-		* Used to register a list item and its index (DOM position) in the `CompositeList`.
-		*/
-		function useCompositeListItem(params = {}) {
-			const { guess, label, metadata, textRef, index: externalIndex } = params;
-			const { register, unregister, subscribeMapChange, nextIndexRef } = useCompositeListContext();
-			const indexRef = react.useRef(-1);
-			const [internalIndex, setInternalIndex] = react.useState(externalIndex == null && guess ? () => {
-				if (indexRef.current === -1) {
-					const newIndex = nextIndexRef.current;
-					nextIndexRef.current += 1;
-					indexRef.current = newIndex;
-				}
-				return indexRef.current;
-			} : -1);
-			const index = externalIndex ?? internalIndex;
-			const componentRef = react.useRef(null);
-			const ref = react.useCallback((node) => {
-				const previousNode = componentRef.current;
-				if (previousNode) unregister(previousNode);
-				componentRef.current = node;
-				if (node) register(node, {
-					metadata: metadata ?? null,
-					index: externalIndex ?? null,
-					label,
-					textRef
-				});
-			}, [
-				externalIndex,
-				register,
-				unregister,
-				metadata,
-				label,
-				textRef
-			]);
-			useIsoLayoutEffect(() => {
-				if (externalIndex != null) return;
-				return subscribeMapChange((map) => {
-					const i = componentRef.current ? map.get(componentRef.current)?.index : null;
-					if (i != null) setInternalIndex(i);
-				});
-			}, [externalIndex, subscribeMapChange]);
-			return {
-				ref,
-				index
-			};
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/item/MenuItem.mjs
-		const MenuItemPlain = /*#__PURE__*/ react.forwardRef(function MenuItemPlain(componentProps, forwardedRef) {
-			const { render, className, id: idProp, label, nativeButton = false, disabled: disabledProp = false, closeOnClick = true, style, ...elementProps } = componentProps;
-			const { store } = useMenuRootContext();
-			const listItem = useCompositeListItem({
-				guess: true,
-				label
-			});
-			const id = useBaseUiId(idProp);
-			const rootDisabled = store.useState("disabled");
-			const highlighted = store.useState("isActive", listItem.index);
-			const nodeId = store.useState("floatingNodeId");
-			const itemProps = store.useState("itemProps");
-			const disabled = disabledProp || rootDisabled;
-			const { getItemProps, itemRef } = useMenuItem({
-				closeOnClick,
-				disabled,
-				highlighted,
-				id,
-				store,
-				nativeButton,
-				nodeId,
-				itemMetadata: REGULAR_ITEM
-			});
-			return useRenderElement("div", componentProps, {
-				state: {
-					disabled,
-					highlighted
-				},
-				props: [
-					itemProps,
-					elementProps,
-					getItemProps
-				],
-				ref: [
-					itemRef,
-					forwardedRef,
-					listItem.ref
-				]
-			});
-		});
-		const MenuItem = /*#__PURE__*/ react.forwardRef(function MenuItem(props, forwardedRef) {
-			const filterItem = useMenuFilterItem(props, forwardedRef);
-			if (!filterItem.visible) return null;
-			return /*#__PURE__*/ (0, react_jsx_runtime.jsx)(MenuItemPlain, {
-				...props,
-				ref: filterItem.ref
-			});
-		});
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/toolbar/root/ToolbarRootContext.mjs
-		const ToolbarRootContext = /*#__PURE__*/ react.createContext(void 0);
-		function useToolbarRootContext(optional) {
-			const context = react.useContext(ToolbarRootContext);
-			if (context === void 0 && !optional) throw new Error(formatErrorMessage(69));
-			return context;
-		}
-		const COMPOSITE_KEYS = /* @__PURE__ */ new Set([
-			"ArrowUp",
-			"ArrowDown",
-			"ArrowLeft",
-			"ArrowRight",
-			"Home",
-			"End"
-		]);
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/submenu-root/MenuSubmenuRootContext.mjs
-		const MenuSubmenuRootContext = /*#__PURE__*/ react.createContext(void 0);
-		function useMenuSubmenuRootContext() {
-			return react.useContext(MenuSubmenuRootContext);
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/resolveRenderedId.mjs
-		/**
-		* Resolves an element's id using the same precedence as `useRenderElement`.
-		* Returns `''` when the element renders with an explicitly empty id, which consumers must treat
-		* as "no id" rather than falling back to the generated one, so ARIA relationships never reference
-		* an id no element carries. Render callbacks are opaque and are expected to use the id passed to
-		* them.
-		*
-		* @internal
-		*/
-		function resolveRenderedId(props, fallbackId) {
-			const render = unwrapLazyRenderProp(props.render);
-			if (/*#__PURE__*/ react.isValidElement(render)) {
-				const renderProps = render.props;
-				if (Object.hasOwn(renderProps, "id")) return renderProps.id ?? "";
-			}
-			return props.id ?? fallbackId;
-		}
-		/**
-		* Resolves the element's id and returns a ref that publishes it to the owner while mounted.
-		* A generated fallback is never published as an override, so removing an explicit id lets the
-		* element return to the generated one.
-		*
-		* @internal
-		*/
-		function useRenderedId(props, defaultId, setId) {
-			const id = resolveRenderedId(props, defaultId);
-			const registeredId = id === defaultId ? void 0 : id;
-			return [id, react.useCallback((element) => setId?.(element ? registeredId : void 0), [registeredId, setId])];
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/resolvePopupLabel.mjs
-		function resolvePopupLabel(props, activeTriggerElement, activeTriggerId) {
-			const render = unwrapLazyRenderProp(props.render);
-			const renderedElementProps = /*#__PURE__*/ react.isValidElement(render) ? render.props : void 0;
-			const ariaLabel = props["aria-label"] ?? renderedElementProps?.["aria-label"];
-			let ariaLabelledBy = props["aria-labelledby"] ?? renderedElementProps?.["aria-labelledby"];
-			if (ariaLabelledBy == null && !ariaLabel) ariaLabelledBy = activeTriggerElement ? activeTriggerElement.id || void 0 : activeTriggerId || void 0;
-			return ariaLabelledBy;
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/popup/MenuPopup.mjs
-		/**
-		* @internal
-		*/
-		const MenuPopupPlain = /*#__PURE__*/ react.forwardRef(function MenuPopupPlain(componentProps, forwardedRef) {
-			const { render, className, style, finalFocus, id: idProp, initialFocus: initialFocusProp, ...elementProps } = componentProps;
-			const { store, defaultFloatingId, setRenderedFloatingId, virtualFocus, orientation } = useMenuRootContext();
-			const inheritedSubmenuRootContext = useMenuSubmenuRootContext();
-			const { side, align } = useMenuPositionerContext();
-			const insideToolbar = useToolbarRootContext(true) != null;
-			const open = store.useState("open");
-			const transitionStatus = store.useState("transitionStatus");
-			const popupProps = store.useState("popupProps");
-			const mounted = store.useState("mounted");
-			const instantType = store.useState("instantType");
-			const activeTriggerElement = store.useState("activeTriggerElement");
-			const parent = store.useState("parent");
-			const lastOpenChangeReason = store.useState("lastOpenChangeReason");
-			const rootId = store.useState("rootId");
-			const floatingContext = store.useState("floatingRootContext");
-			const floatingTreeRoot = store.useState("floatingTreeRoot");
-			const closeDelay = store.useState("closeDelay");
-			const hoverEnabled = store.useState("hoverEnabled");
-			const disabled = store.useState("disabled");
-			const openMethod = store.useState("openMethod");
-			const activeTriggerId = store.useState("activeTriggerId");
-			const listElement = store.useState("listElement");
-			const [id, registerIdRef] = useRenderedId(componentProps, defaultFloatingId, setRenderedFloatingId);
-			const ariaLabelledBy = resolvePopupLabel(componentProps, activeTriggerElement, activeTriggerId);
-			const submenuRootContext = parent.type === "menu" ? inheritedSubmenuRootContext : void 0;
-			const isContextMenu = parent.type === "context-menu";
-			let initialFocus = initialFocusProp ?? parent.type !== "menu";
-			if (initialFocusProp === void 0 && listElement && parent.type !== "menu") initialFocus = () => {
-				if (store.state.activeIndex !== null) return false;
-				return listElement;
-			};
-			useOpenChangeComplete({
-				open,
-				ref: store.context.popupRef,
-				onComplete() {
-					if (open) store.context.onOpenChangeComplete?.(true);
-				}
-			});
-			react.useEffect(() => {
-				function handleClose(event) {
-					store.setOpen(false, createChangeEventDetails(event.reason, event.domEvent));
-				}
-				floatingTreeRoot.events.on("close", handleClose);
-				return () => {
-					floatingTreeRoot.events.off("close", handleClose);
-				};
-			}, [floatingTreeRoot.events, store]);
-			useHoverFloatingInteraction(floatingContext, {
-				enabled: hoverEnabled && !disabled && !isContextMenu && parent.type !== "menubar",
-				closeDelay
-			});
-			const setPopupElement = store.useStateSetter("popupElement");
-			const { parentVirtualFocusRef, handleFocus } = (react.useContext(MenuFilterImplContext)?.useParentHandoff ?? useNoParentHandoff)(store, parent, open, virtualFocus);
-			const element = useRenderElement("div", componentProps, {
-				state: {
-					transitionStatus,
-					side,
-					align,
-					open,
-					nested: parent.type === "menu",
-					instant: instantType
-				},
-				ref: [
-					forwardedRef,
-					store.context.popupRef,
-					setPopupElement,
-					registerIdRef
-				],
-				stateAttributesMapping: popupTransitionStateMapping,
-				props: [
-					popupProps,
-					{
-						id,
-						...listElement ? { role: "presentation" } : {
-							role: "menu",
-							"aria-orientation": orientation === "horizontal" ? "horizontal" : void 0,
-							"aria-labelledby": ariaLabelledBy
-						},
-						onKeyDown(event) {
-							submenuRootContext?.onPopupKeyDown?.(event);
-							if (insideToolbar && COMPOSITE_KEYS.has(event.key)) event.stopPropagation();
-						},
-						onFocus: handleFocus
-					},
-					getDisabledMountTransitionStyles(transitionStatus),
-					elementProps,
-					{ "data-rootownerid": rootId }
-				]
-			});
-			let returnFocus = parent.type === void 0 || isContextMenu;
-			if (activeTriggerElement || parent.type === "menubar" && lastOpenChangeReason !== "outside-press") returnFocus = true;
-			const dynamicReturnFocus = submenuRootContext?.getReturnElement ?? parentVirtualFocusRef;
-			return /*#__PURE__*/ (0, react_jsx_runtime.jsx)(FloatingFocusManager, {
-				context: floatingContext,
-				openInteractionType: openMethod,
-				modal: isContextMenu,
-				disabled: !mounted,
-				returnFocus: finalFocus ?? dynamicReturnFocus ?? returnFocus,
-				explicitReturnFocus: finalFocus === void 0 && dynamicReturnFocus ? false : void 0,
-				initialFocus,
-				restoreFocus: true,
-				getInsideElements: parent.type === void 0 ? () => [store.context.beforeTriggerFocusGuardRef.current] : void 0,
-				externalTree: parent.type !== "menubar" ? floatingTreeRoot : void 0,
-				previousFocusableElement: activeTriggerElement,
-				nextFocusableElement: parent.type === void 0 ? store.context.triggerFocusTargetRef : void 0,
-				beforeContentFocusGuardRef: store.context.beforeContentFocusGuardRef,
-				children: element
-			});
-		});
-		const NO_PARENT_HANDOFF = {
-			parentVirtualFocusRef: void 0,
-			handleFocus: void 0
-		};
-		function useNoParentHandoff() {
-			return NO_PARENT_HANDOFF;
-		}
-		/**
-		* A container for the menu items.
-		* Renders a `<div>` element.
-		*
-		* Documentation: [Base UI Menu](https://base-ui.com/react/components/menu)
-		*/
-		const MenuPopup = /*#__PURE__*/ react.forwardRef(function MenuPopup(props, forwardedRef) {
-			const Popup = useMenuFilterImpl()?.Popup ?? MenuPopupPlain;
-			return /*#__PURE__*/ (0, react_jsx_runtime.jsx)(Popup, {
-				...props,
-				ref: forwardedRef
-			});
-		});
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/portal/MenuPortalContext.mjs
-		const MenuPortalContext = /*#__PURE__*/ react.createContext(void 0);
-		function useMenuPortalContext() {
-			const value = react.useContext(MenuPortalContext);
-			if (value === void 0) throw new Error(formatErrorMessage(32));
-			return value;
-		}
-		//#endregion
-		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/portal/MenuPortal.mjs
-		/**
-		* A portal element that moves the popup to a different part of the DOM.
-		* By default, the portal element is appended to `<body>`.
-		* Renders a `<div>` element.
-		*
-		* Documentation: [Base UI Menu](https://base-ui.com/react/components/menu)
-		*/
-		const MenuPortal = /*#__PURE__*/ react.forwardRef(function MenuPortal(props, forwardedRef) {
-			const { keepMounted = false, ...portalProps } = props;
-			const { store, parent } = useMenuRootContext();
-			if (!(store.useState("mounted") || keepMounted)) return null;
-			const portalOwnerRole = parent.type === "menu" || parent.type === "menubar" ? "group" : void 0;
-			return /*#__PURE__*/ (0, react_jsx_runtime.jsx)(MenuPortalContext.Provider, {
-				value: keepMounted,
-				children: /*#__PURE__*/ (0, react_jsx_runtime.jsx)(FloatingPortal, {
-					ref: forwardedRef,
-					...portalProps,
-					portalOwnerRole
-				})
-			});
-		});
-		//#endregion
 		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/internals/composite/list/CompositeList.mjs
 		/**
 		* Provides context for a list of items in a composite component.
@@ -12494,6 +11670,30 @@ window.__ModuleLoader__.load({
 				runOnceAnimationsFinish,
 				store
 			]);
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/usePositioner.mjs
+		/**
+		* Renders the shared outer Positioner element used by popup components.
+		* Applies the common role, hidden state, transition styles, state attributes, and optional inert styling.
+		*/
+		function usePositioner(componentProps, state, { styles, transitionStatus, props, refs, hidden, inert = false }) {
+			const style = { ...styles };
+			if (inert) style.pointerEvents = "none";
+			return useRenderElement("div", componentProps, {
+				state,
+				ref: refs,
+				props: [
+					{
+						role: "presentation",
+						hidden,
+						style
+					},
+					getDisabledMountTransitionStyles(transitionStatus),
+					props
+				],
+				stateAttributesMapping: popupStateMapping
+			});
 		}
 		//#endregion
 		//#region node_modules/.pnpm/@base-ui+utils@0.5.0_@types+react@18.3.31_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/utils/useScrollLock.mjs
@@ -12997,7 +12197,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/menu/store/MenuStore.mjs
-		const selectors$1 = {
+		const selectors$2 = {
 			...popupStoreSelectors,
 			disabled: (state) => state.parent.type === "menubar" ? state.parent.context.disabled || state.disabled : state.disabled,
 			modal: (state) => (state.parent.type === void 0 || state.parent.type === "context-menu") && (state.modal ?? true),
@@ -13049,8 +12249,8 @@ window.__ModuleLoader__.load({
 		var MenuStore = class extends ReactStore {
 			constructor(initialState, floatingId, nested = false) {
 				const triggerElements = new PopupTriggerMap();
-				const state = createInitialState$1(triggerElements, floatingId, nested, initialState);
-				super(state, createInitialContext$1(triggerElements), selectors$1);
+				const state = createInitialState$2(triggerElements, floatingId, nested, initialState);
+				super(state, createInitialContext$2(triggerElements), selectors$2);
 				this.observe("parent", (parent) => {
 					if (parent.type === "menu") this.context.allowMouseUpTriggerRef = parent.store.context.allowMouseUpTriggerRef;
 					else if (parent.type !== void 0) this.context.allowMouseUpTriggerRef = parent.context.allowMouseUpTriggerRef;
@@ -13098,7 +12298,7 @@ window.__ModuleLoader__.load({
 				if (index > -1) this.setActiveIndex(index, reason, event);
 			}
 		};
-		function createInitialContext$1(triggerElements) {
+		function createInitialContext$2(triggerElements) {
 			return {
 				positionerRef: /*#__PURE__*/ react.createRef(),
 				popupRef: /*#__PURE__*/ react.createRef(),
@@ -13117,7 +12317,7 @@ window.__ModuleLoader__.load({
 				triggerElements
 			};
 		}
-		function createInitialState$1(triggerElements, floatingId, nested = false, initialState) {
+		function createInitialState$2(triggerElements, floatingId, nested = false, initialState) {
 			return {
 				...createInitialPopupStoreState(triggerElements, floatingId, nested),
 				disabled: false,
@@ -13766,6 +12966,270 @@ window.__ModuleLoader__.load({
 			});
 		});
 		//#endregion
+		//#region packages/client/src/client/ds/tobs-tokens.generated.ts
+		const TOBS_STYLES = {
+			a: {
+				"--tobs-style-text-ui-size": "13px",
+				"--tobs-style-text-ui-line": "20px",
+				"--tobs-style-text-message-size": "13px",
+				"--tobs-style-text-message-line": "20px",
+				"--tobs-style-text-section-title": "var(--tobs-ink-tertiary)",
+				"--tobs-style-control-height": "28px",
+				"--tobs-style-control-height-small": "24px",
+				"--tobs-style-control-height-large": "32px",
+				"--tobs-style-row-nav": "28px",
+				"--tobs-style-row-list": "40px",
+				"--tobs-style-icon-size": "16px",
+				"--tobs-style-icon-slot": "20px",
+				"--tobs-style-list-gap": "0px",
+				"--tobs-style-list-group-radius": "10px",
+				"--tobs-style-list-group-fill": "var(--tobs-layer-raised)",
+				"--tobs-style-list-item-radius": "0px",
+				"--tobs-style-list-item-fill": "var(--tobs-layer-clear)",
+				"--tobs-style-list-item-padding": "0px",
+				"--tobs-style-list-separator": "var(--tobs-line-divider)",
+				"--tobs-style-list-item-padding-block": "6px",
+				"--tobs-style-list-group-padding-inline": "12px",
+				"--tobs-style-list-group-padding-block": "4px",
+				"--tobs-style-list-group-edge": "var(--tobs-layer-clear)",
+				"--tobs-style-radius-control": "6px",
+				"--tobs-style-radius-field": "6px",
+				"--tobs-style-radius-container": "10px",
+				"--tobs-style-radius-menu": "10px",
+				"--tobs-style-radius-dialog": "14px",
+				"--tobs-style-radius-nav-selected": "6px",
+				"--tobs-style-radius-chip": "6px",
+				"--tobs-style-radius-segmented": "6px",
+				"--tobs-style-radius-composer": "14px",
+				"--tobs-style-radius-bubble": "14px",
+				"--tobs-style-radius-card": "10px",
+				"--tobs-style-radius-sheet": "14px",
+				"--tobs-style-radius-small": "6px",
+				"--tobs-style-chip-height": "24px",
+				"--tobs-style-nav-selected-fill": "var(--tobs-state-selected)",
+				"--tobs-style-nav-selected-ink": "var(--tobs-state-selected-ink)",
+				"--tobs-style-nav-selected-icon": "var(--tobs-state-selected-ink)",
+				"--tobs-style-surface-list-backdrop": "var(--tobs-layer-sheet)",
+				"--tobs-style-surface-nav": "var(--tobs-layer-nav)",
+				"--tobs-style-surface-nav-edge": "var(--tobs-line-divider)",
+				"--tobs-style-on-page-field": "var(--tobs-layer-well)",
+				"--tobs-style-on-page-field-edge": "var(--tobs-layer-clear)",
+				"--tobs-style-on-page-track": "var(--tobs-layer-well)",
+				"--tobs-style-on-page-secondary": "var(--tobs-layer-well)",
+				"--tobs-style-on-page-secondary-edge": "var(--tobs-layer-clear)",
+				"--tobs-style-on-card-field": "var(--tobs-layer-field)",
+				"--tobs-style-on-card-field-edge": "var(--tobs-line-edge)",
+				"--tobs-style-on-card-track": "var(--tobs-layer-well)",
+				"--tobs-style-on-card-secondary": "var(--tobs-layer-well)",
+				"--tobs-style-on-card-secondary-edge": "var(--tobs-layer-clear)",
+				"--tobs-style-switch-width": "30px",
+				"--tobs-style-switch-height": "18px",
+				"--tobs-style-switch-thumb-on": "14px",
+				"--tobs-style-switch-thumb-off": "14px",
+				"--tobs-style-switch-thumb-off-fill": "var(--tobs-accent-on-selection)",
+				"--tobs-style-switch-thumb-off-shadow": "var(--tobs-line-strong)",
+				"--tobs-style-segmented-selected-fill": "var(--tobs-layer-field)",
+				"--tobs-style-segmented-selected-ink": "var(--tobs-ink-primary)",
+				"--tobs-style-segmented-edge": "var(--tobs-layer-clear)",
+				"--tobs-style-button-secondary-ink": "var(--tobs-ink-primary)",
+				"--tobs-style-choice-fill": "var(--tobs-layer-raised)",
+				"--tobs-style-choice-selected-fill": "var(--tobs-accent-tint)",
+				"--tobs-style-choice-selected-ring": "var(--tobs-layer-clear)",
+				"--tobs-style-choice-selected-ink": "var(--tobs-ink-primary)",
+				"--tobs-style-choice-padding": "4px"
+			},
+			b: {
+				"--tobs-style-text-ui-size": "13px",
+				"--tobs-style-text-ui-line": "18px",
+				"--tobs-style-text-message-size": "13px",
+				"--tobs-style-text-message-line": "20px",
+				"--tobs-style-text-section-title": "var(--tobs-ink-tertiary)",
+				"--tobs-style-control-height": "24px",
+				"--tobs-style-control-height-small": "24px",
+				"--tobs-style-control-height-large": "32px",
+				"--tobs-style-row-nav": "28px",
+				"--tobs-style-row-list": "44px",
+				"--tobs-style-icon-size": "16px",
+				"--tobs-style-icon-slot": "20px",
+				"--tobs-style-list-gap": "0px",
+				"--tobs-style-list-group-radius": "10px",
+				"--tobs-style-list-group-fill": "var(--tobs-layer-elevated)",
+				"--tobs-style-list-item-radius": "0px",
+				"--tobs-style-list-item-fill": "var(--tobs-layer-clear)",
+				"--tobs-style-list-item-padding": "0px",
+				"--tobs-style-list-separator": "var(--tobs-line-divider)",
+				"--tobs-style-list-item-padding-block": "8px",
+				"--tobs-style-list-group-padding-inline": "16px",
+				"--tobs-style-list-group-padding-block": "0px",
+				"--tobs-style-list-group-edge": "var(--tobs-line-edge)",
+				"--tobs-style-radius-control": "6px",
+				"--tobs-style-radius-field": "6px",
+				"--tobs-style-radius-container": "10px",
+				"--tobs-style-radius-menu": "10px",
+				"--tobs-style-radius-dialog": "12px",
+				"--tobs-style-radius-nav-selected": "6px",
+				"--tobs-style-radius-chip": "6px",
+				"--tobs-style-radius-segmented": "6px",
+				"--tobs-style-radius-composer": "14px",
+				"--tobs-style-radius-bubble": "14px",
+				"--tobs-style-radius-card": "10px",
+				"--tobs-style-radius-sheet": "12px",
+				"--tobs-style-radius-small": "6px",
+				"--tobs-style-chip-height": "24px",
+				"--tobs-style-nav-selected-fill": "var(--tobs-accent-selection)",
+				"--tobs-style-nav-selected-ink": "var(--tobs-accent-on-selection)",
+				"--tobs-style-nav-selected-icon": "var(--tobs-accent-on-selection)",
+				"--tobs-style-surface-list-backdrop": "var(--tobs-layer-raised)",
+				"--tobs-style-surface-nav": "var(--tobs-layer-well)",
+				"--tobs-style-surface-nav-edge": "var(--tobs-line-divider)",
+				"--tobs-style-on-page-field": "var(--tobs-layer-well)",
+				"--tobs-style-on-page-field-edge": "var(--tobs-layer-clear)",
+				"--tobs-style-on-page-track": "var(--tobs-layer-well)",
+				"--tobs-style-on-page-secondary": "var(--tobs-layer-well)",
+				"--tobs-style-on-page-secondary-edge": "var(--tobs-layer-clear)",
+				"--tobs-style-on-card-field": "var(--tobs-layer-field)",
+				"--tobs-style-on-card-field-edge": "var(--tobs-line-edge)",
+				"--tobs-style-on-card-track": "var(--tobs-layer-well)",
+				"--tobs-style-on-card-secondary": "var(--tobs-layer-well)",
+				"--tobs-style-on-card-secondary-edge": "var(--tobs-layer-clear)",
+				"--tobs-style-switch-width": "30px",
+				"--tobs-style-switch-height": "18px",
+				"--tobs-style-switch-thumb-on": "14px",
+				"--tobs-style-switch-thumb-off": "14px",
+				"--tobs-style-switch-thumb-off-fill": "var(--tobs-accent-on-selection)",
+				"--tobs-style-switch-thumb-off-shadow": "var(--tobs-line-strong)",
+				"--tobs-style-segmented-selected-fill": "var(--tobs-layer-field)",
+				"--tobs-style-segmented-selected-ink": "var(--tobs-ink-primary)",
+				"--tobs-style-segmented-edge": "var(--tobs-layer-clear)",
+				"--tobs-style-button-secondary-ink": "var(--tobs-ink-primary)",
+				"--tobs-style-choice-fill": "var(--tobs-layer-clear)",
+				"--tobs-style-choice-selected-fill": "var(--tobs-layer-clear)",
+				"--tobs-style-choice-selected-ring": "var(--tobs-accent-solid)",
+				"--tobs-style-choice-selected-ink": "var(--tobs-ink-primary)",
+				"--tobs-style-choice-padding": "2px"
+			},
+			c: {
+				"--tobs-style-text-ui-size": "14px",
+				"--tobs-style-text-ui-line": "20px",
+				"--tobs-style-text-message-size": "14px",
+				"--tobs-style-text-message-line": "20px",
+				"--tobs-style-text-section-title": "var(--tobs-accent-ink)",
+				"--tobs-style-control-height": "32px",
+				"--tobs-style-control-height-small": "28px",
+				"--tobs-style-control-height-large": "40px",
+				"--tobs-style-row-nav": "36px",
+				"--tobs-style-row-list": "52px",
+				"--tobs-style-icon-size": "16px",
+				"--tobs-style-icon-slot": "20px",
+				"--tobs-style-list-gap": "2px",
+				"--tobs-style-list-group-radius": "20px",
+				"--tobs-style-list-group-fill": "var(--tobs-layer-clear)",
+				"--tobs-style-list-item-radius": "4px",
+				"--tobs-style-list-item-fill": "var(--tobs-layer-raised)",
+				"--tobs-style-list-item-padding": "16px",
+				"--tobs-style-list-separator": "var(--tobs-layer-clear)",
+				"--tobs-style-list-item-padding-block": "8px",
+				"--tobs-style-list-group-padding-inline": "0px",
+				"--tobs-style-list-group-padding-block": "0px",
+				"--tobs-style-list-group-edge": "var(--tobs-layer-clear)",
+				"--tobs-style-radius-control": "9999px",
+				"--tobs-style-radius-field": "9999px",
+				"--tobs-style-radius-container": "16px",
+				"--tobs-style-radius-menu": "16px",
+				"--tobs-style-radius-dialog": "28px",
+				"--tobs-style-radius-nav-selected": "9999px",
+				"--tobs-style-radius-chip": "9999px",
+				"--tobs-style-radius-segmented": "9999px",
+				"--tobs-style-radius-composer": "28px",
+				"--tobs-style-radius-bubble": "20px",
+				"--tobs-style-radius-card": "20px",
+				"--tobs-style-radius-sheet": "28px",
+				"--tobs-style-radius-small": "10px",
+				"--tobs-style-chip-height": "32px",
+				"--tobs-style-nav-selected-fill": "var(--tobs-accent-container)",
+				"--tobs-style-nav-selected-ink": "var(--tobs-accent-on-container)",
+				"--tobs-style-nav-selected-icon": "var(--tobs-accent-on-container)",
+				"--tobs-style-surface-list-backdrop": "var(--tobs-layer-canvas)",
+				"--tobs-style-surface-nav": "var(--tobs-layer-canvas)",
+				"--tobs-style-surface-nav-edge": "var(--tobs-layer-clear)",
+				"--tobs-style-on-page-field": "var(--tobs-layer-well)",
+				"--tobs-style-on-page-field-edge": "var(--tobs-layer-clear)",
+				"--tobs-style-on-page-track": "var(--tobs-layer-well)",
+				"--tobs-style-on-page-secondary": "var(--tobs-layer-well)",
+				"--tobs-style-on-page-secondary-edge": "var(--tobs-layer-clear)",
+				"--tobs-style-on-card-field": "var(--tobs-layer-clear)",
+				"--tobs-style-on-card-field-edge": "var(--tobs-line-edge)",
+				"--tobs-style-on-card-track": "var(--tobs-layer-well)",
+				"--tobs-style-on-card-secondary": "var(--tobs-layer-clear)",
+				"--tobs-style-on-card-secondary-edge": "var(--tobs-line-edge)",
+				"--tobs-style-switch-width": "40px",
+				"--tobs-style-switch-height": "24px",
+				"--tobs-style-switch-thumb-on": "16px",
+				"--tobs-style-switch-thumb-off": "12px",
+				"--tobs-style-switch-thumb-off-fill": "var(--tobs-ink-tertiary)",
+				"--tobs-style-switch-thumb-off-shadow": "var(--tobs-layer-clear)",
+				"--tobs-style-segmented-selected-fill": "var(--tobs-accent-container)",
+				"--tobs-style-segmented-selected-ink": "var(--tobs-accent-on-container)",
+				"--tobs-style-segmented-edge": "var(--tobs-line-edge)",
+				"--tobs-style-button-secondary-ink": "var(--tobs-accent-ink)",
+				"--tobs-style-choice-fill": "var(--tobs-layer-raised)",
+				"--tobs-style-choice-selected-fill": "var(--tobs-accent-container)",
+				"--tobs-style-choice-selected-ring": "var(--tobs-layer-clear)",
+				"--tobs-style-choice-selected-ink": "var(--tobs-accent-on-container)",
+				"--tobs-style-choice-padding": "8px"
+			}
+		};
+		const TOBS_BREAKPOINTS = {
+			medium: "600px",
+			expanded: "840px"
+		};
+		Object.keys(TOBS_STYLES);
+		//#endregion
+		//#region packages/client/src/client/appearance-scope.ts
+		const APPEARANCE_CLASS = "bh-appearance-scope";
+		//#endregion
+		//#region packages/client/src/client/ds/kbd.tsx
+		const KEY_NAMES = {
+			Mod: "Ctrl",
+			Shift: "Shift",
+			Enter: "Enter",
+			Alt: "Alt"
+		};
+		function isApplePlatform(source) {
+			const resolved = source ?? (typeof navigator === "undefined" ? void 0 : navigator);
+			const platform = resolved?.userAgentData?.platform ?? resolved?.platform ?? "";
+			return /mac|iphone|ipad|ipod/iu.test(platform);
+		}
+		function shortcutKeyLabel(key, apple) {
+			if (key === "Mod") return apple ? "⌘" : "Ctrl";
+			if (key === "Alt") return apple ? "⌥" : "Alt";
+			if (key === "Shift") return "⇧";
+			if (key === "Enter") return "↵";
+			return key;
+		}
+		function shortcutKeyName(key, apple) {
+			if (key === "Mod" && apple) return "Command";
+			if (key === "Alt" && apple) return "Option";
+			return KEY_NAMES[key] ?? key;
+		}
+		function Kbd({ shortcutKey, apple = isApplePlatform() }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("kbd", {
+				title: shortcutKeyName(shortcutKey, apple),
+				className: "bhx3nfvp2 bhx6s0dn4 bhxl56j7k bhx1oslful bhx17rw0jw bhx1w8vjyx bhx1sfpsak bhx1y0btm7 bhx7vmdhn bhx1cx41gz bhxibs1lc bhx24dycr bhxjb2p0i bhxgowt09 bhxo5v014 bhxuxw1ft",
+				children: shortcutKeyLabel(shortcutKey, apple)
+			});
+		}
+		function KeyCombo({ keys, apple = isApplePlatform() }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+				"data-key-combo": keys.join("+"),
+				className: "bhx3nfvp2 bhx6s0dn4 bhx5v8n67 bhxxymvpz",
+				children: keys.map((key) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Kbd, {
+					shortcutKey: key,
+					apple
+				}, key))
+			});
+		}
+		//#endregion
 		//#region packages/client/src/client/ds/shell-layer.ts
 		function useShellLayer(element, open, onClose) {
 			(0, _deepseek_ai_dsh_client_ui_primitives.useModalLayer)(element, open, onClose);
@@ -14288,7 +13752,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/dialog/store/DialogStore.mjs
-		const selectors = {
+		const selectors$1 = {
 			...popupStoreSelectors,
 			modal: (state) => state.modal,
 			nested: (state) => state.nested,
@@ -14309,8 +13773,8 @@ window.__ModuleLoader__.load({
 		var DialogStore = class extends ReactStore {
 			constructor(initialState, floatingId, nested) {
 				const triggerElements = new PopupTriggerMap();
-				const state = createInitialState(initialState, triggerElements, floatingId, nested);
-				super(state, createInitialContext(triggerElements), selectors);
+				const state = createInitialState$1(initialState, triggerElements, floatingId, nested);
+				super(state, createInitialContext$1(triggerElements), selectors$1);
 			}
 			setOpen = (nextOpen, eventDetails) => {
 				eventDetails.preventUnmountOnClose = () => {
@@ -14323,7 +13787,7 @@ window.__ModuleLoader__.load({
 				this.update(createPopupOpenState(this.state, nextOpen, eventDetails.trigger));
 			};
 		};
-		function createInitialState(initialState, triggerElements, floatingId, nested = false) {
+		function createInitialState$1(initialState, triggerElements, floatingId, nested = false) {
 			return {
 				...createInitialPopupStoreState(triggerElements, floatingId, nested),
 				modal: true,
@@ -14339,7 +13803,7 @@ window.__ModuleLoader__.load({
 				...initialState
 			};
 		}
-		function createInitialContext(triggerElements) {
+		function createInitialContext$1(triggerElements) {
 			return {
 				popupRef: /*#__PURE__*/ react.createRef(),
 				backdropRef: /*#__PURE__*/ react.createRef(),
@@ -14982,6 +14446,10 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region packages/computer/src/client/local-setup-copy.ts
+		function unsupportedHost(probe) {
+			const issue = probe?.issue;
+			if (probe?.available === false && issue?.code === "unsupported-host" && typeof issue.platform === "string" && typeof issue.arch === "string" && /^[a-z0-9-]{1,24}$/u.test(issue.platform) && /^[a-z0-9-]{1,24}$/u.test(issue.arch)) return issue;
+		}
 		function localSetupFailure(code, t) {
 			switch (code) {
 				case "desktop-consent-pending": return t("local.wayland.consentPending");
@@ -15067,12 +14535,13 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region packages/computer/src/client/local-computer.tsx
-		function LocalComputerStatus({ t, observeResource, target = "local", startPending = false }) {
+		function LocalComputerStatus({ t, observeResource, target = "local", startPending = false, renderDiagnostics }) {
 			const current = target === "current-desktop";
 			const [received, setPayload] = (0, react.useState)();
 			const payload = received?.target === void 0 || received.target === target ? received : void 0;
 			const [busy, setBusy] = (0, react.useState)(false);
 			const [error, setError] = (0, react.useState)();
+			const [diagnosticsOpen, setDiagnosticsOpen] = (0, react.useState)(false);
 			const refresh = (0, react.useCallback)(async (signal) => {
 				const response = await fetch("./api/computer/status", {
 					credentials: "same-origin",
@@ -15095,7 +14564,12 @@ window.__ModuleLoader__.load({
 			const installing = payload?.install?.state === "installing";
 			const preparing = startPending || busy || installing || payload?.status?.phase === "starting";
 			const missing = payload?.status?.missing;
-			const failure = (error ?? (payload?.install?.state === "failed" ? payload.install.text : void 0) ?? (missing === void 0 ? payload?.status?.detail : void 0) ?? payload?.probe?.detail) === void 0 ? void 0 : localSetupFailure(error ?? payload?.status?.refusal, t);
+			const unsupported = unsupportedHost(payload?.probe);
+			const failed = (error ?? (payload?.install?.state === "failed" ? payload.install.text : void 0) ?? (missing === void 0 ? payload?.status?.detail : void 0) ?? payload?.probe?.detail) !== void 0 || payload?.probe?.available === false || missing === void 0 && payload?.status?.state === "failed";
+			const failure = unsupported ? t("local.error.unsupported", {
+				platform: unsupported.platform,
+				arch: unsupported.arch
+			}) : failed ? localSetupFailure(error ?? payload?.status?.refusal, t) : void 0;
 			const waitingForGnome = preparing && current && failure !== void 0;
 			const permissions = payload?.status?.refusal === "permissions-required" ? payload.status.permissions : void 0;
 			const post = (path, body) => {
@@ -15211,10 +14685,19 @@ window.__ModuleLoader__.load({
 						meta: t(current ? granted ? "local.desktop.ready" : "local.desktop.description" : granted ? "local.granted" : "local.description"),
 						detail: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 							className: "bhxrvj5dj bhx2zm2ee bhx619ttb",
-							children: [failure === void 0 ? null : waitingForGnome ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Note, { children: failure }) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Note, {
-								tone: "danger",
-								children: failure
-							}), body]
+							children: [
+								failure === void 0 ? null : waitingForGnome ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Note, { children: failure }) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Note, {
+									tone: "danger",
+									children: failure
+								}),
+								body,
+								failure !== void 0 && !waitingForGnome && renderDiagnostics ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									variant: "outline",
+									onClick: () => setDiagnosticsOpen(true),
+									children: t("local.diagnostics")
+								}), diagnosticsOpen ? renderDiagnostics(failure, () => setDiagnosticsOpen(false)) : null] }) : null
+							]
 						})
 					})
 				})
@@ -15355,6 +14838,7 @@ window.__ModuleLoader__.load({
 			const { prefs } = options;
 			return {
 				prefs,
+				renderDiagnostics: options.renderDiagnostics,
 				observeResource: options.observeResource,
 				pickerAvailable: options.pickDirectory !== void 0,
 				pickDirectory: async () => options.pickDirectory === void 0 ? null : options.pickDirectory(),
@@ -15436,7 +14920,7 @@ window.__ModuleLoader__.load({
 				})]
 			});
 		}
-		function ComputerSettingsRows({ t, prefs, observeResource, pickerAvailable, pickDirectory, openDirectory, exportArchive, downloadUrl, importArchive, requestUpload, sendUploadBytes, listArchives, hostExportDir }) {
+		function ComputerSettingsRows({ t, prefs, renderDiagnostics, observeResource, pickerAvailable, pickDirectory, openDirectory, exportArchive, downloadUrl, importArchive, requestUpload, sendUploadBytes, listArchives, hostExportDir }) {
 			const snapshot = (0, react.useSyncExternalStore)(prefs.subscribe, prefs.getSnapshot);
 			const [targetError, setTargetError] = (0, react.useState)();
 			const [targetSaving, setTargetSaving] = (0, react.useState)(false);
@@ -15729,7 +15213,8 @@ window.__ModuleLoader__.load({
 						t,
 						observeResource,
 						target: snapshot.target,
-						startPending: targetSaving && snapshot.target === "current-desktop"
+						startPending: targetSaving && snapshot.target === "current-desktop",
+						renderDiagnostics
 					}, snapshot.target) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
 						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsRow, {
 							title: t("rows.exportDir.title"),
@@ -15902,6 +15387,17 @@ window.__ModuleLoader__.load({
 			} }).catch(() => {});
 		}
 		//#endregion
+		//#region packages/client/src/client/ds/stylex-css.ts
+		const STYLEX_CSS = "\n@property --x-backgroundColor { syntax: \"*\"; inherits: false;}\n.bhx-level-0{}\n@keyframes bhx18re5ia-B{from{opacity:0;}to{opacity:1;}}\n.bhxvn5hdi{--tobs-on-field:var(--tobs-style-on-card-field)}\n.bhxwe5oui{--tobs-on-field-edge:var(--tobs-style-on-card-field-edge)}\n.bhxweo6jt{--tobs-on-secondary:var(--tobs-style-on-card-secondary)}\n.bhx1f506l2{--tobs-on-secondary-edge:var(--tobs-style-on-card-secondary-edge)}\n.bhxgbxpun{--tobs-on-track:var(--tobs-style-on-card-track)}\n.bhx-level-1:not(#\\#){}\n.bhxln7xf2:not(#\\#){font:inherit}\n.bhx10a8y8t:not(#\\#){inset:0}\n.bhx1ghz6dp:not(#\\#){margin:0}\n.bhx1717udv:not(#\\#){padding:0}\n.bhx1q9kt5m:not(#\\#){padding:16px}\n.bhx1tsjn1a:not(#\\#){padding:16px}\n.bhx-level-2:not(#\\#):not(#\\#){}\n.bhx9r1u3d:not(#\\#):not(#\\#){border-color:transparent}\n.bhx7vmdhn:not(#\\#):not(#\\#){border-color:var(--tobs-line-edge)}\n.bhx2u8bby:not(#\\#):not(#\\#){border-radius:0}\n.bhx1cx41gz:not(#\\#):not(#\\#){border-radius:4px}\n.bhx13u8aww:not(#\\#):not(#\\#){border-radius:50%}\n.bhx1hir1rn:not(#\\#):not(#\\#){border-radius:9999px}\n.bhxdylm0v:not(#\\#):not(#\\#){border-radius:var(--tobs-style-list-group-radius)}\n.bhx1voi8sm:not(#\\#):not(#\\#){border-radius:var(--tobs-style-list-item-radius)}\n.bhxov8xcf:not(#\\#):not(#\\#){border-radius:var(--tobs-style-radius-card)}\n.bhx10e1no3:not(#\\#):not(#\\#){border-radius:var(--tobs-style-radius-container)}\n.bhxamr80a:not(#\\#):not(#\\#){border-radius:var(--tobs-style-radius-control)}\n.bhxvz6vxc:not(#\\#):not(#\\#){border-radius:var(--tobs-style-radius-control)}\n.bhx1lxhhxn:not(#\\#):not(#\\#){border-radius:var(--tobs-style-radius-dialog)}\n.bhx1i9s7pd:not(#\\#):not(#\\#){border-radius:var(--tobs-style-radius-menu)}\n.bhx4g09nt:not(#\\#):not(#\\#){border-radius:var(--tobs-style-radius-small)}\n.bhxbsl7fq:not(#\\#):not(#\\#){border-style:dashed}\n.bhxng3xce:not(#\\#):not(#\\#){border-style:none}\n.bhx1y0btm7:not(#\\#):not(#\\#){border-style:solid}\n.bhxc342km:not(#\\#):not(#\\#){border-width:0}\n.bhx1sfpsak:not(#\\#):not(#\\#){border-width:1px}\n.bhx3psx0u:not(#\\#):not(#\\#){flex:0 0 auto}\n.bhx12lumcd:not(#\\#):not(#\\#){flex:1 1 auto}\n.bhx1mckxr8:not(#\\#):not(#\\#){gap:12px}\n.bhxfe3e77:not(#\\#):not(#\\#){gap:12px}\n.bhx1c459s5:not(#\\#):not(#\\#){gap:2px}\n.bhx5v8n67:not(#\\#):not(#\\#){gap:2px}\n.bhx12e6dxb:not(#\\#):not(#\\#){gap:4px}\n.bhx1e5nl48:not(#\\#):not(#\\#){gap:4px}\n.bhx2zm2ee:not(#\\#):not(#\\#){gap:8px}\n.bhxvdlyrv:not(#\\#):not(#\\#){gap:8px}\n.bhx103m73q:not(#\\#):not(#\\#){gap:var(--tobs-style-list-gap)}\n.bhxe8uvvx:not(#\\#):not(#\\#){list-style:none}\n.bhx1d3k6p2:not(#\\#):not(#\\#){margin-block:12px}\n.bhx14t6loe:not(#\\#):not(#\\#){margin-block:2px}\n.bhx14zrpzh:not(#\\#):not(#\\#){margin-inline:2px}\n.bhxw7g2o2:not(#\\#):not(#\\#){margin-inline:4px}\n.bhx1a2a7pz:not(#\\#):not(#\\#){outline:none}\n.bhxysyzu8:not(#\\#):not(#\\#){overflow:auto}\n.bhx7giv3:not(#\\#):not(#\\#){overflow:clip}\n.bhxb3r6kr:not(#\\#):not(#\\#){overflow:hidden}\n.bhx1rea2x4:not(#\\#):not(#\\#){overflow:visible}\n.bhxish69e:not(#\\#):not(#\\#){overscroll-behavior:contain}\n.bhxt970qd:not(#\\#):not(#\\#){padding-block:0}\n.bhxagcfdd:not(#\\#):not(#\\#){padding-block:12px}\n.bhxgxqyfi:not(#\\#):not(#\\#){padding-block:1px}\n.bhx1tv32aw:not(#\\#):not(#\\#){padding-block:24px}\n.bhx1bcthrq:not(#\\#):not(#\\#){padding-block:2px}\n.bhx89kiln:not(#\\#):not(#\\#){padding-block:4px}\n.bhx1kz1gct:not(#\\#):not(#\\#){padding-block:8px}\n.bhx125rcpx:not(#\\#):not(#\\#){padding-block:max(24px,var(--dsh-frame-overlay-top,24px))}\n.bhxggp0jn:not(#\\#):not(#\\#){padding-block:var(--tobs-style-list-group-padding-block)}\n.bhx1nxcsqp:not(#\\#):not(#\\#){padding-block:var(--tobs-style-list-item-padding-block)}\n.bhxnjsko4:not(#\\#):not(#\\#){padding-inline:0}\n.bhx1vid4s1:not(#\\#):not(#\\#){padding-inline:12px 8px}\n.bhxq23ktl:not(#\\#):not(#\\#){padding-inline:12px}\n.bhx18e2di0:not(#\\#):not(#\\#){padding-inline:16px}\n.bhx1xa34d1:not(#\\#):not(#\\#){padding-inline:16px}\n.bhx1vj67dz:not(#\\#):not(#\\#){padding-inline:24px}\n.bhx1w8vjyx:not(#\\#):not(#\\#){padding-inline:4px}\n.bhx7em7do:not(#\\#):not(#\\#){padding-inline:4px}\n.bhx14i569m:not(#\\#):not(#\\#){padding-inline:8px}\n.bhx1j7gxbw:not(#\\#):not(#\\#){padding-inline:8px}\n.bhxpd76p7:not(#\\#):not(#\\#){padding-inline:calc(var(--tobs-style-list-group-padding-inline) + var(--tobs-style-list-item-padding))}\n.bhxf5xh8h:not(#\\#):not(#\\#){padding-inline:var(--tobs-style-list-group-padding-inline)}\n.bhx1avbwx3:not(#\\#):not(#\\#){padding-inline:var(--tobs-style-list-item-padding)}\n.bhx1ku5rj1:not(#\\#):not(#\\#){place-items:center}\n.bhx1i94p6w:focus-visible:not(#\\#):not(#\\#){outline:2px solid var(--tobs-accent-focus)}\n.bhxay4pf5:focus-within:not(#\\#):not(#\\#){outline:2px solid var(--tobs-accent-focus)}\n.bhx1m95a6t:focus-visible:not(#\\#):not(#\\#){outline:2px solid var(--tobs-accent-solid)}\n.bhxdlu19q:not(:empty):not(:has(> :is([data-settings-row], [data-settings-part], section, [data-list-card]), > * > [data-list-card])):not(#\\#):not(#\\#){padding-block:calc(var(--tobs-style-list-group-padding-block) + var(--tobs-style-list-item-padding-block))}\n.bhx1ybuqwd:not(:empty):not(:has(> :is([data-settings-row], [data-settings-part], section, [data-list-card]), > * > [data-list-card])):not(#\\#):not(#\\#){padding-inline:calc(var(--tobs-style-list-group-padding-inline) + var(--tobs-style-list-item-padding))}\n.bhx1uxs1jp:has(> :is(section, [data-list-card]), > * > [data-list-card]):not(#\\#):not(#\\#){border-radius:0}\n.bhx38levs:has(:focus-visible):not(#\\#):not(#\\#){outline:2px solid var(--tobs-accent-focus)}\n.bhx13lanjt:has(> :is(section, [data-list-card]), > * > [data-list-card]):not(#\\#):not(#\\#){padding-block:0}\n.bhx15ye9kl:has(> :is(section, [data-list-card]), > * > [data-list-card]):not(#\\#):not(#\\#){padding-inline:0}\n@media (max-width: 648px){.bhx32nsh3.bhx32nsh3:not(#\\#):not(#\\#){gap:8px}}\n@container bh-settings (max-width: 480px){.bhx1bsqh3l.bhx1bsqh3l:not(#\\#):not(#\\#){gap:8px}}\n.bhx-level-3:not(#\\#):not(#\\#):not(#\\#){}\n.bhx1g31g6d:not(#\\#):not(#\\#):not(#\\#){accent-color:var(--tobs-accent-solid)}\n.bhx6s0dn4:not(#\\#):not(#\\#):not(#\\#){align-items:center}\n.bhxuk3077:not(#\\#):not(#\\#):not(#\\#){align-items:flex-end}\n.bhx1cy8zhl:not(#\\#):not(#\\#):not(#\\#){align-items:flex-start}\n.bhx1qjc9v5:not(#\\#):not(#\\#):not(#\\#){align-items:stretch}\n.bhx1cbrp87:not(#\\#):not(#\\#):not(#\\#){animation-duration:120ms}\n.bhx1nwrwtj:not(#\\#):not(#\\#):not(#\\#){animation-duration:200ms}\n.bhxpv5g7k:not(#\\#):not(#\\#):not(#\\#){animation-name:bhx18re5ia-B}\n.bhx2ebxmi:not(#\\#):not(#\\#):not(#\\#){aspect-ratio:16 / 10}\n.bhx1eunnl6:not(#\\#):not(#\\#):not(#\\#){background-color:color-mix(in srgb, var(--tobs-ink-primary) 8%, var(--tobs-layer-raised))}\n.bhxjbqb8w:not(#\\#):not(#\\#):not(#\\#){background-color:transparent}\n.bhxn8qxt5:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-accent-on-solid)}\n.bhx1rolmtn:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-accent-solid)}\n.bhx1m3nrc0:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-accent-tint)}\n.bhx1nycijx:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-accent-tint)}\n.bhxdoljrk:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-ink-primary)}\n.bhx1k5awnc:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-layer-elevated)}\n.bhxibs1lc:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-layer-elevated)}\n.bhx12pq7gy:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-layer-nav)}\n.bhx16fjkl3:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-layer-scrim)}\n.bhxug4mc8:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-layer-sheet)}\n.bhxp02wjs:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-layer-well)}\n.bhx1tfgve3:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-line-divider)}\n.bhxym0p2z:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-on-field, var(--tobs-style-on-page-field))}\n.bhxooed33:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-on-secondary, var(--tobs-style-on-page-secondary))}\n.bhx17wyupo:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-on-track, var(--tobs-style-on-page-track))}\n.bhx1xojs80:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-state-hover)}\n.bhxxt5fwl:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-state-selected)}\n.bhx4876gh:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-status-danger-base)}\n.bhxw91tbh:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-status-danger-tint)}\n.bhx1q91288:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-status-success-tint)}\n.bhxl8vzxm:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-status-warning-tint)}\n.bhx18mhnxz:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-style-list-group-fill)}\n.bhx1auanwt:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-style-list-item-fill)}\n.bhx1x7efqg:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-style-switch-thumb-off-fill)}\n.bhxl8spv7:not(#\\#):not(#\\#):not(#\\#){background-color:var(--x-backgroundColor)}\n.bhx18o3ruo:not(#\\#):not(#\\#):not(#\\#){background-image:none}\n.bhx16uus16:not(#\\#):not(#\\#):not(#\\#){border-end-end-radius:0}\n.bhxbiv7yw:not(#\\#):not(#\\#):not(#\\#){border-end-start-radius:0}\n.bhx15mokao:not(#\\#):not(#\\#):not(#\\#){border-start-start-radius:0}\n.bhx1yc4nx5:not(#\\#):not(#\\#):not(#\\#){box-shadow:0 0 0 .5px var(--tobs-style-list-group-edge)}\n.bhx1dm6lkz:not(#\\#):not(#\\#):not(#\\#){box-shadow:0 1px 2px var(--tobs-style-switch-thumb-off-shadow)}\n.bhx1hle45t:not(#\\#):not(#\\#):not(#\\#){box-shadow:inset 0 0 0 1px var(--tobs-line-edge)}\n.bhxnyootd:not(#\\#):not(#\\#):not(#\\#){box-shadow:inset 0 0 0 1px var(--tobs-line-edge)}\n.bhx19f2fol:not(#\\#):not(#\\#):not(#\\#){box-shadow:inset 0 0 0 1px var(--tobs-line-strong)}\n.bhx1ikcoup:not(#\\#):not(#\\#):not(#\\#){box-shadow:inset 0 0 0 1px var(--tobs-on-field-edge, var(--tobs-style-on-page-field-edge))}\n.bhx1nopuv3:not(#\\#):not(#\\#):not(#\\#){box-shadow:inset 0 0 0 1px var(--tobs-on-secondary-edge, var(--tobs-style-on-page-secondary-edge))}\n.bhx1gnnqk1:not(#\\#):not(#\\#):not(#\\#){box-shadow:none}\n.bhxjtbsy0:not(#\\#):not(#\\#):not(#\\#){box-shadow:var(--tobs-elevation-1)}\n.bhxb3z3mx:not(#\\#):not(#\\#):not(#\\#){box-shadow:var(--tobs-elevation-2)}\n.bhxx0t02a:not(#\\#):not(#\\#):not(#\\#){box-shadow:var(--tobs-elevation-3)}\n.bhx9f619:not(#\\#):not(#\\#):not(#\\#){box-sizing:border-box}\n.bhx1hyvwdk:not(#\\#):not(#\\#):not(#\\#){clip-path:inset(50%)}\n.bhx1heor9g:not(#\\#):not(#\\#):not(#\\#){color:inherit}\n.bhxigofnc:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-accent-ink)}\n.bhx14w2d3c:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-accent-on-solid)}\n.bhx1d93j4h:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-accent-on-solid)}\n.bhxyja9ir:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-accent-solid)}\n.bhx103lb5k:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-primary)}\n.bhx24dycr:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-primary)}\n.bhx14lg19:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-secondary)}\n.bhxr3raxm:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-secondary)}\n.bhx1axu3v7:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-tertiary)}\n.bhxwq55zj:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-tertiary)}\n.bhxwm96u7:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-layer-canvas)}\n.bhx1btfezm:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-state-selected-ink)}\n.bhx8ay0r6:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-status-danger-base)}\n.bhx1cq2c6i:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-status-danger-ink)}\n.bhx1pideu2:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-status-success-base)}\n.bhxcz3oas:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-status-success-ink)}\n.bhxz9v26x:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-status-warning-base)}\n.bhx65eiyc:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-status-warning-ink)}\n.bhxv008iy:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-style-button-secondary-ink)}\n.bhx19wxcwi:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-style-text-section-title)}\n.bhx1146j2:not(#\\#):not(#\\#):not(#\\#){cursor:help}\n.bhx1ypdohk:not(#\\#):not(#\\#):not(#\\#){cursor:pointer}\n.bhx1lliihq:not(#\\#):not(#\\#):not(#\\#){display:block}\n.bhxjp7ctv:not(#\\#):not(#\\#):not(#\\#){display:contents}\n.bhx78zum5:not(#\\#):not(#\\#):not(#\\#){display:flex}\n.bhxrvj5dj:not(#\\#):not(#\\#):not(#\\#){display:grid}\n.bhx3nfvp2:not(#\\#):not(#\\#):not(#\\#){display:inline-flex}\n.bhx1s85apg:not(#\\#):not(#\\#):not(#\\#){display:none}\n.bhx1r8uery:not(#\\#):not(#\\#):not(#\\#){flex-basis:0}\n.bhxdt5ytf:not(#\\#):not(#\\#):not(#\\#){flex-direction:column}\n.bhx1q0g3np:not(#\\#):not(#\\#):not(#\\#){flex-direction:row}\n.bhx1iyjqo2:not(#\\#):not(#\\#):not(#\\#){flex-grow:1}\n.bhx2lah0s:not(#\\#):not(#\\#):not(#\\#){flex-shrink:0}\n.bhxs83m0k:not(#\\#):not(#\\#):not(#\\#){flex-shrink:1}\n.bhx1a02dak:not(#\\#):not(#\\#):not(#\\#){flex-wrap:wrap}\n.bhxjb2p0i:not(#\\#):not(#\\#):not(#\\#){font-family:inherit}\n.bhxmz2490:not(#\\#):not(#\\#):not(#\\#){font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}\n.bhxgowt09:not(#\\#):not(#\\#):not(#\\#){font-size:12px}\n.bhxh82noc:not(#\\#):not(#\\#):not(#\\#){font-size:12px}\n.bhx131gmco:not(#\\#):not(#\\#):not(#\\#){font-size:13px}\n.bhxqpvupg:not(#\\#):not(#\\#):not(#\\#){font-size:15px}\n.bhx1cwq2zs:not(#\\#):not(#\\#):not(#\\#){font-size:calc(12px - 1px)}\n.bhx1779mkw:not(#\\#):not(#\\#):not(#\\#){font-size:var(--tobs-style-text-ui-size)}\n.bhx5g6txa:not(#\\#):not(#\\#):not(#\\#){font-size:var(--tobs-style-text-ui-size)}\n.bhx134zi0a:not(#\\#):not(#\\#):not(#\\#){font-weight:400}\n.bhx17beyxc:not(#\\#):not(#\\#):not(#\\#){font-weight:400}\n.bhxo1l8bm:not(#\\#):not(#\\#):not(#\\#){font-weight:400}\n.bhx1nj67n:not(#\\#):not(#\\#):not(#\\#){font-weight:500}\n.bhxc9sfzf:not(#\\#):not(#\\#):not(#\\#){font-weight:500}\n.bhxk50ysn:not(#\\#):not(#\\#):not(#\\#){font-weight:500}\n.bhxxbg3y6:not(#\\#):not(#\\#):not(#\\#){font-weight:600}\n.bhxl56j7k:not(#\\#):not(#\\#):not(#\\#){justify-content:center}\n.bhx13a6bvl:not(#\\#):not(#\\#):not(#\\#){justify-content:flex-end}\n.bhx1nhvcw1:not(#\\#):not(#\\#):not(#\\#){justify-content:flex-start}\n.bhx1qughib:not(#\\#):not(#\\#):not(#\\#){justify-content:space-between}\n.bhxlqzeqv:not(#\\#):not(#\\#):not(#\\#){justify-content:start}\n.bhx619ttb:not(#\\#):not(#\\#):not(#\\#){justify-items:start}\n.bhxo5v014:not(#\\#):not(#\\#):not(#\\#){line-height:1}\n.bhx12cu2lo:not(#\\#):not(#\\#):not(#\\#){line-height:16px}\n.bhx1g71p44:not(#\\#):not(#\\#):not(#\\#){line-height:16px}\n.bhx14brhrh:not(#\\#):not(#\\#):not(#\\#){line-height:20px}\n.bhx1ywp6bw:not(#\\#):not(#\\#):not(#\\#){line-height:24px}\n.bhxsxgpsl:not(#\\#):not(#\\#):not(#\\#){line-height:calc(16px + 1px)}\n.bhx3350y7:not(#\\#):not(#\\#):not(#\\#){line-height:var(--tobs-style-text-ui-line)}\n.bhxe5wb2f:not(#\\#):not(#\\#):not(#\\#){line-height:var(--tobs-style-text-ui-line)}\n.bhxf9vgkq:not(#\\#):not(#\\#):not(#\\#){opacity:.72}\n.bhxg01cxk:not(#\\#):not(#\\#):not(#\\#){opacity:0}\n.bhx1hc1fzr:not(#\\#):not(#\\#):not(#\\#){opacity:1}\n.bhx1g40iwv:not(#\\#):not(#\\#):not(#\\#){outline-offset:-1px}\n.bhx2ssjo2:not(#\\#):not(#\\#):not(#\\#){outline-offset:-2px}\n.bhx1y3gkto:not(#\\#):not(#\\#):not(#\\#){outline-offset:1px}\n.bhx18n8c13:not(#\\#):not(#\\#):not(#\\#){outline-offset:2px}\n.bhx1hl8ikr:not(#\\#):not(#\\#):not(#\\#){outline-offset:2px}\n.bhx1xqv9of:not(#\\#):not(#\\#):not(#\\#){outline-offset:calc(-1 * 2px)}\n.bhxkmyskz:not(#\\#):not(#\\#):not(#\\#){outline-offset:calc(-1 * 2px)}\n.bhxj0a0fe:not(#\\#):not(#\\#):not(#\\#){overflow-wrap:anywhere}\n.bhxznlt97:not(#\\#):not(#\\#):not(#\\#){padding-inline-end:2px}\n.bhx1lo940d:not(#\\#):not(#\\#):not(#\\#){padding-inline-end:4px}\n.bhxzcxwfq:not(#\\#):not(#\\#):not(#\\#){padding-inline-start:2px}\n.bhxocwxb3:not(#\\#):not(#\\#):not(#\\#){padding-inline-start:8px}\n.bhx8lqnxy:not(#\\#):not(#\\#):not(#\\#){padding-inline-start:env(safe-area-inset-left)}\n.bhx67bb7w:not(#\\#):not(#\\#):not(#\\#){pointer-events:auto}\n.bhx47corl:not(#\\#):not(#\\#):not(#\\#){pointer-events:none}\n.bhx10l6tqk:not(#\\#):not(#\\#):not(#\\#){position:absolute}\n.bhxixxii4:not(#\\#):not(#\\#):not(#\\#){position:fixed}\n.bhx1n2onr6:not(#\\#):not(#\\#):not(#\\#){position:relative}\n.bhx2b8uid:not(#\\#):not(#\\#):not(#\\#){text-align:center}\n.bhxp4054r:not(#\\#):not(#\\#):not(#\\#){text-align:end}\n.bhx1yc453h:not(#\\#):not(#\\#):not(#\\#){text-align:start}\n.bhxkrqix3:not(#\\#):not(#\\#):not(#\\#){text-decoration-line:none}\n.bhxi2nhp4:not(#\\#):not(#\\#):not(#\\#){text-decoration-style:dotted}\n.bhxlyipyv:not(#\\#):not(#\\#):not(#\\#){text-overflow:ellipsis}\n.bhxs12ov2:not(#\\#):not(#\\#):not(#\\#){transform:translate(calc((var(--tobs-style-switch-height) - var(--tobs-style-switch-thumb-off)) / 2),-50%)}\n.bhxyl194i:not(#\\#):not(#\\#):not(#\\#){transform:translate(calc(var(--tobs-style-switch-width) - (var(--tobs-style-switch-height) + var(--tobs-style-switch-thumb-on)) / 2),-50%)}\n.bhxtrec30:not(#\\#):not(#\\#):not(#\\#){transition-duration:120ms}\n.bhxjk0iim:not(#\\#):not(#\\#):not(#\\#){transition-property:transform,width,height,background-color}\n.bhxtp3wbg:not(#\\#):not(#\\#):not(#\\#){transition-timing-function:cubic-bezier(0.2, 0, 0, 1)}\n.bhx87ps6o:not(#\\#):not(#\\#):not(#\\#){user-select:none}\n.bhxxymvpz:not(#\\#):not(#\\#):not(#\\#){vertical-align:middle}\n.bhxeaf4i8:not(#\\#):not(#\\#):not(#\\#){white-space:normal}\n.bhxuxw1ft:not(#\\#):not(#\\#):not(#\\#){white-space:nowrap}\n.bhx1fj9vlw:not(#\\#):not(#\\#):not(#\\#){white-space:pre-line}\n.bhx126k92a:not(#\\#):not(#\\#):not(#\\#){white-space:pre-wrap}\n.bhx1ja2u2z:not(#\\#):not(#\\#):not(#\\#){z-index:0}\n.bhx1vjfegm:not(#\\#):not(#\\#):not(#\\#){z-index:1}\n.bhxfo81ep:not(#\\#):not(#\\#):not(#\\#){z-index:1000}\n.bhxp6lfbs:not(#\\#):not(#\\#):not(#\\#){z-index:1100}\n.bhx1i7x82i:not(#\\#):not(#\\#):not(#\\#){z-index:1200}\n.bhx1py4wtd:is([aria-expanded=true]):not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-state-hover)}\n.bhxacn7go:is([data-highlighted]):not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-state-hover)}\n.bhxl8ll33:is([aria-pressed=true], [data-drag-over]):not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-style-choice-selected-fill)}\n.bhxd7xfip:is([data-danger] *):not(#\\#):not(#\\#):not(#\\#){color:inherit}\n.bhxus5t84:is([aria-expanded=true]):not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-primary)}\n.bhx3h2lrv:is([aria-pressed=true], [data-drag-over]):not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-style-choice-selected-ink)}\n.bhx1m8qfh3:is([data-disabled]):not(#\\#):not(#\\#):not(#\\#){cursor:default}\n.bhxxh3kiz:is([data-disabled]):not(#\\#):not(#\\#):not(#\\#){opacity:.5}\n.bhxm7pdw9:has(> :is(section, [data-list-card]), > * > [data-list-card]):not(#\\#):not(#\\#):not(#\\#){background-color:transparent}\n.bhxs2xcy4:has(> :is(section, [data-list-card]), > * > [data-list-card]):not(#\\#):not(#\\#):not(#\\#){box-shadow:none}\n.bhxozmhvb:has(input:disabled):not(#\\#):not(#\\#):not(#\\#){opacity:.5}\n.bhx1oqui1x:disabled:not(#\\#):not(#\\#):not(#\\#){background-color:transparent}\n.bhx15bag5x:disabled:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-secondary)}\n.bhxtgyt42:disabled:not(#\\#):not(#\\#):not(#\\#){cursor:default}\n.bhx1s07b3s:disabled:not(#\\#):not(#\\#):not(#\\#){cursor:not-allowed}\n.bhx1lfpgzf:disabled:not(#\\#):not(#\\#):not(#\\#){opacity:.4}\n.bhxijokvz:disabled:not(#\\#):not(#\\#):not(#\\#){opacity:.5}\n.bhx8yp5u:hover:not(#\\#):not(#\\#):not(#\\#){background-color:color-mix(in srgb, var(--tobs-ink-primary) 13%, var(--tobs-layer-raised))}\n.bhx19d7xsb:hover:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-state-hover)}\n.bhx1lc0nsx:hover:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-state-hover)}\n.bhx19t2lfm:hover:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-status-danger-base)}\n.bhx1dp6ds5:hover:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-accent-on-solid)}\n.bhxcevxym:hover:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-primary)}\n.bhx1a36vn4:hover:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-secondary)}\n.bhxo2mluc:hover:not(#\\#):not(#\\#):not(#\\#){opacity:.88}\n@media (max-width: 648px){.bhx15bqsqq.bhx15bqsqq:not(#\\#):not(#\\#):not(#\\#){align-items:stretch}}\n@media (prefers-reduced-motion: reduce){.bhx1u6grsq.bhx1u6grsq:not(#\\#):not(#\\#):not(#\\#){animation-duration:0s}}\n@media (max-width: 648px){.bhx1uptv2i.bhx1uptv2i:not(#\\#):not(#\\#):not(#\\#){flex-direction:column}}\n@media (max-width: 648px){.bhx3xz8fp.bhx3xz8fp:not(#\\#):not(#\\#):not(#\\#){justify-content:flex-start}}\n.bhx1n57e5r:hover:enabled:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-accent-solid-hover)}\n.bhxqta4pg:hover:enabled:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-state-hover)}\n.bhxfdnnug:hover:enabled:not(#\\#):not(#\\#):not(#\\#){background-image:linear-gradient(var(--tobs-state-hover),var(--tobs-state-hover))}\n.bhxrd11fi:hover:enabled:not(#\\#):not(#\\#):not(#\\#){text-decoration-line:underline}\n.bhx9mj4i6:active:enabled:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-state-pressed)}\n@container bh-settings (max-width: 480px){.bhx4bgz6.bhx4bgz6:not(#\\#):not(#\\#):not(#\\#){align-items:stretch}}\n@container bh-settings (max-width: 480px){.bhxcxmu7o.bhxcxmu7o:not(#\\#):not(#\\#):not(#\\#){flex-direction:column}}\n@container bh-settings (max-width: 480px){.bhx403fy9.bhx403fy9:not(#\\#):not(#\\#):not(#\\#){justify-content:flex-start}}\n.bhx-level-4:not(#\\#):not(#\\#):not(#\\#):not(#\\#){}\n.bhx16stqrj:not(#\\#):not(#\\#):not(#\\#):not(#\\#){border-bottom-color:transparent}\n.bhx1q0q8m5:not(#\\#):not(#\\#):not(#\\#):not(#\\#){border-bottom-style:solid}\n.bhxxobqf9:not(#\\#):not(#\\#):not(#\\#):not(#\\#){border-bottom-width:1px}\n.bhx1odvp7i:not(#\\#):not(#\\#):not(#\\#):not(#\\#){border-top-color:var(--tobs-line-divider)}\n.bhx13fuv20:not(#\\#):not(#\\#):not(#\\#):not(#\\#){border-top-style:solid}\n.bhxgm6bnx:not(#\\#):not(#\\#):not(#\\#):not(#\\#){border-top-width:1px}\n.bhx1ey2m1c:not(#\\#):not(#\\#):not(#\\#):not(#\\#){bottom:0}\n.bhx5yr21d:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:100%}\n.bhx121clqe:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:1px}\n.bhxjm9jq1:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:1px}\n.bhx17rw0jw:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:22px}\n.bhxm58u58:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:24px}\n.bhxz6kl0n:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:26px}\n.bhxdkzj7d:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:40px}\n.bhxols6we:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:6px}\n.bhxt7dq6l:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:auto}\n.bhx1p6s43a:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-chip-height)}\n.bhx1cbrj4c:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-control-height-large)}\n.bhxeml4d6:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-control-height-large)}\n.bhxisypcw:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-control-height)}\n.bhxxevliy:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-control-height)}\n.bhx6nhqxt:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-icon-size)}\n.bhxe2ximv:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-icon-slot)}\n.bhx5ej1o7:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-switch-height)}\n.bhx15ro3sd:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-switch-thumb-off)}\n.bhx1xd5puz:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-switch-thumb-on)}\n.bhxu96u03:not(#\\#):not(#\\#):not(#\\#):not(#\\#){left:0}\n.bhxes3if4:not(#\\#):not(#\\#):not(#\\#):not(#\\#){margin-top:2px}\n.bhxmz0i5r:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-height:100%}\n.bhxgkfk6l:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-height:calc(100vh - 2 * 8px)}\n.bhx1johpg4:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-height:min(60vh, 520px)}\n.bhx8l92br:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-height:var(--available-height,70vh)}\n.bhx193iq5w:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:100%}\n.bhxxc7z9f:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:360px}\n.bhxh9uqaf:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:60%}\n.bhxj0jkb2:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:min(304px,calc(100vw - 2 * 8px))}\n.bhx74h4c1:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:min(320px,calc(100vw - 32px))}\n.bhx2lwn1j:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-height:0}\n.bhxov48po:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-height:24px}\n.bhxpjic2s:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-height:28px}\n.bhx1ty6q3q:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-height:32px}\n.bhx1bciaxd:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-height:var(--tobs-style-row-list)}\n.bhxeuugli:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-width:0}\n.bhxgqtt45:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-width:100%}\n.bhx1i9suas:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-width:120px}\n.bhx1d77m7x:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-width:140px}\n.bhx1oslful:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-width:22px}\n.bhx1odjw0f:not(#\\#):not(#\\#):not(#\\#):not(#\\#){overflow-y:auto}\n.bhx18d9i69:not(#\\#):not(#\\#):not(#\\#):not(#\\#){padding-bottom:0}\n.bhx6qpzc:not(#\\#):not(#\\#):not(#\\#):not(#\\#){padding-bottom:8px}\n.bhx11i7ki7:not(#\\#):not(#\\#):not(#\\#):not(#\\#){padding-bottom:env(safe-area-inset-bottom)}\n.bhx8hsu8p:not(#\\#):not(#\\#):not(#\\#):not(#\\#){padding-top:16px}\n.bhx1f2dah2:not(#\\#):not(#\\#):not(#\\#):not(#\\#){padding-top:2px}\n.bhx1ssy2sg:not(#\\#):not(#\\#):not(#\\#):not(#\\#){padding-top:var(--dsh-frame-chrome-top, 0px)}\n.bhx3m8u43:not(#\\#):not(#\\#):not(#\\#):not(#\\#){right:0}\n.bhx13vifvy:not(#\\#):not(#\\#):not(#\\#):not(#\\#){top:0}\n.bhxwa60dl:not(#\\#):not(#\\#):not(#\\#):not(#\\#){top:50%}\n.bhx1ok8w5a:not(#\\#):not(#\\#):not(#\\#):not(#\\#){top:var(--dsh-frame-chrome-top, 0px)}\n.bhxh8yej3:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:100%}\n.bhx1i1rx1s:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:1px}\n.bhx13k4gh1:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:20px}\n.bhx1lify8o:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:24px}\n.bhxnidc1p:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:26px}\n.bhx1i1gie9:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:40px}\n.bhx1bev70i:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:calc(100% - 2px * 2)}\n.bhxezivpi:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:max-content}\n.bhx1dpputp:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:min(1060px, calc(100vw - 32px))}\n.bhx1gxgjaw:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:min(340px,90%)}\n.bhxizo9zl:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:min(380px,100%)}\n.bhxc9osxv:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:min(440px, calc(100vw - 32px))}\n.bhxhny9xb:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:min(760px, calc(100vw - 32px))}\n.bhxa2bln3:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:var(--tobs-style-control-height-large)}\n.bhxo0479u:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:var(--tobs-style-control-height)}\n.bhx1x2ywmj:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:var(--tobs-style-icon-size)}\n.bhxtbbyp4:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:var(--tobs-style-icon-slot)}\n.bhx16m33ld:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:var(--tobs-style-switch-thumb-off)}\n.bhxxbn18l:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:var(--tobs-style-switch-thumb-on)}\n.bhxhtpqs2:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:var(--tobs-style-switch-width)}\n.bhx2jbcm5.bhx2jbcm5:where(.bhx-default-marker:has(~ :is([data-settings-row], [data-settings-part])) *):not(#\\#):not(#\\#):not(#\\#):not(#\\#){border-bottom-color:var(--tobs-style-list-separator)}\n.bhx79v8zp:has(~ :is([data-settings-row], [data-settings-part])):not(#\\#):not(#\\#):not(#\\#):not(#\\#){border-bottom-color:var(--tobs-style-list-separator)}\n.bhx10zg81t:first-child:not(#\\#):not(#\\#):not(#\\#):not(#\\#){padding-top:0}\n@media (max-width: 648px){.bhx1cnm762.bhx1cnm762:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:100%}}\n@container bh-settings (max-width: 480px){.bhx1r6q2vj.bhx1r6q2vj:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:100%}}\n.bhx-level-5:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#){}\n.bhx-level-6:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#){}\n.bhx1cel7k3:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#)::after{inset:calc(-1 * 4px)}\n.bhx-level-7:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#){}\n.bhx-level-8:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#){}\n.bhx1t6c47z:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#)::placeholder{color:var(--tobs-ink-tertiary)}\n.bhx1s928wv:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#)::after{content:\"\"}\n.bhx1j6awrg:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#)::after{position:absolute}\n";
+		//#endregion
+		//#region packages/computer/src/client/bridge.ts
+		function setComputerAccess(rpc, botSlug, next) {
+			return rpc.call("/api", "botharness/computerAccessSet", { args: {
+				slug: botSlug,
+				enabled: next
+			} });
+		}
+		//#endregion
 		//#region packages/computer/src/client/access-power-icon.tsx
 		function AccessPowerIcon() {
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
@@ -15918,12 +15414,558 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region packages/client/src/client/ds/stylex-css.ts
-		const STYLEX_CSS = "\n@property --x-backgroundColor { syntax: \"*\"; inherits: false;}\n.bhx-level-0{}\n@keyframes bhx18re5ia-B{from{opacity:0;}to{opacity:1;}}\n.bhxvn5hdi{--tobs-on-field:var(--tobs-style-on-card-field)}\n.bhxwe5oui{--tobs-on-field-edge:var(--tobs-style-on-card-field-edge)}\n.bhxweo6jt{--tobs-on-secondary:var(--tobs-style-on-card-secondary)}\n.bhx1f506l2{--tobs-on-secondary-edge:var(--tobs-style-on-card-secondary-edge)}\n.bhxgbxpun{--tobs-on-track:var(--tobs-style-on-card-track)}\n.bhx-level-1:not(#\\#){}\n.bhxln7xf2:not(#\\#){font:inherit}\n.bhx10a8y8t:not(#\\#){inset:0}\n.bhx1ghz6dp:not(#\\#){margin:0}\n.bhx1717udv:not(#\\#){padding:0}\n.bhx1q9kt5m:not(#\\#){padding:16px}\n.bhx1tsjn1a:not(#\\#){padding:16px}\n.bhx-level-2:not(#\\#):not(#\\#){}\n.bhx9r1u3d:not(#\\#):not(#\\#){border-color:transparent}\n.bhx7vmdhn:not(#\\#):not(#\\#){border-color:var(--tobs-line-edge)}\n.bhx2u8bby:not(#\\#):not(#\\#){border-radius:0}\n.bhx1cx41gz:not(#\\#):not(#\\#){border-radius:4px}\n.bhx13u8aww:not(#\\#):not(#\\#){border-radius:50%}\n.bhx1hir1rn:not(#\\#):not(#\\#){border-radius:9999px}\n.bhxdylm0v:not(#\\#):not(#\\#){border-radius:var(--tobs-style-list-group-radius)}\n.bhx1voi8sm:not(#\\#):not(#\\#){border-radius:var(--tobs-style-list-item-radius)}\n.bhxov8xcf:not(#\\#):not(#\\#){border-radius:var(--tobs-style-radius-card)}\n.bhx10e1no3:not(#\\#):not(#\\#){border-radius:var(--tobs-style-radius-container)}\n.bhxamr80a:not(#\\#):not(#\\#){border-radius:var(--tobs-style-radius-control)}\n.bhxvz6vxc:not(#\\#):not(#\\#){border-radius:var(--tobs-style-radius-control)}\n.bhx1lxhhxn:not(#\\#):not(#\\#){border-radius:var(--tobs-style-radius-dialog)}\n.bhx1i9s7pd:not(#\\#):not(#\\#){border-radius:var(--tobs-style-radius-menu)}\n.bhx4g09nt:not(#\\#):not(#\\#){border-radius:var(--tobs-style-radius-small)}\n.bhxbsl7fq:not(#\\#):not(#\\#){border-style:dashed}\n.bhxng3xce:not(#\\#):not(#\\#){border-style:none}\n.bhx1y0btm7:not(#\\#):not(#\\#){border-style:solid}\n.bhxc342km:not(#\\#):not(#\\#){border-width:0}\n.bhx1sfpsak:not(#\\#):not(#\\#){border-width:1px}\n.bhx3psx0u:not(#\\#):not(#\\#){flex:0 0 auto}\n.bhx12lumcd:not(#\\#):not(#\\#){flex:1 1 auto}\n.bhx1mckxr8:not(#\\#):not(#\\#){gap:12px}\n.bhxfe3e77:not(#\\#):not(#\\#){gap:12px}\n.bhx1c459s5:not(#\\#):not(#\\#){gap:2px}\n.bhx5v8n67:not(#\\#):not(#\\#){gap:2px}\n.bhx12e6dxb:not(#\\#):not(#\\#){gap:4px}\n.bhx1e5nl48:not(#\\#):not(#\\#){gap:4px}\n.bhx2zm2ee:not(#\\#):not(#\\#){gap:8px}\n.bhxvdlyrv:not(#\\#):not(#\\#){gap:8px}\n.bhx103m73q:not(#\\#):not(#\\#){gap:var(--tobs-style-list-gap)}\n.bhxe8uvvx:not(#\\#):not(#\\#){list-style:none}\n.bhx1d3k6p2:not(#\\#):not(#\\#){margin-block:12px}\n.bhx14t6loe:not(#\\#):not(#\\#){margin-block:2px}\n.bhx14zrpzh:not(#\\#):not(#\\#){margin-inline:2px}\n.bhxw7g2o2:not(#\\#):not(#\\#){margin-inline:4px}\n.bhx1a2a7pz:not(#\\#):not(#\\#){outline:none}\n.bhxysyzu8:not(#\\#):not(#\\#){overflow:auto}\n.bhx7giv3:not(#\\#):not(#\\#){overflow:clip}\n.bhxb3r6kr:not(#\\#):not(#\\#){overflow:hidden}\n.bhx1rea2x4:not(#\\#):not(#\\#){overflow:visible}\n.bhxish69e:not(#\\#):not(#\\#){overscroll-behavior:contain}\n.bhxt970qd:not(#\\#):not(#\\#){padding-block:0}\n.bhxagcfdd:not(#\\#):not(#\\#){padding-block:12px}\n.bhxgxqyfi:not(#\\#):not(#\\#){padding-block:1px}\n.bhx1tv32aw:not(#\\#):not(#\\#){padding-block:24px}\n.bhx1bcthrq:not(#\\#):not(#\\#){padding-block:2px}\n.bhx89kiln:not(#\\#):not(#\\#){padding-block:4px}\n.bhx1kz1gct:not(#\\#):not(#\\#){padding-block:8px}\n.bhx125rcpx:not(#\\#):not(#\\#){padding-block:max(24px,var(--dsh-frame-overlay-top,24px))}\n.bhxggp0jn:not(#\\#):not(#\\#){padding-block:var(--tobs-style-list-group-padding-block)}\n.bhx1nxcsqp:not(#\\#):not(#\\#){padding-block:var(--tobs-style-list-item-padding-block)}\n.bhxnjsko4:not(#\\#):not(#\\#){padding-inline:0}\n.bhx1vid4s1:not(#\\#):not(#\\#){padding-inline:12px 8px}\n.bhxq23ktl:not(#\\#):not(#\\#){padding-inline:12px}\n.bhx18e2di0:not(#\\#):not(#\\#){padding-inline:16px}\n.bhx1xa34d1:not(#\\#):not(#\\#){padding-inline:16px}\n.bhx1vj67dz:not(#\\#):not(#\\#){padding-inline:24px}\n.bhx1w8vjyx:not(#\\#):not(#\\#){padding-inline:4px}\n.bhx7em7do:not(#\\#):not(#\\#){padding-inline:4px}\n.bhx14i569m:not(#\\#):not(#\\#){padding-inline:8px}\n.bhx1j7gxbw:not(#\\#):not(#\\#){padding-inline:8px}\n.bhxpd76p7:not(#\\#):not(#\\#){padding-inline:calc(var(--tobs-style-list-group-padding-inline) + var(--tobs-style-list-item-padding))}\n.bhxf5xh8h:not(#\\#):not(#\\#){padding-inline:var(--tobs-style-list-group-padding-inline)}\n.bhx1avbwx3:not(#\\#):not(#\\#){padding-inline:var(--tobs-style-list-item-padding)}\n.bhx1ku5rj1:not(#\\#):not(#\\#){place-items:center}\n.bhx1i94p6w:focus-visible:not(#\\#):not(#\\#){outline:2px solid var(--tobs-accent-focus)}\n.bhxay4pf5:focus-within:not(#\\#):not(#\\#){outline:2px solid var(--tobs-accent-focus)}\n.bhx1m95a6t:focus-visible:not(#\\#):not(#\\#){outline:2px solid var(--tobs-accent-solid)}\n.bhxdlu19q:not(:empty):not(:has(> :is([data-settings-row], [data-settings-part], section, [data-list-card]), > * > [data-list-card])):not(#\\#):not(#\\#){padding-block:calc(var(--tobs-style-list-group-padding-block) + var(--tobs-style-list-item-padding-block))}\n.bhx1ybuqwd:not(:empty):not(:has(> :is([data-settings-row], [data-settings-part], section, [data-list-card]), > * > [data-list-card])):not(#\\#):not(#\\#){padding-inline:calc(var(--tobs-style-list-group-padding-inline) + var(--tobs-style-list-item-padding))}\n.bhx1uxs1jp:has(> :is(section, [data-list-card]), > * > [data-list-card]):not(#\\#):not(#\\#){border-radius:0}\n.bhx38levs:has(:focus-visible):not(#\\#):not(#\\#){outline:2px solid var(--tobs-accent-focus)}\n.bhx13lanjt:has(> :is(section, [data-list-card]), > * > [data-list-card]):not(#\\#):not(#\\#){padding-block:0}\n.bhx15ye9kl:has(> :is(section, [data-list-card]), > * > [data-list-card]):not(#\\#):not(#\\#){padding-inline:0}\n@media (max-width: 648px){.bhx32nsh3.bhx32nsh3:not(#\\#):not(#\\#){gap:8px}}\n@container bh-settings (max-width: 480px){.bhx1bsqh3l.bhx1bsqh3l:not(#\\#):not(#\\#){gap:8px}}\n.bhx-level-3:not(#\\#):not(#\\#):not(#\\#){}\n.bhx1g31g6d:not(#\\#):not(#\\#):not(#\\#){accent-color:var(--tobs-accent-solid)}\n.bhx6s0dn4:not(#\\#):not(#\\#):not(#\\#){align-items:center}\n.bhxuk3077:not(#\\#):not(#\\#):not(#\\#){align-items:flex-end}\n.bhx1cy8zhl:not(#\\#):not(#\\#):not(#\\#){align-items:flex-start}\n.bhx1qjc9v5:not(#\\#):not(#\\#):not(#\\#){align-items:stretch}\n.bhx1cbrp87:not(#\\#):not(#\\#):not(#\\#){animation-duration:120ms}\n.bhx1nwrwtj:not(#\\#):not(#\\#):not(#\\#){animation-duration:200ms}\n.bhxpv5g7k:not(#\\#):not(#\\#):not(#\\#){animation-name:bhx18re5ia-B}\n.bhx2ebxmi:not(#\\#):not(#\\#):not(#\\#){aspect-ratio:16 / 10}\n.bhx1eunnl6:not(#\\#):not(#\\#):not(#\\#){background-color:color-mix(in srgb, var(--tobs-ink-primary) 8%, var(--tobs-layer-raised))}\n.bhxjbqb8w:not(#\\#):not(#\\#):not(#\\#){background-color:transparent}\n.bhxn8qxt5:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-accent-on-solid)}\n.bhx1rolmtn:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-accent-solid)}\n.bhx1m3nrc0:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-accent-tint)}\n.bhx1nycijx:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-accent-tint)}\n.bhxdoljrk:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-ink-primary)}\n.bhx1k5awnc:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-layer-elevated)}\n.bhxibs1lc:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-layer-elevated)}\n.bhx12pq7gy:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-layer-nav)}\n.bhx16fjkl3:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-layer-scrim)}\n.bhxug4mc8:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-layer-sheet)}\n.bhxp02wjs:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-layer-well)}\n.bhx1tfgve3:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-line-divider)}\n.bhxym0p2z:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-on-field, var(--tobs-style-on-page-field))}\n.bhxooed33:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-on-secondary, var(--tobs-style-on-page-secondary))}\n.bhx17wyupo:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-on-track, var(--tobs-style-on-page-track))}\n.bhx1xojs80:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-state-hover)}\n.bhxxt5fwl:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-state-selected)}\n.bhx4876gh:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-status-danger-base)}\n.bhxw91tbh:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-status-danger-tint)}\n.bhx1q91288:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-status-success-tint)}\n.bhxl8vzxm:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-status-warning-tint)}\n.bhx18mhnxz:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-style-list-group-fill)}\n.bhx1auanwt:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-style-list-item-fill)}\n.bhx1x7efqg:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-style-switch-thumb-off-fill)}\n.bhxl8spv7:not(#\\#):not(#\\#):not(#\\#){background-color:var(--x-backgroundColor)}\n.bhx18o3ruo:not(#\\#):not(#\\#):not(#\\#){background-image:none}\n.bhx16uus16:not(#\\#):not(#\\#):not(#\\#){border-end-end-radius:0}\n.bhxbiv7yw:not(#\\#):not(#\\#):not(#\\#){border-end-start-radius:0}\n.bhx15mokao:not(#\\#):not(#\\#):not(#\\#){border-start-start-radius:0}\n.bhx1yc4nx5:not(#\\#):not(#\\#):not(#\\#){box-shadow:0 0 0 .5px var(--tobs-style-list-group-edge)}\n.bhx1dm6lkz:not(#\\#):not(#\\#):not(#\\#){box-shadow:0 1px 2px var(--tobs-style-switch-thumb-off-shadow)}\n.bhx1hle45t:not(#\\#):not(#\\#):not(#\\#){box-shadow:inset 0 0 0 1px var(--tobs-line-edge)}\n.bhxnyootd:not(#\\#):not(#\\#):not(#\\#){box-shadow:inset 0 0 0 1px var(--tobs-line-edge)}\n.bhx19f2fol:not(#\\#):not(#\\#):not(#\\#){box-shadow:inset 0 0 0 1px var(--tobs-line-strong)}\n.bhx1ikcoup:not(#\\#):not(#\\#):not(#\\#){box-shadow:inset 0 0 0 1px var(--tobs-on-field-edge, var(--tobs-style-on-page-field-edge))}\n.bhx1nopuv3:not(#\\#):not(#\\#):not(#\\#){box-shadow:inset 0 0 0 1px var(--tobs-on-secondary-edge, var(--tobs-style-on-page-secondary-edge))}\n.bhx1gnnqk1:not(#\\#):not(#\\#):not(#\\#){box-shadow:none}\n.bhxjtbsy0:not(#\\#):not(#\\#):not(#\\#){box-shadow:var(--tobs-elevation-1)}\n.bhxb3z3mx:not(#\\#):not(#\\#):not(#\\#){box-shadow:var(--tobs-elevation-2)}\n.bhxx0t02a:not(#\\#):not(#\\#):not(#\\#){box-shadow:var(--tobs-elevation-3)}\n.bhx9f619:not(#\\#):not(#\\#):not(#\\#){box-sizing:border-box}\n.bhx1hyvwdk:not(#\\#):not(#\\#):not(#\\#){clip-path:inset(50%)}\n.bhx1heor9g:not(#\\#):not(#\\#):not(#\\#){color:inherit}\n.bhxigofnc:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-accent-ink)}\n.bhx14w2d3c:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-accent-on-solid)}\n.bhx1d93j4h:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-accent-on-solid)}\n.bhxyja9ir:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-accent-solid)}\n.bhx103lb5k:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-primary)}\n.bhx24dycr:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-primary)}\n.bhx14lg19:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-secondary)}\n.bhxr3raxm:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-secondary)}\n.bhx1axu3v7:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-tertiary)}\n.bhxwq55zj:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-tertiary)}\n.bhxwm96u7:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-layer-canvas)}\n.bhx1btfezm:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-state-selected-ink)}\n.bhx8ay0r6:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-status-danger-base)}\n.bhx1cq2c6i:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-status-danger-ink)}\n.bhx1pideu2:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-status-success-base)}\n.bhxcz3oas:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-status-success-ink)}\n.bhxz9v26x:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-status-warning-base)}\n.bhx65eiyc:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-status-warning-ink)}\n.bhxv008iy:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-style-button-secondary-ink)}\n.bhx19wxcwi:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-style-text-section-title)}\n.bhx1146j2:not(#\\#):not(#\\#):not(#\\#){cursor:help}\n.bhx1ypdohk:not(#\\#):not(#\\#):not(#\\#){cursor:pointer}\n.bhx1lliihq:not(#\\#):not(#\\#):not(#\\#){display:block}\n.bhxjp7ctv:not(#\\#):not(#\\#):not(#\\#){display:contents}\n.bhx78zum5:not(#\\#):not(#\\#):not(#\\#){display:flex}\n.bhxrvj5dj:not(#\\#):not(#\\#):not(#\\#){display:grid}\n.bhx3nfvp2:not(#\\#):not(#\\#):not(#\\#){display:inline-flex}\n.bhx1s85apg:not(#\\#):not(#\\#):not(#\\#){display:none}\n.bhx1r8uery:not(#\\#):not(#\\#):not(#\\#){flex-basis:0}\n.bhxdt5ytf:not(#\\#):not(#\\#):not(#\\#){flex-direction:column}\n.bhx1q0g3np:not(#\\#):not(#\\#):not(#\\#){flex-direction:row}\n.bhx1iyjqo2:not(#\\#):not(#\\#):not(#\\#){flex-grow:1}\n.bhx2lah0s:not(#\\#):not(#\\#):not(#\\#){flex-shrink:0}\n.bhxs83m0k:not(#\\#):not(#\\#):not(#\\#){flex-shrink:1}\n.bhx1a02dak:not(#\\#):not(#\\#):not(#\\#){flex-wrap:wrap}\n.bhxjb2p0i:not(#\\#):not(#\\#):not(#\\#){font-family:inherit}\n.bhxmz2490:not(#\\#):not(#\\#):not(#\\#){font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}\n.bhxgowt09:not(#\\#):not(#\\#):not(#\\#){font-size:12px}\n.bhxh82noc:not(#\\#):not(#\\#):not(#\\#){font-size:12px}\n.bhx131gmco:not(#\\#):not(#\\#):not(#\\#){font-size:13px}\n.bhxqpvupg:not(#\\#):not(#\\#):not(#\\#){font-size:15px}\n.bhx1cwq2zs:not(#\\#):not(#\\#):not(#\\#){font-size:calc(12px - 1px)}\n.bhx1779mkw:not(#\\#):not(#\\#):not(#\\#){font-size:var(--tobs-style-text-ui-size)}\n.bhx5g6txa:not(#\\#):not(#\\#):not(#\\#){font-size:var(--tobs-style-text-ui-size)}\n.bhx134zi0a:not(#\\#):not(#\\#):not(#\\#){font-weight:400}\n.bhx17beyxc:not(#\\#):not(#\\#):not(#\\#){font-weight:400}\n.bhxo1l8bm:not(#\\#):not(#\\#):not(#\\#){font-weight:400}\n.bhx1nj67n:not(#\\#):not(#\\#):not(#\\#){font-weight:500}\n.bhxc9sfzf:not(#\\#):not(#\\#):not(#\\#){font-weight:500}\n.bhxk50ysn:not(#\\#):not(#\\#):not(#\\#){font-weight:500}\n.bhxxbg3y6:not(#\\#):not(#\\#):not(#\\#){font-weight:600}\n.bhxl56j7k:not(#\\#):not(#\\#):not(#\\#){justify-content:center}\n.bhx13a6bvl:not(#\\#):not(#\\#):not(#\\#){justify-content:flex-end}\n.bhx1nhvcw1:not(#\\#):not(#\\#):not(#\\#){justify-content:flex-start}\n.bhx1qughib:not(#\\#):not(#\\#):not(#\\#){justify-content:space-between}\n.bhxlqzeqv:not(#\\#):not(#\\#):not(#\\#){justify-content:start}\n.bhx619ttb:not(#\\#):not(#\\#):not(#\\#){justify-items:start}\n.bhxo5v014:not(#\\#):not(#\\#):not(#\\#){line-height:1}\n.bhx12cu2lo:not(#\\#):not(#\\#):not(#\\#){line-height:16px}\n.bhx1g71p44:not(#\\#):not(#\\#):not(#\\#){line-height:16px}\n.bhx14brhrh:not(#\\#):not(#\\#):not(#\\#){line-height:20px}\n.bhx1ywp6bw:not(#\\#):not(#\\#):not(#\\#){line-height:24px}\n.bhxsxgpsl:not(#\\#):not(#\\#):not(#\\#){line-height:calc(16px + 1px)}\n.bhx3350y7:not(#\\#):not(#\\#):not(#\\#){line-height:var(--tobs-style-text-ui-line)}\n.bhxe5wb2f:not(#\\#):not(#\\#):not(#\\#){line-height:var(--tobs-style-text-ui-line)}\n.bhxf9vgkq:not(#\\#):not(#\\#):not(#\\#){opacity:.72}\n.bhxg01cxk:not(#\\#):not(#\\#):not(#\\#){opacity:0}\n.bhx1hc1fzr:not(#\\#):not(#\\#):not(#\\#){opacity:1}\n.bhx1g40iwv:not(#\\#):not(#\\#):not(#\\#){outline-offset:-1px}\n.bhx2ssjo2:not(#\\#):not(#\\#):not(#\\#){outline-offset:-2px}\n.bhx1y3gkto:not(#\\#):not(#\\#):not(#\\#){outline-offset:1px}\n.bhx18n8c13:not(#\\#):not(#\\#):not(#\\#){outline-offset:2px}\n.bhx1hl8ikr:not(#\\#):not(#\\#):not(#\\#){outline-offset:2px}\n.bhx1xqv9of:not(#\\#):not(#\\#):not(#\\#){outline-offset:calc(-1 * 2px)}\n.bhxkmyskz:not(#\\#):not(#\\#):not(#\\#){outline-offset:calc(-1 * 2px)}\n.bhxj0a0fe:not(#\\#):not(#\\#):not(#\\#){overflow-wrap:anywhere}\n.bhxznlt97:not(#\\#):not(#\\#):not(#\\#){padding-inline-end:2px}\n.bhx1lo940d:not(#\\#):not(#\\#):not(#\\#){padding-inline-end:4px}\n.bhxzcxwfq:not(#\\#):not(#\\#):not(#\\#){padding-inline-start:2px}\n.bhxocwxb3:not(#\\#):not(#\\#):not(#\\#){padding-inline-start:8px}\n.bhx8lqnxy:not(#\\#):not(#\\#):not(#\\#){padding-inline-start:env(safe-area-inset-left)}\n.bhx67bb7w:not(#\\#):not(#\\#):not(#\\#){pointer-events:auto}\n.bhx47corl:not(#\\#):not(#\\#):not(#\\#){pointer-events:none}\n.bhx10l6tqk:not(#\\#):not(#\\#):not(#\\#){position:absolute}\n.bhxixxii4:not(#\\#):not(#\\#):not(#\\#){position:fixed}\n.bhx1n2onr6:not(#\\#):not(#\\#):not(#\\#){position:relative}\n.bhx2b8uid:not(#\\#):not(#\\#):not(#\\#){text-align:center}\n.bhxp4054r:not(#\\#):not(#\\#):not(#\\#){text-align:end}\n.bhx1yc453h:not(#\\#):not(#\\#):not(#\\#){text-align:start}\n.bhxkrqix3:not(#\\#):not(#\\#):not(#\\#){text-decoration-line:none}\n.bhxi2nhp4:not(#\\#):not(#\\#):not(#\\#){text-decoration-style:dotted}\n.bhxlyipyv:not(#\\#):not(#\\#):not(#\\#){text-overflow:ellipsis}\n.bhxs12ov2:not(#\\#):not(#\\#):not(#\\#){transform:translate(calc((var(--tobs-style-switch-height) - var(--tobs-style-switch-thumb-off)) / 2),-50%)}\n.bhxyl194i:not(#\\#):not(#\\#):not(#\\#){transform:translate(calc(var(--tobs-style-switch-width) - (var(--tobs-style-switch-height) + var(--tobs-style-switch-thumb-on)) / 2),-50%)}\n.bhxtrec30:not(#\\#):not(#\\#):not(#\\#){transition-duration:120ms}\n.bhxjk0iim:not(#\\#):not(#\\#):not(#\\#){transition-property:transform,width,height,background-color}\n.bhxtp3wbg:not(#\\#):not(#\\#):not(#\\#){transition-timing-function:cubic-bezier(0.2, 0, 0, 1)}\n.bhx87ps6o:not(#\\#):not(#\\#):not(#\\#){user-select:none}\n.bhxxymvpz:not(#\\#):not(#\\#):not(#\\#){vertical-align:middle}\n.bhxeaf4i8:not(#\\#):not(#\\#):not(#\\#){white-space:normal}\n.bhxuxw1ft:not(#\\#):not(#\\#):not(#\\#){white-space:nowrap}\n.bhx1fj9vlw:not(#\\#):not(#\\#):not(#\\#){white-space:pre-line}\n.bhx126k92a:not(#\\#):not(#\\#):not(#\\#){white-space:pre-wrap}\n.bhx1ja2u2z:not(#\\#):not(#\\#):not(#\\#){z-index:0}\n.bhx1vjfegm:not(#\\#):not(#\\#):not(#\\#){z-index:1}\n.bhxfo81ep:not(#\\#):not(#\\#):not(#\\#){z-index:1000}\n.bhxp6lfbs:not(#\\#):not(#\\#):not(#\\#){z-index:1100}\n.bhx1i7x82i:not(#\\#):not(#\\#):not(#\\#){z-index:1200}\n.bhx1py4wtd:is([aria-expanded=true]):not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-state-hover)}\n.bhxacn7go:is([data-highlighted]):not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-state-hover)}\n.bhxl8ll33:is([aria-pressed=true], [data-drag-over]):not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-style-choice-selected-fill)}\n.bhxd7xfip:is([data-danger] *):not(#\\#):not(#\\#):not(#\\#){color:inherit}\n.bhxus5t84:is([aria-expanded=true]):not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-primary)}\n.bhx3h2lrv:is([aria-pressed=true], [data-drag-over]):not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-style-choice-selected-ink)}\n.bhx1m8qfh3:is([data-disabled]):not(#\\#):not(#\\#):not(#\\#){cursor:default}\n.bhxxh3kiz:is([data-disabled]):not(#\\#):not(#\\#):not(#\\#){opacity:.5}\n.bhxm7pdw9:has(> :is(section, [data-list-card]), > * > [data-list-card]):not(#\\#):not(#\\#):not(#\\#){background-color:transparent}\n.bhxs2xcy4:has(> :is(section, [data-list-card]), > * > [data-list-card]):not(#\\#):not(#\\#):not(#\\#){box-shadow:none}\n.bhxozmhvb:has(input:disabled):not(#\\#):not(#\\#):not(#\\#){opacity:.5}\n.bhx1oqui1x:disabled:not(#\\#):not(#\\#):not(#\\#){background-color:transparent}\n.bhx15bag5x:disabled:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-secondary)}\n.bhxtgyt42:disabled:not(#\\#):not(#\\#):not(#\\#){cursor:default}\n.bhx1s07b3s:disabled:not(#\\#):not(#\\#):not(#\\#){cursor:not-allowed}\n.bhx1lfpgzf:disabled:not(#\\#):not(#\\#):not(#\\#){opacity:.4}\n.bhxijokvz:disabled:not(#\\#):not(#\\#):not(#\\#){opacity:.5}\n.bhx8yp5u:hover:not(#\\#):not(#\\#):not(#\\#){background-color:color-mix(in srgb, var(--tobs-ink-primary) 13%, var(--tobs-layer-raised))}\n.bhx19d7xsb:hover:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-state-hover)}\n.bhx1lc0nsx:hover:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-state-hover)}\n.bhx19t2lfm:hover:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-status-danger-base)}\n.bhx1dp6ds5:hover:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-accent-on-solid)}\n.bhxcevxym:hover:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-primary)}\n.bhx1a36vn4:hover:not(#\\#):not(#\\#):not(#\\#){color:var(--tobs-ink-secondary)}\n.bhxo2mluc:hover:not(#\\#):not(#\\#):not(#\\#){opacity:.88}\n@media (max-width: 648px){.bhx15bqsqq.bhx15bqsqq:not(#\\#):not(#\\#):not(#\\#){align-items:stretch}}\n@media (prefers-reduced-motion: reduce){.bhx1u6grsq.bhx1u6grsq:not(#\\#):not(#\\#):not(#\\#){animation-duration:0s}}\n@media (max-width: 648px){.bhx1uptv2i.bhx1uptv2i:not(#\\#):not(#\\#):not(#\\#){flex-direction:column}}\n@media (max-width: 648px){.bhx3xz8fp.bhx3xz8fp:not(#\\#):not(#\\#):not(#\\#){justify-content:flex-start}}\n.bhx1n57e5r:hover:enabled:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-accent-solid-hover)}\n.bhxqta4pg:hover:enabled:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-state-hover)}\n.bhxfdnnug:hover:enabled:not(#\\#):not(#\\#):not(#\\#){background-image:linear-gradient(var(--tobs-state-hover),var(--tobs-state-hover))}\n.bhxrd11fi:hover:enabled:not(#\\#):not(#\\#):not(#\\#){text-decoration-line:underline}\n.bhx9mj4i6:active:enabled:not(#\\#):not(#\\#):not(#\\#){background-color:var(--tobs-state-pressed)}\n@container bh-settings (max-width: 480px){.bhx4bgz6.bhx4bgz6:not(#\\#):not(#\\#):not(#\\#){align-items:stretch}}\n@container bh-settings (max-width: 480px){.bhxcxmu7o.bhxcxmu7o:not(#\\#):not(#\\#):not(#\\#){flex-direction:column}}\n@container bh-settings (max-width: 480px){.bhx403fy9.bhx403fy9:not(#\\#):not(#\\#):not(#\\#){justify-content:flex-start}}\n.bhx-level-4:not(#\\#):not(#\\#):not(#\\#):not(#\\#){}\n.bhx16stqrj:not(#\\#):not(#\\#):not(#\\#):not(#\\#){border-bottom-color:transparent}\n.bhx1q0q8m5:not(#\\#):not(#\\#):not(#\\#):not(#\\#){border-bottom-style:solid}\n.bhxxobqf9:not(#\\#):not(#\\#):not(#\\#):not(#\\#){border-bottom-width:1px}\n.bhx1odvp7i:not(#\\#):not(#\\#):not(#\\#):not(#\\#){border-top-color:var(--tobs-line-divider)}\n.bhx13fuv20:not(#\\#):not(#\\#):not(#\\#):not(#\\#){border-top-style:solid}\n.bhxgm6bnx:not(#\\#):not(#\\#):not(#\\#):not(#\\#){border-top-width:1px}\n.bhx1ey2m1c:not(#\\#):not(#\\#):not(#\\#):not(#\\#){bottom:0}\n.bhx5yr21d:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:100%}\n.bhx121clqe:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:1px}\n.bhxjm9jq1:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:1px}\n.bhx17rw0jw:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:22px}\n.bhxm58u58:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:24px}\n.bhxz6kl0n:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:26px}\n.bhxdkzj7d:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:40px}\n.bhxols6we:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:6px}\n.bhxt7dq6l:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:auto}\n.bhx1p6s43a:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-chip-height)}\n.bhx1cbrj4c:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-control-height-large)}\n.bhxeml4d6:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-control-height-large)}\n.bhxisypcw:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-control-height)}\n.bhxxevliy:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-control-height)}\n.bhx6nhqxt:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-icon-size)}\n.bhxe2ximv:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-icon-slot)}\n.bhx5ej1o7:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-switch-height)}\n.bhx15ro3sd:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-switch-thumb-off)}\n.bhx1xd5puz:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-switch-thumb-on)}\n.bhxu96u03:not(#\\#):not(#\\#):not(#\\#):not(#\\#){left:0}\n.bhxes3if4:not(#\\#):not(#\\#):not(#\\#):not(#\\#){margin-top:2px}\n.bhxmz0i5r:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-height:100%}\n.bhx1johpg4:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-height:min(60vh, 520px)}\n.bhx8l92br:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-height:var(--available-height,70vh)}\n.bhx193iq5w:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:100%}\n.bhx1jkqq1h:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:280px}\n.bhxxc7z9f:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:360px}\n.bhxh9uqaf:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:60%}\n.bhx74h4c1:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:min(320px,calc(100vw - 32px))}\n.bhx2lwn1j:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-height:0}\n.bhxov48po:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-height:24px}\n.bhxpjic2s:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-height:28px}\n.bhx1ty6q3q:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-height:32px}\n.bhx1bciaxd:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-height:var(--tobs-style-row-list)}\n.bhxeuugli:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-width:0}\n.bhxgqtt45:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-width:100%}\n.bhx1i9suas:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-width:120px}\n.bhx1d77m7x:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-width:140px}\n.bhx1oslful:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-width:22px}\n.bhx1odjw0f:not(#\\#):not(#\\#):not(#\\#):not(#\\#){overflow-y:auto}\n.bhx18d9i69:not(#\\#):not(#\\#):not(#\\#):not(#\\#){padding-bottom:0}\n.bhx6qpzc:not(#\\#):not(#\\#):not(#\\#):not(#\\#){padding-bottom:8px}\n.bhx11i7ki7:not(#\\#):not(#\\#):not(#\\#):not(#\\#){padding-bottom:env(safe-area-inset-bottom)}\n.bhx8hsu8p:not(#\\#):not(#\\#):not(#\\#):not(#\\#){padding-top:16px}\n.bhx1f2dah2:not(#\\#):not(#\\#):not(#\\#):not(#\\#){padding-top:2px}\n.bhx1ssy2sg:not(#\\#):not(#\\#):not(#\\#):not(#\\#){padding-top:var(--dsh-frame-chrome-top, 0px)}\n.bhx3m8u43:not(#\\#):not(#\\#):not(#\\#):not(#\\#){right:0}\n.bhx13vifvy:not(#\\#):not(#\\#):not(#\\#):not(#\\#){top:0}\n.bhxwa60dl:not(#\\#):not(#\\#):not(#\\#):not(#\\#){top:50%}\n.bhx1ok8w5a:not(#\\#):not(#\\#):not(#\\#):not(#\\#){top:var(--dsh-frame-chrome-top, 0px)}\n.bhxh8yej3:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:100%}\n.bhx1i1rx1s:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:1px}\n.bhx13k4gh1:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:20px}\n.bhx1lify8o:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:24px}\n.bhxnidc1p:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:26px}\n.bhx1i1gie9:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:40px}\n.bhx1bev70i:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:calc(100% - 2px * 2)}\n.bhxezivpi:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:max-content}\n.bhx1dpputp:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:min(1060px, calc(100vw - 32px))}\n.bhx1gxgjaw:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:min(340px,90%)}\n.bhxizo9zl:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:min(380px,100%)}\n.bhxc9osxv:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:min(440px, calc(100vw - 32px))}\n.bhxhny9xb:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:min(760px, calc(100vw - 32px))}\n.bhxa2bln3:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:var(--tobs-style-control-height-large)}\n.bhxo0479u:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:var(--tobs-style-control-height)}\n.bhx1x2ywmj:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:var(--tobs-style-icon-size)}\n.bhxtbbyp4:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:var(--tobs-style-icon-slot)}\n.bhx16m33ld:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:var(--tobs-style-switch-thumb-off)}\n.bhxxbn18l:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:var(--tobs-style-switch-thumb-on)}\n.bhxhtpqs2:not(#\\#):not(#\\#):not(#\\#):not(#\\#){width:var(--tobs-style-switch-width)}\n.bhx2jbcm5.bhx2jbcm5:where(.bhx-default-marker:has(~ :is([data-settings-row], [data-settings-part])) *):not(#\\#):not(#\\#):not(#\\#):not(#\\#){border-bottom-color:var(--tobs-style-list-separator)}\n.bhx79v8zp:has(~ :is([data-settings-row], [data-settings-part])):not(#\\#):not(#\\#):not(#\\#):not(#\\#){border-bottom-color:var(--tobs-style-list-separator)}\n.bhx10zg81t:first-child:not(#\\#):not(#\\#):not(#\\#):not(#\\#){padding-top:0}\n@media (max-width: 648px){.bhx1cnm762.bhx1cnm762:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:100%}}\n@container bh-settings (max-width: 480px){.bhx1r6q2vj.bhx1r6q2vj:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:100%}}\n.bhx-level-5:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#){}\n.bhx-level-6:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#){}\n.bhx-level-7:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#){}\n.bhx-level-8:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#){}\n.bhx1t6c47z:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#)::placeholder{color:var(--tobs-ink-tertiary)}\n";
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/root/TooltipRootContext.mjs
+		const TooltipRootContext = /*#__PURE__*/ react.createContext(void 0);
+		function useTooltipRootContext(optional) {
+			const context = react.useContext(TooltipRootContext);
+			if (context === void 0 && !optional) throw new Error(formatErrorMessage(72));
+			return context;
+		}
 		//#endregion
-		//#region packages/computer/src/client/index.tsx
-		const ACCESS_STYLE = `
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/store/TooltipStore.mjs
+		const selectors = {
+			...popupStoreSelectors,
+			disabled: (state) => state.disabled,
+			instantType: (state) => state.instantType,
+			isInstantPhase: (state) => state.isInstantPhase,
+			trackCursorAxis: (state) => state.trackCursorAxis,
+			disableHoverablePopup: (state) => state.disableHoverablePopup,
+			lastOpenChangeReason: (state) => state.openChangeReason,
+			closeOnClick: (state) => state.closeOnClick,
+			appliedTriggerProps: (state, apply) => apply ? state.activeTriggerProps : void 0,
+			closeDelay: (state) => state.closeDelay,
+			adaptiveOrigin: (state) => state.adaptiveOrigin
+		};
+		/**
+		* The store view that detached handle-backed triggers read from. Both the real `TooltipStore` and
+		* the inert fallback store satisfy it, so a trigger can read from whichever store the handle
+		* currently exposes. Narrowed to the members a trigger actually uses — the trigger-data members plus
+		* `setOpen`/`cancelPendingOpen` (called directly by the trigger) and `useSyncedValue` — so the
+		* exposed surface can't bypass the open-change pipeline; on the detached fallback store every one of
+		* these mutations is a no-op.
+		*/
+		var TooltipStore = class extends ReactStore {
+			constructor(initialState, floatingId, nested) {
+				const triggerElements = new PopupTriggerMap();
+				super(createInitialState(initialState, triggerElements, floatingId, nested), createInitialContext(triggerElements), selectors);
+			}
+			setOpen = (nextOpen, eventDetails) => {
+				applyPopupOpenChange(this, nextOpen, eventDetails, { extraState: { openChangeReason: eventDetails.reason } });
+			};
+			cancelPendingOpen(event) {
+				this.state.floatingRootContext.dispatchOpenChange(false, createChangeEventDetails(triggerPress, event));
+			}
+		};
+		function createInitialState(initialState, triggerElements, floatingId, nested = false) {
+			return {
+				...createInitialPopupStoreState(triggerElements, floatingId, nested),
+				disabled: false,
+				instantType: void 0,
+				isInstantPhase: false,
+				trackCursorAxis: "none",
+				disableHoverablePopup: false,
+				openChangeReason: null,
+				closeOnClick: true,
+				closeDelay: 0,
+				adaptiveOrigin: void 0,
+				...initialState
+			};
+		}
+		function createInitialContext(triggerElements) {
+			return {
+				popupRef: /*#__PURE__*/ react.createRef(),
+				onOpenChange: void 0,
+				onOpenChangeComplete: void 0,
+				triggerElements
+			};
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/root/TooltipRoot.mjs
+		/**
+		* Groups all parts of the tooltip.
+		* Doesn't render its own HTML element.
+		*
+		* Documentation: [Base UI Tooltip](https://base-ui.com/react/components/tooltip)
+		*/
+		const TooltipRoot = fastComponent(function TooltipRoot(props) {
+			const { disabled: disabled$1 = false, defaultOpen = false, open: openProp, disableHoverablePopup = false, trackCursorAxis = "none", actionsRef, onOpenChange, onOpenChangeComplete, handle, triggerId: triggerIdProp, defaultTriggerId: defaultTriggerIdProp = null, children } = props;
+			const store = usePopupRootStore((floatingId, nested) => new TooltipStore({
+				open: defaultOpen,
+				openProp,
+				activeTriggerId: defaultTriggerIdProp,
+				triggerIdProp
+			}, floatingId, nested));
+			store.useControlledProp("openProp", openProp);
+			store.useControlledProp("triggerIdProp", triggerIdProp);
+			store.useContextCallback("onOpenChange", onOpenChange);
+			store.useContextCallback("onOpenChangeComplete", onOpenChangeComplete);
+			const openState = store.useState("open");
+			const open = !disabled$1 && openState;
+			const activeTriggerId = store.useState("activeTriggerId");
+			const mounted = store.useState("mounted");
+			const payload = store.useState("payload");
+			store.useSyncedValues({
+				trackCursorAxis,
+				disableHoverablePopup,
+				disabled: disabled$1
+			});
+			useImplicitActiveTrigger(store, { closeOnActiveTriggerUnmount: true });
+			const { forceUnmount, transitionStatus } = useOpenStateTransitions(open, store);
+			const isInstantPhase = store.useState("isInstantPhase");
+			const instantType = store.useState("instantType");
+			const lastOpenChangeReason = store.useState("lastOpenChangeReason");
+			const previousInstantTypeRef = react.useRef(null);
+			useIsoLayoutEffect(() => {
+				if (openState && disabled$1) store.setOpen(false, createChangeEventDetails(disabled));
+			}, [
+				openState,
+				disabled$1,
+				store
+			]);
+			useIsoLayoutEffect(() => {
+				if (transitionStatus === "ending" && lastOpenChangeReason === "none" || transitionStatus !== "ending" && isInstantPhase) {
+					if (instantType !== "delay") previousInstantTypeRef.current = instantType;
+					store.set("instantType", "delay");
+				} else if (previousInstantTypeRef.current !== null) {
+					store.set("instantType", previousInstantTypeRef.current);
+					previousInstantTypeRef.current = null;
+				}
+			}, [
+				transitionStatus,
+				isInstantPhase,
+				lastOpenChangeReason,
+				instantType,
+				store
+			]);
+			useIsoLayoutEffect(() => {
+				if (open) {
+					if (activeTriggerId == null) store.set("payload", void 0);
+				}
+			}, [
+				store,
+				activeTriggerId,
+				open
+			]);
+			react.useImperativeHandle(actionsRef, () => ({
+				unmount: forceUnmount,
+				close: () => store.setOpen(false, createChangeEventDetails(imperativeAction))
+			}), [forceUnmount, store]);
+			const shouldRenderInteractions = open || mounted || !disabled$1 && trackCursorAxis !== "none";
+			return /*#__PURE__*/ (0, react_jsx_runtime.jsxs)(TooltipRootContext.Provider, {
+				value: store,
+				children: [
+					handle && /*#__PURE__*/ (0, react_jsx_runtime.jsx)(PopupHandleAttachment, {
+						handle,
+						store
+					}),
+					shouldRenderInteractions && /*#__PURE__*/ (0, react_jsx_runtime.jsx)(TooltipInteractions, {
+						store,
+						disabled: disabled$1,
+						trackCursorAxis
+					}),
+					typeof children === "function" ? children({ payload }) : children
+				]
+			});
+		});
+		function TooltipInteractions({ store, disabled, trackCursorAxis }) {
+			const floatingRootContext = store.useState("floatingRootContext");
+			const dismiss = useDismiss(floatingRootContext, {
+				enabled: !disabled,
+				referencePress: () => store.select("closeOnClick")
+			});
+			const clientPoint = useClientPoint(floatingRootContext, {
+				enabled: !disabled && trackCursorAxis !== "none",
+				axis: trackCursorAxis === "none" ? void 0 : trackCursorAxis
+			});
+			const triggerProps = react.useMemo(() => mergeProps(clientPoint.reference, dismiss.reference), [clientPoint.reference, dismiss.reference]);
+			usePopupInteractionProps(store, {
+				activeTriggerProps: triggerProps,
+				inactiveTriggerProps: triggerProps,
+				popupProps: dismiss.floating ?? EMPTY_OBJECT
+			});
+			return null;
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/provider/TooltipProviderContext.mjs
+		/**
+		* Holds the provider's `delay` value. `closeDelay` is handled by the delay group.
+		*/
+		const TooltipProviderContext = /*#__PURE__*/ react.createContext(void 0);
+		function useTooltipProviderContext() {
+			return react.useContext(TooltipProviderContext);
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/trigger/TooltipTrigger.mjs
+		const TOOLTIP_TRIGGER_IDENTIFIER = "data-base-ui-tooltip-trigger";
+		function getTargetElement(event) {
+			const target = getTarget(event);
+			return isElement(target) ? target : null;
+		}
+		/**
+		* An element to attach the tooltip to.
+		* Renders a `<button>` element.
+		*
+		* Documentation: [Base UI Tooltip](https://base-ui.com/react/components/tooltip)
+		*/
+		const TooltipTrigger = fastComponentRef(function TooltipTrigger(componentProps, forwardedRef) {
+			const { render, className, style, handle, payload, disabled: disabledProp, delay, closeOnClick = true, closeDelay, id: idProp, ...elementProps } = componentProps;
+			const rootContext = useTooltipRootContext(true);
+			const store = usePopupHandleStore(handle) ?? rootContext;
+			if (!store) throw new Error(formatErrorMessage(82));
+			const thisTriggerId = useBaseUiId(idProp);
+			const isTriggerActive = store.useState("isTriggerActive", thisTriggerId);
+			const isOpenedByThisTrigger = store.useState("isOpenedByTrigger", thisTriggerId);
+			const floatingRootContext = store.useState("floatingRootContext");
+			const triggerElementRef = react.useRef(null);
+			const closeDelayWithDefault = closeDelay ?? 0;
+			const { registerTrigger, isMountedByThisTrigger } = useTriggerDataForwarding(thisTriggerId, triggerElementRef, store, {
+				payload,
+				closeOnClick,
+				closeDelay: closeDelayWithDefault
+			});
+			const providerDelay = useTooltipProviderContext();
+			const { activeIdRef, delayRef, isInstantPhase, hasProvider } = useDelayGroup(floatingRootContext, { open: isOpenedByThisTrigger });
+			const hoverInteraction = useHoverInteractionSharedState(floatingRootContext);
+			store.useSyncedValue("isInstantPhase", isInstantPhase);
+			const rootDisabled = store.useState("disabled");
+			const disabled = disabledProp ?? rootDisabled;
+			const disabledRef = useValueAsRef(disabled);
+			const trackCursorAxis = store.useState("trackCursorAxis");
+			const disableHoverablePopup = store.useState("disableHoverablePopup");
+			const isNestedTriggerHoveredRef = react.useRef(false);
+			const nestedTriggerOpenTimeout = useTimeout();
+			const pointerTypeRef = react.useRef(void 0);
+			function getOpenDelay() {
+				if (hasProvider && activeIdRef.current != null) return 0;
+				return delay ?? providerDelay ?? 600;
+			}
+			function isEnabledNestedTriggerTarget(target) {
+				const triggerEl = triggerElementRef.current;
+				if (!triggerEl || !target) return false;
+				const nearestTrigger = closest(target, `[${TOOLTIP_TRIGGER_IDENTIFIER}]`);
+				return nearestTrigger !== null && nearestTrigger !== triggerEl && contains(triggerEl, nearestTrigger);
+			}
+			function detectNestedTriggerHover(target) {
+				const nestedTriggerHovered = isEnabledNestedTriggerTarget(target);
+				isNestedTriggerHoveredRef.current = nestedTriggerHovered;
+				if (nestedTriggerHovered) {
+					hoverInteraction.openChangeTimeout.clear();
+					hoverInteraction.restTimeout.clear();
+					hoverInteraction.restTimeoutPending = false;
+					nestedTriggerOpenTimeout.clear();
+				}
+				return nestedTriggerHovered;
+			}
+			const hoverProps = useHoverReferenceInteraction(floatingRootContext, {
+				enabled: !disabled,
+				mouseOnly: true,
+				move: false,
+				handleClose: !disableHoverablePopup && trackCursorAxis !== "both" ? safePolygon() : null,
+				restMs: getOpenDelay,
+				delay() {
+					if (closeDelay == null && hasProvider) return { close: getDelay(delayRef.current, "close") };
+					return { close: closeDelayWithDefault };
+				},
+				triggerElementRef,
+				isActiveTrigger: isTriggerActive,
+				isClosing: () => store.select("transitionStatus") === "ending",
+				shouldOpen() {
+					return !isNestedTriggerHoveredRef.current;
+				}
+			});
+			const focusProps = useFocus(floatingRootContext, { enabled: !disabled }).reference;
+			const handleNestedTriggerHover = (event) => {
+				const wasNestedTriggerHovered = isNestedTriggerHoveredRef.current;
+				const target = getTargetElement(event);
+				const nestedTriggerHovered = detectNestedTriggerHover(target);
+				const triggerEl = triggerElementRef.current;
+				const targetInsideTrigger = triggerEl && target && contains(triggerEl, target);
+				if (nestedTriggerHovered && store.select("open") && store.select("lastOpenChangeReason") === "trigger-hover") {
+					store.setOpen(false, createChangeEventDetails(triggerHover, event));
+					return;
+				}
+				if (wasNestedTriggerHovered && !nestedTriggerHovered && targetInsideTrigger && !disabledRef.current && !store.select("open") && triggerEl && isMouseLikePointerType(pointerTypeRef.current)) {
+					const open = () => {
+						if (!isNestedTriggerHoveredRef.current && !disabledRef.current && !store.select("open")) store.setOpen(true, createChangeEventDetails(triggerHover, event, triggerEl));
+					};
+					const openDelay = getOpenDelay();
+					if (openDelay === 0) {
+						nestedTriggerOpenTimeout.clear();
+						open();
+					} else nestedTriggerOpenTimeout.start(openDelay, open);
+				}
+			};
+			const rootTriggerProps = store.useState("appliedTriggerProps", isMountedByThisTrigger || trackCursorAxis !== "none");
+			return useRenderElement("button", componentProps, {
+				state: { open: isOpenedByThisTrigger },
+				ref: [
+					forwardedRef,
+					registerTrigger,
+					triggerElementRef
+				],
+				props: [
+					hoverProps,
+					focusProps,
+					rootTriggerProps,
+					{
+						onMouseOver(event) {
+							handleNestedTriggerHover(event.nativeEvent);
+						},
+						onFocus(event) {
+							if (isEnabledNestedTriggerTarget(getTargetElement(event.nativeEvent))) event.preventBaseUIHandler();
+						},
+						onMouseLeave() {
+							isNestedTriggerHoveredRef.current = false;
+							nestedTriggerOpenTimeout.clear();
+							pointerTypeRef.current = void 0;
+						},
+						onPointerEnter(event) {
+							pointerTypeRef.current = event.pointerType;
+						},
+						onPointerDown(event) {
+							pointerTypeRef.current = event.pointerType;
+							store.set("closeOnClick", closeOnClick);
+							if (closeOnClick && !store.select("open")) store.cancelPendingOpen(event.nativeEvent);
+						},
+						onClick(event) {
+							if (closeOnClick && !store.select("open")) store.cancelPendingOpen(event.nativeEvent);
+						},
+						id: thisTriggerId,
+						[triggerDisabled]: disabled ? "" : void 0,
+						[TOOLTIP_TRIGGER_IDENTIFIER]: disabled ? void 0 : ""
+					},
+					elementProps
+				],
+				stateAttributesMapping: triggerOpenStateMapping
+			});
+		});
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/portal/TooltipPortalContext.mjs
+		const TooltipPortalContext = /*#__PURE__*/ react.createContext(void 0);
+		function useTooltipPortalContext() {
+			const value = react.useContext(TooltipPortalContext);
+			if (value === void 0) throw new Error(formatErrorMessage(70));
+			return value;
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/utils/FloatingPortalLite.mjs
+		/**
+		* `FloatingPortal` includes tabbable logic handling for focus management.
+		* For components that don't need tabbable logic, use `FloatingPortalLite`.
+		* @internal
+		*/
+		const FloatingPortalLite = /*#__PURE__*/ react.forwardRef(function FloatingPortalLite(componentProps, forwardedRef) {
+			const { children, container, className, render, style, ...elementProps } = componentProps;
+			const { node: portalNode, subtree: portalSubtree } = useFloatingPortalNode({
+				container,
+				ref: forwardedRef,
+				componentProps,
+				elementProps
+			});
+			if (!portalSubtree && !portalNode) return null;
+			return /*#__PURE__*/ (0, react_jsx_runtime.jsxs)(react.Fragment, { children: [portalSubtree, portalNode && /*#__PURE__*/ react_dom.createPortal(children, portalNode)] });
+		});
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/portal/TooltipPortal.mjs
+		/**
+		* A portal element that moves the popup to a different part of the DOM.
+		* By default, the portal element is appended to `<body>`.
+		* Renders a `<div>` element.
+		*
+		* Documentation: [Base UI Tooltip](https://base-ui.com/react/components/tooltip)
+		*/
+		const TooltipPortal = /*#__PURE__*/ react.forwardRef(function TooltipPortal(props, forwardedRef) {
+			const { keepMounted = false, ...portalProps } = props;
+			if (!(useTooltipRootContext().useState("mounted") || keepMounted)) return null;
+			return /*#__PURE__*/ (0, react_jsx_runtime.jsx)(TooltipPortalContext.Provider, {
+				value: keepMounted,
+				children: /*#__PURE__*/ (0, react_jsx_runtime.jsx)(FloatingPortalLite, {
+					ref: forwardedRef,
+					...portalProps
+				})
+			});
+		});
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/positioner/TooltipPositionerContext.mjs
+		const TooltipPositionerContext = /*#__PURE__*/ react.createContext(void 0);
+		function useTooltipPositionerContext() {
+			const context = react.useContext(TooltipPositionerContext);
+			if (context === void 0) throw new Error(formatErrorMessage(71));
+			return context;
+		}
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/positioner/TooltipPositioner.mjs
+		/**
+		* Positions the tooltip against the trigger.
+		* Renders a `<div>` element.
+		*
+		* Documentation: [Base UI Tooltip](https://base-ui.com/react/components/tooltip)
+		*/
+		const TooltipPositioner = /*#__PURE__*/ react.forwardRef(function TooltipPositioner(componentProps, forwardedRef) {
+			const { render, className, anchor, positionMethod = "absolute", side = "top", align = "center", sideOffset = 0, alignOffset = 0, collisionBoundary = "clipping-ancestors", collisionPadding = 5, arrowPadding = 5, sticky = false, disableAnchorTracking = false, collisionAvoidance = POPUP_COLLISION_AVOIDANCE, style, ...elementProps } = componentProps;
+			const store = useTooltipRootContext();
+			const keepMounted = useTooltipPortalContext();
+			const open = store.useState("open");
+			const mounted = store.useState("mounted");
+			const trackCursorAxis = store.useState("trackCursorAxis");
+			const disableHoverablePopup = store.useState("disableHoverablePopup");
+			const floatingRootContext = store.useState("floatingRootContext");
+			const instantType = store.useState("instantType");
+			const transitionStatus = store.useState("transitionStatus");
+			const positioning = useAnchorPositioning({
+				anchor,
+				positionMethod,
+				floatingRootContext,
+				mounted,
+				side,
+				sideOffset,
+				align,
+				alignOffset,
+				collisionBoundary,
+				collisionPadding,
+				sticky,
+				arrowPadding,
+				disableAnchorTracking,
+				keepMounted,
+				collisionAvoidance,
+				adaptiveOrigin: store.useState("adaptiveOrigin")
+			});
+			const element = usePositioner(componentProps, react.useMemo(() => ({
+				open,
+				side: positioning.side,
+				align: positioning.align,
+				anchorHidden: positioning.anchorHidden,
+				instant: trackCursorAxis !== "none" ? "tracking-cursor" : instantType
+			}), [
+				open,
+				positioning.side,
+				positioning.align,
+				positioning.anchorHidden,
+				trackCursorAxis,
+				instantType
+			]), {
+				styles: positioning.positionerStyles,
+				transitionStatus,
+				props: elementProps,
+				refs: [forwardedRef, store.useStateSetter("positionerElement")],
+				hidden: !mounted,
+				inert: !open || trackCursorAxis === "both" || disableHoverablePopup
+			});
+			return /*#__PURE__*/ (0, react_jsx_runtime.jsx)(TooltipPositionerContext.Provider, {
+				value: positioning,
+				children: element
+			});
+		});
+		//#endregion
+		//#region node_modules/.pnpm/@base-ui+react@1.9.0_@date-fns+tz@1.5.0_@types+react@18.3.31_date-fns@4.4.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@base-ui/react/tooltip/popup/TooltipPopup.mjs
+		/**
+		* A container for the tooltip contents.
+		* Renders a `<div>` element.
+		*
+		* Documentation: [Base UI Tooltip](https://base-ui.com/react/components/tooltip)
+		*/
+		const TooltipPopup = /*#__PURE__*/ react.forwardRef(function TooltipPopup(componentProps, forwardedRef) {
+			const { render, className, style, ...elementProps } = componentProps;
+			const store = useTooltipRootContext();
+			const { side, align } = useTooltipPositionerContext();
+			const open = store.useState("open");
+			const instantType = store.useState("instantType");
+			const transitionStatus = store.useState("transitionStatus");
+			const popupProps = store.useState("popupProps");
+			const floatingContext = store.useState("floatingRootContext");
+			const disabled = store.useState("disabled");
+			const closeDelay = store.useState("closeDelay");
+			useOpenChangeComplete({
+				open,
+				ref: store.context.popupRef,
+				onComplete() {
+					if (open) store.context.onOpenChangeComplete?.(true);
+				}
+			});
+			useHoverFloatingInteraction(floatingContext, {
+				enabled: !disabled,
+				closeDelay
+			});
+			const setPopupElement = store.useStateSetter("popupElement");
+			return useRenderElement("div", componentProps, {
+				state: {
+					open,
+					side,
+					align,
+					instant: instantType,
+					transitionStatus
+				},
+				ref: [
+					forwardedRef,
+					store.context.popupRef,
+					setPopupElement
+				],
+				props: [
+					FOCUSABLE_POPUP_PROPS,
+					popupProps,
+					getDisabledMountTransitionStyles(transitionStatus),
+					elementProps
+				],
+				stateAttributesMapping: popupTransitionStateMapping
+			});
+		});
+		//#endregion
+		//#region packages/client/src/client/ds/tooltip.tsx
+		const shared = globalThis;
+		const InstantTooltips = shared[Symbol.for("botharness.instant-tooltips")] ??= (0, react.createContext)(false);
+		const DEFAULT_DELAY_MS = 500;
+		function clipped(node) {
+			if (node === null) return false;
+			const target = node.querySelector("[data-tooltip-clip]") ?? node;
+			return target.scrollWidth > target.clientWidth + 1 || target.scrollHeight > target.clientHeight + 1;
+		}
+		function Tooltip({ label, shortcutKeys, side = "top", align = "center", delayMs = DEFAULT_DELAY_MS, gap = 6, disabled = false, maxWidth = 280, openOnClick = false, onlyWhenClipped = false, children }) {
+			const instant = (0, react.useContext)(InstantTooltips);
+			const descriptionId = (0, react.useId)();
+			const trigger = (0, react.useRef)(null);
+			const [open, setOpen] = (0, react.useState)(false);
+			const attach = (0, react.useCallback)((node) => {
+				trigger.current = node;
+			}, []);
+			const text = typeof label === "function" ? label() : label;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(TooltipRoot, {
+				open,
+				disabled: disabled || text === "",
+				onOpenChange: (next) => {
+					if (next && onlyWhenClipped && !clipped(trigger.current)) return;
+					setOpen(next);
+				},
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(TooltipTrigger, {
+					ref: attach,
+					"aria-describedby": open ? descriptionId : void 0,
+					delay: instant ? 0 : delayMs,
+					closeOnClick: !openOnClick,
+					render: children,
+					onClick: openOnClick ? () => setOpen((value) => !value) : void 0
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TooltipPortal, { children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TooltipPositioner, {
+					side,
+					align,
+					sideOffset: gap,
+					collisionPadding: 8,
+					className: "bhx1i7x82i bhx47corl",
+					children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(TooltipPopup, {
+						id: descriptionId,
+						role: "tooltip",
+						className: [APPEARANCE_CLASS, { className: "bhx9f619 bhx3nfvp2 bhx6s0dn4 bhx1e5nl48 bhx1bcthrq bhx7em7do bhxvz6vxc bhxdoljrk bhxwm96u7 bhxh82noc bhx1g71p44 bhxj0a0fe bhxpv5g7k bhx1cbrp87 bhx1u6grsq" }.className].join(" "),
+						style: { maxWidth },
+						children: [text, shortcutKeys === void 0 || shortcutKeys.length === 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: "bhx3nfvp2 bhxwm96u7 bhxf9vgkq",
+							children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(KeyCombo, { keys: shortcutKeys })
+						})]
+					})
+				}) })]
+			});
+		}
+		//#endregion
+		//#region packages/computer/src/client/computer-access.tsx
+		const COMPUTER_ACCESS_CSS = `
 .bh-computer-access-control { position: relative; display: flex; align-items: center; }
+.bh-computer-access-recovery { display: flex; flex-wrap: wrap; align-items: center; gap: ${space.x1}; }
 .bh-computer-access-power {
   display: flex; align-items: center; justify-content: center; width: 28px; height: 28px;
   padding: 0; border: 0; border-radius: ${radius.md}; background: transparent;
@@ -15937,6 +15979,218 @@ window.__ModuleLoader__.load({
 .bh-computer-access-error { order: -1; padding: 0 ${space.x2}; color: ${color.danger}; font-size: ${text.metaSize}; line-height: ${text.metaLine}; white-space: nowrap; }
 
 `;
+		function createComputerAccess(getRpc) {
+			const botInfoStores = /* @__PURE__ */ new Map();
+			const ACCESS_READ_TIMEOUT_MS = 1e4;
+			function botInfoStore(botSlug) {
+				const key = botSlug ?? "";
+				const existing = botInfoStores.get(key);
+				if (existing !== void 0) return existing;
+				const created = createBotInfoStore(botSlug);
+				botInfoStores.set(key, created);
+				return created;
+			}
+			function createBotInfoStore(botSlug) {
+				let info = {
+					displayName: void 0,
+					computerAccess: void 0
+				};
+				const listeners = /* @__PURE__ */ new Set();
+				let loadedAt = Number.NEGATIVE_INFINITY;
+				let active;
+				const publish = (next) => {
+					info = next;
+					for (const listener of listeners) listener();
+				};
+				const unavailable = () => {
+					if (info.computerAccess === void 0) publish({
+						...info,
+						loadFailed: true
+					});
+				};
+				const cancel = () => {
+					const previous = active;
+					if (previous === void 0) return;
+					active = void 0;
+					clearTimeout(previous.timer);
+					previous.controller.abort();
+				};
+				const load = () => {
+					const rpc = getRpc();
+					if (rpc === void 0 || botSlug === void 0) return unavailable();
+					cancel();
+					loadedAt = Date.now();
+					if (info.loadFailed) publish({
+						displayName: void 0,
+						computerAccess: void 0
+					});
+					const controller = new AbortController();
+					const fail = () => {
+						if (active?.controller !== controller) return;
+						cancel();
+						unavailable();
+					};
+					active = {
+						controller,
+						timer: setTimeout(fail, ACCESS_READ_TIMEOUT_MS)
+					};
+					Promise.resolve().then(() => rpc.call("/api", "botharness/list", { args: {} }, controller.signal)).then((result) => {
+						if (active?.controller !== controller) return;
+						if (!result.ok) return fail();
+						const match = (result.value.bots ?? []).find((bot) => bot.slug === botSlug);
+						if (match === void 0) return fail();
+						clearTimeout(active.timer);
+						active = void 0;
+						publish({
+							displayName: typeof match.displayName === "string" && match.displayName.length > 0 ? match.displayName : void 0,
+							computerAccess: match.computerAccess === true
+						});
+					}).catch(fail);
+				};
+				return {
+					reload: load,
+					setAccess(enabled) {
+						cancel();
+						info = {
+							...info,
+							computerAccess: enabled
+						};
+						for (const listener of listeners) listener();
+					},
+					subscribe(listener) {
+						if (listeners.size === 0 && active === void 0 && Date.now() - loadedAt > 5e3) load();
+						listeners.add(listener);
+						return () => {
+							listeners.delete(listener);
+						};
+					},
+					getSnapshot: () => info
+				};
+			}
+			function useBotInfo(botSlug) {
+				const store = botInfoStore(botSlug);
+				const info = (0, react.useSyncExternalStore)(store.subscribe, store.getSnapshot);
+				return {
+					displayName: info.displayName ?? botSlug,
+					computerAccess: info.computerAccess
+				};
+			}
+			function ComputerHeaderAction({ botSlug, t, setExpandable, setExpanded, renderDiagnostics }) {
+				const store = botInfoStore(botSlug);
+				const [busy, setBusy] = (0, react.useState)(false);
+				const inFlight = (0, react.useRef)(false);
+				const [error, setError] = (0, react.useState)(false);
+				const [diagnosticsOpen, setDiagnosticsOpen] = (0, react.useState)(false);
+				const subscribe = (0, react.useCallback)((listener) => {
+					const sync = () => {
+						setExpandable?.(store.getSnapshot().computerAccess !== void 0);
+					};
+					const unsubscribe = store.subscribe(() => {
+						sync();
+						listener();
+					});
+					sync();
+					return unsubscribe;
+				}, [setExpandable, store]);
+				const info = (0, react.useSyncExternalStore)(subscribe, store.getSnapshot);
+				const accessOn = info.computerAccess === true;
+				if (info.computerAccess === void 0) {
+					const canRetry = botSlug !== void 0 && getRpc() !== void 0;
+					const unavailable = !canRetry || info.loadFailed;
+					const label = t(unavailable ? "entry.access.unavailable" : "entry.access.loading");
+					return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+						className: "bh-computer-access-recovery",
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							role: "status",
+							children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
+								tone: unavailable ? "neutral" : "info",
+								children: label
+							})
+						}), canRetry && info.loadFailed ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							variant: "ghost",
+							onClick: () => {
+								setDiagnosticsOpen(false);
+								store.reload();
+							},
+							children: t("entry.access.retry")
+						}), renderDiagnostics ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tooltip, {
+							label: t("local.diagnostics"),
+							side: "bottom",
+							children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
+								"aria-label": t("local.diagnostics"),
+								onClick: () => setDiagnosticsOpen(true),
+								children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Icon, {
+									name: "file",
+									size: 14
+								})
+							})
+						}), diagnosticsOpen ? renderDiagnostics(label, () => setDiagnosticsOpen(false), "access") : null] }) : null] }) : null]
+					});
+				}
+				const onToggle = (next) => {
+					const rpc = getRpc();
+					if (rpc === void 0 || botSlug === void 0 || inFlight.current) return;
+					inFlight.current = true;
+					setBusy(true);
+					setError(false);
+					setComputerAccess(rpc, botSlug, next).then((result) => {
+						if (!result.ok) {
+							setError(true);
+							return;
+						}
+						const applied = result.value.bot?.computerAccess === true;
+						store.setAccess(applied);
+						setExpanded?.(applied);
+					}).catch(() => {
+						setError(true);
+					}).finally(() => {
+						inFlight.current = false;
+						setBusy(false);
+					});
+				};
+				const label = t(accessOn ? "entry.access.disable" : "entry.access.enable");
+				return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+					className: "bh-computer-access-control",
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tooltip, {
+						label: error ? t("entry.access.failed") + ": " + label : label,
+						side: "bottom",
+						delayMs: 500,
+						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: `bh-computer-access-power${error ? " bh-access-failed" : ""}`,
+							"aria-label": label,
+							"aria-pressed": accessOn,
+							"aria-busy": busy,
+							disabled: busy || botSlug === void 0 || getRpc() === void 0,
+							onClick: () => onToggle(!accessOn),
+							children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(AccessPowerIcon, {})
+						})
+					}), error ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						className: "bh-computer-access-error",
+						role: "alert",
+						title: t("entry.access.failed"),
+						children: t("entry.access.failureHint")
+					}) : null]
+				});
+			}
+			function createComputerHeader(t, renderDiagnostics) {
+				return function ComputerHeaderWithLocale(props) {
+					return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ComputerHeaderAction, {
+						...props,
+						t,
+						renderDiagnostics
+					}, props.botSlug);
+				};
+			}
+			return {
+				clearBotInfo: () => botInfoStores.clear(),
+				createComputerHeader,
+				useBotInfo
+			};
+		}
+		//#endregion
+		//#region packages/computer/src/client/index.tsx
 		const name = "botharness-computer-client";
 		const inject = [
 			"slots",
@@ -15951,6 +16205,7 @@ window.__ModuleLoader__.load({
 		const APPROVED_KEY = "botharness-computer-start-approved";
 		const ENTRY_ID = "botharness-computer";
 		let connectionRpc;
+		const { clearBotInfo, createComputerHeader, useBotInfo } = createComputerAccess(() => connectionRpc);
 		async function requestJson(url, init) {
 			const response = await fetch(url, {
 				credentials: "same-origin",
@@ -16049,7 +16304,7 @@ window.__ModuleLoader__.load({
 				}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(RecentLogsList, { entries }) : null
 			] });
 		}
-		function RunningCard({ t, botSlug, busy, stopping, resolution, onStop }) {
+		function RunningCard({ t, botSlug, busy, resolution, onStop }) {
 			const onEvent = (0, react.useCallback)((event) => {
 				reportViewerEvent(void 0, viewerEventText(event));
 			}, []);
@@ -16059,14 +16314,14 @@ window.__ModuleLoader__.load({
 				src: VIEWER_SRC,
 				design: designOf(resolution),
 				busy,
-				stopping,
+				stopping: false,
 				onStop,
 				footer: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(RecentLogs, { t }),
 				onEvent
 			});
 		}
 		function ComputerEntryView(props) {
-			const { t, state, phase, detail, progress, runtimeAvailable, confirming, busy, elapsed, nowTs, error, botSlug, storage, resolution, onStart, onConfirmStart, onStop, onApprove, onCancel } = props;
+			const { t, state, phase, driverPreparation, detail, progress, runtimeAvailable, confirming, busy, elapsed, nowTs, error, botSlug, storage, resolution, onStart, onConfirmStart, onStop, onApprove, onCancel } = props;
 			const title = t("rows.target.container");
 			const card = (chip, rest) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SidebarCardList, {
 				className: "bh-computer-cards",
@@ -16152,62 +16407,55 @@ window.__ModuleLoader__.load({
 				]
 			}) });
 			const inProgress = phase === "pulling" || phase === "starting" || phase === "stopping" || phase === "exporting" || phase === "importing";
-			if (state === "running") return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-				style: {
-					display: "flex",
-					flexDirection: "column",
-					gap: 8
-				},
-				children: [card(/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
-					tone: "success",
-					children: t("entry.chip.running")
-				}), { meta: t("entry.screen.title", { name: botSlug ?? "PersonaBot" }) }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(RunningCard, {
-					t,
-					botSlug,
-					busy,
-					stopping: phase === "stopping",
-					...resolution === void 0 ? {} : { resolution },
-					onStop
-				})]
-			});
-			if (inProgress) return card(/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
-				tone: "info",
-				children: t(PHASE_LABEL[phase] ?? "entry.phase.working")
-			}), {
-				meta: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [t("entry.elapsed", { seconds: elapsed }), progress?.updatedAt === void 0 ? "" : ` · ${t("entry.updated", { seconds: Math.max(0, Math.round((nowTs - progress.updatedAt) / 1e3)) })}`] }),
-				detail: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			if (state === "running" && !inProgress) {
+				const preparing = driverPreparation === "preparing";
+				return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 					style: {
 						display: "flex",
 						flexDirection: "column",
-						gap: 8,
-						fontSize: 12
+						gap: 8
 					},
-					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						style: {
-							position: "relative",
-							overflow: "hidden",
-							height: 6,
-							borderRadius: 3,
-							background: BH.borderL4
-						},
-						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { style: progress?.percent === void 0 ? {
-							position: "absolute",
-							inset: 0,
-							background: BH.businessPrimary
-						} : {
-							position: "absolute",
-							left: 0,
-							top: 0,
-							bottom: 0,
-							width: `${String(progress.percent)}%`,
-							background: BH.businessPrimary
-						} })
-					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						style: terminalStyle,
-						children: progress?.text ?? detail ?? t("entry.wait")
+					children: [card(preparing ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
+						tone: "info",
+						children: t("entry.chip.preparing")
+					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
+						tone: "success",
+						children: t("entry.chip.running")
+					}), { meta: preparing ? t("entry.preparing") : t("entry.screen.title", { name: botSlug ?? "PersonaBot" }) }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(RunningCard, {
+						t,
+						botSlug,
+						busy,
+						...resolution === void 0 ? {} : { resolution },
+						onStop
 					})]
-				})
-			});
+				});
+			}
+			if (inProgress) {
+				const stopping = phase === "stopping";
+				const label = stopping ? t("entry.stopping") : t(PHASE_LABEL[phase] ?? "entry.phase.working");
+				const output = progress?.text ?? (stopping ? void 0 : detail);
+				return card(/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
+					tone: "info",
+					children: label
+				}), {
+					meta: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [t("entry.elapsed", { seconds: elapsed }), progress?.updatedAt === void 0 ? "" : ` · ${t("entry.updated", { seconds: Math.max(0, Math.round((nowTs - progress.updatedAt) / 1e3)) })}`] }),
+					detail: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bhx78zum5 bhxdt5ytf bhx2zm2ee bhxeuugli",
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("progress", {
+							className: "bhxh8yej3 bhxols6we bhx1ghz6dp bhx1g31g6d",
+							"aria-label": label,
+							max: 100,
+							...progress?.percent === void 0 ? {} : { value: progress.percent }
+						}), output === void 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: "bhxr3raxm bhxgowt09 bhx12cu2lo",
+							children: stopping ? t("entry.stopping.detail") : t("entry.wait")
+						}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							style: terminalStyle,
+							children: output
+						})]
+					})
+				});
+			}
 			return card(error !== void 0 || state === "failed" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
 				tone: "danger",
 				children: t("entry.chip.failed")
@@ -16228,7 +16476,7 @@ window.__ModuleLoader__.load({
 				})
 			});
 		}
-		function createComputerEntry(t, observeResource) {
+		function createComputerEntry(t, observeResource, renderDiagnostics) {
 			return function ComputerEntryWithLocale(props) {
 				const { computerAccess } = useBotInfo(props.botSlug);
 				if (computerAccess === false) return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(PanelEmptyState, {
@@ -16238,7 +16486,8 @@ window.__ModuleLoader__.load({
 				return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ComputerEntry, {
 					...props,
 					t,
-					observeResource
+					observeResource,
+					renderDiagnostics
 				});
 			};
 		}
@@ -16253,161 +16502,43 @@ window.__ModuleLoader__.load({
 				});
 			};
 		}
-		const botInfoStores = /* @__PURE__ */ new Map();
-		function botInfoStore(botSlug) {
-			const key = botSlug ?? "";
-			const existing = botInfoStores.get(key);
-			if (existing !== void 0) return existing;
-			const created = createBotInfoStore(botSlug);
-			botInfoStores.set(key, created);
-			return created;
-		}
-		function createBotInfoStore(botSlug) {
-			let info = {
-				displayName: void 0,
-				computerAccess: void 0
-			};
-			const listeners = /* @__PURE__ */ new Set();
-			let loadedAt = Number.NEGATIVE_INFINITY;
-			const load = () => {
-				const rpc = connectionRpc;
-				if (rpc === void 0 || botSlug === void 0) return;
-				rpc.call("/api", "botharness/list", { args: {} }).then((result) => {
-					if (!result.ok) return;
-					const match = (result.value.bots ?? []).find((bot) => bot.slug === botSlug);
-					if (match === void 0) return;
-					info = {
-						displayName: typeof match.displayName === "string" && match.displayName.length > 0 ? match.displayName : void 0,
-						computerAccess: match.computerAccess === true
-					};
-					for (const listener of listeners) listener();
-				}).catch(() => void 0);
-			};
-			return {
-				setAccess(enabled) {
-					info = {
-						...info,
-						computerAccess: enabled
-					};
-					for (const listener of listeners) listener();
-				},
-				subscribe(listener) {
-					if (listeners.size === 0 && Date.now() - loadedAt > 5e3) {
-						loadedAt = Date.now();
-						load();
-					}
-					listeners.add(listener);
-					return () => {
-						listeners.delete(listener);
-					};
-				},
-				getSnapshot: () => info
-			};
-		}
-		function useBotInfo(botSlug) {
-			const store = botInfoStore(botSlug);
-			const info = (0, react.useSyncExternalStore)(store.subscribe, store.getSnapshot);
-			return {
-				displayName: info.displayName ?? botSlug,
-				computerAccess: info.computerAccess
-			};
-		}
-		function ComputerHeaderAction({ botSlug, t, setExpandable, setExpanded }) {
-			const store = botInfoStore(botSlug);
-			const [busy, setBusy] = (0, react.useState)(false);
-			const inFlight = (0, react.useRef)(false);
-			const [error, setError] = (0, react.useState)(false);
-			const subscribe = (listener) => {
-				const sync = () => {
-					setExpandable?.(store.getSnapshot().computerAccess !== void 0);
-				};
-				const unsubscribe = store.subscribe(() => {
-					sync();
-					listener();
-				});
-				sync();
-				return unsubscribe;
-			};
-			const info = (0, react.useSyncExternalStore)(subscribe, store.getSnapshot);
-			const accessOn = info.computerAccess === true;
-			const onToggle = (next) => {
-				const rpc = connectionRpc;
-				if (rpc === void 0 || botSlug === void 0 || inFlight.current) return;
-				inFlight.current = true;
-				setBusy(true);
-				setError(false);
-				setComputerAccess(rpc, botSlug, next).then((result) => {
-					if (!result.ok) {
-						setError(true);
-						return;
-					}
-					const applied = result.value.bot?.computerAccess === true;
-					store.setAccess(applied);
-					setExpanded?.(applied);
-				}).catch(() => {
-					setError(true);
-				}).finally(() => {
-					inFlight.current = false;
-					setBusy(false);
-				});
-			};
-			const label = t(accessOn ? "entry.access.disable" : "entry.access.enable");
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-				className: "bh-computer-access-control",
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tooltip, {
-					label: error ? t("entry.access.failed") + ": " + label : label,
-					side: "bottom",
-					delayMs: 500,
-					children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: `bh-computer-access-power${error ? " bh-access-failed" : ""}`,
-						"aria-label": label,
-						"aria-pressed": accessOn,
-						"aria-busy": busy,
-						disabled: busy || botSlug === void 0 || connectionRpc === void 0 || info.computerAccess === void 0,
-						onClick: () => onToggle(!accessOn),
-						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(AccessPowerIcon, {})
-					})
-				}), error ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-					className: "bh-computer-access-error",
-					role: "alert",
-					title: t("entry.access.failed"),
-					children: t("entry.access.failureHint")
-				}) : null]
-			});
-		}
-		function createComputerHeader(t) {
-			return function ComputerHeaderWithLocale(props) {
-				return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ComputerHeaderAction, {
-					...props,
-					t
-				}, props.botSlug);
-			};
-		}
-		function ComputerEntry({ botSlug, t, observeResource }) {
+		function ComputerEntry({ botSlug, t, observeResource, renderDiagnostics }) {
 			const { displayName } = useBotInfo(botSlug);
 			const [payload, setPayload] = (0, react.useState)();
 			const [error, setError] = (0, react.useState)();
 			const [busy, setBusy] = (0, react.useState)(false);
+			const [stopping, setStopping] = (0, react.useState)(false);
+			const statusReads = (0, react.useRef)({
+				requested: 0,
+				applied: 0
+			});
 			const [confirming, setConfirming] = (0, react.useState)(false);
 			const [approved, setApproved] = (0, react.useState)(() => globalThis.sessionStorage?.getItem(APPROVED_KEY) === "1");
 			const [elapsed, setElapsed] = (0, react.useState)(0);
 			const [nowTs, setNowTs] = (0, react.useState)(() => Date.now());
 			const refresh = (0, react.useCallback)(async (signal) => {
+				const reads = statusReads.current;
+				const revision = ++reads.requested;
 				try {
 					const next = await requestJson(STATUS_ENDPOINT, signal === void 0 ? void 0 : { signal });
-					if (signal?.aborted) return;
+					if (signal?.aborted || revision < reads.applied) return;
+					reads.applied = revision;
 					setPayload(next);
 					setError(void 0);
 				} catch (cause) {
-					if (!cancelled(signal)) setError(String(cause));
+					if (!cancelled(signal) && revision >= reads.applied) setError(String(cause));
 				}
 			}, []);
 			const statusResource = useMountedResource(() => {
 				recordViewerOpen(connectionRpc, "computer");
-				return watchComputerStatus(observeResource, refresh);
-			}, [observeResource, refresh]);
-			const phase = payload?.status.phase;
+			}, []);
+			const phase = stopping ? "stopping" : payload?.status.phase;
+			const waitingForViewer = payload?.status.state === "running" && phase === "starting";
+			const statusWatch = useMountedResource(() => watchComputerStatus(observeResource, refresh, waitingForViewer), [
+				observeResource,
+				refresh,
+				waitingForViewer
+			]);
 			const inProgress = phase === "pulling" || phase === "starting" || phase === "stopping" || phase === "exporting" || phase === "importing";
 			const progressResource = useMountedResource(() => {
 				const startedAt = Date.now();
@@ -16419,7 +16550,14 @@ window.__ModuleLoader__.load({
 				return () => clearInterval(timer);
 			}, [inProgress]);
 			const act = (0, react.useCallback)(async (endpoint) => {
+				const stopsViewer = endpoint === STOP_ENDPOINT;
+				const reads = statusReads.current;
+				if (stopsViewer) {
+					reads.applied = reads.requested + 1;
+					(0, react_dom.flushSync)(() => setStopping(true));
+				}
 				setBusy(true);
+				let actionError;
 				try {
 					await requestJson(endpoint, {
 						method: "POST",
@@ -16429,12 +16567,24 @@ window.__ModuleLoader__.load({
 							...endpoint === START_ENDPOINT && typeof navigator !== "undefined" ? { language: navigator.language } : {}
 						})
 					});
-					await refresh();
 				} catch (cause) {
-					setError(String(cause));
-				} finally {
-					setBusy(false);
+					actionError = String(cause);
 				}
+				if (stopsViewer) {
+					reads.applied = reads.requested + 1;
+					setPayload((current) => {
+						if (current === void 0 || actionError !== void 0) return void 0;
+						const { driverPreparation: _driverPreparation, ...rest } = current;
+						return {
+							...rest,
+							status: { state: "stopped" }
+						};
+					});
+				}
+				if (stopsViewer || actionError === void 0) await refresh(AbortSignal.timeout(1e4));
+				if (actionError !== void 0) setError(actionError);
+				setBusy(false);
+				setStopping(false);
 			}, [refresh]);
 			const onStart = (0, react.useCallback)(() => {
 				if (!approved) {
@@ -16460,38 +16610,47 @@ window.__ModuleLoader__.load({
 					flexDirection: "column",
 					gap: 8
 				},
-				children: [inProgress ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-					hidden: true,
-					ref: progressResource
-				}) : null, payload?.target === "local" || payload?.target === "current-desktop" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(LocalComputerStatus, {
-					t,
-					observeResource,
-					target: payload.target
-				}, payload.target) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ComputerEntryView, {
-					t,
-					state: payload?.status.state ?? "absent",
-					...phase === void 0 ? {} : { phase },
-					...payload?.status.detail === void 0 ? {} : { detail: payload.status.detail },
-					...payload?.status.progress === void 0 ? {} : { progress: payload.status.progress },
-					runtimeAvailable: payload?.probe.available ?? true,
-					confirming,
-					busy,
-					elapsed,
-					nowTs,
-					...error === void 0 ? {} : { error },
-					...displayName === void 0 ? {} : { botSlug: displayName },
-					...payload?.status.storage === void 0 ? {} : { storage: payload.status.storage },
-					...payload?.resolution === void 0 ? {} : { resolution: payload.resolution },
-					onStart,
-					onConfirmStart,
-					onStop: () => void act(STOP_ENDPOINT),
-					onApprove,
-					onCancel: () => setConfirming(false)
-				})]
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						hidden: true,
+						ref: statusWatch
+					}),
+					inProgress ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						hidden: true,
+						ref: progressResource
+					}) : null,
+					payload?.target === "local" || payload?.target === "current-desktop" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(LocalComputerStatus, {
+						t,
+						observeResource,
+						target: payload.target,
+						renderDiagnostics
+					}, payload.target) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ComputerEntryView, {
+						t,
+						state: payload?.status.state ?? "absent",
+						...phase === void 0 ? {} : { phase },
+						...payload?.driverPreparation === void 0 ? {} : { driverPreparation: payload.driverPreparation },
+						...payload?.status.detail === void 0 ? {} : { detail: payload.status.detail },
+						...payload?.status.progress === void 0 ? {} : { progress: payload.status.progress },
+						runtimeAvailable: payload?.probe.available ?? true,
+						confirming,
+						busy,
+						elapsed,
+						nowTs,
+						...error === void 0 ? {} : { error },
+						...displayName === void 0 ? {} : { botSlug: displayName },
+						...payload?.status.storage === void 0 ? {} : { storage: payload.status.storage },
+						...payload?.resolution === void 0 ? {} : { resolution: payload.resolution },
+						onStart,
+						onConfirmStart,
+						onStop: () => void act(STOP_ENDPOINT),
+						onApprove,
+						onCancel: () => setConfirming(false)
+					})
+				]
 			});
 		}
 		function apply(ctx) {
-			botInfoStores.clear();
+			clearBotInfo();
 			const settingsPrefs = new ComputerSettingsPrefs();
 			ctx.inject(["configForms"], (settingsCtx) => {
 				const scope = settingsCtx.configForms.get(COMPUTER_SETTINGS_NAMESPACE);
@@ -16504,6 +16663,7 @@ window.__ModuleLoader__.load({
 				const workspace = workspaceCtx.uiWorkspace;
 				const face = createComputerSettingsFace({
 					prefs: settingsPrefs,
+					renderDiagnostics: workspaceCtx.get?.("botharnessComputerSetupDiagnostics"),
 					observeResource: workspaceCtx.get?.("botharnessResourceObserver"),
 					pickDirectory: workspace?.pickDirectory?.bind(workspace)
 				});
@@ -16522,7 +16682,7 @@ window.__ModuleLoader__.load({
 				style.setAttribute("data-botharness-computer", "client");
 				style.dataset.plugin = "@botharness/computer";
 				style.dataset.pluginCss = "@botharness/computer/client.css";
-				style.textContent = ACCESS_STYLE + STYLEX_CSS;
+				style.textContent = COMPUTER_ACCESS_CSS + STYLEX_CSS;
 				document.head.appendChild(style);
 				return () => {
 					style.remove();
@@ -16543,8 +16703,8 @@ window.__ModuleLoader__.load({
 					label: t("entry.label"),
 					order: 40,
 					scope: "personabot",
-					component: createComputerEntry(t, sidebarCtx.get?.("botharnessResourceObserver")),
-					headerAction: createComputerHeader(t),
+					component: createComputerEntry(t, sidebarCtx.get?.("botharnessResourceObserver"), sidebarCtx.get?.("botharnessComputerSetupDiagnostics")),
+					headerAction: createComputerHeader(t, sidebarCtx.get?.("botharnessComputerSetupDiagnostics")),
 					badge: createComputerBadge(t),
 					tab: "screen"
 				}), "botharness-computer: channel sidebar entry");
@@ -16560,7 +16720,6 @@ window.__ModuleLoader__.load({
 		exports.apply = apply;
 		exports.createComputerBadge = createComputerBadge;
 		exports.createComputerEntry = createComputerEntry;
-		exports.createComputerHeader = createComputerHeader;
 		exports.inject = inject;
 		exports.name = name;
 		return module.exports;

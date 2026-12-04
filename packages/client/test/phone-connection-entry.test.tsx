@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fakeTeamMode } from '../../host-client/test/reader-fixtures.js';
 import type { BridgeCall } from '../src/client/bridge-transport.js';
 import { ConnectionsDialog, ConnectionsPage } from '../src/client/connections-dialog.js';
-import { EnvironmentAddAction } from '../src/client/environment-panel.js';
+import { EnvironmentAddAction, EnvironmentJoinDialog } from '../src/client/environment-panel.js';
 import { PairedDevicesSettings } from '../src/client/paired-devices.js';
 import { zhTranslate as t } from '../src/client/locale.js';
 
@@ -47,8 +47,12 @@ const loopback = { url: 'http://127.0.0.1:4100', kind: 'loopback', ready: true }
 let routes: (typeof lan)[];
 let connect: Record<string, unknown> | undefined;
 let privateTunnel: Record<string, unknown> | undefined;
+let privateRelay: Record<string, unknown> | undefined;
+let relayClaimFailure: string | undefined;
 let lanState: 'off' | 'listening' | 'error';
 let failEnable: boolean;
+let occupiedLanPort: boolean;
+let lanIssue: string | undefined;
 let expiresAt: string;
 let offerState: string;
 let pairedDevices: {
@@ -68,8 +72,12 @@ beforeEach(() => {
   routes = [loopback];
   connect = undefined;
   privateTunnel = undefined;
+  privateRelay = undefined;
+  relayClaimFailure = undefined;
   lanState = 'off';
   failEnable = false;
+  occupiedLanPort = false;
+  lanIssue = undefined;
   expiresAt = new Date(Date.now() + 600_000).toISOString();
   posts = [];
   offerState = 'pending';
@@ -101,8 +109,20 @@ beforeEach(() => {
           privateTunnel = { state: 'starting', mode: 'quick' };
           return Response.json({ ok: true });
         }
+        if (url.endsWith('/private')) {
+          if (relayClaimFailure)
+            return Response.json({ code: relayClaimFailure, host: 'office' }, { status: 409 });
+          privateRelay = { state: 'connected', origin: 'https://relay.example.test' };
+          return Response.json({ ok: true });
+        }
         if (url.endsWith('/lan')) {
           if (failEnable) return Response.json({ code: 'lan-listen-failed' }, { status: 409 });
+          if (body.action === 'enable' && occupiedLanPort && body.allowNewPort !== true) {
+            lanState = 'error';
+            lanIssue = 'lan-port-in-use';
+            return Response.json({ code: lanIssue }, { status: 409 });
+          }
+          lanIssue = undefined;
           lanState = body.action === 'enable' ? 'listening' : 'off';
           routes = body.action === 'enable' ? [lan, loopback] : [loopback];
           return Response.json({ ok: true });
@@ -120,9 +140,10 @@ beforeEach(() => {
       return Response.json({
         connect,
         privateTunnel,
+        privateRelay,
         host: { id: 'h', name: 'QA computer' },
         devices: pairedDevices,
-        lan: { state: lanState },
+        lan: { state: lanState, issue: lanIssue },
         routes: { routes, tailscale: 'missing', serveCommand: 'tailscale serve --bg 4100' },
       });
     }),
@@ -151,6 +172,7 @@ it('prepares LAN only after choosing it in Add connection, then shows the invita
   await render(false);
   expect(button(t('devices.lan.enable'))).toBeUndefined();
   await click('添加连接');
+  await click(t('connections.phoneApp.ready'));
   await click(t('connections.lan'));
   expect(posts).toEqual([]);
   await click('开启并继续');
@@ -160,6 +182,27 @@ it('prepares LAN only after choosing it in Add connection, then shows the invita
     './api/botharness/devices/offer',
   ]);
 });
+
+it.each([false, true])(
+  'offers another LAN port only after a conflict (manage=%s)',
+  async (manage) => {
+    occupiedLanPort = true;
+    await render(manage);
+    if (!manage) {
+      await click(t('connections.add'));
+      await click(t('connections.phoneApp.ready'));
+      await click(t('connections.lan'));
+    }
+    expect(button(t('devices.lan.useNewPort'))).toBeUndefined();
+    await click(t(manage ? 'devices.lan.enable' : 'connections.enableContinue'));
+    expect(host.textContent).toContain(t('devices.lan.portInUse'));
+    expect(posts.map((item) => item.body)).toEqual([{ action: 'enable', confirm: true }]);
+    await click(t('devices.lan.useNewPort'));
+    expect(posts[1]?.body).toEqual({ action: 'enable', confirm: true, allowNewPort: true });
+    expect(button(t('devices.lan.useNewPort'))).toBeUndefined();
+    if (!manage) expect(host.querySelector('[data-pair-qr]')).not.toBeNull();
+  },
+);
 
 it('prepares an approved relationship return route without phone onboarding or another invitation', async () => {
   relationships = [
@@ -185,6 +228,7 @@ it('prepares an approved relationship return route without phone onboarding or a
   expect(posts.map((item) => item.url)).toEqual(['./api/botharness/devices/lan']);
   expect(host.querySelector('[data-pair-qr]')).toBeNull();
   await click(t('connections.add'));
+  await click(t('connections.phoneApp.ready'));
   expect(host.querySelector('[data-pair-qr]')).not.toBeNull();
   expect(posts.map((item) => item.url)).toEqual([
     './api/botharness/devices/lan',
@@ -475,11 +519,11 @@ it('resumes an existing paired device without creating another invitation and re
   expect(onFeedRead).not.toHaveBeenCalled();
 });
 
-it.each(['phone-entry', 'settings', 'existing-route'] as const)(
+it.each(['phone-entry', 'control-rail', 'existing-route'] as const)(
   'keeps installation guidance inside the dialog before any offer or route write: %s',
   async (entry) => {
     if (entry === 'existing-route') routes = [tail];
-    if (entry === 'settings') {
+    if (entry === 'control-rail') {
       await act(async () =>
         root.render(<ConnectionsPage t={t} call={vi.fn<BridgeCall>()} pairPhone />),
       );
@@ -494,6 +538,9 @@ it.each(['phone-entry', 'settings', 'existing-route'] as const)(
     );
     expect(host.querySelector('[data-pair-qr]')).toBeNull();
     expect(posts).toEqual([]);
+    const ready = host.querySelector('[data-phone-app-guide] > [data-phone-app-ready]');
+    expect(ready?.textContent).toBe(t('connections.phoneApp.ready'));
+    expect(ready?.lastElementChild?.tagName.toLowerCase()).toBe('svg');
     await click(t('connections.phoneApp.ready'));
     expect(host.querySelector('[data-phone-app-guide]')).toBeNull();
     if (entry === 'existing-route') {
@@ -519,8 +566,41 @@ it('can return from the installation guide without creating an offer', async () 
   expect(host.querySelector('[data-pair-qr]')).toBeNull();
 });
 
+it('keeps Same Wi-Fi off on Back and resumes it after installation is confirmed', async () => {
+  await act(async () => root.render(<ConnectionsPage t={t} call={vi.fn<BridgeCall>()} />));
+  await click(t('connections.lan'));
+  expect(host.querySelector('[data-phone-app-guide]')).not.toBeNull();
+  expect(button(t('connections.enableContinue'))).toBeUndefined();
+  expect(posts).toEqual([]);
+
+  await click(t('connections.back'));
+  expect(host.querySelector('[data-phone-app-guide]')).toBeNull();
+  expect(lanState).toBe('off');
+  expect(posts).toEqual([]);
+
+  await click(t('connections.lan'));
+  await click(t('connections.phoneApp.ready'));
+  expect(host.querySelector('[data-lan-setup="off"]')).not.toBeNull();
+  expect(posts).toEqual([]);
+
+  await click(t('connections.enableContinue'));
+  expect(lanState).toBe('listening');
+  expect(host.querySelector('[data-pair-qr]')).not.toBeNull();
+  expect(posts.map(({ url }) => url)).toEqual([
+    './api/botharness/devices/lan',
+    './api/botharness/devices/offer',
+  ]);
+});
+
 it('opens the shared join field from the environment panel plus', async () => {
-  await act(async () => root.render(<EnvironmentAddAction t={t} />));
+  await act(async () =>
+    root.render(
+      <>
+        <EnvironmentAddAction t={t} />
+        <EnvironmentJoinDialog t={t} />
+      </>,
+    ),
+  );
   await click(t('remoteHosts.add'));
   const dialog = document.querySelector('[role="dialog"]');
   expect(dialog?.textContent).toContain(t('connections.joinHint'));
@@ -544,7 +624,7 @@ it('opens the shared join field from the environment panel plus', async () => {
   expect(document.querySelector('[data-remote-host-add-submit]')).toBeNull();
 });
 
-it('shows the seven methods in two visible ListCards without a separate add action', async () => {
+it('shows the eight methods in two visible ListCards without a separate add action', async () => {
   const call = vi.fn<BridgeCall>();
   await act(async () => root.render(<ConnectionsPage t={t} call={call} />));
   const card = (key: 'recommended' | 'advanced') =>
@@ -554,7 +634,8 @@ it('shows the seven methods in two visible ListCards without a separate add acti
   expect(card('recommended')?.textContent).toContain(t('connections.attribute.signIn'));
   expect(card('recommended')?.textContent).toContain(t('connections.attribute.sameWifi'));
   expect(card('recommended')?.querySelectorAll('li')).toHaveLength(3);
-  expect(card('advanced')?.querySelectorAll('li')).toHaveLength(4);
+  expect(card('advanced')?.querySelectorAll('li')).toHaveLength(5);
+  expect(card('advanced')?.textContent).toContain(t('privateTunnel.directTitle'));
   expect(card('advanced')?.textContent).toContain(t('connections.attribute.cloudflare'));
   expect(card('advanced')?.textContent).toContain(t('connections.attribute.publicHttps'));
   expect(card('advanced')?.textContent).toContain(t('connections.attribute.server'));
@@ -594,6 +675,9 @@ it('puts a ready route above the tiers and opens Owner setup from its switch', a
 it('opens the Quick connect steps before starting a route from Settings', async () => {
   await act(async () => root.render(<ConnectionsPage t={t} call={vi.fn<BridgeCall>()} />));
   await click(t('connections.quick'));
+  expect(host.querySelector('[data-phone-app-guide]')).not.toBeNull();
+  expect(posts).toEqual([]);
+  await click(t('connections.phoneApp.ready'));
   const step = () => host.querySelector('ol [aria-current="step"]')?.textContent;
   expect(step()).toContain(t('privateTunnel.panel.stepStart'));
   expect(host.textContent).toContain(t('connections.quickRequirements'));
@@ -629,9 +713,26 @@ it('keeps route, device and account management below the method list', async () 
   expect(posts.filter(({ url }) => url.endsWith('/lan'))).toEqual([]);
 });
 
-it('starts Quick connect and shows a QR when the route is ready', async () => {
+it('returns to onboarding without starting Quick connect if installation is not confirmed', async () => {
+  vi.useFakeTimers();
+  const onClose = vi.fn();
+  await act(async () => root.render(<ConnectionsDialog t={t} quickConnect onClose={onClose} />));
+  expect(host.querySelector('[data-phone-app-guide]')).not.toBeNull();
+  await act(async () => vi.advanceTimersByTimeAsync(3100));
+  expect(posts).toEqual([]);
+
+  await click(t('connections.back'));
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(privateTunnel).toBeUndefined();
+  expect(posts).toEqual([]);
+});
+
+it('starts the selected Quick route after installation is confirmed and shows a QR when ready', async () => {
   vi.useFakeTimers();
   await act(async () => root.render(<ConnectionsDialog t={t} quickConnect onClose={() => {}} />));
+  expect(host.querySelector('[data-phone-app-guide]')).not.toBeNull();
+  expect(posts).toEqual([]);
+  await click(t('connections.phoneApp.ready'));
   expect(posts).toEqual([
     {
       url: './api/botharness/devices/private-tunnel',
@@ -654,6 +755,7 @@ it('starts Quick connect and shows a QR when the route is ready', async () => {
 const openMethods = async () => {
   await render(false);
   await click('添加连接');
+  await click(t('connections.phoneApp.ready'));
 };
 
 it('offers Quick Tunnel and Connect first and requires an explicit sign-in-and-connect action', async () => {
@@ -708,6 +810,36 @@ it('opens Named and ingress preparation directly from Advanced without publishin
   expect(host.querySelector('[data-private-tunnel-setup="ingress"]')).not.toBeNull();
   expect(host.textContent).toContain(t('connections.ingressRequirements'));
   expect(posts).toEqual([]);
+});
+
+it('claims a Docker relay with one paste and shows how to replace an expired code', async () => {
+  relayClaimFailure = 'private-relay-code-expired';
+  await act(async () =>
+    root.render(<ConnectionsDialog t={t} pairPhone onClose={() => undefined} />),
+  );
+  await click(t('connections.phoneApp.ready'));
+  await click(t('connections.method.relay'));
+  expect(host.querySelectorAll('input')).toHaveLength(1);
+  expect(button(t('privateRelay.claim')).disabled).toBe(true);
+
+  const input = host.querySelector('input[type=password]')!;
+  const code = `tobs-relay-v1:https://relay.example.test#office.${'b'.repeat(64)}`;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, code);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await click(t('privateRelay.claim'));
+  expect(posts).toContainEqual({
+    url: './api/botharness/devices/private',
+    body: { code, confirm: true },
+  });
+  expect(host.textContent).toContain('tobs-relay add-host --reissue office');
+
+  relayClaimFailure = undefined;
+  await click(t('privateRelay.claim'));
+  expect(host.querySelector('[data-private-relay="connected"]')).not.toBeNull();
+  expect(button(t('privateRelay.pair'))).toBeDefined();
+  expect(host.textContent).not.toContain(code);
 });
 
 it('preserves an existing private route instead of silently adding a Docker relay', async () => {

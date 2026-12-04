@@ -4,7 +4,9 @@
 
 ## Authority and lifecycle
 
-LAN starts off. Connections → Add connection → Connect a device to this Host → Local network → Enable and continue, or `deepseekbot device-lan enable --confirm`, opens a restricted IPv4 listener. The Profile's Credentials Provider stores its port for restart. Disabling closes LAN sockets and removes the preference; Connect remains independent.
+LAN starts off. Connections → Add connection → Connect a device to this Host → Local network → Enable and continue, or `deepseekbot device-lan enable --confirm`, opens a restricted IPv4 listener. The Profile's Credentials Provider stores `{ port }` while enabled. Disabling closes LAN sockets and stores `{ lastPort }` so the next enable uses the same port. Earlier Hosts, including v1.7.1, see that record as off because it has no `port` field. Hosts can still read the earlier `{ port }` record and treat an absent record as off.
+
+If the saved port is occupied, the Host returns `lan-port-in-use` and keeps the saved port. The Owner can free it and retry, or allow a different port in Connections or with `device-lan enable --confirm --allow-new-port`. The Host tries the saved port first even with that option. A changed port requires updating the LAN route on phones. The saved port changes only after the replacement is listening and its preference is saved. Connect remains independent.
 
 This refines ADR-0199's same-listener transport decision. DSH stays loopback-bound; the application-defined adapter exposes only WebSocket upgrade at `/botharness-device/channel`. All ordinary HTTP paths return 404. Authorization, cookie and subprotocol headers are refused before upgrade. Browser Origin must be an exact HTTP(S) origin recognized by the existing device route policy; unrelated origins, `null` and paths are refused. The fixed desktop origin `dsh-app://app` is also eligible; other custom origins are refused. Native carriers may omit Origin. [ADR-0253](../decisions/connections.md#adr-0253) extends the original native-only filter to browser Clients without changing Noise identity or approval. No operator API, general proxy or Web Client is exposed.
 

@@ -1,4 +1,5 @@
 import type { ActionSymbol } from '../../../../../packages/client/src/shared/action-presentation';
+import { Pressable } from './press';
 import {
   ArchiveIcon,
   TrashIcon,
@@ -15,12 +16,12 @@ import {
   RefreshIcon,
   PhotoIcon,
 } from '../shell/icons';
-import { Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { controlCase } from '../platform-copy';
 
 import { buttonColors, cardChoiceColors, type ButtonTone } from '../design/controls';
 import type { LayerName } from '../design/layers';
-import { capsuleRadius } from '../design/large-text-fallback';
+import { cardButtonRadius } from '../design/large-text-fallback';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { useStrings } from '../strings';
@@ -91,7 +92,7 @@ export function Button({
           gap: space.x3,
           paddingHorizontal: space.x5,
           paddingVertical: space.x3,
-          borderRadius: capsuleRadius(theme.fontScale),
+          borderRadius: cardButtonRadius(theme.fontScale, Platform.OS),
           backgroundColor:
             paint?.fill ?? (pressed ? colors.pressed : filled ? colors.fill : undefined),
           overflow: 'hidden',
@@ -124,7 +125,11 @@ export function Button({
           })()}
         </View>
       ) : null}
-      <Text strong style={{ color: labelColor, textAlign: 'center', flexShrink: 1 }}>
+      <Text
+        variant="label"
+        strong
+        style={{ color: labelColor, textAlign: 'center', flexShrink: 1 }}
+      >
         {controlCase(solid && selected ? `${label} · ${t.selectedChoice}` : label)}
       </Text>
     </Pressable>

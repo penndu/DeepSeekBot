@@ -4,13 +4,13 @@ import type {
   SessionModelEffort,
   SessionModelFilter,
   SessionModelSectionId,
-  SessionModelSkeletonSection,
 } from './session-model-sections';
 
 export interface SessionModelSheetRow {
   key: string;
   name: string;
   brand?: ModelBrand | undefined;
+  external?: true | undefined;
   detail?: string | undefined;
   tag?: string | undefined;
   disabled?: boolean | undefined;
@@ -26,7 +26,6 @@ export interface SessionModelSheetProps {
   failure?: string | undefined;
   retryLabel: string;
   sections: { id: SessionModelSectionId; title: string; data: SessionModelSheetRow[] }[];
-  skeleton: SessionModelSkeletonSection[];
   filters: (SessionModelFilter & { accessible: string })[];
   filter: string | undefined;
   filterLabel: string;

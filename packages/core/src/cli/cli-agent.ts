@@ -1,7 +1,11 @@
+import { fileURLToPath } from 'node:url';
 import type { BotCreateCliIo } from './bot-create-cli.js';
+import { invokeTobCliFile } from './cli-agent-file.js';
 import { CliLiveError } from './cli-live-error.js';
 import { parseAgentManagement } from './cli-agent-management.js';
 import { parseReviewedSettings } from './cli-live.js';
+import { supportsTobCliFileTransport } from '../kernel/tob-cli-file.js';
+import { TOB_CLI_SHELL_CALL_HEADER, TOB_CLI_TIMEOUT_MS } from '../kernel/tob-cli-request.js';
 
 const TYPED_SETTINGS = new Set(['botharness-client']);
 
@@ -20,6 +24,7 @@ export async function runAgentCli(
 ): Promise<unknown> {
   const endpoint = io.env['DEEPSEEKBOT_AGENT_ENDPOINT'];
   const token = io.env['DEEPSEEKBOT_AGENT_TOKEN'];
+  const callId = io.env['DEEPSEEKBOT_AGENT_CALL_ID'];
   const refuse = (code: string, message: string): never => {
     throw new CliLiveError(code, message);
   };
@@ -34,11 +39,14 @@ export async function runAgentCli(
   } catch {
     return refuse('agent-context-invalid', 'The scoped CLI endpoint is invalid.');
   }
+  const fileTransport =
+    supportsTobCliFileTransport(process.platform) && base.protocol === 'file:' && !base.host;
   if (
-    base.protocol !== 'http:' ||
-    base.hostname !== '127.0.0.1' ||
-    !base.port ||
-    base.pathname !== '/' ||
+    (!fileTransport &&
+      (base.protocol !== 'http:' ||
+        base.hostname !== '127.0.0.1' ||
+        !base.port ||
+        base.pathname !== '/')) ||
     base.search ||
     base.hash ||
     base.username ||
@@ -46,8 +54,8 @@ export async function runAgentCli(
   )
     refuse('agent-context-invalid', 'The scoped CLI endpoint is invalid.');
   let operation = command;
-  if (values['help'] === true || command === undefined || command === 'help')
-    operation = 'capabilities';
+  const helpMode = values['help'] === true || command === undefined || command === 'help';
+  if (helpMode) operation = 'capabilities';
   if (operation === 'settings-set' && rest[0] === 'agent-default-model')
     refuse('unsupported-setting', 'Use home-model-set to update the Default Model Preset.');
   const typedSettings =
@@ -81,7 +89,7 @@ export async function runAgentCli(
     if (!['capabilities', 'settings', 'settings-set'].includes(operation!))
       refuse('agent-scope-denied', 'Use capabilities to discover supported scoped CLI commands.');
     if (operation === 'capabilities') {
-      if (rest.length) refuse('usage', 'capabilities takes no positional arguments.');
+      if (rest.length && !helpMode) refuse('usage', 'capabilities takes no positional arguments.');
     } else {
       if (rest.length > 1 || (operation === 'settings-set' && rest.length !== 1))
         refuse('usage', 'settings takes an optional namespace; settings-set requires a namespace.');
@@ -136,18 +144,33 @@ export async function runAgentCli(
   }
   const write = generic || (managed?.write ?? operation === 'settings-set');
   const seconds = values['timeout'] === undefined ? (write ? 600 : 120) : Number(values['timeout']);
-  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 600)
+  if (!Number.isFinite(seconds) || seconds <= 0 || seconds * 1000 > TOB_CLI_TIMEOUT_MS)
     refuse('usage', '--timeout must be between 0 and 600 seconds.');
   let response: Response;
   let body: unknown;
   try {
-    response = await fetch(new URL('/invoke', base), {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(Math.ceil(seconds * 1000)),
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-      body: JSON.stringify({ command: operation, args }),
-    });
+    const request = JSON.stringify({ command: operation, args });
+    const timeoutMs = Math.ceil(seconds * 1000);
+    response = fileTransport
+      ? await invokeTobCliFile({
+          directory: fileURLToPath(base),
+          token: token!,
+          callId: callId ?? '',
+          body: request,
+          timeoutMs,
+          pollResponse: process.platform === 'darwin',
+        })
+      : await fetch(new URL('/invoke', base), {
+          method: 'POST',
+          redirect: 'error',
+          signal: AbortSignal.timeout(timeoutMs),
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${token}`,
+            ...(callId ? { [TOB_CLI_SHELL_CALL_HEADER]: callId } : {}),
+          },
+          body: request,
+        });
     body = await response.json();
   } catch {
     return refuse(

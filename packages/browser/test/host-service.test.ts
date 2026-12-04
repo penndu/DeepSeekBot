@@ -23,6 +23,7 @@ interface BrowserHostService {
   needsAuthorization(sessionId: string): boolean;
   authorizationScope(sessionId?: string): string;
   approvalScope(sessionId: string): string;
+  approvalAccess(sessionId: string): { target: string; profile?: string } | undefined;
   markAuthorized(sessionId: string, scope?: string): boolean;
   reconcileBot(slug: string): Promise<void>;
 }
@@ -180,6 +181,10 @@ describe('published Browser Host service', () => {
     expect(h.service.approvalScope('bot-b')).toBe(original);
     h.profiles.set('bot-a', 'different-profile');
     expect(h.service.approvalScope('bot-a')).not.toBe(original);
+    expect(h.service.approvalAccess('bot-a')).toEqual({
+      target: 'local',
+      profile: 'different-profile',
+    });
     expect(h.service.approvalScope('bot-b')).toBe(original);
   });
 

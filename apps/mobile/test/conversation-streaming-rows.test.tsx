@@ -156,6 +156,7 @@ vi.mock('../src/ui/shell/recent-chats', () => ({
 vi.mock('../src/host/native-source-drafts', async () => {
   const { useRef, useState } = await import('react');
   return {
+    ...(await import('./composer-extras-shim')),
     useSourceDraft: () => {
       const [value, setValue] = useState('');
       const live = useRef(value);
@@ -318,10 +319,13 @@ vi.mock('../src/host/pick-files', () => ({ MAX_PICKED: 10, pickFiles: vi.fn() })
 vi.mock('../src/host/speech', () => ({
   useDictation: () => ({ state: { status: 'idle' }, mountRef: () => undefined }),
 }));
+vi.mock('../src/ui/surface/system-surface', async (original) => ({
+  ...(await original<typeof import('../src/ui/surface/system-surface')>()),
+  systemGlass: () => true,
+}));
 vi.mock('../src/ui/chat/native-header', () => ({
   headerContentScale: () => 1,
   headerControlHeight: (theme: { touch: number }) => theme.touch,
-  glassHeader: true,
   headerIslands: false,
   useHeaderOverlap: () => 80,
   floatingHeader: false,
@@ -356,6 +360,10 @@ vi.mock('../src/ui/chat/header-chrome', () => ({
     <span data-edge={edge} data-height={height} />
   ),
 }));
+vi.mock('react-native-keyboard-controller', () => ({
+  KeyboardController: { isVisible: () => false },
+  KeyboardEvents: { addListener: () => ({ remove() {} }) },
+}));
 vi.mock('../src/ui/primitives/keyboard-frame', () => ({
   useListBottomSafeArea: () => 0,
   KeyboardChatFrame: ({
@@ -382,6 +390,7 @@ vi.mock('../src/ui/chat/speaker-row', async () => {
   };
 });
 vi.mock('../src/ui/chat/approval-card', () => ({ ApprovalCard: () => null }));
+vi.mock('../src/ui/chat/request-bot-avatar', () => ({ requestAsker: () => undefined }));
 vi.mock('../src/ui/chat/grant-request-card', () => ({ GrantRequestCard: () => null }));
 vi.mock('../src/ui/chat/private-input-card', () => ({ PrivateInputCard: () => null }));
 vi.mock('../src/ui/chat/activity-row', () => ({ ActivityRow: () => null }));
@@ -708,7 +717,7 @@ it('keeps a first DM visible through send, working, streaming and commit, then r
     });
     flushFrames();
     visible();
-    expect(native.scrollToOffset).toHaveBeenLastCalledWith({ offset: -80, animated: false });
+    expect(native.scrollToOffset).toHaveBeenLastCalledWith({ offset: 0, animated: false });
     expect(native.list?.maintainVisibleContentPosition).toEqual({ minIndexForVisible: 0 });
 
     const press = (label: string) =>

@@ -25,6 +25,7 @@ const fixture = vi.hoisted(() => ({
     | undefined,
   navigateToTab: vi.fn(),
 }));
+vi.mock('../src/ui/shell/use-chat-tab-bar', () => ({ useChatHidesTabBar: () => false }));
 vi.mock('expo-haptics', () => import('./expo-haptics-shim'));
 vi.mock('../src/ui/shell/quick-action-routing', () => ({ useQuickActionRouting: () => () => {} }));
 vi.mock('../src/host/native-bot-creation', () => ({
@@ -44,7 +45,11 @@ vi.mock('react-native', async () => ({
   },
 }));
 vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null, Rect: () => null }));
-vi.mock('react-native-reanimated', () => import('./reanimated-shim'));
+vi.mock('react-native-reanimated', async () => {
+  const shim = await import('./reanimated-shim');
+  const { View } = await import('./react-native-shim');
+  return { ...shim, default: { ...shim.default, View } };
+});
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -76,6 +81,11 @@ vi.mock('expo-router/js-tabs', async () => {
     ),
   };
 });
+vi.mock('../src/features/sessions/session-drawer', () => ({
+  SessionDrawerOverlay: ({ children }: { children: ReactNode }) => (
+    <div data-testid="session-drawer-overlay">{children}</div>
+  ),
+}));
 vi.mock('../src/features/pinned-tab/pinned-avatar', () => ({ PinnedAvatar: () => null }));
 vi.mock('../src/features/pinned-tab/use-pinned-tab', () => ({
   usePinnedTab: () => fixture.pinned,
@@ -203,7 +213,7 @@ it.each(['ios', 'android'])(
       const pinned = host.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]!;
       await act(async () => pinned.click());
       expect(fixture.navigateToTab).toHaveBeenCalledExactlyOnceWith('pinned');
-      expect(host.textContent).toContain('Launch');
+      expect(host.textContent).toBe('3');
       await act(async () =>
         interfacePreferences.setTabOrder(['chats', 'activity', 'sessions', 'settings', 'pinned']),
       );
@@ -245,3 +255,30 @@ it.each(['ios', 'android'])(
     }
   },
 );
+
+it('puts the tab island inside the Session drawer overlay, so the drawer and its scrim cover it', async () => {
+  fixture.platform = 'android';
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<BottomNavigation />));
+    const tab = host.querySelector('[role="tab"]')!;
+    expect(tab.closest('[data-testid="session-drawer-overlay"]')).not.toBeNull();
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it('draws no strip behind the Android tab bar', async () => {
+  fixture.platform = 'android';
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<BottomNavigation />));
+    let node = host.querySelector<HTMLElement>('[role="tab"]')!.parentElement;
+    for (; node !== null && node !== host; node = node.parentElement)
+      expect(node.dataset['style'] ?? '').not.toContain('backgroundColor');
+  } finally {
+    act(() => root.unmount());
+  }
+});

@@ -2,6 +2,11 @@ import { acquireHome, verifyStartedHost } from './dev-instance-lifecycle.mjs';
 import { developmentProfileManifest } from './dev-profile.mjs';
 import { genuiPreviewPatch } from './dev-genui-preview.mjs';
 import {
+  configureAxConnectors,
+  resolveAxConnectors,
+  withoutAxConnectorEnvironment,
+} from './dev-connectors.mjs';
+import {
   packagedProfileManifest,
   packagedWorkspaceSettings,
   verifiedProductArtifacts,
@@ -61,7 +66,7 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 function patchPinnedRuntime(source, runtime, version) {
   if (version !== '0.2.2-rc.1') return source;
   const document = parseDocument(source);
-  for (const name of ['dsh-agent-loop', 'dsh-file-reference-local']) {
+  for (const name of ['dsh-agent-loop', 'dsh-client-ui-deliverables', 'dsh-file-reference-local']) {
     const patch = `patches/@deepseek-ai__${name}@${version}.patch`;
     const destination = join(runtime, patch);
     mkdirSync(dirname(destination), { recursive: true });
@@ -110,7 +115,7 @@ function installedDshVersion(worktree) {
 export function parseArgs(argv) {
   const options = {
     home: join(homedir(), '.dsh-botharness-dev'),
-    port: 3080,
+    port: undefined,
     profile: 'web-dev',
     worktree: repoRoot,
     build: false,
@@ -119,6 +124,7 @@ export function parseArgs(argv) {
     productArtifacts: null,
     dshVersion: null,
     json: false,
+    connectors: false,
     noAxModel: false,
     noDeepSeekSecret: process.env.BOTHARNESS_NO_DEEPSEEK_SECRET === '1',
     trustedHosts: [],
@@ -193,6 +199,9 @@ export function parseArgs(argv) {
       case '--json':
         options.json = true;
         break;
+      case '--connectors':
+        options.connectors = true;
+        break;
       case '--no-ax-model':
         options.noAxModel = true;
         break;
@@ -203,9 +212,12 @@ export function parseArgs(argv) {
         throw new Error(`unknown option: ${flag}`);
     }
   }
+  options.port ??= options.connectors ? 4310 : 3080;
   if (!Number.isInteger(options.port) || options.port <= 0 || options.port > 65535) {
     throw new Error('--port must be an integer from 1 to 65535');
   }
+  if (options.connectors && (options.port < 4310 || options.port > 4314))
+    throw new Error('--connectors requires a QA port in 4310–4314');
   if (options.productArtifacts && options.imProvider)
     throw new Error(
       '--product-artifacts already includes its qualified IM Provider; omit --im-provider',
@@ -306,7 +318,7 @@ async function launch(options) {
   );
   const env = {
     BOTHARNESS_TELEMETRY: '0',
-    ...process.env,
+    ...(options.connectors ? withoutAxConnectorEnvironment(process.env) : process.env),
     DSH_HOME: options.home,
     BOTHARNESS_CLIENT_DIAGNOSTICS: options.clientDiagnostics ? '1' : '0',
     ...(options.noDeepSeekSecret ? {} : devSecretEnvironment()),
@@ -414,6 +426,9 @@ export async function verifyPluginLayer(url, options) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
+  const connectorCredentials = options.connectors ? resolveAxConnectors() : undefined;
+  if (options.connectors && !connectorCredentials)
+    throw new Error('AX connectors are missing. Run node scripts/dev-connectors.mjs setup.');
   const lease = acquireHome(options.home);
   options.lease = lease;
   options.copyRecoveries = [];
@@ -515,7 +530,7 @@ async function main() {
       console.error(devSecretInstructions());
     const runtimeDescription = describeRuntime(options);
     const { child, logPath } = await launch(options);
-    const { url, health } = await verifyStartedHost(child, async (checkRunning) => {
+    const { url, health, connectors } = await verifyStartedHost(child, async (checkRunning) => {
       lease.started(child, logPath);
       const url = await waitForToken(logPath, checkRunning);
       const health = await verifyPluginLayer(url, options);
@@ -524,7 +539,17 @@ async function main() {
           `BotHarness API is unavailable (HTTP ${health.status}, ${health.error ?? 'unknown'}); see ${logPath}`,
         );
       checkRunning();
-      return { url, health };
+      let connectors;
+      if (connectorCredentials) {
+        if (new URL(url).port !== String(options.port))
+          throw new Error(`DSH did not bind the requested connector QA port ${options.port}`);
+        const cli = options.productArtifacts
+          ? join(profileDir, 'node_modules/deepseekbot/dist/deepseekbot.mjs')
+          : join(options.worktree, 'packages/deepseekbot/dist/deepseekbot.mjs');
+        connectors = configureAxConnectors(connectorCredentials, { cli, url });
+        checkRunning();
+      }
+      return { url, health, connectors };
     });
     const summary = {
       pid: child.pid,
@@ -544,6 +569,7 @@ async function main() {
           : 'missing (model calls will fail)'),
       ...runtimeDescription,
       health,
+      ...(connectors ? { connectors } : {}),
       ...(options.copyRecoveries.length ? { copyRecoveries: options.copyRecoveries } : {}),
       client: {
         state: 'unobserved',
@@ -573,6 +599,7 @@ async function main() {
           `  model    : ${summary.model.provider}/${summary.model.model} (${summary.model.usability})`,
         );
       console.log(`  plugin   : ${health.ok ? 'ready' : `unhealthy (HTTP ${health.status})`}`);
+      if (connectors) console.log(`  connectors: ${connectors.join(', ')}`);
       console.log(`  log      : ${summary.log}`);
       for (const recovery of options.copyRecoveries)
         console.log(`  retained interrupted dependencies: ${recovery.quarantine}`);

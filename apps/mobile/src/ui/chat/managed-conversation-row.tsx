@@ -9,6 +9,7 @@ import type { DeletionTarget } from '../../host/deletion';
 import type { Inbox } from '@botharness/host-client/inbox';
 import type { HostLook } from '@botharness/host-client/ui/design/host-look';
 import { ItemMenu } from '../primitives/item-menu';
+import { SwipeRow } from '../primitives/swipe-row';
 import { conversationPeek } from '../shell/conversation-peek';
 import { conversationHref, openConversation } from '../shell/open-conversation';
 import {
@@ -17,7 +18,10 @@ import {
   runConversationAction,
 } from './conversation-actions';
 import { conversationMenu } from './conversation-menu';
+import { profileTabMemory } from './native-profile-tab-memory';
+import { conversationMenuEntries } from './conversation-menu-entries';
 import { ConversationRow } from './conversation-row';
+import { conversationSettingsHref, conversationSwipeActions } from './conversation-swipe';
 import { titleOf, type Conversation } from './conversations';
 
 export function ManagedConversationRow({
@@ -85,6 +89,20 @@ export function ManagedConversationRow({
         },
       })
     : [];
+  const settings = hostId === undefined ? undefined : conversationSettingsHref(row, hostId);
+  const swipeActions = client
+    ? conversationSwipeActions(row, {
+        ...state,
+        onAction,
+        onSettings:
+          settings === undefined
+            ? undefined
+            : () => {
+                profileTabMemory.remember(row.kind === 'bot' ? 'bot' : 'group', 'settings');
+                router.push(settings);
+              },
+      })
+    : [];
   const common = {
     row,
     now: new Date(),
@@ -96,29 +114,36 @@ export function ManagedConversationRow({
   const openMenu = () =>
     showActionMenu(
       titleOf(row),
-      actions.map((action) => ({
-        text: action.label,
-        icon: action.glyph,
-        style: action.destructive ? 'destructive' : 'default',
-        onPress: action.run,
-      })),
-    );
-  if (conversationPeek || Platform.OS === 'android')
-    return (
-      <ConversationRow
-        {...common}
-        previewHref={conversationPeek && hostId ? conversationHref(row, hostId) : undefined}
-        menuActions={actions}
-        onLongPress={conversationPeek ? undefined : openMenu}
-        onMenu={openMenu}
-        onPress={openChannel}
-      />
+      conversationMenuEntries(
+        actions,
+        Platform.OS === 'android',
+        arrangement?.sections?.find((section) => section.channelIds.includes(channelId ?? ''))
+          ?.id ?? null,
+      ),
     );
   return (
-    <ItemMenu title={titleOf(row)} actions={actions}>
-      {(open) => (
-        <ConversationRow {...common} onLongPress={open} onMenu={open} onPress={openChannel} />
+    <SwipeRow
+      actions={swipeActions}
+      contextMenu={false}
+      fullSwipe={false}
+      testID={`conversation-swipe-${row.key}`}
+    >
+      {conversationPeek || Platform.OS === 'android' ? (
+        <ConversationRow
+          {...common}
+          previewHref={conversationPeek && hostId ? conversationHref(row, hostId) : undefined}
+          menuActions={actions}
+          onLongPress={conversationPeek ? undefined : openMenu}
+          onMenu={openMenu}
+          onPress={openChannel}
+        />
+      ) : (
+        <ItemMenu title={titleOf(row)} actions={actions}>
+          {(open) => (
+            <ConversationRow {...common} onLongPress={open} onMenu={open} onPress={openChannel} />
+          )}
+        </ItemMenu>
       )}
-    </ItemMenu>
+    </SwipeRow>
   );
 }

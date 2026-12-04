@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import type { ChannelFile } from '../../host/channel-files';
 import type { MessageAttachment } from '@botharness/host-client/conversation';
 import { useDesignTheme } from '../design/theme';
-import { channelMedia, radius, space } from '../design/tokens';
+import { channelMedia, radius, rowFill, space } from '../design/tokens';
 import { ResourceImage as Image } from '../primitives/resource-image';
 import { Text } from '../primitives/text';
 import { PhotoIcon } from '../shell/icons';
@@ -57,7 +58,7 @@ export function MediaRow({
       {Array.from({ length: channelMedia.columns }, (_, index) => {
         const file = files[index];
         return file === undefined ? (
-          <View key={`gap-${index}`} style={{ flex: 1 }} />
+          <View key={`gap-${index}`} style={rowFill} />
         ) : (
           <MediaTile
             key={file.key}

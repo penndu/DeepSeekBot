@@ -8,6 +8,10 @@ export function capsuleRadius(fontScale: number): number {
   return accessibilityTextSize(fontScale) ? largeTextFallback.radius : radius.round;
 }
 
+export function cardButtonRadius(fontScale: number, platform: string): number {
+  return platform === 'android' ? radius.round : capsuleRadius(fontScale);
+}
+
 export type CapsuleBorderShape =
   | { shape: 'capsule' }
   | { shape: 'roundedRectangle'; cornerRadius: number };

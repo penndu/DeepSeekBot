@@ -59,7 +59,7 @@ export function ImAppsScreen({
         </SettingsFormItem>
       ) : loaded.status === 'failed' ? (
         <SettingsFormItem>
-          <LoadFailed error={errorText(loaded.error)} onRetry={() => void source.load()} />
+          <LoadFailed error={loaded.error} onRetry={() => void source.load()} />
         </SettingsFormItem>
       ) : loaded.value.apps.length === 0 ? (
         <SettingsSection on={SHEET_GROUP} footer={t.imApps.emptyHint}>
@@ -133,7 +133,7 @@ export function ImAppScreen({
       <SettingsForm>
         <SettingsFormItem>
           <LoadFailed
-            error={loaded.status === 'failed' ? errorText(loaded.error) : t.imApps.loadFailed}
+            error={loaded.status === 'failed' ? loaded.error : t.imApps.loadFailed}
             onRetry={() => void source.load()}
           />
         </SettingsFormItem>
@@ -285,7 +285,7 @@ export function BotImBindScreen({
         </SettingsFormItem>
       ) : loaded.status === 'failed' ? (
         <SettingsFormItem>
-          <LoadFailed error={errorText(loaded.error)} onRetry={() => void source.load()} />
+          <LoadFailed error={loaded.error} onRetry={() => void source.load()} />
         </SettingsFormItem>
       ) : (
         <SettingsSection

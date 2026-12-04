@@ -1,5 +1,6 @@
 import { botVisibilitySchema, rolePolicySchema } from '../../team-policy/bot-contract.js';
 import { channelBotChangeSchema } from '../../team-policy/channel-contract.js';
+import { WorkspaceGrantError } from '../../workspaces/grants.js';
 import { spaceAudienceSchema } from '../../workspaces/spaces.js';
 import {
   roleModelsSchema,
@@ -17,6 +18,25 @@ import type { HumanContext } from '../../humans/context.js';
 import type { BridgeResult } from '../../bridge/method-utils.js';
 import { TeamError } from '../../team-policy/error.js';
 import { type TeamService } from '../../team/service.js';
+import { TEAM_INVITATION_LIFETIME } from '@botharness/host-protocol/team-member-settings';
+
+const memberSettingsPatchSchema = z
+  .strictObject({
+    inviteLifetimeMinutes: z
+      .int()
+      .min(TEAM_INVITATION_LIFETIME.min)
+      .max(TEAM_INVITATION_LIFETIME.max)
+      .optional(),
+    defaultRoleId: z.string().min(1).optional(),
+  })
+  .refine(({ inviteLifetimeMinutes, defaultRoleId }) => {
+    return inviteLifetimeMinutes !== undefined || defaultRoleId !== undefined;
+  });
+
+const channelHumanSchema = z.object({
+  channelId: z.string().min(1),
+  humanId: z.string().min(1),
+});
 
 export function createTeamBridge(
   human: HumanContext,
@@ -33,7 +53,9 @@ export function createTeamBridge(
       return { ok: true, value };
     } catch (error) {
       const code =
-        error instanceof TeamError || error instanceof ContentPurgeError
+        error instanceof TeamError ||
+        error instanceof ContentPurgeError ||
+        error instanceof WorkspaceGrantError
           ? error.code
           : error instanceof z.ZodError
             ? 'invalid-input'
@@ -42,13 +64,67 @@ export function createTeamBridge(
         ok: false,
         error: {
           code,
-          message: code,
+          message: error instanceof WorkspaceGrantError ? error.message : code,
           ...(error instanceof TeamError && error.details ? { details: error.details } : {}),
         },
       };
     }
   };
   return {
+    botAccessDirectory: (_payload: unknown) =>
+      call((service) => [
+        ...service.botRoleAccess.directory(human),
+        ...service.privateAccess.workbenchForeignBots(human),
+      ]),
+    channelWorkbenchDirectory: (_payload: unknown) =>
+      call((service) => service.privateAccess.workbenchChannels(human)),
+    botAccessRoles: (payload: unknown) =>
+      call((service) => {
+        const { slug } = z
+          .object({ slug: z.string().min(1) })
+          .strict()
+          .parse(payload);
+        return service.botRoleAccess.botRoles(human, slug);
+      }),
+    roleChannels: (payload: unknown) =>
+      call((service) => {
+        const { roleId } = z.strictObject({ roleId: z.string().min(1) }).parse(payload);
+        return service.channelAccess.roleChannels(human, roleId);
+      }),
+    botInternalMembers: (payload: unknown) =>
+      call((service) => {
+        const { slug } = z.strictObject({ slug: z.string().min(1) }).parse(payload);
+        return service.botRoleAccess.internalMembers(human, slug);
+      }),
+    roleBotScope: (payload: unknown) =>
+      call((service) => {
+        const { roleId } = z
+          .object({ roleId: z.string().min(1) })
+          .strict()
+          .parse(payload);
+        return service.botRoleAccess.scope(human, roleId);
+      }),
+    roleBotScopeSet: (payload: unknown) =>
+      call((service) => {
+        const patch = z
+          .object({
+            roleId: z.string().min(1),
+            expectedRevision: roleRevisionSchema,
+            scope: z.discriminatedUnion('kind', [
+              z.object({ kind: z.literal('all') }).strict(),
+              z
+                .object({
+                  kind: z.literal('selected'),
+                  botSlugs: z.string().min(1).array(),
+                  expectedEditableBotsRevision: z.string().regex(/^[a-f0-9]{64}$/u),
+                })
+                .strict(),
+            ]),
+          })
+          .strict()
+          .parse(payload);
+        return service.botRoleAccess.setScope(human, patch);
+      }),
     botVisibility: (payload: unknown) =>
       call((service) =>
         service.bots.view(human, z.object({ slug: z.string() }).parse(payload).slug),
@@ -165,10 +241,25 @@ export function createTeamBridge(
         return service.spaces.delete(human, spaceId, confirm);
       }),
     teamMode: (_payload: unknown) => call((service) => service.modeStatus(human)),
+    teamMemberEnginePolicySet: (payload: unknown) =>
+      call((service) =>
+        service.setMemberEnginePolicy(
+          human,
+          z.object({ allowed: z.boolean() }).strict().parse(payload).allowed,
+        ),
+      ),
     teamModeSet: (payload: unknown) =>
       call((service) =>
         service.setMode(human, z.object({ enabled: z.boolean() }).parse(payload).enabled),
       ),
+    teamMemberSettingsSet: (payload: unknown) =>
+      call((service) => {
+        const { inviteLifetimeMinutes, defaultRoleId } = memberSettingsPatchSchema.parse(payload);
+        return service.setMemberSettings(human, {
+          ...(inviteLifetimeMinutes === undefined ? {} : { inviteLifetimeMinutes }),
+          ...(defaultRoleId === undefined ? {} : { defaultRoleId }),
+        });
+      }),
     ownerPasswordSignIn: (_payload: unknown) =>
       call((service) => service.ownerPasswordSignIn(human)),
     ownerPasswordSignInSet: (payload: unknown) =>
@@ -431,6 +522,23 @@ export function createTeamBridge(
           .object({ channelId: z.string().min(1), humanId: z.string().min(1) })
           .parse(payload);
         return service.channelAccess.addMember(human, channelId, humanId);
+      }),
+    channelHumanRemovalPreview: (payload: unknown) =>
+      call((service) => {
+        const { channelId, humanId } = channelHumanSchema.parse(payload);
+        return service.channelAccess.removalPreview(human, channelId, humanId);
+      }),
+    channelHumanRemove: (payload: unknown) =>
+      call((service) => {
+        const { channelId, humanId, operationKey } = channelHumanSchema
+          .extend({
+            operationKey: z
+              .string()
+              .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/u)
+              .optional(),
+          })
+          .parse(payload);
+        return service.channelAccess.removeMember(human, channelId, humanId, operationKey);
       }),
     channelDescriptionSet: (payload: unknown) =>
       call((service) => {

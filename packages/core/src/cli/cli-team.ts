@@ -1,4 +1,5 @@
-import { readTeamMode } from '@botharness/host-client/people';
+import { randomUUID } from 'node:crypto';
+import { readTeamMode, setTeamMemberSettings } from '@botharness/host-client/people';
 import { readChannel } from '@botharness/host-client/channel-management';
 import { channelApprovalPolicy } from '@botharness/host-protocol/channel-policy';
 import {
@@ -23,10 +24,17 @@ import { z } from 'zod';
 import { CliLiveError } from './cli-live-error.js';
 import type { BotCreateCliIo } from './bot-create-cli.js';
 
+const ENGINE_GRANT_NOTE =
+  "Members' Bots using these accounts aren't isolated: they can read and change files on this Host, including other members' data and engine sign-ins. Grant them only to people you trust. On a Host that enforces isolation, the grant takes effect for them once the Owner runs member-engine-policy-set on.";
+
+const ENGINE_ALLOWED_NOTE =
+  "Members' Bots on subscription engines aren't isolated: they can read and change files on this Host, including other members' data and engine sign-ins.";
+
 export const TEAM_COMMANDS = [
   {
     command: 'bot-access',
-    description: 'bots visibility|visibility-set|switches|reachable|proactive-opt-out',
+    description:
+      'bots visibility|visibility-set|switches|reachable|proactive-opt-out|access-directory|access-roles|channels <slug>',
   },
   { command: 'speaker-policy', description: '[--human-id] [--topic]' },
   { command: 'audit', description: 'list [--after] [--limit] | verify' },
@@ -48,12 +56,17 @@ export const TEAM_COMMANDS = [
   {
     command: 'roles',
     description:
-      'list | catalog | effective [<username>] | conflicts <username> | create --name --permissions [--deny] [--models] [--model-providers] [--engine-accounts] | update <roleId> [--expected-revision <revision>] [--permissions] [--deny] [--models] [--model-providers] [--engine-accounts] | delete <roleId> --confirm',
+      'list | catalog | effective [<username>] | conflicts <username> | channels <roleId> | bot-scope <roleId> | bot-scope-set <roleId> --expected-revision <revision> --set all|selected:<slugs> [--expected-editable-bots-revision <token>] | create --name --permissions [--deny] [--models] [--model-providers] [--engine-accounts] | update <roleId> [--expected-revision <revision>] [--permissions] [--deny] [--models] [--model-providers] [--engine-accounts] | delete <roleId> --confirm. ' +
+      ENGINE_GRANT_NOTE,
+  },
+  {
+    command: 'member-engine-policy-set',
+    description: 'on | off (Host Owner only). on: ' + ENGINE_ALLOWED_NOTE,
   },
   {
     command: 'team-mode',
     description:
-      'status | on | off | owner-password --password-stdin [--sign-out-others=true --confirm] | owner-sign-in status|on|off | insecure-http on|off --confirm | transfer-owner <username> --password-stdin --confirm',
+      'status | on | off | member-settings [--invite-lifetime-minutes <minutes>] [--default-role <roleId>] | owner-password --password-stdin [--sign-out-others=true --confirm] | owner-sign-in status|on|off | insecure-http on|off --confirm | transfer-owner <username> --password-stdin --confirm',
   },
   {
     command: 'members',
@@ -70,6 +83,7 @@ type TeamValues = {
   'speaker-context'?: string;
   'policy-stdin'?: boolean;
   'expected-revision'?: string;
+  'expected-editable-bots-revision'?: string;
   topic?: string;
   query?: string;
   after?: string;
@@ -96,6 +110,7 @@ type TeamValues = {
   'edit-details'?: string;
   to?: string;
   preview?: boolean;
+  'operation-key'?: string;
   'token-stdin'?: boolean;
   'sign-out-others'?: string;
   username?: string;
@@ -109,6 +124,8 @@ type TeamValues = {
   as?: string;
   'display-name'?: string;
   'initial-password-file'?: string;
+  'default-role'?: string;
+  'invite-lifetime-minutes'?: string;
   'password-stdin'?: boolean;
   confirm?: boolean;
   'body-stdin'?: boolean;
@@ -214,7 +231,12 @@ export async function runTeamCommand(
     });
   if (command === 'bot-access') {
     if (action === 'reachable' && rest.length === 1) return rpc('reachableBots', {});
+    if (action === 'access-directory' && rest.length === 1) return rpc('botAccessDirectory', {});
     if (!argument) return usage();
+    if (action === 'channels' && rest.length === 2)
+      return rpc('botInternalMembers', { slug: argument });
+    if (action === 'access-roles' && rest.length === 2)
+      return rpc('botAccessRoles', { slug: argument });
     if (action === 'visibility' && rest.length === 2)
       return rpc('botVisibility', { slug: argument });
     if (action === 'visibility-set' && rest.length === 2) {
@@ -336,11 +358,40 @@ export async function runTeamCommand(
     return usage();
   }
   if (command === 'roles') {
+    if (action === 'bot-scope-set' && argument && rest.length === 2) {
+      const revision = values['expected-revision'];
+      const set = values.set;
+      const expectedEditableBotsRevision = values['expected-editable-bots-revision'];
+      const scope =
+        set === 'all' && expectedEditableBotsRevision === undefined
+          ? { kind: 'all' }
+          : set?.startsWith('selected:') &&
+              expectedEditableBotsRevision !== undefined &&
+              /^[a-f0-9]{64}$/u.test(expectedEditableBotsRevision)
+            ? {
+                kind: 'selected',
+                botSlugs: ids(set.slice('selected:'.length)),
+                expectedEditableBotsRevision,
+              }
+            : undefined;
+      if (revision === undefined || scope === undefined) return usage();
+      return rpc('roleBotScopeSet', {
+        roleId: argument,
+        expectedRevision: await expectedRoleRevision(rpc, argument, revision),
+        scope,
+      });
+    }
+    if (values['expected-editable-bots-revision'] !== undefined) return usage();
     if (action !== 'update' && values['expected-revision'] !== undefined) return usage();
+    if (action === 'channels' && argument && rest.length === 2)
+      return rpc('roleChannels', { roleId: argument });
+    if (action === 'bot-scope' && argument && rest.length === 2)
+      return rpc('roleBotScope', { roleId: argument });
     const providers = values['model-providers'];
     if (values.models === 'all' && providers !== undefined) return usage();
     const accounts = values['engine-accounts'];
-    const accountGrants = accounts === undefined ? {} : { engineAccounts: ids(accounts) };
+    const accountGrants: { engineAccounts?: string[] } =
+      accounts === undefined ? {} : { engineAccounts: ids(accounts) };
     const models =
       values.models === 'all'
         ? { kind: 'all', ...accountGrants }
@@ -352,6 +403,8 @@ export async function runTeamCommand(
               ...(providers === undefined ? {} : { providers: ids(providers) }),
               ...accountGrants,
             };
+    if ((action === 'create' || action === 'update') && accountGrants.engineAccounts?.length)
+      io.stderr(`tobs: ${ENGINE_GRANT_NOTE}`);
     if (action === 'conflicts' && argument && rest.length === 2)
       return rpc('roleConflicts', { username: argument });
     if (action === 'effective' && rest.length <= 2)
@@ -408,6 +461,10 @@ export async function runTeamCommand(
       ? rpc('memberDevices', { humanId })
       : rpc('memberDeviceRevoke', { humanId, grantId: values.revoke });
   }
+  if (command === 'member-engine-policy-set') {
+    if (rest.length !== 1 || (action !== 'on' && action !== 'off')) return usage();
+    return rpc('teamMemberEnginePolicySet', { allowed: action === 'on' });
+  }
   if (command === 'team-mode') {
     if (action === 'owner-sign-in' && rest.length === 2) {
       const username = values.username;
@@ -435,10 +492,27 @@ export async function runTeamCommand(
       return rpc('ownerTransfer', { humanId, password: await secret(io) });
     }
 
-    if (action === 'status' && rest.length === 1)
-      return readTeamMode({ call: (method, args = {}) => rpc(method, args) });
+    if (action === 'status' && rest.length === 1) {
+      const mode = await readTeamMode({ call: (method, args = {}) => rpc(method, args) });
+      if (mode.enabled && mode.memberEnginePolicy?.blocked === false)
+        io.stderr(`tobs: ${ENGINE_ALLOWED_NOTE}`);
+      return mode;
+    }
     if ((action === 'on' || action === 'off') && rest.length === 1)
       return rpc('teamModeSet', { enabled: action === 'on' });
+    if (action === 'member-settings' && rest.length === 1) {
+      const lifetime = values['invite-lifetime-minutes'];
+      const defaultRoleId = values['default-role'];
+      if (lifetime === undefined && defaultRoleId === undefined) return usage();
+      if (lifetime !== undefined && !/^\d+$/u.test(lifetime)) return usage();
+      return setTeamMemberSettings(
+        { call: (method, args = {}) => rpc(method, args) },
+        {
+          ...(lifetime === undefined ? {} : { inviteLifetimeMinutes: Number(lifetime) }),
+          ...(defaultRoleId === undefined ? {} : { defaultRoleId }),
+        },
+      );
+    }
     if (action === 'owner-password' && values['password-stdin'] && rest.length === 1) {
       const signOut = values['sign-out-others'];
       if (signOut !== undefined && signOut !== 'true' && signOut !== 'false') return usage();
@@ -563,6 +637,7 @@ export async function runTeamCommand(
   if (command === 'dm' && rest.length === 1) return rpc('humanDmByUsername', { username: action });
   if (command === 'channels') {
     if (rest.length === 0) return rpc('channels', {});
+    if (action === 'workbench' && rest.length === 1) return rpc('channelWorkbenchDirectory', {});
     if (action === 'send' && argument && rest.length === 2 && values['body-stdin']) {
       const body = await io.readStdin?.();
       if (!body?.trim()) return usage();
@@ -631,6 +706,14 @@ export async function runTeamCommand(
       });
     if (action === 'add-member' && argument && rest.length === 3)
       return rpc('channelHumanAdd', { channelId: argument, humanId: rest[2] });
+    if (action === 'remove-member' && argument && rest.length === 3)
+      return values.preview
+        ? rpc('channelHumanRemovalPreview', { channelId: argument, humanId: rest[2] })
+        : rpc('channelHumanRemove', {
+            channelId: argument,
+            humanId: rest[2],
+            operationKey: values['operation-key'] ?? randomUUID(),
+          });
     if (action === 'description' && argument && rest.length === 2 && values['body-stdin'])
       return rpc('channelDescriptionSet', {
         channelId: argument,

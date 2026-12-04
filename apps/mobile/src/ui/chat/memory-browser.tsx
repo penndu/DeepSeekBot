@@ -1,7 +1,8 @@
 import { ReadFailure } from '../primitives/read-failure';
 import { useCallback, useRef, useState } from 'react';
-import { FlatList, Pressable, View, useWindowDimensions } from 'react-native';
+import { FlatList, View, useWindowDimensions } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import {
   memoryEntries,
   type MemoryEntry,
@@ -9,7 +10,7 @@ import {
   type PinnedRole,
 } from '../../host/bot-profile';
 import { useDesignTheme } from '../design/theme';
-import { edge, memoryGrid, radius, space } from '../design/tokens';
+import { edge, memoryGrid, radius, rowFill, space } from '../design/tokens';
 import { useMounted } from '../mounted';
 import { Text } from '../primitives/text';
 import { SystemSymbol, type SystemSymbolProps } from '../primitives/system-symbol';
@@ -155,7 +156,7 @@ export function MemoryGridRow({
       {Array.from({ length: columns }, (_, index) => {
         const entry = entries[index];
         return entry === undefined ? (
-          <View key={`gap:${index}`} style={{ flex: 1 }} />
+          <View key={`gap:${index}`} style={rowFill} />
         ) : (
           <MemoryTile key={entry.path} entry={entry} onOpen={onOpen} />
         );
@@ -232,7 +233,7 @@ export function MemoryAbout({ role }: { role: PinnedRole }) {
         paddingVertical: space.x1,
       }}
     >
-      <Text tone="muted" style={{ fontStyle: 'italic' }}>
+      <Text variant="support" tone="muted" style={{ fontStyle: 'italic' }}>
         <Text strong tone="fg" style={{ fontStyle: 'italic' }}>
           {t.memoryAboutTitle}
         </Text>{' '}
@@ -288,7 +289,7 @@ export function MemoryFolderView({
       renderItem={({ item }) => <MemoryGridRow entries={item} columns={columns} onOpen={onOpen} />}
       ListEmptyComponent={
         state.status === 'ready' ? (
-          <Text tone="muted" style={{ padding: space.x5 }}>
+          <Text variant="support" tone="muted" style={{ padding: space.x5 }}>
             {t.memoryEmptyFolder}
           </Text>
         ) : (

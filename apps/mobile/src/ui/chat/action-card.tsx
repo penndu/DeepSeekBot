@@ -32,17 +32,24 @@ function StatusPill({ label }: { label: string }) {
   );
 }
 
-function Details({ children }: { children: ReactNode }) {
+function Details({
+  open,
+  onToggle,
+  children,
+}: {
+  open: boolean;
+  onToggle(): void;
+  children: ReactNode;
+}) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const [open, setOpen] = useState(false);
   return (
     <View style={{ gap: space.x3 }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t.details}
         accessibilityState={{ expanded: open }}
-        onPress={() => setOpen(!open)}
+        onPress={onToggle}
         hitSlop={space.x3}
         style={({ pressed }) => ({
           alignSelf: 'flex-start',
@@ -75,7 +82,15 @@ function Details({ children }: { children: ReactNode }) {
   );
 }
 
-export function DetailRow({ label, value }: { label: string; value: string }) {
+export function DetailRow({
+  label,
+  value,
+  mono = true,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
   const theme = useDesignTheme();
   return (
     <View style={{ gap: space.x1 }}>
@@ -84,7 +99,7 @@ export function DetailRow({ label, value }: { label: string; value: string }) {
           {label}
         </Text>
       )}
-      <Text selectable variant="meta" style={{ fontFamily: theme.mono }}>
+      <Text selectable variant="meta" {...(mono ? { style: { fontFamily: theme.mono } } : {})}>
         {value}
       </Text>
     </View>
@@ -95,8 +110,11 @@ export function ActionCard({
   category,
   status,
   title,
+  heading = false,
   preview,
   details,
+  detailsOpen,
+  onDetails,
   focused = false,
   error,
   busy = false,
@@ -106,14 +124,19 @@ export function ActionCard({
   category: string;
   status?: string;
   title: string;
+  heading?: boolean;
   preview?: ReactNode;
   details?: ReactNode;
+  detailsOpen?: boolean;
+  onDetails?(open: boolean): void;
   focused?: boolean;
   error?: string;
   busy?: boolean;
   wide?: boolean;
   children?: ReactNode;
 }) {
+  const [own, setOwn] = useState(false);
+  const open = detailsOpen ?? own;
   const theme = useDesignTheme();
   return (
     <Frame>
@@ -144,10 +167,23 @@ export function ActionCard({
             </Text>
             {status === undefined ? null : <StatusPill label={status} />}
           </View>
-          <Text selectable>{title}</Text>
+          <Text
+            selectable
+            lineBreakStrategyIOS="standard"
+            {...(heading ? { accessibilityRole: 'header' as const } : {})}
+          >
+            {title}
+          </Text>
         </View>
         {preview}
-        {details === undefined ? null : <Details>{details}</Details>}
+        {details === undefined ? null : (
+          <Details
+            open={open}
+            onToggle={() => (onDetails === undefined ? setOwn(!open) : onDetails(!open))}
+          >
+            {details}
+          </Details>
+        )}
         {busy ? <LoadingIndicator /> : children}
         {error === undefined ? null : (
           <Text accessibilityRole="alert" variant="meta" tone="danger">

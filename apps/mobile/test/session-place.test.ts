@@ -4,6 +4,7 @@ import {
   folderName,
   sessionMenuHeader,
   sessionPlace,
+  sessionEngineLabel,
   sessionPlaceLabel,
 } from '../src/ui/chat/session-place';
 
@@ -32,6 +33,22 @@ it('keeps the full path for the menu and only the folder name for the header', (
   );
 });
 
+it('names a git Session by its repository and worktree, keeping the full path for the menu', () => {
+  const project = { key: 'remote:github.com/acme/shop', name: 'Shop', root: '/work/shop' };
+  const cwd = '/work/shop/.claude/worktrees/fix-login';
+  const worktree = sessionPlace({
+    hostIcon,
+    hostName: 'Studio Mac',
+    cwd,
+    project: { ...project, worktree: 'fix-login' },
+  });
+  expect(worktree).toMatchObject({ folder: 'Shop · fix-login', path: cwd });
+  expect(sessionPlaceLabel('Fix login', worktree)).toBe('Fix login, Studio Mac, Shop · fix-login');
+  expect(
+    sessionPlace({ hostIcon, hostName: 'Studio Mac', cwd: '/work/shop/public', project }).folder,
+  ).toBe('Shop');
+});
+
 it('shows only the Host when the Session has no folder', () => {
   const place = sessionPlace({ hostIcon, hostName: 'Studio Mac', cwd: undefined });
   expect(place).toEqual({ hostIcon, hostName: 'Studio Mac' });
@@ -48,4 +65,31 @@ it('lets a long folder path wrap at its separators instead of mid-word', () => {
     '/\u200bsrv/\u200bmy_\u200blong_\u200bworktree_\u200bname',
   );
   expect(breakablePath('C:\\code\\app\\')).toBe('C:\\\u200bcode\\\u200bapp\\');
+});
+
+it('names the engine and plan of an engine Session, never an email or account id', () => {
+  expect(sessionEngineLabel({ kind: 'engine', engine: 'codex', account: 'pro' }, undefined)).toBe(
+    'Codex · Pro',
+  );
+  expect(sessionEngineLabel(undefined, { engine: 'codex', account: 'someone@example.com' })).toBe(
+    'Codex',
+  );
+  expect(
+    sessionEngineLabel(
+      { kind: 'dsh', provider: 'deepseek', model: 'deepseek-v4.1-flash' },
+      {
+        engine: 'codex',
+      },
+    ),
+  ).toBeUndefined();
+  const place = sessionPlace({
+    hostIcon: { kind: 'symbol', id: 'desktop' },
+    hostName: 'Studio Mac',
+    cwd: '/Users/ada/app',
+    engine: 'Codex · Pro',
+  });
+  expect(sessionPlaceLabel('Launch plan', place)).toBe('Launch plan, Studio Mac, app, Codex · Pro');
+  expect(sessionMenuHeader('Launch plan', place)).toBe(
+    'Launch plan\nStudio Mac\n/\u200bUsers/\u200bada/\u200bapp\nCodex · Pro',
+  );
 });

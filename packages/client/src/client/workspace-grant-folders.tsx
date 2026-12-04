@@ -15,6 +15,7 @@ import { MemoryFileActionButton, MemoryFileOpenButton } from './memory-file-acti
 import { WorkspaceFileOpenButton, WorkspaceFilePathButton } from './workspace-file-actions.js';
 import { Button } from './ds/button.js';
 import { Input } from './ds/input.js';
+import { Note } from './ds/note.js';
 import { Switch } from './ds/switch.js';
 import { SettingsSection } from './ds/settings-row.js';
 import { space } from './ds/tokens.stylex.js';
@@ -35,6 +36,7 @@ export function renderWorkspaceGrantFolders({
   actions,
   t,
   botSlug,
+  botName,
   developerMode,
   composerOnly,
   state,
@@ -43,6 +45,7 @@ export function renderWorkspaceGrantFolders({
   WorkspaceFolderPicker,
 }: Pick<ChannelSidebarEntryProps, 'actions' | 't'> & {
   botSlug: string;
+  botName: string;
   developerMode: boolean;
   composerOnly: boolean;
   state: ReturnType<typeof useWorkspaceGrants>;
@@ -413,6 +416,13 @@ export function renderWorkspaceGrantFolders({
             />
           </SidebarCardList>
         )}
+        {active
+          .filter((grant) => grant.overridesPrivateFolder === true)
+          .map((grant) => (
+            <Note key={grant.id} tone="warning">
+              {t('privateFolders.override', { bot: botName, path: grant.workspacePath })}
+            </Note>
+          ))}
         {busy === undefined ? null : (
           <div className="bh-note" role="status">
             {t('grant.working')}

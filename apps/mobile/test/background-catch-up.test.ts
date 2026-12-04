@@ -23,6 +23,7 @@ function options(
   overrides: Partial<BackgroundCatchUpOptions<Saved>> & { reachable?: string[] } = {},
 ) {
   const probes: string[] = [];
+  const closed: string[] = [];
   const synced: { hostId: string; live: readonly string[]; route: string }[] = [];
   const reachable = new Set(overrides.reachable ?? ['https://lan', 'https://tail']);
   const base: BackgroundCatchUpOptions<Saved> = {
@@ -30,11 +31,14 @@ function options(
       { hostId: 'h1', routes: ['https://lan', 'https://tail'] },
       { hostId: 'h2', routes: ['https://tail'] },
     ],
-    call: (_saved, route) => async (method) => {
-      if (method === 'channelChangeCursor') probes.push(route);
-      if (!reachable.has(route)) throw new Error('The Host could not be reached.');
-      return { route, epoch: 'e', seq: 0 };
-    },
+    open: (_saved, route) => ({
+      close: () => closed.push(route),
+      call: async (method) => {
+        if (method === 'channelChangeCursor') probes.push(route);
+        if (!reachable.has(route)) throw new Error('The Host could not be reached.');
+        return { route, epoch: 'e', seq: 0 };
+      },
+    }),
     refused: (error) => error instanceof Error && error.message === 'refused',
     liveKeys: () => [],
     sync: async (host) => {
@@ -43,7 +47,7 @@ function options(
     },
     constrained: async () => false,
   };
-  return { probes, synced, options: { ...base, ...overrides } };
+  return { probes, synced, closed, options: { ...base, ...overrides } };
 }
 
 describe('background catch-up startup', () => {
@@ -76,6 +80,7 @@ describe('background catch-up', () => {
     const run = options({ reachable: ['https://tail'] });
     expect(await runBackgroundCatchUp(run.options)).toBe('synced');
     expect(run.probes.toSorted()).toEqual(['https://lan', 'https://tail', 'https://tail']);
+    expect(run.closed.toSorted()).toEqual(run.probes.toSorted());
     expect(run.synced.toSorted((a, b) => a.hostId.localeCompare(b.hostId))).toEqual([
       { hostId: 'h1', live: [], route: 'https://tail' },
       { hostId: 'h2', live: [], route: 'https://tail' },
@@ -101,10 +106,10 @@ describe('background catch-up', () => {
         { hostId: 'h1', routes: ['https://lan'] },
       ],
     });
-    const call = run.options.call;
-    run.options.call = (saved, route) => {
+    const open = run.options.open;
+    run.options.open = (saved, route, signal) => {
       if (saved.hostId === 'broken') throw new Error('malformed saved encryption');
-      return call(saved, route);
+      return open(saved, route, signal);
     };
     expect(await runBackgroundCatchUp(run.options)).toBe('synced');
     expect(run.synced.map((entry) => entry.hostId)).toEqual(['h1']);
@@ -123,15 +128,20 @@ describe('background catch-up', () => {
 
   it('stops trying a Host once it refuses this phone', async () => {
     const tried: string[] = [];
+    const closed: string[] = [];
     const run = options({
       hosts: async () => [{ hostId: 'revoked', routes: ['https://a', 'https://b'] }],
-      call: (_saved, route) => async () => {
-        tried.push(route);
-        throw new Error('refused');
-      },
+      open: (_saved, route) => ({
+        close: () => closed.push(route),
+        call: async () => {
+          tried.push(route);
+          throw new Error('refused');
+        },
+      }),
     });
     expect(await runBackgroundCatchUp(run.options)).toBe('synced');
     expect(tried).toEqual(['https://a']);
+    expect(closed).toEqual(['https://a']);
   });
 
   it('leaves conversations the app is following to their live stream', async () => {
@@ -147,22 +157,28 @@ describe('background catch-up', () => {
 
   it('does not let a Host that never answers hold up the others', async () => {
     vi.useFakeTimers();
+    const close = vi.fn();
     const run = options({
       hosts: async () => [
         { hostId: 'stuck', routes: ['https://stuck'] },
         { hostId: 'h1', routes: ['https://lan'] },
       ],
-      call: (_saved, route) => async () => {
-        if (route === 'https://stuck') return new Promise(() => {});
-        return { route, epoch: 'e', seq: 0 };
-      },
+      open: (_saved, route) => ({
+        close,
+        call: async () => {
+          if (route === 'https://stuck') return new Promise(() => {});
+          return { route, epoch: 'e', seq: 0 };
+        },
+      }),
       deadlineMs: 25_000,
     });
     const result = runBackgroundCatchUp(run.options);
     await vi.advanceTimersByTimeAsync(1);
     expect(run.synced.map((entry) => entry.hostId)).toEqual(['h1']);
+    expect(close).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(25_000);
     expect(await result).toBe('failed');
+    expect(close).toHaveBeenCalledTimes(2);
   });
 
   it('reports failure when the saved Hosts cannot be read while the phone is locked', async () => {
@@ -177,10 +193,15 @@ describe('background catch-up', () => {
 
   it('finishes within the time iOS allows even when a Host never answers', async () => {
     vi.useFakeTimers();
-    const run = options({ call: () => () => new Promise(() => {}), deadlineMs: 25_000 });
+    const close = vi.fn();
+    const run = options({
+      open: () => ({ close, call: () => new Promise(() => {}) }),
+      deadlineMs: 25_000,
+    });
     const result = runBackgroundCatchUp(run.options);
     await vi.advanceTimersByTimeAsync(25_000);
     expect(await result).toBe('failed');
+    expect(close).toHaveBeenCalledTimes(2);
   });
 
   it('pulls at most the background page budget for each conversation', async () => {
@@ -214,4 +235,21 @@ describe('background catch-up', () => {
     expect(pages).toEqual([1, 2]);
     expect(pages).toHaveLength(BACKGROUND_PAGES);
   });
+});
+
+it('closes every attempt on native expiry and never tries another route afterwards', async () => {
+  vi.useFakeTimers();
+  const lifetime = new AbortController();
+  const close = vi.fn();
+  const open = vi.fn(() => ({ close, call: () => new Promise<never>(() => {}) }));
+  const run = options({ open, signal: lifetime.signal });
+  const result = runBackgroundCatchUp(run.options);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(open).toHaveBeenCalledTimes(2);
+  lifetime.abort();
+  expect(await result).toBe('failed');
+  expect(close).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(25_000);
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(vi.getTimerCount()).toBe(0);
 });

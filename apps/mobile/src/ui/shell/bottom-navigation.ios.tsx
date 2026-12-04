@@ -9,6 +9,7 @@ import { NativeTabMenus } from '../../features/pinned-tab/native-tab-menus';
 import type { NativeTabMenuSpec } from '../../features/pinned-tab/native-tab-menus-model';
 import { usePinnedTab } from '../../features/pinned-tab/use-pinned-tab';
 import { landInSessionsTab } from '../../features/sessions/session-drawer-navigation';
+import { SessionDrawerOverlay } from '../../features/sessions/session-drawer';
 import { useSessionDrawer } from '../../features/sessions/session-drawer-state';
 import { uikitSessionDrawer } from '../../features/sessions/uikit-session-drawer';
 import { useActivityCount } from '../../host/native-activity-count';
@@ -19,17 +20,17 @@ import { useSessionsTab, useTabOrder } from '../interface-preferences';
 import { badgeCount } from '../primitives/badge-count';
 import { useStrings } from '../strings';
 import { ActivitySheetRoot } from './activity-sheet-root';
-import { ChatsSheetRoot } from './chats-sheet-root';
 import { FloatingTabInset } from './floating-tab-inset';
 import { navigationLabel } from './navigation-label';
 import { useQuickActionRouting } from './quick-action-routing';
 import { sessionsStack } from './sessions-stack';
+import { systemTabBarTop } from './system-tab-bar';
 import { TabChromeContext, useChromeHidden } from './tab-chrome';
 import type { TabMenuEntry } from './tab-menu-model';
 import { tabRoute, visibleTabs, type TabRoute } from './tab-slots';
 import { menuSymbols, pinnedSymbols, tabSymbols } from './tab-symbols';
+import { useChatHidesTabBar } from './use-chat-tab-bar';
 import { useTabMenus, type TabMenuRoute } from './use-tab-menus';
-import { WorkspacePager } from './workspace-pager';
 
 const tabHrefs: Record<TabMenuRoute, '/' | '/activity' | '/sessions'> = {
   '(home)': '/',
@@ -40,9 +41,7 @@ const tabHrefs: Record<TabMenuRoute, '/' | '/activity' | '/sessions'> = {
 export function BottomNavigation() {
   return (
     <ActivitySheetRoot>
-      <ChatsSheetRoot>
-        <NativeNavigation />
-      </ChatsSheetRoot>
+      <NativeNavigation />
     </ActivitySheetRoot>
   );
 }
@@ -57,8 +56,9 @@ function NativeNavigation() {
   const pending = useActivityCount().count ?? 0;
   const hidden = useSharedValue(0);
   const hiddenNow = useChromeHidden(hidden);
+  const chatHidden = useChatHidesTabBar();
   const drawerOpen = useSessionDrawer().open;
-  const islandTop = navigationBar.height + Math.max(insets.bottom, space.x4);
+  const islandTop = systemTabBarTop(insets.bottom);
   const chrome = useMemo(() => ({ hidden, islandTop }), [hidden, islandTop]);
   const quickActions = useQuickActionRouting();
   const profileSetup = useProfileSetupPrompt();
@@ -124,11 +124,12 @@ function NativeNavigation() {
         <View ref={profileSetup.prompt} collapsable={false} />
         <View ref={loadMenus} collapsable={false} />
         {avatar.capture}
-        <WorkspacePager>
-          <View ref={quickActions} collapsable={false} style={{ flex: 1 }}>
+        <View ref={quickActions} collapsable={false} style={{ flex: 1 }}>
+          <SessionDrawerOverlay>
             <NativeTabs
               tintColor={theme.color.fg}
-              hidden={hiddenNow || (drawerOpen && !uikitSessionDrawer)}
+              disableTransparentOnScrollEdge
+              hidden={hiddenNow || chatHidden || (drawerOpen && !uikitSessionDrawer)}
               screenListeners={({ route }) => ({
                 focus: () => setFocusedRoute(route.name),
                 tabPress: () => {
@@ -162,9 +163,9 @@ function NativeNavigation() {
                 ),
               )}
             </NativeTabs>
-            <NativeTabMenus tabs={specs} pill onSelect={select} />
-          </View>
-        </WorkspacePager>
+          </SessionDrawerOverlay>
+          <NativeTabMenus tabs={specs} pill onSelect={select} />
+        </View>
       </TabChromeContext>
     </FloatingTabInset.Provider>
   );

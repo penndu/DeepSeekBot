@@ -7,6 +7,12 @@ import {
   readUserQuestionStatus,
 } from '@botharness/host-client/approval-readers';
 import type { QuestionAnswer } from '@botharness/host-protocol/wire';
+import {
+  connectorCaveatText,
+  connectorRequestOriginText,
+  connectorSenderText,
+  parseConnectorRequestOrigin,
+} from '@botharness/host-protocol/connector-request-origin';
 import { parseQuotesInput, type ChannelQuote } from '../channels/quotes.js';
 import { toolEffectLabels } from '../workspaces/tool-effect-labels.js';
 import type { ChannelMessage } from '../channels/channel.js';
@@ -33,6 +39,7 @@ import { isClientSettingsCommand, runClientSettings } from './cli-client-setting
 import { FEEDBACK_COMMANDS, runFeedbackCommand } from './cli-feedback.js';
 import { DIAGNOSTIC_LOG_COMMANDS, runDiagnosticLogCommand } from './cli-diagnostic-logs.js';
 import { runDoctor } from './cli-doctor.js';
+import { runDatabaseCheck } from './cli-database-check.js';
 import { runBugReport } from './cli-bug-report.js';
 import { APPEARANCE_COMMANDS, runAppearanceCommand } from './cli-appearance.js';
 import { prepareCloud, prepareCloudWork } from './cli-cloud.js';
@@ -75,11 +82,14 @@ import {
 } from './cli-skills.js';
 import { VOICE_CALL_PATH, type VoiceCallResult } from '../voice/call-contract.js';
 import { isStorageCommand, runStorageCommand, type StorageValues } from './cli-storage.js';
+import { isBotOverrideCommand, runBotOverrideCommand } from './cli-bot-overrides.js';
+import { isSettingsCatalogCommand, runSettingsCatalogCommand } from './cli-settings-catalog.js';
+import { isHostPreferenceCommand, runHostPreferenceCommand } from './cli-host-preferences.js';
 import { isIdleCompactionCommand, runIdleCompactionCommand } from './cli-idle-compaction.js';
 import { isBotModeCommand, runBotModeCommand } from './cli-bot-modes.js';
 import { isConnectCommand, runConnectCommand } from './cli-connect.js';
 import { isShareDraftCommand, runShareDraftCommand } from './cli-share-draft.js';
-import { PRIVATE_FIELD_ID } from '../credentials/references.js';
+import { PRIVATE_FIELD_ID } from '../kernel/private-references.js';
 import { DEVICE_COMMANDS, runDeviceCommand } from './cli-browser-computer-operations.js';
 import { CONTROL_COMMANDS, runControlCommand } from './cli-live-control.js';
 import { connectLiveHost, record } from './cli-live-host.js';
@@ -173,6 +183,7 @@ export async function runLiveCli(
     return runDoctor(values, io, () =>
       connectLiveHost(values, io, AbortSignal.timeout(timeoutMs(values.timeout))),
     );
+  if (command === 'database-check') return runDatabaseCheck(rest, values, io);
   if (DIAGNOSTIC_LOG_COMMANDS.some((entry) => entry.command === command))
     return runDiagnosticLogCommand(command, values, io, () =>
       connectLiveHost(values, io, AbortSignal.timeout(timeoutMs(values.timeout))),
@@ -345,6 +356,20 @@ export async function runLiveCli(
     });
   if (isStorageCommand(command))
     return runStorageCommand(command, rest, values as StorageValues, io, async () => {
+      const signal = AbortSignal.timeout(timeoutMs(values.timeout));
+      return (await connectLiveHost(values, io, signal)).rpc;
+    });
+  if (isHostPreferenceCommand(command))
+    return runHostPreferenceCommand(command, rest, values, async () => {
+      const signal = AbortSignal.timeout(timeoutMs(values.timeout));
+      return (await connectLiveHost(values, io, signal)).rpc;
+    });
+  if (isSettingsCatalogCommand(command))
+    return runSettingsCatalogCommand(rest, values, () =>
+      connectLiveHost(values, io, AbortSignal.timeout(timeoutMs(values.timeout))),
+    );
+  if (isBotOverrideCommand(command))
+    return runBotOverrideCommand(rest, async () => {
       const signal = AbortSignal.timeout(timeoutMs(values.timeout));
       return (await connectLiveHost(values, io, signal)).rpc;
     });
@@ -727,6 +752,12 @@ export async function runLiveCli(
       channelId,
       messageId: messageId ?? `human-${randomUUID()}`,
     };
+    let waitForReply = true;
+    const readStatus = (includeTriage: boolean) =>
+      rpc<{ state: string; replies: unknown[]; triagePending?: unknown }>(
+        'channelSendStatus',
+        includeTriage ? { ...receipt, waitForReply: true } : receipt,
+      );
     let sent: unknown;
     try {
       sent = await rpc('channelSend', {
@@ -738,10 +769,16 @@ export async function runLiveCli(
         ...(skillTokens.length === 0 ? {} : { skillInvocations: skillTokens }),
       });
       while (Date.now() < deadline) {
-        const status = await rpc<{ state: string; replies: unknown[] }>(
-          'channelSendStatus',
-          receipt,
-        );
+        const status = await readStatus(waitForReply).catch((error: unknown) => {
+          if (
+            !waitForReply ||
+            !(error instanceof CliLiveError) ||
+            error.code !== 'gateway/arguments-invalid'
+          )
+            throw error;
+          waitForReply = false;
+          return readStatus(false);
+        });
         if (!status || !Array.isArray(status.replies) || typeof status.state !== 'string')
           throw new CliLiveError(
             'host-protocol-error',
@@ -749,7 +786,10 @@ export async function runLiveCli(
           );
         if (status.state === 'handled' && status.replies.length > 0)
           return { receipt, ...record(sent), ...status };
-        if (status.state === 'handled' || status.state === 'needs-repair')
+        if (
+          (status.state === 'handled' && status.triagePending !== true) ||
+          status.state === 'needs-repair'
+        )
           throw new CliLiveError(
             status.state === 'handled' ? 'reply-not-produced' : 'send-needs-repair',
             'The Host has no committed Bot reply for this request.',
@@ -792,16 +832,38 @@ export async function runLiveCli(
     return {
       ...result,
       messages: result.messages.map((message) => {
-        const effects = message.toolApprovalRequest?.effects;
-        return effects === undefined
-          ? message
-          : {
-              ...message,
-              effectLabels: {
-                en: toolEffectLabels(effects, 'en'),
-                zh: toolEffectLabels(effects, 'zh'),
-              },
-            };
+        const request = message.toolApprovalRequest;
+        const effects = request?.effects;
+        const connector = request?.toolName === 'connector_request';
+        const origin = connector && parseConnectorRequestOrigin(request.connectorRequestOrigin);
+        return {
+          ...message,
+          ...(effects === undefined
+            ? {}
+            : {
+                effectLabels: {
+                  en: toolEffectLabels(effects, 'en'),
+                  zh: toolEffectLabels(effects, 'zh'),
+                },
+              }),
+          ...(connector && {
+            connectorCaveatLabels: { en: connectorCaveatText('en'), zh: connectorCaveatText('zh') },
+          }),
+          ...(origin
+            ? {
+                connectorRequestOriginLabels: {
+                  en: connectorRequestOriginText(origin, 'en'),
+                  zh: connectorRequestOriginText(origin, 'zh'),
+                },
+                ...(origin.sender && {
+                  connectorSenderLabels: {
+                    en: connectorSenderText(origin, 'en'),
+                    zh: connectorSenderText(origin, 'zh'),
+                  },
+                }),
+              }
+            : {}),
+        };
       }),
     };
   }

@@ -69,19 +69,12 @@ export function usePairedDevices({
   section,
   initialPairing,
   initialQuick,
-  page,
   pairedDeviceId,
   onDevicePaired,
   onFeedRead,
 }: Pick<
   PairedDevicesSettingsProps,
-  | 'section'
-  | 'initialPairing'
-  | 'initialQuick'
-  | 'page'
-  | 'pairedDeviceId'
-  | 'onDevicePaired'
-  | 'onFeedRead'
+  'section' | 'initialPairing' | 'initialQuick' | 'pairedDeviceId' | 'onDevicePaired' | 'onFeedRead'
 >) {
   const [snapshot, setSnapshot] = useState<DevicesSnapshot>();
   const [pairView, setPairView] = useState<PairingView>({ state: 'closed' });
@@ -107,27 +100,18 @@ export function usePairedDevices({
   const [showTailscale, setShowTailscale] = useState(false);
   const [manage, setManage] = useState(false);
   const [lanDetails, setLanDetails] = useState(false);
-  type Setup =
-    | 'app'
-    | 'private'
-    | 'privateRelay'
-    | 'closed'
-    | 'quick'
-    | 'quickStart'
-    | 'method'
-    | 'lan'
-    | 'tailscale'
-    | 'connect';
+  type SetupMethod = 'private' | 'privateRelay' | 'quickStart' | 'lan' | 'tailscale' | 'connect';
+  type Setup = 'app' | 'closed' | 'quick' | 'method' | SetupMethod;
   const [setup, setSetupState] = useState<Setup>(
-    initialQuick && !pairedDeviceId ? 'quick' : initialPairing ? 'app' : 'closed',
+    initialPairing || (initialQuick && !pairedDeviceId) ? 'app' : 'closed',
   );
   const [tunnelStep, setTunnelStep] = useState<PrivateTunnelStep>('choose');
-  const phoneAppReady = useRef(initialQuick || (page && !initialPairing));
+  const phoneAppReady = useRef(false);
+  const afterApp = useRef<SetupMethod | 'quick' | undefined>(initialQuick ? 'quick' : undefined);
   const quickRequest = useRef<number>();
   const preparingRelationshipRoute = useRef(false);
   const setupVersion = useRef(0);
   const setSetup = (next: Setup) => {
-    if (next === 'app') preparingRelationshipRoute.current = false;
     quickRequest.current = undefined;
     setupVersion.current += 1;
     setSetupState(next);
@@ -214,19 +198,20 @@ export function usePairedDevices({
     return request;
   };
 
-  const availableRouteKey = (value: DevicesSnapshot): string =>
-    routeKey([
-      ...value.routes.routes.filter((route) => route.ready).map((route) => route.url),
+  const availableRouteKey = (value: DevicesSnapshot): string => {
+    const ready = value.routes.routes.filter((route) => route.ready);
+    const privateRoutes = ready.filter((route) => route.kind === 'private');
+    if (privateRoutes.length) return routeKey(privateRoutes.slice(0, 2).map((route) => route.url));
+    return routeKey([
+      ...ready.map((route) => route.url),
       ...(onTailnet() ? [location.origin] : []),
     ]);
+  };
 
   const mount = useMountedResource<HTMLDivElement>(() => {
     mounted.current = true;
     const controller = new AbortController();
-    void load(controller.signal).then((value) => {
-      if (initialQuick && !pairedDeviceId && value && !controller.signal.aborted)
-        void startQuick(value);
-    });
+    void load(controller.signal);
     let queued = false;
     const refresh = (): void => {
       setNow(Date.now());
@@ -288,9 +273,44 @@ export function usePairedDevices({
 
   const begin = (): void => {
     preparingRelationshipRoute.current = false;
-    phoneAppReady.current = true;
-    if (ready) void createOffer();
+    if (!phoneAppReady.current) setSetup('app');
+    else if (ready) void createOffer();
     else setSetup('method');
+  };
+
+  const chooseMethod = (method: SetupMethod, management: boolean): void => {
+    if (management || phoneAppReady.current || preparingRelationshipRoute.current) {
+      setSetup(method);
+      return;
+    }
+    afterApp.current = method;
+    setSetup('app');
+  };
+
+  const confirmApp = (): void => {
+    if (latestSnapshot.current === undefined || phoneAppReady.current) return;
+    const next = afterApp.current;
+    afterApp.current = undefined;
+    phoneAppReady.current = true;
+    if (pairedDeviceId) {
+      setSetup('closed');
+      void load();
+    } else if (next === 'quick') {
+      void startQuick(latestSnapshot.current);
+    } else if (next !== undefined) {
+      setSetup(next);
+    } else if (hasPhoneRoute(latestSnapshot.current.routes) || onTailnet()) {
+      open();
+    } else {
+      setSetup('method');
+    }
+  };
+
+  const leaveSetup = (): void => {
+    afterApp.current = undefined;
+    phoneAppReady.current = false;
+    preparingRelationshipRoute.current = false;
+    setSetup('closed');
   };
 
   const open = (): void => {
@@ -343,7 +363,6 @@ export function usePairedDevices({
   };
 
   const startQuick = async (current: DevicesSnapshot): Promise<void> => {
-    phoneAppReady.current = true;
     setSetup('quick');
     const version = setupVersion.current;
     const quick = quickRoute(current);
@@ -381,18 +400,33 @@ export function usePairedDevices({
     }
   };
 
-  const setLan = async (action: 'enable' | 'disable', proceed = false): Promise<void> => {
+  const setLan = async (
+    action: 'enable' | 'disable',
+    { proceed = false, allowNewPort = false }: { proceed?: boolean; allowNewPort?: boolean } = {},
+  ): Promise<void> => {
     const version = setupVersion.current;
     setBusy('lan');
     setError(false);
     try {
-      await json(
-        await fetch(`${PATH}/lan`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ action, confirm: true }),
-        }),
-      );
+      const response = await fetch(`${PATH}/lan`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action, confirm: true, ...(allowNewPort ? { allowNewPort } : {}) }),
+      });
+      if (response.status === 409) {
+        const failure: unknown = await response.json();
+        if (
+          failure &&
+          typeof failure === 'object' &&
+          'code' in failure &&
+          failure.code === 'lan-port-in-use'
+        ) {
+          await reading.current;
+          await load();
+          return;
+        }
+      }
+      await json(response);
       await reading.current;
       const current = await load();
       if (
@@ -499,7 +533,9 @@ export function usePairedDevices({
     setSetup,
     tunnelStep,
     setTunnelStep,
-    phoneAppReady,
+    chooseMethod,
+    confirmApp,
+    leaveSetup,
     preparingRelationshipRoute,
     reviewing,
     setReviewing,
@@ -512,7 +548,6 @@ export function usePairedDevices({
     createOffer,
     open,
     setLan,
-    page,
     startQuick,
     begin,
     close,

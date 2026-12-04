@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { errorText } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import type { RosterBot } from '@botharness/host-client/client';
 import {
   liveStopping,

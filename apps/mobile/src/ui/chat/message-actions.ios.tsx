@@ -17,7 +17,6 @@ import {
   accessibilityElement,
   accessibilityLabel,
   buttonBorderShape,
-  buttonStyle,
   font,
   foregroundStyle,
   frame,
@@ -53,6 +52,9 @@ import {
   type MessageMenuTarget,
 } from './message-sheet';
 import { MessageSheetText } from './message-sheet-text';
+import { replyable } from './reply-swipe-model';
+import { systemGlass } from '../surface/system-surface';
+import { glassButton } from '../surface/glass-modifiers.ios';
 
 export {
   dismissQueue,
@@ -73,6 +75,7 @@ export function MessageActions({
   onSelectCopy,
   onShareText,
   onShareAttachment,
+  onReply,
 }: MessageActionsProps) {
   const theme = useDesignTheme();
   const queue = useRef(dismissQueue(Platform.OS)).current;
@@ -105,6 +108,7 @@ export function MessageActions({
             catalog={catalog}
             readOnly={readOnly}
             selectCopy={onSelectCopy !== undefined}
+            replying={onReply !== undefined && replyable(shown.message)}
             onReact={(emoji, active) => {
               onReact(shown.message, emoji, active);
               onClose();
@@ -119,6 +123,7 @@ export function MessageActions({
                 onShareAttachment: (attachment) =>
                   queue.after(() => onShareAttachment?.(attachment)),
                 onOpen: () => queue.after(() => shown.activity?.onOpen?.()),
+                onReply: () => queue.after(() => onReply?.(shown.message)),
               });
               onClose();
             }}
@@ -134,6 +139,7 @@ function SheetContent({
   catalog,
   readOnly,
   selectCopy,
+  replying,
   onReact,
   onAction,
 }: {
@@ -141,6 +147,7 @@ function SheetContent({
   catalog: MessageActionsProps['catalog'];
   readOnly: boolean;
   selectCopy: boolean;
+  replying: boolean;
   onReact(emoji: string, active: boolean): void;
   onAction(action: MessageMenuAction): void;
 }) {
@@ -148,7 +155,7 @@ function SheetContent({
   const { message } = target;
   const time = menuTime(message.at, new Date());
   const theme = useDesignTheme();
-  const glass = Number(Platform.Version) >= 26;
+  const glass = systemGlass();
   const mine = new Set((message.reactions ?? []).filter(reactedByMe).map((r) => r.emoji));
   return (
     <List
@@ -198,15 +205,7 @@ function SheetContent({
                     key={emoji}
                     onPress={() => onReact(emoji, !picked)}
                     modifiers={[
-                      buttonStyle(
-                        glass
-                          ? picked
-                            ? 'glassProminent'
-                            : 'glass'
-                          : picked
-                            ? 'borderedProminent'
-                            : 'bordered',
-                      ),
+                      glassButton(glass, picked ? 'prominent' : 'regular'),
                       buttonBorderShape('circle'),
                       accessibilityLabel(picked ? t.unreact(emoji) : t.react(emoji)),
                       accessibilityAddTraits(picked ? ['isSelected'] : []),
@@ -235,7 +234,14 @@ function SheetContent({
         </Section>
       )}
       {menuGroups(
-        messageMenuActions(message, target.activity, target.actions !== undefined, selectCopy),
+        messageMenuActions(
+          message,
+          target.activity,
+          target.actions !== undefined,
+          selectCopy,
+          false,
+          replying,
+        ),
       ).map((group) => (
         <Section key={group.map(actionId).join()}>
           {group.map((action) => (

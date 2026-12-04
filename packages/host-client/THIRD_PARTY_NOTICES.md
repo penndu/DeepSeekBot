@@ -6,7 +6,13 @@ This package vendors the following third-party material.
 
 - Source: the channel logos in [dsh-im](https://github.com/DoodleBears/dsh-im) (`plugin-src/client/channel-logos.js`)
 - License: the WeChat, QQ and Discord marks use path data published by [Simple Icons](https://simpleicons.org) under CC0 1.0 Universal. The Lark / Feishu and Slack marks are inline vectors used for channel identification.
-- Used for: IM app icons in `packages/host-client/src/shared/im-platform-icons.ts`, drawn by the mobile IM apps and External contacts pages. The logos are trademarks of their owners and identify the IM app a Bot is connected through.
+- Used for: IM app icons in `packages/host-client/src/shared/im-platform-icons.ts`, drawn by the mobile IM apps and External contacts pages and by the request card that connects a chat platform on desktop, Web and phone. The logos are trademarks of their owners and identify the IM app a Bot is connected through.
+
+## Connected app logos
+
+- Source: the logo of each catalog app as served by Composio (`https://logos.composio.dev/api/<service>`), fetched by `scripts/connector-logos.mjs`
+- License: Composio states no licence for these files, and its MIT licence covers its own code. The logos are trademarks of their owners and are not covered by this project's licence.
+- Used for: app logos in `packages/host-client/src/shared/connector-logos.ts`, drawn unchanged by the desktop Client's App connections settings, the Team workbench and the request cards on desktop and Web, only to identify the app a connection is for. The phone draws the same logos; the few that use masks or blur filters, which react-native-svg does not draw, are redrawn with clip paths and gradients in `packages/host-client/src/shared/connector-logos-phone.ts`.
 
 ## LobeHub Icons
 

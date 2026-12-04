@@ -44,7 +44,7 @@ export function createActivityEvents({
   triageStalled: Map<string, Set<string>>;
   dmChannel: (botSlug: string) => ChannelRecord | undefined;
   promptText: (botSlug: string) => PromptText;
-  triageRunning: Map<string, number>;
+  triageRunning: Map<string, Set<string>>;
   ensureOrchestrator: (bot: PersonaBotRecord, at: string) => { sessionId: string; resume: boolean };
   runOrchestratorTurn: (
     bot: PersonaBotRecord,
@@ -57,6 +57,11 @@ export function createActivityEvents({
     markAttemptSideEffect: () => void,
     reportEventIds: readonly string[],
     wakeEventIds: readonly string[],
+    acceptNativeInput?: undefined,
+    nativeSourceIds?: undefined,
+    memoryObservation?: undefined,
+    tobCliTurn?: undefined,
+    revisited?: boolean,
   ) => Promise<void>;
   failureStreaks: Map<string, number>;
   noteAutomaticFailure: (
@@ -133,7 +138,7 @@ export function createActivityEvents({
     const channelId = channel?.channel_id ?? dmChannel(botSlug)?.id;
     const body = `[Triage] ${ids.length} item${ids.length === 1 ? ' is' : 's are'} still open after your last turn. ${promptText(botSlug)('triage')}`;
     triageBaseline.set(botSlug, ids.length);
-    triageRunning.set(botSlug, ids.length);
+    triageRunning.set(botSlug, new Set(ids));
     try {
       const orchestrator = ensureOrchestrator(bot, now().toISOString());
       await runOrchestratorTurn(
@@ -147,6 +152,11 @@ export function createActivityEvents({
         () => undefined,
         [],
         [],
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        true,
       );
       failureStreaks.delete(botSlug);
     } catch (error) {
@@ -246,6 +256,11 @@ export function createActivityEvents({
         () => undefined,
         [],
         [],
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        true,
       );
       failureStreaks.delete(botSlug);
     } catch (error) {
@@ -276,5 +291,18 @@ export function createActivityEvents({
       );
     }
   }
-  return { armSnooze, queueTriage };
+  return {
+    armSnooze,
+    queueTriage,
+    isTriagePending(botSlug: string, sourceEventId: string): boolean {
+      if (triageRunning.get(botSlug)?.has(sourceEventId)) return true;
+      if (!triageQueued.has(botSlug) || closed() || held.has(botSlug)) return false;
+      const bot = registry.get(botSlug);
+      return (
+        bot !== undefined &&
+        bot.paused !== true &&
+        withoutWorkingAssignment(inboxTriage.openIds(botSlug, sourceEventId)).length > 0
+      );
+    },
+  };
 }

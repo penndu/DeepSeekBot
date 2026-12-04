@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 
 import { SECRET_ENV_PATTERN, type ShellReach } from './shell-reach.js';
 
@@ -8,6 +8,7 @@ export interface ConfinementStatus {
   filesystem: boolean;
   network: boolean;
   missing: string[];
+  probeFailed?: true;
 }
 
 export const RUNNER_FAILURE_SIGNATURE = 'bh-confine: ';
@@ -82,7 +83,7 @@ printf 'go\n' > "$dir/go"
 wait "$child"
 `;
 
-export const ENV_SCRUB = String.raw`for name in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' | grep -Ei "$1"); do unset "$name" 2>/dev/null; done
+export const ENV_SCRUB = String.raw`for name in $(env | LC_ALL=C sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' | LC_ALL=C grep -Ei "$1"); do unset "$name" 2>/dev/null; done
 shift
 exec "$@"
 `;
@@ -132,8 +133,8 @@ export function confinedArgv(
   mode: 'read-only' | 'workspace-write',
   argv: readonly string[],
   network: boolean,
-): string[] {
-  const inner = [
+): [string, ...string[]] {
+  const inner: [string, ...string[]] = [
     'bwrap',
     ...bwrapArgs(plan, mode, network),
     '--',
@@ -144,27 +145,57 @@ export function confinedArgv(
     plan.env.secretPattern,
     ...argv,
   ];
-  return network ? ['/bin/sh', '-c', NETWORK_RUNNER, 'bh-confine', NETWORK_RULES, ...inner] : inner;
+  const launcher = network
+    ? ['/bin/sh', '-c', NETWORK_RUNNER, 'bh-confine', NETWORK_RULES, ...inner]
+    : inner;
+  const secretName = new RegExp(plan.env.secretPattern, 'iu');
+  return [
+    '/usr/bin/env',
+    ...plan.env.unset.filter((name) => secretName.test(name)).flatMap((name) => ['-u', name]),
+    '/bin/sh',
+    '-c',
+    ENV_SCRUB,
+    'bh-scrub',
+    plan.env.secretPattern,
+    ...launcher,
+  ];
 }
 
-type Spawn = typeof spawnSync;
+type ProbeCommand = (
+  argv: readonly [string, ...string[]],
+  signal?: AbortSignal,
+) => Promise<{
+  status: number | null;
+  output: string;
+  error?: string;
+}>;
 
-function runs(spawn: Spawn, argv: string[]): { ok: boolean; output: string } {
-  const result = spawn(argv[0]!, argv.slice(1), {
-    encoding: 'utf8',
-    timeout: 10_000,
-    stdio: ['ignore', 'pipe', 'pipe'],
+function inconclusive(result: Awaited<ReturnType<ProbeCommand>>): boolean {
+  return result.status === null && result.error !== 'ENOENT';
+}
+
+const runProbeCommand: ProbeCommand = ([command, ...args], signal) =>
+  new Promise((resolve) => {
+    execFile(
+      command,
+      args,
+      { timeout: 10_000, ...(signal === undefined ? {} : { signal }) },
+      (error, stdout) => {
+        const code = error?.code;
+        resolve({
+          status: error === null ? 0 : typeof code === 'number' ? code : null,
+          output: stdout,
+          ...(typeof code === 'string' ? { error: code } : {}),
+        });
+      },
+    );
   });
-  return {
-    ok: result.status === 0 && result.error === undefined,
-    output: `${result.stdout ?? ''}`,
-  };
-}
 
-export function probeConfinement(
-  spawn: Spawn = spawnSync,
+export async function probeConfinement(
+  run: ProbeCommand = runProbeCommand,
   platform: NodeJS.Platform = process.platform,
-): ConfinementStatus {
+  signal?: AbortSignal,
+): Promise<ConfinementStatus> {
   if (platform !== 'linux')
     return { enforcement: 'unavailable', filesystem: false, network: false, missing: ['linux'] };
   const plan: ShellReach = {
@@ -176,37 +207,46 @@ export function probeConfinement(
     env: { set: {}, unset: [], secretPattern: SECRET_ENV_PATTERN },
     network: 'filtered',
   };
-  const filesystem = runs(spawn, confinedArgv(plan, 'read-only', ['/bin/true'], false)).ok;
-  if (!filesystem)
+  const probe = (argv: readonly [string, ...string[]]) => {
+    signal?.throwIfAborted();
+    return run(argv, signal);
+  };
+  const lookup = (tool: string) =>
+    probe(['/bin/sh', '-c', `PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin" command -v ${tool}`]);
+  const filesystem = await probe(confinedArgv(plan, 'read-only', ['/bin/true'], false));
+  if (filesystem.status !== 0) {
     return {
       enforcement: 'unavailable',
       filesystem: false,
       network: false,
       missing: ['bwrap'],
+      ...(inconclusive(filesystem) ? { probeFailed: true } : {}),
     };
-  const tools = ['unshare', 'slirp4netns', 'nft'].filter(
-    (tool) =>
-      !runs(spawn, [
-        '/bin/sh',
-        '-c',
-        `PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin" command -v ${tool}`,
-      ]).ok,
+  }
+  const results = await Promise.all(
+    ['unshare', 'slirp4netns', 'nft'].map(async (tool) => ({
+      tool,
+      result: await lookup(tool),
+    })),
   );
-  const network =
-    tools.length === 0 &&
-    runs(
-      spawn,
-      confinedArgv(
-        plan,
-        'read-only',
-        ['/bin/sh', '-c', 'cat /proc/net/route | tail -n +2 | grep -q . && echo routed'],
-        true,
-      ),
-    ).output.includes('routed');
+  const missing = results.filter(({ result }) => result.status !== 0);
+  const tools = missing.map(({ tool }) => tool);
+  const networkArgv = confinedArgv(
+    plan,
+    'read-only',
+    ['/bin/sh', '-c', 'cat /proc/net/route | tail -n +2 | grep -q . && echo routed'],
+    true,
+  );
+  const network = tools.length === 0 ? await probe(networkArgv) : undefined;
+  const routed = network?.status === 0 && network.output.includes('routed');
   return {
-    enforcement: network ? 'full' : 'partial',
+    enforcement: routed ? 'full' : 'partial',
     filesystem: true,
-    network,
-    missing: network ? [] : tools.length ? tools : ['network-namespace'],
+    network: routed,
+    missing: routed ? [] : tools.length ? tools : ['network-namespace'],
+    ...(missing.some(({ result }) => inconclusive(result)) ||
+    (network !== undefined && inconclusive(network))
+      ? { probeFailed: true }
+      : {}),
   };
 }

@@ -9,6 +9,29 @@ import { useAvatarEditor } from '../../src/ui/chat/avatar-editor';
 import { AccountProfileView } from '../../src/ui/shell/account-profile-view';
 import { useHostSession } from '../../src/host/host-session';
 import { saveHumanAvatar, useHumanIdentity } from '../../src/host/human-profile';
+import { confirmDestructive, showAppDialog } from '../../src/ui/primitives/app-dialog';
+import { t } from '../../src/ui/strings';
+
+async function accountAction(kind: 'signOut' | 'deleteAccount'): Promise<void> {
+  const key = await connectAccount.actionKey();
+  if (key === null) {
+    showAppDialog(t.pairRefused['sign-in-required'], undefined, [{ text: t.done }]);
+    return;
+  }
+  const action =
+    kind === 'signOut' && (await connectAccount.pendingDeletion()) ? 'finishLocalCleanup' : kind;
+  const [title, message, confirm] =
+    action === 'finishLocalCleanup'
+      ? [t.pairAccount.cleanupTitle, t.pairAccount.cleanupMessage, t.pairAccount.cleanupConfirm]
+      : action === 'signOut'
+        ? [t.pairAccount.signOutTitle, t.pairAccount.signOutMessage, t.pairAccount.signOut]
+        : [t.pairAccount.deleteTitle, t.pairAccount.deleteMessage, t.pairAccount.deleteConfirm];
+  confirmDestructive(title, message, confirm, async () => {
+    const result = await connectAccount[action](key);
+    if (!result.ok) showAppDialog(t.pairRefused[result.code], result.detail, [{ text: t.done }]);
+    await accountProfile.refresh();
+  });
+}
 
 export default function AccountProfileScreen() {
   const router = useRouter();
@@ -57,6 +80,8 @@ export default function AccountProfileScreen() {
         onRetry: () => void accountProfile.refresh(),
         onEditName: () => router.push('/settings/profile-name'),
         onOpenUploads: () => router.push('/settings/uploaded-bots'),
+        onSignOut: () => void accountAction('signOut'),
+        onDeleteAccount: () => void accountAction('deleteAccount'),
         onSignIn: () => {
           setSigningIn(true);
           void connectAccount

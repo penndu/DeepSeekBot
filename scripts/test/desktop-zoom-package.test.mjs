@@ -71,6 +71,7 @@ describe('product-owned desktop theme payload', () => {
     ['0.2.1-rc.2', '@deepseek-ai/dsh-client-ui-theme'],
     ['0.2.2-rc.1', 'dsh-ui-theme-022'],
     ['0.2.2-rc.2', '../vendor/dsh-ui-theme-022-rc2'],
+    ['0.2.2-rc.5', 'dsh-ui-theme-022-rc5'],
   ])(
     'preserves every official %s resource while adapting only the two entry points',
     (version, packageName) => {

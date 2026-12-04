@@ -1,11 +1,14 @@
+import type {
+  AssignmentApprovalWaitLease,
+  AssignmentExecutionWait,
+} from '../workspaces/assignment-wait.js';
+
+export type {
+  AssignmentApprovalWaitLease,
+  AssignmentExecutionWait,
+} from '../workspaces/assignment-wait.js';
+
 export const ASSIGNMENT_APPROVAL_WAIT_LIMIT = 32;
-
-export type AssignmentExecutionWait = 'waiting-human' | 'waiting-capacity';
-
-export interface AssignmentApprovalWaitLease {
-  resume(): Promise<void>;
-  release(): void;
-}
 
 type Execution = {
   sessionId: string;
@@ -285,3 +288,5 @@ export class AssignmentApprovalCapacity {
     acquire.signal.removeEventListener('abort', acquire.abort);
   }
 }
+
+export const DEFAULT_ASSIGNMENT_CONCURRENCY_LIMIT = 8;

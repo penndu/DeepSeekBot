@@ -1,4 +1,5 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Pressable } from '../primitives/press';
 import { PinnedAvatar } from '../../features/pinned-tab/pinned-avatar';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { navigationBar } from '../design/tokens';

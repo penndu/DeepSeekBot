@@ -5,7 +5,7 @@ import type { PersonaBotRegistry } from '../bots/registry.js';
 import { humanDmForSource } from '../tob/dm-source.js';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 import type { MemoryAcceptance } from '../memory/accepted-types.js';
-import { requireSourceEffects } from '../purge/fence.js';
+import { requireSourceEffects } from '../database/source-fence.js';
 import type { SessionOwnership } from '../sessions/ownership.js';
 import { botOwner } from '../team-policy/bot-access.js';
 import { TobError } from './service.js';

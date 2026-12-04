@@ -9,6 +9,10 @@ import {
   loadGroupAssignments,
 } from '../../host/group-channel';
 import { readGroupDetailsEditable } from '@botharness/host-client/group-details';
+import {
+  readRemovableHumans,
+  type RemovableHumans,
+} from '@botharness/host-client/channel-human-removal';
 import { useHostSession, useHostSnapshot } from '../../host/host-session';
 import { pickAvatarImage } from '../../host/pick-avatar-image';
 import { followConnection } from '../../host/follow-connection';
@@ -97,14 +101,31 @@ export function GroupProfileScreen({
       unfollow();
     };
   }, [owner, sourceChanged, client, id, scope, detailsRead]);
+  const [removable, setRemovable] = useState<Scoped<RemovableHumans>>();
+  const [removableRead, setRemovableRead] = useState(0);
+  const people = (info?.people ?? []).map((person) => person.humanId).join('\n');
+  const removableMount = useMounted<ViewInstance>(() => {
+    let live = true;
+    if (sourceChanged || client === undefined || id === undefined || !people.includes('\n')) return;
+    const unfollow = followConnection(client, () =>
+      readRemovableHumans(client, id, people.split('\n')).then((value) => {
+        if (live) setRemovable({ scope, value });
+      }),
+    );
+    return () => {
+      live = false;
+      unfollow();
+    };
+  }, [sourceChanged, client, id, scope, people, removableRead]);
   const humanMount = human.mount;
   const profileMount = useCallback(
     (node: ViewInstance | null) => {
       nicknameMount(node);
       humanMount(node);
       detailsMount(node);
+      removableMount(node);
     },
-    [nicknameMount, humanMount, detailsMount],
+    [nicknameMount, humanMount, detailsMount, removableMount],
   );
   const loadWork = useCallback(
     () =>
@@ -118,9 +139,13 @@ export function GroupProfileScreen({
     return (
       <View style={{ flex: 1, padding: space.x6, backgroundColor: theme.overlay.fill }}>
         {sourceChanged ? (
-          <Text tone="muted">{t.sourceChanged}</Text>
+          <Text variant="support" tone="muted">
+            {t.sourceChanged}
+          </Text>
         ) : roster === undefined ? null : (
-          <Text tone="muted">{t.groupGone}</Text>
+          <Text variant="support" tone="muted">
+            {t.groupGone}
+          </Text>
         )}
       </View>
     );
@@ -157,6 +182,11 @@ export function GroupProfileScreen({
         }
         editDetails={editDetails}
         onDetailsRefused={() => setDetailsRead((count) => count + 1)}
+        {...(removable?.scope === scope ? { removablePeople: removable.value } : {})}
+        onPersonRemoved={() => {
+          setRemovableRead((count) => count + 1);
+          void client.refresh().catch(() => undefined);
+        }}
         {...(owner ? { onDisbanded: () => router.dismissAll() } : {})}
         {...(refused ? {} : { loadWork, stopper: sessionStopper(client, info.channel.id) })}
         onOpenAssignment={(assignment) => {

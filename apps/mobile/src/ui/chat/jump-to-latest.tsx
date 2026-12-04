@@ -1,14 +1,14 @@
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import { useDesignTheme } from '../design/theme';
-import { islandStyle } from '../design/island';
 import { radius, space } from '../design/tokens';
 import { badgeCount } from '../primitives/badge-count';
 import { Text } from '../primitives/text';
 import { ChevronDownIcon } from '../shell/icons';
-import { useLiquidGlass } from '../primitives/drawer-material';
 import { ComposerCircleButton, composerBar } from './composer-chrome';
 import { useStrings } from '../strings';
+import { useLiquidGlass } from '../surface/liquid-glass';
 
 export function JumpToLatest({ unseen, onPress }: { unseen: number; onPress(): void }) {
   const t = useStrings();
@@ -71,7 +71,7 @@ export function JumpToLatest({ unseen, onPress }: { unseen: number; onPress(): v
         borderRadius: radius.round,
         alignItems: 'center',
         justifyContent: 'center',
-        ...islandStyle(theme, pressed),
+        backgroundColor: pressed ? theme.layer.raised.pressed : theme.tone.field.fill,
       })}
     >
       <ChevronDownIcon color={theme.color.fg} size={theme.type.body.line} />

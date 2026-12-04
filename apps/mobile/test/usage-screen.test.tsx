@@ -28,7 +28,8 @@ vi.mock('react-native-svg', () => ({
 vi.mock('react-native-reanimated', () => import('./reanimated-shim'));
 
 import type { OverviewMemory, OverviewUsage, UsagePeriod } from '@botharness/host-client/usage';
-import { MethodRefused } from '@botharness/host-client/client';
+import { MethodRefused, type HostClient } from '@botharness/host-client/client';
+import { onConnected } from '../src/host/follow-connection';
 import { dayLabel, trailingDays } from '../src/host/usage-days';
 import { SettingsView, type SettingsActions } from '../src/ui/settings-view';
 import { dayBars, daysLabel, tokenAmount } from '../src/ui/shell/usage-card';
@@ -89,6 +90,24 @@ function actions(overrides: Partial<SettingsActions> = {}): SettingsActions {
     onCopyVersion: vi.fn(),
     ...overrides,
   };
+}
+
+function hostLink() {
+  const listeners = new Set<() => void>();
+  let status = 'connecting';
+  const client = {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getSnapshot: () => ({ connection: { status } }),
+  } as unknown as HostClient;
+  const report = (next: string) =>
+    act(async () => {
+      status = next;
+      for (const listener of listeners) listener();
+    });
+  return { reread: (read: () => void) => onConnected(client, read), report, listeners };
 }
 
 describe('Usage card in Settings', () => {
@@ -160,10 +179,77 @@ describe('Usage card in Settings', () => {
       <SettingsView version="0.0.1" loadUsage={load} actions={actions()} />,
     );
     expect(view.textContent).toContain(`${t.usageFailed} Usage statistics unavailable`);
+    expect(view.querySelector(`[aria-label="${t.usageUnavailable}"]`)).not.toBeNull();
+    expect(view.querySelector(`[aria-label="${t.usageLoading}"]`)).toBeNull();
     await act(async () => button(view, t.tryAgain)!.click());
     await act(async () => undefined);
     expect(load).toHaveBeenCalledTimes(2);
     expect(view.textContent).not.toContain(t.usageFailed);
+  });
+  it('reads again by itself once the Host connects after an offline failure', async () => {
+    const link = hostLink();
+    const load = vi
+      .fn<() => Promise<OverviewUsage>>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(week());
+    const view = await render(
+      <SettingsView
+        version="0.0.1"
+        loadUsage={load}
+        rereadUsage={link.reread}
+        actions={actions()}
+      />,
+    );
+    expect(view.textContent).toContain(`${t.usageFailed} offline`);
+    await link.report('connecting');
+    expect(load).toHaveBeenCalledTimes(1);
+    await link.report('connected');
+    await act(async () => undefined);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(view.textContent).not.toContain(t.usageFailed);
+    expect(
+      button(view, t.usageCard(tokenAmount(active.overviewUsage.week.totals.totalTokens))),
+    ).not.toBeNull();
+    await link.report('connected');
+    expect(load).toHaveBeenCalledTimes(2);
+    await act(async () => root!.unmount());
+    root = undefined;
+    expect(link.listeners.size).toBe(0);
+  });
+
+  it('keeps the newer read when an older offline read fails after it', async () => {
+    const link = hostLink();
+    let fail: (error: Error) => void = () => undefined;
+    const load = vi
+      .fn<() => Promise<OverviewUsage>>()
+      .mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
+      .mockResolvedValue(week());
+    const view = await render(
+      <SettingsView
+        version="0.0.1"
+        loadUsage={load}
+        rereadUsage={link.reread}
+        actions={actions()}
+      />,
+    );
+    await link.report('connected');
+    await act(async () => undefined);
+    expect(load).toHaveBeenCalledTimes(2);
+    await act(async () => fail(new Error('offline')));
+    expect(view.textContent).not.toContain(t.usageFailed);
+    expect(
+      button(view, t.usageCard(tokenAmount(active.overviewUsage.week.totals.totalTokens))),
+    ).not.toBeNull();
+  });
+
+  it('says usage is unavailable instead of loading when there is no Host client', async () => {
+    const view = await render(
+      <SettingsView version="0.0.1" loadUsage={undefined} actions={actions()} />,
+    );
+    expect(view.textContent).toContain(t.usageUnavailable);
+    expect(view.textContent).not.toContain(t.usageLoading);
+    expect(view.querySelector(`[aria-label="${t.usageLoading}"]`)).toBeNull();
+    expect(button(view, t.tryAgain)).toBeNull();
   });
 });
 
@@ -179,6 +265,32 @@ describe('Usage screen', () => {
       ...overrides,
     };
   }
+
+  it('reads usage, Memory and the longer periods again once the Host connects', async () => {
+    const link = hostLink();
+    let online = false;
+    const offline = () => Promise.reject(new Error('offline'));
+    const base = sources();
+    const source = sources({
+      loadUsage: vi.fn((period: UsagePeriod) => (online ? base.loadUsage(period) : offline())),
+      loadMemory: vi.fn(() => (online ? base.loadMemory() : offline())),
+    });
+    const view = await render(
+      <UsageView sources={source} reread={link.reread} roster={[]} onOpenBot={vi.fn()} />,
+    );
+    expect(view.textContent).toContain(`${t.usageFailed} offline`);
+    expect(button(view, t.usageMonth)).toBeNull();
+    online = true;
+    await link.report('connected');
+    await act(async () => undefined);
+    expect(view.textContent).not.toContain(t.usageFailed);
+    expect(view.textContent).toContain(tokenAmount(active.overviewUsage.week.totals.totalTokens));
+    expect(source.loadMemory).toHaveBeenCalledTimes(2);
+    expect(button(view, t.usageMonth)).not.toBeNull();
+    await act(async () => root!.unmount());
+    root = undefined;
+    expect(link.listeners.size).toBe(0);
+  });
 
   it('splits the week by kind and by Bot, and lists Memory changes', async () => {
     const onOpenBot = vi.fn();
@@ -201,6 +313,23 @@ describe('Usage screen', () => {
     expect(onOpenBot).toHaveBeenCalledWith(mika.slug);
     for (const bot of active.overviewMemory.bots)
       if (bot.state === 'ready') expect(view.textContent).toContain(t.memoryChanges(bot.total));
+  });
+
+  it('stops saying it is reading usage once the Host cannot be reached', async () => {
+    const view = await render(
+      <UsageView
+        sources={sources({
+          loadUsage: vi.fn(async () => {
+            throw new Error('The Host could not be reached.');
+          }),
+        })}
+        roster={[]}
+        onOpenBot={vi.fn()}
+      />,
+    );
+    expect(view.textContent).toContain(`${t.usageFailed} The Host could not be reached.`);
+    expect(view.textContent).toContain(t.usageUnavailable);
+    expect(view.textContent).not.toContain(t.usageLoading);
   });
 
   it('reads Today when the switch moves, and back', async () => {

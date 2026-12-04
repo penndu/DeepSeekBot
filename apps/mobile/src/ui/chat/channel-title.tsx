@@ -6,7 +6,7 @@ import { ConnectionProgress } from '../primitives/connection-progress';
 
 import type { RosterBot, RosterChannel } from '@botharness/host-client/client';
 import { useDesignTheme } from '../design/theme';
-import { radius, space } from '../design/tokens';
+import { radius, rowFill, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import { titleChipFill } from './header-chrome';
@@ -15,10 +15,10 @@ import {
   barLabelProps,
   headerContentScale,
   headerControlHeight,
-  glassHeader,
 } from './native-header';
 import { GroupMark } from './group-mark';
 import { humanInitial } from '../shell/human-avatar-initial';
+import { systemGlass } from '../surface/system-surface';
 
 const MARK = 28;
 
@@ -41,7 +41,7 @@ export function ChannelTitle({
 }) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const contentScale = glassHeader ? headerContentScale(theme) : 1;
+  const contentScale = systemGlass() ? headerContentScale(theme) : 1;
   const avatarSize = MARK * contentScale;
   const headerStatus = useHeaderStatus(undefined, channel, bots);
   const name = channel?.name ?? fallback;
@@ -72,7 +72,7 @@ export function ChannelTitle({
         alignItems: 'center',
         gap: space.x3,
         minHeight: headerControlHeight(theme),
-        paddingLeft: ((glassHeader ? headerControlHeight(theme) : theme.touch) - avatarSize) / 2,
+        paddingLeft: ((systemGlass() ? headerControlHeight(theme) : theme.touch) - avatarSize) / 2,
         paddingRight: theme.touch / 2,
         borderRadius: radius.round,
         ...titleChipFill(theme, pressed),
@@ -85,7 +85,7 @@ export function ChannelTitle({
         labelScale={contentScale}
         corner={radius.round}
       />
-      <View style={{ flex: 1, minWidth: 0 }}>
+      <View style={{ ...rowFill, minWidth: 0 }}>
         <Text
           {...barLabelProps}
           strong
@@ -104,7 +104,7 @@ export function ChannelTitle({
               tone="muted"
               numberOfLines={1}
               ellipsizeMode="tail"
-              style={{ flex: 1, minWidth: 0 }}
+              style={{ ...rowFill, minWidth: 0 }}
             >
               {subtitle}
             </Text>

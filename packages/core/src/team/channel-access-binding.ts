@@ -1,3 +1,4 @@
+import { isPrivateAccessNoticeChannel } from '@botharness/host-protocol/wire';
 import type { ChannelStore } from '../channels/store.js';
 import { TeamError } from '../team-policy/error.js';
 import { channelBotReception } from './channel-bots.js';
@@ -17,8 +18,11 @@ export function bindTeamChannelAccess(
       team.approvals.searchText(human, channelId, messageId, text),
     canRead: (human, id) => team.channelAccess.canRead(human, id),
     requirePolicy: (human, id, key) => team.channelAccess.requirePolicy(human, id, key),
-    requireBotPost: (slug, channel) =>
-      team.bots.available && team.bots.requireChannel(slug, channel, true),
+    requireBotPost: (slug, channel, message) => {
+      if (!team.bots.available) return;
+      if (team.approvals.isHostOwnerRequestDm(channel, message)) team.bots.requireActive(slug);
+      else team.bots.requireChannel(slug, channel, true);
+    },
     requireBotJoin: (slug, id) => {
       if (team.bots.available) team.bots.requireJoin(slug, id);
     },
@@ -37,6 +41,8 @@ export function bindTeamChannelAccess(
         return;
       }
       const channel = channels.get(id);
+      if (channel && isPrivateAccessNoticeChannel(channel))
+        throw new TeamError('channel-post-restricted');
       if (channel?.botSlug && team.bots.available) team.bots.requireDmPost(human, channel);
       if (channel?.type !== 'group' && !channel?.humanParticipants) return;
       team.channelAccess.requirePolicy(human, id, 'post');

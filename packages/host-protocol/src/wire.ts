@@ -1,9 +1,15 @@
-import type { HostSessionFolderLook, HostSessionPendingInput } from './host-sessions';
+import type {
+  HostSessionFolderLook,
+  HostSessionPendingInput,
+  HostSessionProject,
+} from './host-sessions';
 import type { TurnTarget, SessionTurnModelSwitch } from './turn-target';
-import type { ToolEffects } from '../../core/src/workspaces/tool-effects';
+import type { ToolApprovalRequestCard } from './tool-approval-card';
 import type { BotPrimaryColor } from '../../core/src/bots/primary-color';
 import type { ChannelReplyPreviewMedia } from '../../core/src/channels/reply-preview';
 import type { SkillOwner } from '../../core/src/skills/entries';
+import type { PrivateAccessNoticeDetails } from './private-access-notice';
+import type { QuestionItem, UserQuestionStatus } from './user-question';
 
 export interface PromptSectionView {
   name: string;
@@ -114,6 +120,8 @@ export interface WireSessionLink {
 }
 
 export interface ChannelWireMessage extends WireMessage {
+  privateAccessNotice?: true;
+  privateAccessNoticeDetails?: PrivateAccessNoticeDetails;
   sessionLinks?: readonly WireSessionLink[];
   turnTargets?: TurnTarget[];
   turnModelSwitch?: SessionTurnModelSwitch;
@@ -471,10 +479,22 @@ export interface ChannelAssignmentSummary {
   activity: AssignmentActivity;
   latestReport?: AssignmentReport;
   modelRoute?: { provider: string; model: string; reasoningEffort?: string };
+  currentTarget?: TurnTarget;
   subagentCount?: number;
   archivedAt?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export const PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX = 'private-access-notices-';
+
+export function isPrivateAccessNoticeChannel(
+  channel: Pick<ChannelListItem, 'id' | 'humanParticipants'>,
+): boolean {
+  return (
+    channel.id.startsWith(PRIVATE_ACCESS_NOTICE_CHANNEL_PREFIX) &&
+    channel.humanParticipants?.length === 1
+  );
 }
 
 export interface ChannelListItem {
@@ -594,6 +614,7 @@ export interface NativeSessionAttention {
   folderName?: string;
   folderLook?: HostSessionFolderLook;
   cwd?: string;
+  project?: HostSessionProject;
   input: 'approval' | 'question';
   request?: HostSessionPendingInput;
 }
@@ -681,14 +702,13 @@ export interface HumanAttentionPage {
   nextCursor?: string;
 }
 
-export interface ToolApprovalRequestCard {
-  effects?: ToolEffects;
-  toolName: string;
-  role: 'orchestrator' | 'assignment';
-  cwd: string;
-  input: string;
-  allowAlways?: boolean;
-}
+export type ConnectorSender =
+  | { kind: 'owner' | 'outside' | 'bot' | 'several' | 'unknown' }
+  | { kind: 'member'; name?: string; username?: string };
+
+export type ConnectorRequestOrigin =
+  | { kind: 'group' | 'dm' | 'external'; name?: string; sender?: ConnectorSender }
+  | { kind: 'ambiguous' | 'unknown'; sender?: ConnectorSender };
 
 export type ToolApprovalOutcome =
   | 'allowed-once'
@@ -698,31 +718,9 @@ export type ToolApprovalOutcome =
   | 'allowed-always-all'
   | 'rejected';
 
-export interface QuestionOption {
-  label: string;
-  description?: string;
-}
-
-export interface QuestionItem {
-  id: string;
-  question: string;
-  detail?: string;
-  header?: string;
-  options?: QuestionOption[];
-  multiSelect?: boolean;
-}
-
-export interface QuestionAnswerItem {
-  id: string;
-  selected: string[];
-  custom?: string;
-}
-
-export interface QuestionAnswer {
-  answers: QuestionAnswerItem[];
-}
-
 export interface TimelineMessage {
+  privateAccessNotice?: true;
+  privateAccessNoticeDetails?: PrivateAccessNoticeDetails;
   contentPurge?: unknown;
   id: string;
   body: string;
@@ -747,7 +745,6 @@ export interface TimelinePage {
 }
 
 export type ToolApprovalStatus = 'pending' | 'expired' | 'stopped';
-export type UserQuestionStatus = 'pending' | 'submitted' | 'answered' | 'expired';
 
 export type UsagePeriod = 'today' | 'week' | 'month' | 'quarter';
 
@@ -895,6 +892,7 @@ export interface WireApprovalRule {
   revokedAt?: string;
   externalCreator?: WireApprovalActor;
   autoApprovedCount?: number;
+  connector?: import('./connector-rule.js').ConnectorRuleName;
 }
 
 export type WireApprovalCard = {
@@ -975,5 +973,16 @@ export type {
   WireProfileActivity,
   WireRosterSnapshot,
   WireTeamMode,
+  WireMemberEnginePolicy,
   WireWorkspaceGrant,
 } from './management-wire';
+
+export type {
+  QuestionAnswer,
+  QuestionAnswerItem,
+  QuestionItem,
+  QuestionOption,
+  UserQuestionStatus,
+} from './user-question';
+export type { ToolApprovalRequestCard } from './tool-approval-card';
+export type { WireImConnectAccount, WireImConnectAccountResult } from './im-connect-account';

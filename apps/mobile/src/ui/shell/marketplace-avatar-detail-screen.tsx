@@ -108,12 +108,18 @@ function AvatarDetail({
               <Text variant="title" strong selectable>
                 {avatar.name}
               </Text>
-              <Text tone="muted" selectable>
+              <Text variant="support" tone="muted" selectable>
                 {copy.author(avatar.author.name, avatar.author.id)}
               </Text>
               {avatar.description ? <Text selectable>{avatar.description}</Text> : null}
-              {avatar.tags.length ? <Text tone="muted">{avatar.tags.join(' · ')}</Text> : null}
-              <Text tone="muted">{copy.count(avatar.applyCount)}</Text>
+              {avatar.tags.length ? (
+                <Text variant="support" tone="muted">
+                  {avatar.tags.join(' · ')}
+                </Text>
+              ) : null}
+              <Text variant="support" tone="muted">
+                {copy.count(avatar.applyCount)}
+              </Text>
               {mode === 'report' ? (
                 <AvatarReport
                   actions={actions}

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Pressable } from 'react-native';
+import { startTransition, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Keyboard } from 'react-native';
 import type { HostCall } from '@botharness/host-client/host-answer';
 import { sessionModel } from '@botharness/host-client/session-model';
 import type {
@@ -10,24 +10,27 @@ import type {
 
 import type { TurnTarget } from '@botharness/host-protocol/turn-target';
 
+import { Pressable } from '../primitives/press';
 import { modelCatalogCache, sessionModelQueries, stateQuery } from '../../host/session-model-query';
 
 import { space } from '../design/tokens';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { composerControl } from './composer-chrome';
+import { refreshMemberPermissions, useMemberEngines } from '../../host/member-permissions';
 import { useStrings } from '../strings';
-import { ModelBrandIcon } from './model-brand-icon';
+import { memberEngineRefusal, useMemberEngineNote } from './member-engine-text';
+import { ModelTargetIcon } from './model-target-icon';
 import { ModelPickerSheet } from './model-picker-sheet';
 import { engineEffortName } from '@botharness/host-protocol/subscription-engine';
 import { sessionModelKey, sessionModelLabel } from './session-model-label';
 import { filterAccessibleName } from './session-model-filter-strip';
+import { useHeldProgress } from './use-held-progress';
 import {
-  catalogDefaultChoice,
+  catalogDefaultRoute,
   filterSessionModelSections,
   sessionModelFilters,
   sessionModelSections,
   sessionModelEffort,
-  sessionModelSkeleton,
   type SessionModelRow,
 } from './session-model-sections';
 
@@ -50,10 +53,13 @@ export function useSessionModelControl({
   running,
   target,
 }: ComposerSessionModel) {
+  const t = useStrings();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<SessionModelState>({ override: null, default: null });
   const [saving, setSaving] = useState<string>();
-  const [refused, setRefused] = useState(false);
+  const [refused, setRefused] = useState<string>();
+  const memberEngines = useMemberEngines(host);
+  const engineNote = useMemberEngineNote(host);
   const writing = useRef(false);
   const catalogOptions = modelCatalogCache.query(host, hostId);
   const stateOptions = stateQuery(host, slug, sessionId);
@@ -61,23 +67,29 @@ export function useSessionModelControl({
   const saved = useQuery(
     {
       ...stateOptions,
-      enabled: enabled && (sessionId !== undefined || slug !== null) && saving === undefined,
+      enabled: enabled && saving === undefined,
     },
     sessionModelQueries,
   );
-  const state =
-    sessionId === undefined ? { ...draft, default: saved.data?.default ?? null } : saved.data;
   const catalog = catalogResult.data;
+  const state =
+    sessionId === undefined
+      ? {
+          ...draft,
+          default: saved.data?.default ?? (slug === null ? catalogDefaultRoute(catalog) : null),
+        }
+      : saved.data;
   const visible = enabled && open;
   const failed =
     (sessionId !== undefined && saved.data === undefined && saved.isError) ||
     (catalog === undefined && catalogResult.isError);
   const ready = state !== undefined && catalog !== undefined;
-  const refreshing = catalogResult.isFetching;
+  const [refreshHeld, holdRefresh] = useHeldProgress();
+  const refreshing = catalogResult.isFetching || refreshHeld;
   const stateKey = JSON.stringify(stateOptions.queryKey);
 
   useLayoutEffect(() => {
-    if (!enabled || (sessionId === undefined && slug === null)) return;
+    if (!enabled) return;
     void sessionModelQueries.invalidateQueries({ queryKey: JSON.parse(stateKey) });
   }, [enabled, running, sessionId, slug, stateKey]);
 
@@ -86,21 +98,27 @@ export function useSessionModelControl({
   }, [enabled]);
 
   function reloadState() {
-    if (sessionId !== undefined || slug !== null)
-      void sessionModelQueries.invalidateQueries({ queryKey: stateOptions.queryKey });
+    void sessionModelQueries.invalidateQueries({ queryKey: stateOptions.queryKey });
   }
 
   function retry() {
-    setRefused(false);
+    setRefused(undefined);
     void modelCatalogCache.refresh(host, hostId).catch(() => {});
+    reloadState();
+  }
+
+  function refresh() {
+    setRefused(undefined);
+    holdRefresh(modelCatalogCache.refresh(host, hostId));
     reloadState();
   }
 
   function show() {
     Keyboard.dismiss();
     setOpen(true);
-    setRefused(false);
+    setRefused(undefined);
     void modelCatalogCache.revalidate(host, hostId);
+    void refreshMemberPermissions(host).catch(() => undefined);
     reloadState();
   }
 
@@ -117,13 +135,13 @@ export function useSessionModelControl({
     }
     writing.current = true;
     setSaving(sessionModelKey(choice));
-    setRefused(false);
+    setRefused(undefined);
     try {
       const value = await sessionModel(host, slug, sessionId, choice);
       sessionModelQueries.setQueryData(stateOptions.queryKey, value);
       if (!stay) setOpen(false);
-    } catch {
-      setRefused(true);
+    } catch (error) {
+      setRefused(memberEngineRefusal(error, memberEngines) ?? t.sessionModel.saveFailed);
     } finally {
       writing.current = false;
       setSaving(undefined);
@@ -139,8 +157,9 @@ export function useSessionModelControl({
     failed,
     ready,
     refused,
+    engineNote,
     retry,
-    refresh: retry,
+    refresh,
     refreshing,
     show,
     close,
@@ -172,7 +191,7 @@ export function useSessionModelMenuLabel(control: Control): string {
 
 export function SessionModelLogo({ control, disabled }: { control: Control; disabled: boolean }) {
   const theme = useDesignTheme();
-  const { brand, accessible } = useSessionModelSummary(control);
+  const { brand, external, accessible } = useSessionModelSummary(control);
   const size = composerControl(theme);
   return (
     <Pressable
@@ -193,9 +212,26 @@ export function SessionModelLogo({ control, disabled }: { control: Control; disa
         backgroundColor: pressed ? theme.layer.raised.inset : undefined,
       })}
     >
-      <ModelBrandIcon brand={brand} color={theme.color.muted} size={theme.type.title.line} />
+      <ModelTargetIcon
+        target={{ brand, external }}
+        color={theme.color.muted}
+        size={theme.type.title.line}
+      />
     </Pressable>
   );
+}
+
+function useSheetSettled(visible: boolean) {
+  const [settled, setSettled] = useState(false);
+  if (!visible && settled) setSettled(false);
+  useLayoutEffect(() => {
+    if (!visible) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => startTransition(() => setSettled(true)));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [visible]);
+  return settled;
 }
 
 export function SessionModelPicker({ control }: { control: Control }) {
@@ -210,6 +246,7 @@ export function SessionModelPicker({ control }: { control: Control }) {
     ready,
     failed,
     refused,
+    engineNote,
     saving,
     refreshing,
     close,
@@ -219,6 +256,7 @@ export function SessionModelPicker({ control }: { control: Control }) {
   } = control;
   const [filter, setFilter] = useState<string>();
   if (!visible && filter !== undefined) setFilter(undefined);
+  const settled = useSheetSettled(visible);
   const strings = useMemo(
     () => ({
       defaultName: fresh && native ? copy.newDefault : native ? copy.nativeDefault : copy.default,
@@ -231,18 +269,17 @@ export function SessionModelPicker({ control }: { control: Control }) {
     }),
     [copy, fresh, native],
   );
-  const defaultChoice = native && fresh ? catalogDefaultChoice(catalog) : (state?.default ?? null);
+  const defaultChoice = state?.default ?? null;
   const all = useMemo(
     () =>
-      !visible || catalog === undefined
+      !settled || catalog === undefined
         ? []
         : sessionModelSections({ catalog, defaultChoice, native, strings }),
-    [catalog, defaultChoice, native, strings, visible],
+    [catalog, defaultChoice, native, strings, settled],
   );
   const filters = useMemo(() => sessionModelFilters(all, copy.otherProvider), [all, copy]);
   const active = filters.some((entry) => entry.key === filter) ? filter : undefined;
   const sections = useMemo(() => filterSessionModelSections(all, active), [all, active]);
-  const skeleton = sessionModelSkeleton(native, strings);
   const current = sessionModelKey(state?.override ?? null);
   const effort = useMemo(
     () =>
@@ -263,10 +300,15 @@ export function SessionModelPicker({ control }: { control: Control }) {
   const summary = useSessionModelSummary(control);
   const accessible = (row: SessionModelRow) =>
     copy.accessible([row.name, row.tag, row.detail].filter((part) => part !== undefined));
-  const note =
+  const nextTurn =
     ready && summary.pending && summary.name !== undefined
       ? `${summary.name} · ${copy.nextTurnNote}`
       : undefined;
+  const hasEngines = all.some((section) =>
+    section.rows.some((row) => row.choice?.kind === 'engine'),
+  );
+  const note =
+    [nextTurn, hasEngines ? engineNote : undefined].filter(Boolean).join('\n') || undefined;
   const choices = new Map(all.flatMap((section) => section.rows).map((row) => [row.key, row]));
   return (
     <ModelPickerSheet
@@ -274,10 +316,10 @@ export function SessionModelPicker({ control }: { control: Control }) {
       title={copy.choice}
       closeLabel={t.close}
       note={note}
-      alert={refused ? copy.saveFailed : undefined}
+      alert={refused}
       failure={failed ? copy.loadFailed : undefined}
       retryLabel={t.retry}
-      loading={!failed && !ready}
+      loading={!failed && (!ready || !settled)}
       refreshLabel={copy.refresh}
       refreshingLabel={copy.refreshing}
       refreshing={refreshing && ready}
@@ -285,7 +327,6 @@ export function SessionModelPicker({ control }: { control: Control }) {
       current={current}
       saving={saving}
       savingLabel={copy.saving}
-      skeleton={skeleton}
       filters={filters.map((entry) => ({
         ...entry,
         accessible: filterAccessibleName(entry, copy.subscription),
@@ -305,6 +346,7 @@ export function SessionModelPicker({ control }: { control: Control }) {
           key: row.key,
           name: row.name,
           brand: row.brand,
+          external: row.external,
           detail: row.detail,
           tag: row.tag,
           disabled: row.disabled,

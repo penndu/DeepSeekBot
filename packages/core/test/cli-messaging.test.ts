@@ -160,7 +160,19 @@ describe('IM messaging commands', () => {
     const live = await snapshotHost(() => ({ platform: platform, revision: 2 }));
     const read = await invoke(['messaging-defaults', platform], live.url);
     expect(read.code).toBe(0);
-    expect(read.json).toEqual({ platform: platform, revision: 2 });
+    expect(read.json).toEqual({
+      platform: platform,
+      revision: 2,
+      ...(platform === 'discord'
+        ? {
+            groupPlacement: {
+              questions: 'group',
+              approvals: 'management-dm',
+              source: 'default',
+            },
+          }
+        : {}),
+    });
     const policy = {
       expectedRevision: 1,
       collection: 'mentions',
@@ -209,6 +221,7 @@ describe('IM messaging commands', () => {
         groupInteractions: true,
         groupInteractionsInheritance: 'inherit',
         groupInteractionsRevision: 2,
+        groupPlacement: { questions: 'group', approvals: 'group', source: 'platform' },
       },
     ]);
     expect(grants.text).not.toContain('d'.repeat(64));
@@ -343,6 +356,60 @@ describe('IM messaging commands', () => {
     ])
       expect((await invoke(argv, live.url, '{}')).json.error.code).toBe('usage');
   });
+
+  it.each([
+    [null, 'group', 'management-dm', 'default'],
+    [true, 'group', 'group', 'platform'],
+    [false, 'management-dm', 'management-dm', 'platform'],
+  ] as const)(
+    'sets the platform group value to %s and shows where requests go',
+    async (groupInteractions, questions, approvals, source) => {
+      const live = await snapshotHost(() => ({
+        platform: 'slack',
+        revision: 2,
+        ...(groupInteractions === null ? {} : { groupInteractions }),
+      }));
+      const set = await invoke(
+        ['messaging-defaults-set', 'slack', '--input-stdin'],
+        live.url,
+        JSON.stringify({ expectedRevision: 1, groupInteractions }),
+      );
+      expect(live.calls).toEqual([
+        {
+          method: 'messagingDefaultsSet',
+          args: { input: { expectedRevision: 1, groupInteractions, platform: 'slack' } },
+        },
+      ]);
+      expect(set.json.groupPlacement).toEqual({ questions, approvals, source });
+    },
+  );
+
+  it.each([
+    ['--inherit', null, 'inherit', 'group', 'management-dm', 'default'],
+    ['--inherit', true, 'inherit', 'group', 'group', 'platform'],
+    ['--enabled', true, 'custom', 'group', 'group', 'binding'],
+    ['--disabled', false, 'custom', 'management-dm', 'management-dm', 'binding'],
+  ] as const)(
+    'messaging-group-interactions %s shows value %s (%s)',
+    async (flag, groupInteractions, groupInteractionsInheritance, questions, approvals, source) => {
+      const live = await snapshotHost(() => ({
+        identity: {
+          id: BINDING,
+          platform: 'feishu',
+          groupInteractions,
+          groupInteractionsInheritance,
+        },
+      }));
+      const result = await invoke(
+        ['messaging-group-interactions', BOT, '--binding', BINDING, flag],
+        live.url,
+      );
+      expect(result.json.identity).toMatchObject({
+        groupInteractions,
+        groupPlacement: { questions, approvals, source },
+      });
+    },
+  );
 
   it('turns group approvals and answers on, off or back to the platform default for one binding', async () => {
     const live = await snapshotHost((_method, args) => ({
@@ -675,4 +742,87 @@ it('runs cloud_work through authenticated CLI parity and refuses caller-supplied
   expect(bad.code).toBe(1);
   expect(bad.text).not.toContain('canary-authority');
   expect(live.calls).toHaveLength(1);
+});
+
+it('uses Host external role listing, change and access methods over the authenticated transport', async () => {
+  const roleId = '55555555-5555-4555-8555-555555555555';
+  const role = {
+    id: roleId,
+    name: 'Support',
+    botScope: { kind: 'only', botSlugs: [BOT] },
+    revision: 1,
+  };
+  const response = {
+    status: 'paired',
+    canSpeak: true,
+    roleIds: [roleId],
+    capabilities: ['answer'],
+  };
+  const live = await host((method) => {
+    if (method === 'externalRoles') return { ok: true, value: { roles: [role] } };
+    if (method === 'externalContactAccess') return { ok: true, value: response };
+    return { ok: true, value: { role } };
+  });
+  expect(await invoke(['external-roles'], live.url)).toMatchObject({ code: 0 });
+  const create = { name: role.name, botScope: role.botScope, capabilities: ['answer'] };
+  expect(
+    await invoke(['external-role-create', '--input-stdin'], live.url, JSON.stringify(create)),
+  ).toMatchObject({ code: 0 });
+  const update = { id: roleId, expectedRevision: 1, botScope: { kind: 'all' } };
+  expect(
+    await invoke(['external-role-update', '--input-stdin'], live.url, JSON.stringify(update)),
+  ).toMatchObject({ code: 0 });
+  expect(
+    await invoke(
+      ['external-contact-access', BOT, '--binding', BINDING, '--actor', 'U12345'],
+      live.url,
+    ),
+  ).toMatchObject({ code: 0 });
+  expect(live.calls).toEqual([
+    { method: 'externalRoles', args: {} },
+    { method: 'externalRoleChange', args: { input: { kind: 'create', ...create } } },
+    { method: 'externalRoleChange', args: { input: { kind: 'update', ...update } } },
+    { method: 'externalContactAccess', args: { slug: BOT, bindingId: BINDING, actorId: 'U12345' } },
+  ]);
+});
+
+it('returns the Host refusal when a CLI external role edit is stale', async () => {
+  const live = await host(() => ({
+    ok: false,
+    error: { code: 'role-stale', message: 'role-stale' },
+  }));
+  const result = await invoke(
+    ['external-role-update', '--input-stdin'],
+    live.url,
+    JSON.stringify({ id: BINDING, expectedRevision: 1, name: 'Old edit' }),
+  );
+  expect(result.code).not.toBe(0);
+  expect(result.json).toMatchObject({ error: { code: 'role-stale' } });
+});
+
+it('lists contacts with Bot and status filters and changes the same block through both CLI commands', async () => {
+  const contactId = 'c'.repeat(64);
+  const live = await host((method, args) => {
+    if (method === 'externalContacts') return { ok: true, value: { contacts: [] } };
+    return { ok: true, value: { blocked: args['input'] !== undefined } };
+  });
+  expect(
+    await invoke(
+      ['external-contacts', '--bot-slugs', 'support,sales', '--contact-status', 'requested'],
+      live.url,
+    ),
+  ).toMatchObject({ code: 0, json: { contacts: [] } });
+  for (const command of ['external-contact-block', 'external-contact-unblock']) {
+    expect(await invoke([command, BOT, '--contact', contactId], live.url)).toMatchObject({
+      code: 0,
+    });
+  }
+  expect(live.calls).toEqual([
+    {
+      method: 'externalContacts',
+      args: { query: { botSlugs: ['support', 'sales'], status: 'requested' } },
+    },
+    { method: 'externalContactBlock', args: { input: { slug: BOT, contactId, blocked: true } } },
+    { method: 'externalContactBlock', args: { input: { slug: BOT, contactId, blocked: false } } },
+  ]);
 });

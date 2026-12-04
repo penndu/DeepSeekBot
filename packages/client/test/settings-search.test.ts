@@ -205,7 +205,13 @@ it('finds rows by words that appear only in their description', () => {
 
 it('ranks a title match above a synonym and a synonym above a description', () => {
   const zoom = searchSettings(zhSections, '缩放', zhTranslate).map((row) => row.target);
-  expect(zoom.slice(0, 2)).toEqual(['当前窗口缩放', '默认缩放']);
+  expect(zoom.slice(0, 5)).toEqual([
+    '窗口缩放',
+    '启用窗口缩放',
+    '关闭窗口缩放',
+    '当前窗口缩放',
+    '默认缩放',
+  ]);
   expect(searchSettings(zhSections, '压缩', zhTranslate)[0]).toMatchObject({
     target: '空闲时提前压缩上下文',
   });

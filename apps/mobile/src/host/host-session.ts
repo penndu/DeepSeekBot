@@ -8,7 +8,11 @@ import type { ConnectHost } from '@botharness/host-client/connect-account';
 import { followConnectHosts } from './connect-follow';
 import { sourceDrafts } from './native-source-drafts';
 import { use, useMemo, useSyncExternalStore } from 'react';
-import { markMemberClient, refreshMemberPermissions } from './member-permissions';
+import {
+  markMemberClient,
+  refreshMemberPermissions,
+  watchViewerAccess,
+} from './member-permissions';
 import { HostScope } from './host-scope';
 import { AppState, Platform } from 'react-native';
 import {
@@ -38,10 +42,11 @@ import { watchDisbandedGroups } from './disbanded-groups';
 import { conversationFilter } from './native-conversation-filter';
 import { computerEnvironmentKey } from './conversation-environments';
 import { nativeCarrier } from './native-carrier';
+import { mobileTransportLog } from './mobile-transport-log';
 import { nativeNotifications } from './native-notifications';
 import { notificationAvatars } from './native-notification-avatars';
 import { avatarInputs } from './notification-avatars';
-import { revokePairing } from '@botharness/host-client/pairing';
+import { revokePairing, type Unpairing } from '@botharness/host-client/pairing';
 import type { OwnerSignInOptions } from '@botharness/host-client/owner-sign-in';
 import {
   signInWithPassword,
@@ -52,7 +57,8 @@ import { createPushSession, type PushStatus } from './push-session';
 import { notificationPreferences } from './native-notification-preferences';
 import { connectionMode } from './native-connection-mode';
 import { createDeviceAlerts } from './device-alerts';
-import { alertBanners } from './alert-banners';
+import { readQuickApproval, type RequestRef } from '@botharness/host-client/requests';
+import { alertBanners, focusedAlert } from './alert-banners';
 import { attentionFocus, dmChannel } from './attention-focus';
 import { createConnectionLifetime } from './connection-lifetime';
 import { connectionSummary } from './connection-summary';
@@ -61,6 +67,7 @@ import { loadSavedHosts, saveHosts, type SavedHost } from './saved-host';
 import { mobileTelemetry } from '../telemetry/native';
 import { createConnectionTelemetry } from '@botharness/host-client/telemetry/connection';
 import type { ConnectionTrigger } from '@botharness/host-client/telemetry/schema';
+import { approvalAsk } from '../ui/chat/approval-ask';
 import { forgetRecentChats } from '../ui/shell/recent-chats';
 import { locale, t } from '../ui/strings';
 import {
@@ -155,6 +162,17 @@ const deviceAlerts = createDeviceAlerts(connectionMode, {
           botName: (slug: string) =>
             host.snapshot.roster?.bots.find((bot) => bot.slug === slug)?.displayName,
           approvalText: t.localApprovalText,
+          approvalAppsText: t.localApprovalAppsText,
+          approvalAsk,
+          ...(connectionMode.supported && connectionMode.getSnapshot().running
+            ? {
+                readApproval: (ref: RequestRef, signal: AbortSignal) =>
+                  readQuickApproval(
+                    { call: (method, args) => host.client.call(method, args, { signal }) },
+                    ref,
+                  ),
+              }
+            : {}),
           untitledSession: t.hostSessions.untitled,
           ...(preferences ? { preferences } : {}),
           quietChannelIds: quietChannels.get(host.saved.hostId),
@@ -188,7 +206,7 @@ function scheduleAlerts(): void {
 }
 if (localAlerts) notificationPreferences.subscribe(scheduleAlerts);
 attentionFocus.subscribe(() => {
-  alertBanners.discard((alert) => attentionFocus.covers(alert.data));
+  alertBanners.discard(focusedAlert);
   scheduleAlerts();
 });
 let previousMode = connectionMode.getSnapshot();
@@ -239,7 +257,9 @@ let stored: SavedHosts = { hosts: [] };
 let selectionIntent = 0;
 let sourceChangeRevision = 0;
 
-export const hostPush = createHostPush(nativeCarrier());
+export const hostPush = createHostPush(nativeCarrier(), undefined, (work) =>
+  mobileTransportLog('push', work),
+);
 export const pushSession = createPushSession({
   notifications: nativeNotifications(t.notificationsChannel, {
     always: t.alwaysAllow,
@@ -261,6 +281,7 @@ function reflectInbox(hostId: string, inbox: Inbox): void {
   const snapshot = inbox.getSnapshot();
   if (snapshot.status !== 'ready') return;
   if (localAlerts && snapshot.notificationItems === undefined) return;
+  attentionFocus.place(hostId, snapshot.notificationItems ?? snapshot.sections.action);
   const unresolved = new Set(
     (snapshot.notificationItems ?? snapshot.sections.action)
       .filter((item) => item.category === 'action')
@@ -271,6 +292,7 @@ function reflectInbox(hostId: string, inbox: Inbox): void {
       ? undefined
       : new Set(snapshot.notificationItems.map((item) => item.id));
   pushSession.reflect(hostId, unresolved, unresolved.size, pending);
+  alertBanners.discard(focusedAlert);
   if (pending !== undefined)
     alertBanners.discard(
       (alert) =>
@@ -305,6 +327,28 @@ connectionMode.onApproval(({ hostId, itemId }) => {
     .catch(() => connectionMode.reportAlertFailure());
 });
 
+function saveRouteChoice(
+  hostId: string,
+  client: HostClient,
+  change: (host: SavedHost) => SavedHost,
+) {
+  return serialize(async () => {
+    const owns = () => sessions.get(hostId)?.host.client === client;
+    if (
+      !owns() ||
+      !(await commit(
+        {
+          ...stored,
+          hosts: stored.hosts.map((host) => (host.hostId === hostId ? change(host) : host)),
+        },
+        'switch',
+        owns,
+      ))
+    )
+      throw new Error('connection-host-changed');
+  });
+}
+
 function connect(saved: SavedHost, trigger: ConnectionTrigger) {
   deviceAlerts.paired(saved.hostId);
   const appVersion = installedAppVersion();
@@ -312,19 +356,12 @@ function connect(saved: SavedHost, trigger: ConnectionTrigger) {
     ...(appVersion === undefined ? {} : { appVersion }),
     ...saved,
     onRoutePreferenceChanged: (routePreference) =>
-      serialize(async () => {
-        const owns = () => sessions.get(saved.hostId)?.host.client === client;
-        if (!owns()) throw new Error('connection-host-changed');
-        const next = {
-          ...stored,
-          hosts: stored.hosts.map((host) => {
-            if (host.hostId !== saved.hostId) return host;
-            const { routePreference: _previous, ...rest } = host;
-            return routePreference === undefined ? rest : { ...rest, routePreference };
-          }),
-        };
-        if (!(await commit(next, 'switch', owns))) throw new Error('connection-host-changed');
+      saveRouteChoice(saved.hostId, client, (host) => {
+        const { routePreference: _previous, ...rest } = host;
+        return routePreference === undefined ? rest : { ...rest, routePreference };
       }),
+    onRouteOrderChanged: (routeOrder) =>
+      saveRouteChoice(saved.hostId, client, (host) => ({ ...host, routeOrder })),
     onPurged: (placements) => {
       const fresh = purgeCaches.apply(saved.hostId, placements);
       if (fresh.length === 0) return;
@@ -346,10 +383,12 @@ function connect(saved: SavedHost, trigger: ConnectionTrigger) {
     routes: saved.routes,
     credential: saved.credential,
     carrier: nativeCarrier(),
+    direct: true,
     localStore: () => (hostStoreAvailable() ? hostStore(saved.hostId) : Promise.resolve(undefined)),
     telemetry: createConnectionTelemetry(mobileTelemetry, trigger),
   });
   clientHosts.set(client, saved.hostId);
+  watchViewerAccess(client);
   if (saved.member !== undefined) {
     clientSelves.set(client, saved.member.humanId);
     markMemberClient(client);
@@ -502,7 +541,10 @@ function adopt(next: SavedHosts, trigger: ConnectionTrigger = 'open'): void {
     const existing = sessions.get(saved.hostId);
     if (existing) {
       existing.host.saved = saved;
-      existing.host.client.updateRoutes?.(saved.routes);
+      existing.host.client.updateRoutes?.(saved.routes, undefined, {
+        routePreference: saved.routePreference,
+        routeOrder: saved.routeOrder,
+      });
       continue;
     }
     const session = connect(saved, trigger);
@@ -550,6 +592,16 @@ const restoreHosts = (hosts: SavedHosts) => {
   if (AppState.currentState === 'active') void connectionMode.resume().catch(() => undefined);
 };
 const hostsReady = loadSavedHosts().then(restoreHosts, () => adopt({ hosts: [] }));
+
+if (Platform.OS !== 'web') {
+  void import('expo-network')
+    .then(({ addNetworkStateListener }) => {
+      addNetworkStateListener(() => {
+        for (const { host } of sessions.values()) host.client.networkChanged?.();
+      });
+    })
+    .catch(() => undefined);
+}
 
 AppState.addEventListener('change', (next) => {
   if (next === 'active') deviceAlerts.invalidate();
@@ -812,7 +864,7 @@ export const hostSession = {
   },
   async unpair(
     hostId?: string,
-  ): Promise<{ current: boolean; revoked: Promise<boolean> } | undefined> {
+  ): Promise<{ current: boolean; outcome: Promise<Unpairing> } | undefined> {
     selectionIntent++;
     return serialize(async () => {
       const host =
@@ -839,11 +891,10 @@ export const hostSession = {
         if (conversationFilter.getSnapshot() === computerEnvironmentKey(host.hostId))
           conversationFilter.set('all');
       });
-      const revoked = pushSession
+      const outcome = pushSession
         .forget(host)
-        .then(() => revokePairing({ host, carrier: nativeCarrier() }))
-        .then((result) => result === 'revoked');
-      return { current, revoked };
+        .then(() => revokePairing({ host, carrier: nativeCarrier() }));
+      return { current, outcome };
     });
   },
 };

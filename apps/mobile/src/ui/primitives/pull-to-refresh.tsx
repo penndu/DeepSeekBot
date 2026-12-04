@@ -9,11 +9,18 @@ export type PullToRefreshScrollProps = Pick<
 export type PullToRefreshProps = {
   refreshing: boolean;
   onRefresh: () => void;
+  offset?: number;
   children: (scroll: PullToRefreshScrollProps) => ReactElement;
 };
 
-export function PullToRefresh({ refreshing, onRefresh, children }: PullToRefreshProps) {
+export function PullToRefresh({ refreshing, onRefresh, offset, children }: PullToRefreshProps) {
   return children({
-    refreshControl: <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />,
+    refreshControl: (
+      <RefreshControl
+        refreshing={refreshing}
+        onRefresh={onRefresh}
+        {...(offset === undefined ? {} : { progressViewOffset: offset })}
+      />
+    ),
   });
 }

@@ -203,12 +203,12 @@ describe('Tool approval card in the DM', () => {
     expect(view.textContent).toContain(t.needsYou);
     expect(view.textContent).toContain(t.runTool('bash'));
     expect(view.textContent).toContain('ls /tmp/mobile-fixture');
-    expect(view.textContent).not.toContain('/home/qa/.dsh/botharness/bots/');
+    expect(view.textContent).not.toContain('~/.dsh/botharness/bots/');
     for (const label of [t.allowOnce, t.alwaysAllow, t.reject, t.details])
       expect(button(view, label).disabled).toBe(false);
     expect(view.textContent).not.toContain(t.alwaysToolScope('bash'));
     await press(button(view, t.details));
-    expect(view.textContent).toContain('/home/qa/.dsh/botharness/bots/');
+    expect(view.textContent).toContain('~/.dsh/botharness/bots/');
     expect(view.textContent).toContain(t.alwaysToolScope('bash'));
   });
 
@@ -244,6 +244,22 @@ describe('Tool approval card in the DM', () => {
     },
   );
 
+  it('shows the effect line of an irreversible request once with Details open', async () => {
+    const fake = host();
+    const timeline = approvalTimeline(true) as {
+      value: { page: { entries: Array<{ toolApprovalRequest: Record<string, unknown> }> } };
+    };
+    timeline.value.page.entries[0]!.toolApprovalRequest['effects'] = {
+      changes: 'irreversible',
+      reach: 'external',
+      personalData: true,
+    };
+    fake.answers.set('channelTimeline', () => timeline);
+    const view = await render(card(connect(fake)));
+    await press(button(view, t.details));
+    expect(view.textContent?.split('Irreversible')).toHaveLength(2);
+  });
+
   it.each(['allowed-once', 'allowed-always-tool', 'rejected'] as const)(
     'keeps the opened full card and selected disabled choice after %s',
     async (outcome) => {
@@ -267,7 +283,7 @@ describe('Tool approval card in the DM', () => {
         outcome === 'rejected' ? 'notification:warning' : 'notification:success',
       ]);
       expect(line(view)).toBe(t.cardLine('ls /tmp/mobile-fixture', t.cardOutcome[outcome]));
-      expect(view.textContent).toContain('/home/qa/.dsh/botharness/bots/');
+      expect(view.textContent).toContain('~/.dsh/botharness/bots/');
       expect(view.textContent).toContain('ls /tmp/mobile-fixture');
       expect(button(view, chosenLabel).disabled).toBe(true);
       expect(button(view, chosenLabel).getAttribute('aria-selected')).toBe('true');
@@ -344,7 +360,7 @@ describe('Tool approval card in the DM', () => {
     expect(line(view)).toBe(
       t.cardLine('ls /tmp/mobile-fixture', t.elsewhere(t.cardOutcome.rejected)),
     );
-    expect(view.textContent).toContain('/home/qa/.dsh/botharness/bots/');
+    expect(view.textContent).toContain('~/.dsh/botharness/bots/');
     expect(button(view, t.reject).getAttribute('aria-selected')).toBe('true');
     expect(button(view, t.reject).disabled).toBe(true);
   });
@@ -411,7 +427,7 @@ describe('Tool approval card in the DM', () => {
         card(connect(fake), { content, resolution: { kind: 'tool-approval', outcome } }),
       );
       await press(button(view, t.details));
-      expect(view.textContent).toContain(source.cwd);
+      expect(view.textContent).toContain(source.cwd.replace('/home/qa', '~'));
       expect(view.textContent).toContain('ls /tmp/mobile-fixture');
       for (const [choice, label] of [
         ['allowed-once', t.allowOnce],

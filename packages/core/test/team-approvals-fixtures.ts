@@ -19,10 +19,11 @@ import { createTestRegistry, registryDatabase } from './registry-fixture.js';
 import { createFakeRosterDomain, createTestRosterStore } from './roster-fixture.js';
 import { createBotStateTracker } from '../src/state/bot-state.js';
 import { createTempRoot, createTestOwnership } from './helpers.js';
-import { createHumanAttentionQuery } from '../src/runtime/human-attention.js';
+import { createHumanAttentionQuery } from '../src/features/activity/human-attention-query.js';
 import { ChannelToolApproval } from '../src/workspaces/tool-approval.js';
 import { ChannelUserQuestions } from '../src/channels/user-questions.js';
 import { createAssignmentAccessStore } from '../src/workspaces/assignment-access.js';
+import type { OutboundMessaging } from '../src/messaging/outbound-types.js';
 
 export const alice = humanContext('alice');
 
@@ -38,6 +39,7 @@ export function fixture(
     database: ReturnType<typeof attachOperationalModule>,
     ownership: ReturnType<typeof createTestOwnership>,
   ) => TimedQuestionPort,
+  messaging?: (database: ReturnType<typeof attachOperationalModule>) => OutboundMessaging,
 ) {
   const root = createTempRoot('team-m5-');
   const registry = createTestRegistry({ rootDir: root });
@@ -123,6 +125,7 @@ export function fixture(
     team.approvals,
   );
   const roster = createTestRosterStore({ database: db });
+  const externalMessaging = messaging?.(attachOperationalModule(db, 'messaging'));
   const methods = createBridgeMethodsForHumans({
     registry,
     channels,
@@ -134,6 +137,7 @@ export function fixture(
     assignmentAccess,
     states: createBotStateTracker(),
     roster,
+    ...(externalMessaging ? { externalMessaging } : {}),
   });
   const off = team.bindRuntime({
     createPeer: (principal) => new Peer(ctx, { principal }),
@@ -185,6 +189,7 @@ export function fixture(
   closes.push(async () => {
     toolApproval.close();
     userQuestions.close();
+    externalMessaging?.close();
     await off();
     await ctx.fiber.dispose();
   });
@@ -207,6 +212,7 @@ export function fixture(
     toolApproval,
     userQuestions,
     ctx,
+    externalMessaging,
   };
 }
 

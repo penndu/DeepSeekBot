@@ -4,7 +4,8 @@ import { View } from 'react-native';
 
 import { KeyboardFormScroll } from '../primitives/keyboard-form';
 import type { KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
-import { errorText, type Loadable } from '@botharness/host-client/bot-settings';
+import { type Loadable } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import {
   newRoutineForm,
   routineFormOf,
@@ -16,7 +17,7 @@ import {
   type Routines,
 } from '../../host/routines';
 import type { BotScheduleFiring, BotScheduleSummary } from '@botharness/host-protocol/wire';
-import { space } from '../design/tokens';
+import { rowFill, space } from '../design/tokens';
 import { useMounted } from '../mounted';
 import { Button } from '../primitives/button';
 import { SettingsGroupItem, SettingsRow } from '../primitives/settings-row';
@@ -477,7 +478,7 @@ export function RoutineSheet({
       >
         {status}
         <View style={{ flexDirection: 'row', gap: space.x3, paddingHorizontal: space.x5 }}>
-          <View style={{ flex: 1 }}>
+          <View style={rowFill}>
             <Button
               label={t.routineRunNow}
               tone="primary"
@@ -494,7 +495,7 @@ export function RoutineSheet({
               }
             />
           </View>
-          <View style={{ flex: 1 }}>
+          <View style={rowFill}>
             <Button
               label={routine.enabled ? t.routinePause : t.routineResume}
               on="sheet"

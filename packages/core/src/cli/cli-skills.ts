@@ -1,4 +1,8 @@
 import { loadSkillCatalog } from '@botharness/host-client/skill-catalog';
+import {
+  isMarketplaceSkillSection,
+  parseMarketplaceSkillSection,
+} from '@botharness/host-protocol/marketplace-skill';
 import type { PersonaBotSummary } from '../bridge/methods.js';
 import { dmChannelId, type ChannelSkillInvocationToken } from '../channels/channel.js';
 import { parseSkillOwnerKey, rankSkillEntries, type SkillCatalogEntry } from '../skills/entries.js';
@@ -10,6 +14,7 @@ export { SKILL_OPTIONS } from '../kernel/cli-option-spec.js';
 
 export interface SkillValues {
   bot?: string;
+  source?: string;
   channel?: string;
   session?: string;
   query?: string;
@@ -17,6 +22,7 @@ export interface SkillValues {
   confirm?: boolean;
   global?: boolean;
   cursor?: string;
+  section?: string;
   'on-conflict'?: string;
   review?: string;
 }
@@ -66,14 +72,37 @@ export const SKILL_COMMANDS = [
       'browse or search Marketplace Skills / 浏览或搜索市场 Skill: [--query <text>] [--cursor <n>]',
   },
   {
+    command: 'market-skills-search',
+    description: 'search Tobs Marketplace Skills / 搜索市场 Skill: market skills search <query>',
+  },
+  {
+    command: 'market-skills-sections',
+    description:
+      'read Marketplace Skill rankings: market skills sections [--section hot|new|rising]',
+  },
+  {
     command: 'marketplace-skill-detail',
     description:
       'read one Marketplace Skill with its SKILL.md, files, scripts and scan findings / 查看市场 Skill 详情: <id>',
   },
   {
+    command: 'skills-added',
+    description:
+      'list the Marketplace Skills already added to Bots you can edit, and globally for the Host Owner, as the Marketplace Yours section shows them / 列出已添加的市场 Skill',
+  },
+  {
+    command: 'skills-diff',
+    description: 'review an installed Skill update: skills diff <name> (--bot <slug> | --global)',
+  },
+  {
+    command: 'skills-update',
+    description:
+      'apply a reviewed Skill update: skills update <id> (--bot <slug> | --global) --review <id> --confirm',
+  },
+  {
     command: 'skills-add',
     description:
-      "add a Marketplace Skill to Bots' Memory Repositories or globally as a Host Skill / 把市场 Skill 添加到 Bot 或全局: skills-add <id> (--bot <slug>[,<slug>...] | --global) [--on-conflict replace|rename]; without --confirm it prints the review (scripts, scan findings, name conflicts) and changes nothing",
+      "add a Marketplace Skill to Bots' Memory Repositories or globally as a Host Skill / 把市场 Skill 添加到 Bot 或全局: skills add <id|url> (--bot <slug>[,<slug>...] | --global) [--on-conflict replace|rename]; without --confirm it prints the review (scripts, scan findings, name conflicts) and changes nothing",
   },
 ] as const;
 
@@ -118,11 +147,44 @@ export async function runSkillCommand(
       ...(values.cursor === undefined ? {} : { cursor: values.cursor }),
     });
   }
+  if (command === 'market-skills-search') {
+    if (rest.length !== 1 || 'source' in values)
+      usage('market skills search takes <query> and searches the Tobs Marketplace.');
+    return (await connect())('marketplaceSkillList', { q: rest[0] });
+  }
+  if (command === 'market-skills-sections') {
+    const { section } = values;
+    if (rest.length !== 0 || (section !== undefined && !isMarketplaceSkillSection(section)))
+      usage('market skills sections takes [--section hot|new|rising].');
+    const result = await (await connect())('marketplaceSkillSections', {});
+    if (section === undefined) return result;
+    if (!Array.isArray(result))
+      throw new CliLiveError('marketplace-unavailable', 'Invalid Skill rankings from the Host.');
+    const selected = result
+      .map(parseMarketplaceSkillSection)
+      .find((item) => item?.section === section);
+    if (selected === undefined)
+      throw new CliLiveError('marketplace-unavailable', 'Missing Skill ranking from the Host.');
+    return [selected];
+  }
   if (command === 'marketplace-skill-detail') {
     if (rest.length !== 1) usage('marketplace-skill-detail takes <id>.');
     return (await connect())('marketplaceSkillDetail', { id: rest[0] });
   }
-  if (command === 'skills-add') return addSkill(rest, values, connect);
+  if (command === 'skills-diff') {
+    if (rest.length !== 1 || Boolean(bot) === (values.global === true))
+      usage('skills diff takes <name> and exactly one of --bot or --global.');
+    return (await connect())('marketplaceSkillDiff', { name: rest[0], target: bot ?? 'global' });
+  }
+  if (command === 'skills-add' || command === 'skills-update') {
+    if (command === 'skills-update' && values.confirm !== true)
+      usage('skills update requires --confirm and --review.');
+    return addSkill(rest, values, connect, command === 'skills-update');
+  }
+  if (command === 'skills-added') {
+    if (rest.length !== 0) usage('skills-added takes no arguments.');
+    return (await connect())('marketplaceSkillAdded', {});
+  }
   if (command === 'skills-memory') {
     if (rest.length !== 0 || !bot)
       usage('skills-memory takes --bot <slug> and no positional arguments.');
@@ -188,14 +250,16 @@ async function addSkill(
   rest: string[],
   values: SkillValues,
   connect: () => Promise<Rpc>,
+  update: boolean,
 ): Promise<unknown> {
   const bots = (values.bot ?? '')
     .split(',')
     .map((slug) => slug.trim())
     .filter((slug) => slug.length > 0);
   const onConflict = values['on-conflict'];
-  if (rest.length !== 1 || (bots.length === 0 && values.global !== true))
-    usage('skills-add takes <id> and --bot <slug>[,<slug>...] or --global.');
+  const global = values.global === true;
+  if (rest.length !== 1 || (bots.length === 0 && !global))
+    usage('skills add takes <id|url> and --bot <slug>[,<slug>...] or --global.');
   if (onConflict !== undefined && onConflict !== 'replace' && onConflict !== 'rename')
     usage('--on-conflict takes replace or rename.');
   if (values.confirm === true && values.review === undefined)
@@ -213,8 +277,9 @@ async function addSkill(
   return rpc('marketplaceSkillAdd', {
     id: rest[0],
     reviewId: values.review,
+    ...(update ? { update: true } : {}),
     ...(bots.length === 0 ? {} : { bots }),
-    ...(values.global === true ? { global: true } : {}),
+    ...(global ? { global: true } : {}),
     ...(onConflict === undefined ? {} : { onConflict }),
   });
 }

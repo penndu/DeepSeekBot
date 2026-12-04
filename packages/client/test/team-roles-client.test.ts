@@ -39,10 +39,14 @@ describe('Team roles bridge', () => {
         ok: true,
         value: [
           { id: 'roles.manage', group: 'members' },
+          { id: 'approvals.reviewer', group: 'oversight' },
           { id: 'x', group: 'nope' },
         ],
       })),
-    ).toEqual([{ id: 'roles.manage', group: 'members' }]);
+    ).toEqual([
+      { id: 'roles.manage', group: 'members' },
+      { id: 'approvals.reviewer', group: 'oversight' },
+    ]);
     const roles = await loadRoles(async () => ({
       ok: true,
       value: [
@@ -154,11 +158,13 @@ describe('granting rules in the UI', () => {
         'privateContent.view',
         'models.configure',
         'modelSources.manage',
+        'approvals.reviewer',
       ],
     };
     expect(canGrant(admin, 'usage.view')).toBe(true);
     expect(canGrant(admin, 'models.configure')).toBe(true);
     expect(canGrant(admin, 'modelSources.manage')).toBe(false);
+    expect(canGrant(admin, 'approvals.reviewer')).toBe(false);
     expect(canGrant(admin, 'audit.view')).toBe(false);
     expect(canGrant(admin, 'privateContent.view')).toBe(false);
     expect(canGrantAll({ owner: true, permissions: [] }, ['privateContent.view'])).toBe(true);

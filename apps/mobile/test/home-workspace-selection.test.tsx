@@ -46,6 +46,9 @@ import { emptyTeamHost, rows, prepareHomeState, resetHomeState } from './home-se
 
 let channelHistory = channelNavigationHarness();
 
+vi.mock('../src/ui/chat/native-profile-tab-memory', () => ({
+  profileTabMemory: { remember: () => undefined },
+}));
 vi.mock('../src/ui/primitives/app-dialog', () => ({
   showActionMenu: (_title: string, actions: { text: string; onPress?: () => unknown }[]) =>
     menus.push(actions),
@@ -70,15 +73,6 @@ vi.mock('expo-secure-store', () => ({
 vi.mock('expo-quick-actions', () => ({ setItems: async () => undefined }));
 
 vi.mock('react-native-gesture-handler', () => import('./gesture-handler-shim'));
-
-vi.mock('../src/ui/shell/last-chat-swipe', () => ({
-  LastChatPreview: () => null,
-  LastChatSwipe: ({ enabled, children }: { enabled: boolean; children: ReactNode }) => (
-    <div data-testid="last-chat-swipe" data-enabled={String(enabled)}>
-      {children}
-    </div>
-  ),
-}));
 
 vi.mock('react-native-keyboard-controller', async () => import('./keyboard-controller-shim'));
 
@@ -127,6 +121,7 @@ vi.mock('expo-router', () => {
     router: { push },
     useIsFocused: () => true,
     useFocusEffect: (work: () => void) => useLayoutEffect(work, [work]),
+    useNavigation: () => undefined,
     useRouter: () => ({ push, prefetch: () => undefined }),
     useNavigationContainerRef: () => channelHistory.navigation,
   };
@@ -333,7 +328,7 @@ describe('Search in the Chats header', () => {
     expect(identity().querySelector('[data-testid="connection-progress"]')).toBeNull();
     await act(async () => vi.advanceTimersByTime(CONNECTION_QUIET_MS));
     expect(identity().getAttribute('aria-label')).toContain(t.connecting);
-    expect(view.querySelector('[data-testid="list-skeleton"]')).not.toBeNull();
+    expect(view.querySelector('[data-testid="chats-loading"]')).not.toBeNull();
     expect(identity().querySelector('[data-testid="connection-progress"]')).not.toBeNull();
     expect(view.querySelector('[role="alert"]')).toBeNull();
     await act(async () => {
@@ -347,7 +342,7 @@ describe('Search in the Chats header', () => {
     expect(identity().querySelector('[data-testid="connection-progress"]')).toBeNull();
     await act(async () => vi.advanceTimersByTime(CONNECTION_QUIET_MS));
     expect(identity().getAttribute('aria-label')).toContain(t.reconnecting);
-    expect(view.querySelector('[data-testid="list-skeleton"]')).toBeNull();
+    expect(view.querySelector('[data-testid="chats-loading"]')).toBeNull();
     expect(identity().querySelector('[data-testid="connection-progress"]')).not.toBeNull();
     expect(view.querySelector('[role="alert"]')).toBeNull();
   });
@@ -358,7 +353,7 @@ describe('Search in the Chats header', () => {
     expect(view.textContent).toContain('Ada');
     expect(view.textContent).toContain(t.cloudListUnavailable);
   });
-  it('keeps All quiet and retries an initially unreachable selected Computer', async () => {
+  it('reports and retries an initially unreachable only Computer', async () => {
     const transport = new FakeHost();
     transport.kill();
     const client = createHostClient({
@@ -371,10 +366,6 @@ describe('Search in the Chats header', () => {
     client.start();
     await vi.waitFor(() => expect(client.getSnapshot().connection.status).toBe('unreachable'));
     const view = await home();
-    expect(view.textContent).toContain(t.noOnlineChats);
-    expect(view.textContent).not.toContain(t.hostListLoadFailed);
-    expect(view.querySelector('[data-testid="chat-list-retry"]')).toBeNull();
-    await act(async () => conversationFilter.set(computerEnvironmentKey('h1')));
     expect(view.textContent).toContain(t.hostListLoadFailed);
     expect(view.textContent).not.toContain(t.hostListUnavailable);
     expect(view.textContent).not.toContain(t.cloudChannels.empty);
@@ -478,7 +469,7 @@ describe('Search in the Chats header', () => {
     expect(view.textContent).not.toContain(t.hostListLoadFailed);
     expect(view.textContent).toContain(loadedRoster!.bots[0]!.displayName);
   });
-  it('shows cold skeleton, actionable failure, retry and empty through the cloud directory owner', async () => {
+  it('shows cold loading indicator, actionable failure, retry and empty through the cloud directory owner', async () => {
     const source = cloudFixture();
     cloudState.rows = [source];
     hostState.removed = true;
@@ -498,13 +489,13 @@ describe('Search in the Chats header', () => {
     directory.enroll([source]);
     directoryState.live = directory;
     const view = await home();
-    expect(view.querySelector('[data-testid="list-skeleton"]')).not.toBeNull();
+    expect(view.querySelector('[data-testid="chats-loading"]')).not.toBeNull();
     expect(view.textContent).not.toContain(t.cloudChannels.empty);
     await act(async () => {
       release();
       await directory.refresh();
     });
-    expect(view.querySelector('[data-testid="list-skeleton"]')).toBeNull();
+    expect(view.querySelector('[data-testid="chats-loading"]')).toBeNull();
     expect(view.textContent).not.toContain(t.cloudChannels.empty);
     expect(view.textContent).toContain(t.cloudListUnavailable);
     fail = false;
@@ -609,7 +600,7 @@ describe('Search in the Chats header', () => {
       pending = directory.refresh();
     });
     expect(view.textContent).toContain('Cached cloud');
-    expect(view.querySelector('[data-testid="list-skeleton"]')).toBeNull();
+    expect(view.querySelector('[data-testid="chats-loading"]')).toBeNull();
     await act(async () =>
       view
         .querySelector<HTMLButtonElement>(
@@ -835,11 +826,13 @@ describe('Search in the Chats header', () => {
     },
   );
 
-  it('falls back to All when its selected Host is no longer available', async () => {
+  it('falls back to the only Computer when its selected Host is no longer available', async () => {
     const view = await home();
     await act(async () => conversationFilter.set(computerEnvironmentKey('removed-host')));
     expect(conversationFilter.getSnapshot()).toBe('all');
-    expect(view.querySelector('[data-testid="chats-environment-name"]')?.textContent).toBe(t.chats);
+    expect(view.querySelector('[data-testid="chats-environment-name"]')?.textContent).toBe(
+      'studio',
+    );
     expect(rows(view)).toHaveLength(3);
   });
   it('keeps the Tob conversation and removes the header shortcut', async () => {
@@ -879,6 +872,7 @@ describe('Selected view header accessibility', () => {
           root!.render(
             <DesignThemeProvider appearance={{ scheme: 'light' }}>
               <HomeHeader
+                scrollOffset={{ value: 0 } as never}
                 environment={{
                   key: kind,
                   kind,
@@ -934,8 +928,10 @@ describe('Selected current Host accent', () => {
       try {
         Platform.OS = 'android';
         hostState.color = 'orange';
+        const tinted = resolveTheme(scheme, { accent: HOST_COLORS.orange[scheme] }, 'android').color
+          .accent;
         await act(async () => render());
-        expect(host.textContent).toBe(resolveTheme(scheme, {}, 'android').color.accent);
+        expect(host.textContent).toBe(tinted);
         await act(async () => conversationFilter.set(computerEnvironmentKey('h1')));
         expect(host.textContent).toBe(
           resolveTheme(scheme, { accent: HOST_COLORS.orange[scheme] }, 'android').color.accent,
@@ -948,7 +944,7 @@ describe('Selected current Host accent', () => {
         );
         await act(async () => render());
         await act(async () => conversationFilter.set('all'));
-        expect(host.textContent).toBe(resolveTheme(scheme, {}, 'android').color.accent);
+        expect(host.textContent).toBe(tinted);
         await act(async () => conversationFilter.set(computerEnvironmentKey('other-host')));
         expect(host.textContent).toBe(resolveTheme(scheme, {}, 'android').color.accent);
         await act(async () => conversationFilter.set(cloudEnvironmentKey('cloud', 'team')));

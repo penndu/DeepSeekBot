@@ -1,7 +1,8 @@
 import { ReadFailure } from '../primitives/read-failure';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { ScrollView, View, type ScrollViewInstance } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import {
   ACTIVITY_WINDOWS,
   activityDetail,
@@ -18,7 +19,7 @@ import type { ProfileActivity } from '@botharness/host-protocol/wire';
 import { botColor } from '../bot-color';
 import { chart, heatTones, seriesTones } from '../design/chart';
 import { AccentProvider, useDesignTheme } from '../design/theme';
-import { edge, radius, space } from '../design/tokens';
+import { edge, radius, rowFill, space } from '../design/tokens';
 import { useMounted } from '../mounted';
 import { DayBars } from '../primitives/day-bars';
 import { DayHeat } from '../primitives/day-heat';
@@ -94,7 +95,7 @@ function LegendRow({ color, label, value }: { color: string; label: string; valu
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.x3 }}>
       <Swatch color={color} />
-      <Text variant="meta" tone="muted" style={{ flex: 1 }}>
+      <Text variant="meta" tone="muted" style={rowFill}>
         {label}
       </Text>
       <Text variant="meta" strong>
@@ -134,7 +135,7 @@ function ModelRow({ model, last }: { model: ModelUsage; last: boolean }) {
         borderBottomColor: theme.color.divider,
       }}
     >
-      <View style={{ flex: 1, gap: space.x1 }}>
+      <View style={{ ...rowFill, gap: space.x1 }}>
         <Text numberOfLines={1}>{model.model === '' ? t.activityUnknown : model.model}</Text>
         <Text variant="meta" tone="muted" numberOfLines={2}>
           {[
@@ -264,7 +265,9 @@ function EventsCard({ detail, range }: { detail: ActivityDetail; range: string }
           accessibilityLabel={t.activityChart(t.activityEvents, range, total)}
         />
         {detail.reasons.length === 0 ? (
-          <Text tone="muted">{t.activityEmpty}</Text>
+          <Text variant="support" tone="muted">
+            {t.activityEmpty}
+          </Text>
         ) : (
           <View style={{ gap: space.x3 }}>
             {detail.reasons.map((entry) => (
@@ -276,7 +279,7 @@ function EventsCard({ detail, range }: { detail: ActivityDetail; range: string }
                   gap: space.x3,
                 }}
               >
-                <Text variant="meta" tone="muted" style={{ flex: 1 }}>
+                <Text variant="meta" tone="muted" style={rowFill}>
                   {t.activityReason[entry.reason] ?? entry.reason}
                 </Text>
                 <Text variant="meta" strong>
@@ -307,7 +310,11 @@ function MemoryCard({ detail, range }: { detail: ActivityDetail; range: string }
           tones={heatTones(theme, theme.layer.raised.fill, theme.layer.raised.inset)}
           accessibilityLabel={t.activityChart(t.activityMemory, range, total)}
         />
-        {detail.commits === 0 ? <Text tone="muted">{t.activityEmpty}</Text> : null}
+        {detail.commits === 0 ? (
+          <Text variant="support" tone="muted">
+            {t.activityEmpty}
+          </Text>
+        ) : null}
       </Card>
     </>
   );
@@ -373,7 +380,7 @@ function Detail({
           disabled={reachedStart}
           onPress={() => onQuery({ weeks, before: olderWindow(activity) })}
         />
-        <Text strong style={{ flex: 1, textAlign: 'center' }}>
+        <Text strong style={{ ...rowFill, textAlign: 'center' }}>
           {range}
         </Text>
         <PageButton

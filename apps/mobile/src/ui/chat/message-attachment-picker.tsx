@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { ScrollView, View, type ScrollViewInstance } from 'react-native';
 
 import type { MessageAttachment } from '@botharness/host-client/conversation';
-import { edge, space } from '../design/tokens';
+import { Pressable } from '../primitives/press';
+import { edge, rowFill, space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
 import { LoadingIndicator } from '../primitives/loading-indicator';
 import { SheetFramed, SheetHeader } from '../primitives/sheet-header';
@@ -47,6 +48,7 @@ export function MessageAttachmentPicker({
           ref={mount}
           testID="message-attachment-list"
           accessibilityLabel={t.attachmentDownloads}
+          nestedScrollEnabled
           style={{ flexShrink: 1 }}
           contentContainerStyle={{ paddingHorizontal: space.x5 }}
         >
@@ -85,7 +87,7 @@ export function MessageAttachmentPicker({
               ) : (
                 <FileTypeIcon attachment={attachment} />
               )}
-              <View style={{ flex: 1, minWidth: 0, gap: space.x2 }}>
+              <View style={{ ...rowFill, minWidth: 0, gap: space.x2 }}>
                 <Text strong>{attachment.name}</Text>
                 <Text variant="meta" tone="muted">
                   {[

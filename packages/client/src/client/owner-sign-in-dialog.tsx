@@ -12,6 +12,7 @@ import { useMountedResource } from './mounted-resource.js';
 import { remoteHosts, type RemotePasswordSignInError } from './remote-hosts.js';
 import { TeamSignInDialog, teamSignInErrorText } from './team-sign-in-dialog.js';
 import { getThisHost } from './this-host.js';
+import { telemetrySurface } from './telemetry-surface.js';
 
 export function passwordSignInError(
   t: BotHarnessTranslate,
@@ -99,7 +100,12 @@ export function AddressPasswordSignInDialog({
         discovery,
         username: username.trim(),
         password,
-        deviceName: t('remoteHosts.deviceName', { name: host.name ?? 'Host' }).slice(0, 60),
+        deviceName: t(
+          telemetrySurface() === 'desktop_app'
+            ? 'remoteHosts.deviceNameApp'
+            : 'remoteHosts.deviceName',
+          { name: host.name ?? 'Host' },
+        ).slice(0, 60),
         ...(host.id === undefined ? {} : { localHostId: host.id }),
         signal: controller.signal,
       })

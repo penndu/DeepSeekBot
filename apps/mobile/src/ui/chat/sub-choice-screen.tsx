@@ -3,7 +3,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import type { HostClient } from '@botharness/host-client/client';
-import { errorText } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import {
   modelScopeKey,
   modelSettingsResource,

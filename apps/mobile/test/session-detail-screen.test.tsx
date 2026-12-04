@@ -15,7 +15,10 @@ import {
   buttons,
   approval,
   chatTimelineListLayout,
+  transcriptList,
 } from './session-detail-fixture';
+
+const { seedCreatedSession } = await import('../src/ui/chat/use-session-transcript');
 
 interfacePreferences.setSystemLocales(['en']);
 afterEach(unmount);
@@ -37,6 +40,37 @@ it('continues a native Session in the shared detail without offering Bot managem
   });
   expect(call.mock.calls.some(([method]) => method === 'assignmentTimeline')).toBe(false);
   expect(call.mock.calls.some(([method]) => method === 'sessionStop')).toBe(false);
+});
+
+it('keeps an unsent native Session draft when the Session is left and opened again', async () => {
+  const first = await open({ role: 'native' });
+  await press(first.view, 'Draft');
+  await unmount();
+  const { view, call } = await open({ role: 'native' });
+  expect(view.textContent).toContain('Follow up');
+  await press(view, 'Send');
+  expect(call).toHaveBeenCalledWith('sessionMessageSend', {
+    botSlug: null,
+    sessionId: 'chosen',
+    text: 'Follow up',
+  });
+  expect(view.textContent).not.toContain('Follow up');
+});
+
+it('opens a just-created native Session on its first message without an empty or loading state', async () => {
+  const { view } = await open({
+    role: 'native',
+    fresh: true,
+    transcriptGate: new Promise(() => {}),
+    liveGate: new Promise(() => {}),
+    beforeRender: (client) =>
+      seedCreatedSession(client, 'chosen', { text: 'Map the repository', cwd: '/work/app' }),
+  });
+  expect(view.querySelector('[data-testid="session-transcript"]')).not.toBeNull();
+  expect(view.querySelector('[data-author="human"]')?.textContent).toBe('Map the repository');
+  expect(view.textContent).not.toContain('No messages');
+  expect(view.querySelector('[data-testid="list-skeleton"]')).toBeNull();
+  expect(view.querySelector('[data-testid="message-skeleton"]')).toBeNull();
 });
 
 it('renders user input, saved and live replies, compact activity and the model switch', async () => {
@@ -256,7 +290,6 @@ it('leaves room for the overlay composer and top app bar in Android list order',
     const layout = chatTimelineListLayout({
       headerOverlap: 0,
       headerPadding: 90,
-      listSafeArea: 0,
       nativeSpacer: false,
       viewportHeight: 874,
       composerHeight: 76,
@@ -328,11 +361,10 @@ it('renders the Android Session header with Back, title, and options', async () 
   }
 });
 
-it('accounts for the iOS safe areas while the native composer spacer reserves the bottom', () => {
+it('keeps the header inside the iOS list content so a short history rests at offset 0 before and after the keyboard', () => {
   const layout = chatTimelineListLayout({
     headerOverlap: 108,
     headerPadding: 0,
-    listSafeArea: 34,
     nativeSpacer: true,
     viewportHeight: 874,
     composerHeight: 76,
@@ -340,10 +372,11 @@ it('accounts for the iOS safe areas while the native composer spacer reserves th
   });
   expect(layout).toMatchObject({
     inverted: false,
-    contentInset: { bottom: -34 },
+    contentInsetAdjustmentBehavior: 'never',
+    contentInset: { bottom: 0 },
     contentContainerStyle: {
-      minHeight: 874 - 108,
-      paddingTop: space.x3,
+      minHeight: 874,
+      paddingTop: space.x3 + 108,
       paddingBottom: 0,
     },
   });
@@ -485,4 +518,26 @@ it('never marks an opened existing Session title as pending', async () => {
   const capsule = view.querySelector<HTMLElement>('[data-testid="session-header-title"]')!;
   expect(capsule.textContent).toBe('Release');
   expect(capsule.dataset['pending']).toBe('false');
+});
+
+it('focuses the Session composer only for an upward overscroll past the newest row', async () => {
+  await open({ role: 'native', running: false, live: true });
+  transcriptList.focus.mockClear();
+  const at = (offset: number) => ({
+    nativeEvent: {
+      contentOffset: { x: 0, y: offset },
+      contentSize: { height: 300 },
+      layoutMeasurement: { height: 800 },
+    },
+  });
+  const drag = (to: number) =>
+    act(() => {
+      transcriptList.props?.onScrollBeginDrag?.(at(0));
+      transcriptList.props?.onScroll?.(at(to));
+      transcriptList.props?.onScrollEndDrag?.(at(to));
+    });
+  drag(-120);
+  expect(transcriptList.focus).not.toHaveBeenCalled();
+  drag(60);
+  expect(transcriptList.focus).toHaveBeenCalledTimes(1);
 });

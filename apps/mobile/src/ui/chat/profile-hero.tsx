@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
+import { StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 
+import { Pressable } from '../primitives/press';
 import { capsuleRadius } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';
-import { edge, profileShell, radius, space } from '../design/tokens';
+import { surfaceEdge } from '../design/surface-edge';
+import { profileShell, radius, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 
 export type HeroBanner = { source: string; headers?: Record<string, string> | undefined };
@@ -32,8 +34,7 @@ export function ProfileHero({
     paddingHorizontal: space.x3,
     paddingVertical: space.x1,
     borderRadius: capsuleRadius(theme.fontScale),
-    borderWidth: edge.hairline,
-    borderColor: theme.color.border,
+    ...surfaceEdge(theme.color.border),
     backgroundColor: theme.overlay.fill,
   };
   const bannerImage = banner && (
@@ -47,7 +48,7 @@ export function ProfileHero({
         ...(banner.headers === undefined ? {} : { headers: banner.headers }),
       }}
       recyclingKey={banner.source}
-      contentFit="contain"
+      contentFit="cover"
       cachePolicy="memory-disk"
       style={StyleSheet.absoluteFill}
     />

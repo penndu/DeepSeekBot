@@ -1,9 +1,11 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
+import { Pressable } from './press';
 import { useDesignTheme } from '../design/theme';
 import { spring, springy } from '../design/motion';
-import { edge, radius, space } from '../design/tokens';
+import { floatingFill, surfaceEdge } from '../design/surface-edge';
+import { radius, rowFill, space } from '../design/tokens';
 import { Text } from './text';
 
 export type UndoNotice = {
@@ -49,12 +51,11 @@ export function UndoBar({
           paddingRight: space.x2,
           paddingVertical: space.x2,
           borderRadius: radius.lg,
-          borderWidth: edge.hairline,
-          borderColor: theme.layer.raised.edge,
-          backgroundColor: theme.layer.raised.fill,
+          ...surfaceEdge(theme.layer.raised.edge),
+          backgroundColor: floatingFill(theme, theme.layer.raised.fill),
         }}
       >
-        <Text style={{ flex: 1 }}>{notice.message}</Text>
+        <Text style={rowFill}>{notice.message}</Text>
         {notice.undo === undefined ? null : (
           <Pressable
             testID="undo-bar-undo"
@@ -71,7 +72,7 @@ export function UndoBar({
               opacity: pressed ? 0.6 : 1,
             })}
           >
-            <Text tone="accent" strong>
+            <Text variant="label" tone="accent" strong>
               {notice.undoLabel}
             </Text>
           </Pressable>

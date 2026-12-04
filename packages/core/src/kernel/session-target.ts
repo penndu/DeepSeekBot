@@ -1,6 +1,14 @@
 import { isEngineId } from '@botharness/host-protocol/subscription-engine';
 import type { TurnTarget } from '@botharness/host-protocol/turn-target';
 
+export function engineModelTarget(
+  target: TurnTarget | undefined,
+): Extract<TurnTarget, { kind: 'engine' }> | undefined {
+  if (target?.kind !== 'engine') return undefined;
+  const { account: _account, ...model } = target;
+  return model;
+}
+
 export function sessionTarget(
   recorded: TurnTarget | undefined,
   engine: { engine: string; account?: string; state: string } | undefined,

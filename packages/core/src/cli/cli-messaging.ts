@@ -1,3 +1,5 @@
+import { isMessagingPlatform, messagingPlatform } from '../messaging/platforms/index.js';
+import { externalContactStatuses } from '@botharness/host-protocol/external-contacts';
 import { messagingPlatformIds } from '../messaging/platforms/types.js';
 export { MESSAGING_OPTIONS } from '../kernel/cli-option-spec.js';
 import { randomUUID } from 'node:crypto';
@@ -5,6 +7,27 @@ import type { BotCreateCliIo } from './bot-create-cli.js';
 import { CliLiveError } from './cli-live-error.js';
 
 export const MESSAGING_COMMANDS = [
+  { command: 'pairing-requests', description: 'list pending conversation pairing requests' },
+  { command: 'external-contacts', description: 'list external contacts and their Bot access' },
+  {
+    command: 'external-contact-block',
+    description:
+      'block a contact across one Bot’s Apps where the platform gives a cross-App identity',
+  },
+  { command: 'external-contact-unblock', description: 'remove a Bot-wide contact block' },
+  { command: 'external-roles', description: 'list Host external roles and their Bot scopes' },
+  {
+    command: 'external-role-create',
+    description: 'create a Host external role with JSON from stdin',
+  },
+  {
+    command: 'external-role-update',
+    description: 'update a Host external role with JSON from stdin',
+  },
+  {
+    command: 'external-contact-access',
+    description: 'read an external contact’s Bot access and effective pairing capabilities',
+  },
   {
     command: 'messaging-defaults',
     description: 'read IM messaging defaults for one platform',
@@ -72,7 +95,7 @@ export const MESSAGING_COMMANDS = [
   {
     command: 'messaging-group-interactions',
     description:
-      'let one Bot binding take approvals and answers in IM groups, or follow its platform',
+      "place one Bot binding's questions and approvals in IM groups (both), neither, or follow its platform; with --disabled, one already in a group can't be decided there and stays pending until the setting changes, it is decided in Web, or it expires",
   },
   {
     command: 'messaging-send',
@@ -135,6 +158,9 @@ export const MESSAGING_COMMANDS = [
 export type MessagingCommand = (typeof MESSAGING_COMMANDS)[number]['command'];
 
 export interface MessagingValues {
+  'bot-slugs'?: string;
+  'contact-status'?: string;
+  contact?: string;
   'read-mode'?: string;
   'input-stdin'?: boolean;
   confirm?: boolean;
@@ -142,6 +168,7 @@ export interface MessagingValues {
   source?: string;
   channel?: string;
   pairing?: string;
+  actor?: string;
   delivery?: string;
   'request-id'?: string;
   conversation?: string;
@@ -165,7 +192,7 @@ export function messagingReadMode(
 ): 'saved' | 'status' | undefined {
   if (mode === undefined) return undefined;
   if (
-    !['im-status', 'messaging-grants', 'channel-bridges'].includes(command) ||
+    !['im-status', 'im-connections', 'messaging-grants', 'channel-bridges'].includes(command) ||
     !['saved', 'status'].includes(mode)
   )
     throw new CliLiveError('usage', '--read-mode saved|status is only for IM settings queries.');
@@ -175,6 +202,8 @@ export function messagingReadMode(
 const PLATFORMS: readonly string[] = messagingPlatformIds;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const STDIN_COMMANDS = new Set<MessagingCommand>([
+  'external-role-create',
+  'external-role-update',
   'messaging-defaults-set',
   'messaging-group-policy',
   'messaging-thread-policy',
@@ -245,8 +274,19 @@ export async function prepareMessaging(
         : command.startsWith('channel-')
           ? 'a Channel id'
           : 'a Bot id';
-  if (rest.length !== 1 || !rest[0]?.trim()) usage(`${command} needs exactly one target: ${what}.`);
-  const target = rest[0].trim();
+  const hostCommand =
+    command === 'pairing-requests' ||
+    command === 'external-contacts' ||
+    command === 'external-roles' ||
+    command === 'external-role-create' ||
+    command === 'external-role-update';
+  if (hostCommand ? rest.length !== 0 : rest.length !== 1 || !rest[0]?.trim())
+    usage(
+      hostCommand
+        ? `${command} does not take a positional target.`
+        : `${command} needs exactly one target: ${what}.`,
+    );
+  const target = rest[0]?.trim() ?? '';
   if (what === 'a platform' && !PLATFORMS.includes(target))
     usage(`Choose one of ${PLATFORMS.join(', ')}.`);
   const operation: MessagingOperation = { command, target, values };
@@ -280,6 +320,26 @@ export async function prepareMessaging(
   if (requestId !== undefined && !/^[A-Za-z0-9_:.-]{8,128}$/u.test(requestId))
     usage('--request-id must be 8–128 letters, digits, _ : . or -.');
   switch (command) {
+    case 'external-contacts':
+      if (
+        values['contact-status'] !== undefined &&
+        !externalContactStatuses.some((status) => status === values['contact-status'])
+      )
+        usage('--contact-status must be all, paired, blocked or requested.');
+      break;
+    case 'external-contact-block':
+    case 'external-contact-unblock':
+      if (!/^[a-f0-9]{64}$/u.test(required(values.contact, '--contact')))
+        usage('--contact must be a contact ID from external-contacts.');
+      break;
+    case 'external-contact-access':
+      uuid(values.binding, '--binding');
+      required(values.actor, '--actor');
+      break;
+    case 'pairing-requests':
+    case 'external-roles':
+    case 'external-role-create':
+    case 'external-role-update':
     case 'messaging-targets':
     case 'messaging-defaults':
     case 'messaging-defaults-set':
@@ -360,6 +420,35 @@ export async function prepareMessaging(
   return operation;
 }
 
+function groupPlacement(
+  value: Record<string, unknown>,
+  level: 'binding' | 'platform',
+): Record<string, unknown> {
+  const platform = value['platform'];
+  if (
+    typeof platform !== 'string' ||
+    !isMessagingPlatform(platform) ||
+    !messagingPlatform(platform).features.interactions
+  )
+    return {};
+  const setting = value['groupInteractions'];
+  return {
+    groupPlacement: {
+      questions: setting === false ? 'management-dm' : 'group',
+      approvals: setting === true ? 'group' : 'management-dm',
+      source: typeof setting === 'boolean' ? level : 'default',
+    },
+  };
+}
+
+const bindingSource = (identity: Record<string, unknown>) =>
+  identity['groupInteractionsInheritance'] === 'custom' ? 'binding' : 'platform';
+
+const withGroupPlacement = (value: unknown, level: 'binding' | 'platform') => ({
+  ...record(value),
+  ...groupPlacement(record(value), level),
+});
+
 export async function runMessaging(operation: MessagingOperation, rpc: Rpc): Promise<unknown> {
   const { command, target, values } = operation;
   const input = operation.input ?? {};
@@ -376,10 +465,57 @@ export async function runMessaging(operation: MessagingOperation, rpc: Rpc): Pro
   };
   const requestId = values['request-id'] ?? `cli-${randomUUID()}`;
   switch (command) {
+    case 'pairing-requests':
+      return rpc('pairingRequests', {
+        botSlugs:
+          values['bot-slugs']
+            ?.split(',')
+            .map((slug) => slug.trim())
+            .filter(Boolean) ?? [],
+      });
+    case 'external-contacts':
+      return rpc('externalContacts', {
+        query: {
+          botSlugs:
+            values['bot-slugs']
+              ?.split(',')
+              .map((slug) => slug.trim())
+              .filter(Boolean) ?? [],
+          status: values['contact-status'] ?? 'all',
+        },
+      });
+    case 'external-contact-block':
+    case 'external-contact-unblock':
+      return rpc('externalContactBlock', {
+        input: {
+          slug: target,
+          contactId: required(values.contact, '--contact'),
+          blocked: command === 'external-contact-block',
+        },
+      });
+    case 'external-roles':
+      return rpc('externalRoles', {});
+    case 'external-role-create':
+    case 'external-role-update':
+      return rpc('externalRoleChange', {
+        input: {
+          ...input,
+          kind: command === 'external-role-create' ? 'create' : 'update',
+        },
+      });
+    case 'external-contact-access':
+      return rpc('externalContactAccess', {
+        slug: target,
+        bindingId: uuid(values.binding, '--binding'),
+        actorId: required(values.actor, '--actor'),
+      });
     case 'messaging-defaults':
-      return rpc('messagingDefaults', { platform: target });
+      return withGroupPlacement(await rpc('messagingDefaults', { platform: target }), 'platform');
     case 'messaging-defaults-set':
-      return rpc('messagingDefaultsSet', { input: { ...input, platform: target } });
+      return withGroupPlacement(
+        await rpc('messagingDefaultsSet', { input: { ...input, platform: target } }),
+        'platform',
+      );
     case 'messaging-grants': {
       const value = await snapshot();
       return {
@@ -412,6 +548,7 @@ export async function runMessaging(operation: MessagingOperation, rpc: Rpc): Pro
           groupInteractions: identity['groupInteractions'] ?? null,
           groupInteractionsInheritance: identity['groupInteractionsInheritance'] ?? null,
           groupInteractionsRevision: identity['groupInteractionsRevision'],
+          ...groupPlacement(identity, bindingSource(identity)),
         })),
         held: value['heldConversations'] ?? [],
         blocked: value['blockedConversations'] ?? [],
@@ -536,12 +673,16 @@ export async function runMessaging(operation: MessagingOperation, rpc: Rpc): Pro
       );
       if (identity === undefined)
         throw new CliLiveError('unknown-binding', `Bot ${target} has no binding ${bindingId}.`);
-      return rpc('messagingGroupInteractions', {
-        slug: target,
-        bindingId,
-        expectedRevision: identity['groupInteractionsRevision'] ?? 1,
-        enabled: values.inherit === true ? null : values.enabled === true,
-      });
+      const result = record(
+        await rpc('messagingGroupInteractions', {
+          slug: target,
+          bindingId,
+          expectedRevision: identity['groupInteractionsRevision'] ?? 1,
+          enabled: values.inherit === true ? null : values.enabled === true,
+        }),
+      );
+      const changed = record(result['identity']);
+      return { ...result, identity: withGroupPlacement(changed, bindingSource(changed)) };
     }
     case 'messaging-send': {
       const value = record(

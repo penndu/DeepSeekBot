@@ -2,8 +2,9 @@ import { Host, RNHostView } from '@expo/ui/jetpack-compose';
 import { requireNativeView, requireOptionalNativeModule } from 'expo';
 import type { ReactNode } from 'react';
 import { I18nManager, View, type ViewProps } from 'react-native';
+import { hostTheme } from '../../ui/design/material-tokens';
 import { useDesignTheme } from '../../ui/design/theme';
-import { useSessionDrawerChrome } from './session-drawer-chrome';
+import { useCloseSessionDrawerOnBlur, useSessionDrawerChrome } from './session-drawer-chrome';
 import { SessionDrawerContent } from './session-drawer-content';
 import { sessionDrawer, useDrawerPlace, useSessionDrawer } from './session-drawer-state';
 import { SessionDrawerSurface } from './session-drawer-surface';
@@ -38,7 +39,17 @@ const Slot = requireNativeView<{ slotName: string; children: ReactNode }>('ExpoU
 
 export function SessionDrawer({ children }: { children: ReactNode }) {
   if (NativeDrawer === undefined) return <SessionDrawerSurface>{children}</SessionDrawerSurface>;
+  return <CloseOnBlur>{children}</CloseOnBlur>;
+}
+
+export function SessionDrawerOverlay({ children }: { children: ReactNode }) {
+  if (NativeDrawer === undefined) return children;
   return <ComposeSessionDrawer Native={NativeDrawer}>{children}</ComposeSessionDrawer>;
+}
+
+function CloseOnBlur({ children }: { children: ReactNode }) {
+  useCloseSessionDrawerOnBlur();
+  return children;
 }
 
 function ComposeSessionDrawer({
@@ -56,7 +67,7 @@ function ComposeSessionDrawer({
     ? { drawerSwipeEnabled: place.edge > 0 && !state.open && !state.shown, rtl: I18nManager.isRTL }
     : {};
   return (
-    <Host colorScheme={theme.scheme} seedColor={theme.color.accent} style={{ flex: 1 }}>
+    <Host {...hostTheme(theme)} style={{ flex: 1 }}>
       <Native
         open={state.open}
         gesturesEnabled={place.edge > 0 || state.open}

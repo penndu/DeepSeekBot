@@ -11,20 +11,20 @@ import {
 import {
   Image,
   Platform,
-  Pressable,
   ScrollView,
   View,
   useWindowDimensions,
   type ViewStyle,
 } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { Pressable } from '../primitives/press';
 import { useChatBottom } from '../primitives/chat-keyboard';
 
 import type { PickSource, PickedFile } from '../../host/pick-files';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { spring } from '../design/motion';
 import { clampScaledIconSize } from '../design/scaled-icon-size';
-import { edge, radius, space } from '../design/tokens';
+import { edge, radius, rowFill, space } from '../design/tokens';
 import { HardwareSend } from '../primitives/hardware-send';
 import { Text } from '../primitives/text';
 import {
@@ -52,8 +52,10 @@ import { DraftEditor } from './draft-editor';
 import { haptic } from '../haptics';
 import { PlusMenuButton } from '../primitives/plus-menu-button';
 import { useStrings } from '../strings';
+import { surfaceEdge } from '../design/surface-edge';
 import {
   composerActions,
+  composerExpanded,
   composerFieldHeight,
   composerStacked,
   dictating,
@@ -65,6 +67,7 @@ function AttachmentTile({ file, onRemove }: { file: PickedFile; onRemove(): void
   const theme = useDesignTheme();
   const tile = theme.touch + space.x5;
   const badge = theme.type.meta.line + space.x1;
+  const tileFill = Platform.OS === 'android' ? theme.tone.canvas.fill : theme.layer.raised.inset;
   return (
     <View style={{ paddingTop: space.x2, paddingRight: space.x2 }}>
       {file.kind === 'image' ? (
@@ -75,7 +78,7 @@ function AttachmentTile({ file, onRemove }: { file: PickedFile; onRemove(): void
             width: tile,
             height: tile,
             borderRadius: radius.md,
-            backgroundColor: theme.layer.raised.inset,
+            backgroundColor: tileFill,
           }}
         />
       ) : (
@@ -89,7 +92,7 @@ function AttachmentTile({ file, onRemove }: { file: PickedFile; onRemove(): void
             gap: space.x2,
             paddingHorizontal: space.x3,
             borderRadius: radius.md,
-            backgroundColor: theme.layer.raised.inset,
+            backgroundColor: tileFill,
           }}
         >
           <FileIcon
@@ -157,8 +160,7 @@ function LockHint({ style }: { style: ViewStyle }) {
           gap: space.x2,
           alignItems: 'center',
           borderRadius: radius.round,
-          borderWidth: edge.hairline,
-          borderColor: theme.color.borderStrong,
+          ...surfaceEdge(theme.color.borderStrong),
           backgroundColor: theme.color.surface,
         },
       ]}
@@ -246,7 +248,17 @@ export function Composer({
   const button = composerControl(theme);
   const inset = (bar - button) / 2;
   const corner = bar / 2;
-  const expanded = theme.largeText || (wraps && value !== '');
+  const listening = dictating(dictation);
+  const placeholder = held
+    ? Platform.OS === 'android' || Platform.OS === 'ios'
+      ? t.dictationReleaseHint
+      : t.dictationHoldHint
+    : dictation === 'starting'
+      ? t.dictationStarting
+      : listening
+        ? t.dictationListening
+        : '';
+  const expanded = composerExpanded(value, placeholder, wraps, theme.largeText);
   const restingHeight = lineHeight + 2 * inset;
   const ownPill = useSharedValue(restingHeight);
   const sharedPill = useContext(ComposerPillContext);
@@ -269,7 +281,6 @@ export function Composer({
     if (pill.height === 0) pillHeight.value = next;
     else pillHeight.value = withSpring(next, spring.spatial.default);
   };
-  const listening = dictating(dictation);
   if (held && !listening) setHeld(false);
   const actions = composerActions({
     text: value,
@@ -331,15 +342,6 @@ export function Composer({
       ]}
     />
   ) : null;
-  const placeholder = held
-    ? Platform.OS === 'android' || Platform.OS === 'ios'
-      ? t.dictationReleaseHint
-      : t.dictationHoldHint
-    : dictation === 'starting'
-      ? t.dictationStarting
-      : listening
-        ? t.dictationListening
-        : '';
   const field = (
     <TextInput
       key="field"
@@ -360,6 +362,9 @@ export function Composer({
       onBlur={() => onFocusChange?.(false)}
       placeholder={placeholder}
       placeholderTextColor={theme.color.subtle}
+      {...(Platform.OS === 'android'
+        ? { cursorColor: theme.color.accent, selectionHandleColor: theme.color.accent }
+        : {})}
       accessibilityLabel={t.messagePlaceholder}
       accessibilityHint={
         integratedLeading && canDictate && !disabled ? t.composerInputHint : undefined
@@ -437,26 +442,26 @@ export function Composer({
         />
       </ComposerActionButton>
     );
+  const canExpand = (expanded || theme.largeText) && !listening;
   const slots = composerSlots({
     model: sessionControls !== undefined,
     slot,
-    leading: leadingWidth,
+    leading: leadingWidth + (canExpand && !stacked ? slot : 0),
     trailing: trailing.length,
     stop: stop !== null,
   });
   const compactWidth = pill.width - 2 * (inset + space.x3) - slots.left - slots.right;
-  const expand =
-    expanded && !listening ? (
-      <ComposerActionButton
-        symbol="chevron.up"
-        testID="composer-expand"
-        label={t.expandDraft}
-        filled={false}
-        onPress={() => setEditing(true)}
-      >
-        <ChevronUpIcon color={theme.color.muted} size={icon} />
-      </ComposerActionButton>
-    ) : null;
+  const expand = canExpand ? (
+    <ComposerActionButton
+      symbol="chevron.up"
+      testID="composer-expand"
+      label={t.expandDraft}
+      filled={false}
+      onPress={() => setEditing(true)}
+    >
+      <ChevronUpIcon color={theme.color.muted} size={icon} />
+    </ComposerActionButton>
+  ) : null;
   return (
     <View
       style={{
@@ -508,7 +513,7 @@ export function Composer({
           onLayout={(event) => sharedPill?.layout(event.nativeEvent.layout.height)}
           style={[
             {
-              flex: 1,
+              ...rowFill,
               borderRadius: corner,
               overflow: 'hidden',
               boxShadow: composerPillShadow(theme),
@@ -584,7 +589,7 @@ export function Composer({
                   {integratedLeading ? leading : null}
                   {expand}
                   {trailing.length === 0 ? null : stop}
-                  <View pointerEvents="none" style={{ flex: 1 }} />
+                  <View pointerEvents="none" style={rowFill} />
                   {sessionControls?.model}
                   {trailing.length === 0 ? stop : trailing}
                 </View>

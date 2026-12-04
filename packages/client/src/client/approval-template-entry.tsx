@@ -1,11 +1,14 @@
+import type { BridgeActions } from './actions.js';
 import { Tag } from './ds/tag.js';
-import { useRef, useState, type ReactElement } from 'react';
+import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 
+import { BotApprovalReviewerSetting } from './bot-approval-reviewer-setting.js';
 import { PersonaBotAvatar } from './avatar.js';
 import { ChannelSidebarIcon } from './channel-sidebar-icon.js';
 import { Note } from './ds/note.js';
 import { Select } from './ds/select.js';
 import { useMountedResource } from './mounted-resource.js';
+import { BotDefaultRow } from './bot-default-row.js';
 import type { ChannelSidebarEntryProps } from './channel-sidebar.js';
 import { SettingsRow, SettingsSection } from './ds/settings-row.js';
 import type { ApprovalTemplateView } from './bridge.js';
@@ -14,6 +17,7 @@ import {
   announceApprovalTemplateChange,
   onApprovalTemplateChange,
 } from './approval-template-changes.js';
+import { connectorRuleText } from './connector-rule-text.js';
 import type { BotHarnessTranslate } from './locale.js';
 import type { BotSummary, ChannelMessage } from './store.js';
 
@@ -247,11 +251,15 @@ export function ApprovalTemplateEntry({
   botSlug,
   actions,
   disabled,
+  hostDefault = false,
+  reviewer,
   t,
 }: {
   botSlug: string;
-  actions: TemplateActions;
+  actions: TemplateActions & Pick<BridgeActions, 'teamCall'>;
   disabled: boolean;
+  hostDefault?: boolean;
+  reviewer?: ReactNode;
   t: BotHarnessTranslate;
 }): ReactElement | null {
   const state = useApprovalTemplates<HTMLDivElement>(botSlug, actions);
@@ -269,6 +277,7 @@ export function ApprovalTemplateEntry({
           rootRef={state.mount}
           data={{ 'data-approval-template': '' }}
           title={t('autoApproval.title')}
+          info={{ label: t('autoApproval.title'), text: t('autoApproval.providerInfo') }}
           description={
             !state.loaded
               ? t(
@@ -313,6 +322,15 @@ export function ApprovalTemplateEntry({
             />
           }
         />
+        {hostDefault ? (
+          <BotDefaultRow
+            section="auto-approval"
+            value={state.loaded ? (choices.inherit.detail ?? t('autoApproval.off')) : undefined}
+            actions={actions}
+            t={t}
+          />
+        ) : null}
+        {reviewer}
       </SettingsSection>
       {state.error === undefined ? null : (
         <Note tone="danger" inset>
@@ -326,10 +344,27 @@ export function ApprovalTemplateEntry({
 export function AutoApprovalSettingsEntry({
   botSlug,
   actions,
+  refreshRevision,
   t,
 }: ChannelSidebarEntryProps): ReactElement | null {
   if (botSlug === undefined) return null;
-  return <ApprovalTemplateEntry botSlug={botSlug} actions={actions} disabled={false} t={t} />;
+  return (
+    <ApprovalTemplateEntry
+      botSlug={botSlug}
+      actions={actions}
+      disabled={false}
+      hostDefault
+      reviewer={
+        <BotApprovalReviewerSetting
+          botSlug={botSlug}
+          actions={actions}
+          refreshRevision={refreshRevision}
+          t={t}
+        />
+      }
+      t={t}
+    />
+  );
 }
 
 export function AutoApprovalBadge({ botSlug, actions, t }: ChannelSidebarEntryProps): ReactElement {
@@ -363,6 +398,7 @@ export function AutoApprovalLine({
   const bot = bots.find((candidate) => candidate.slug === record.botSlug);
   const name = bot?.displayName ?? record.botSlug;
   const template = templateTitle(t, record.template, undefined);
+  const actions = record.connector?.map((rule) => connectorRuleText(rule, t));
   return (
     <div className="bh-memory-commit-row" data-auto-approval={record.outcome}>
       <button
@@ -370,7 +406,11 @@ export function AutoApprovalLine({
         className="bh-memory-commit-line bh-dm-trace-line"
         data-message-id={messageId}
         aria-expanded={open}
-        title={t('autoApproval.tool', { tool: record.toolName })}
+        title={
+          actions === undefined
+            ? t('autoApproval.tool', { tool: record.toolName })
+            : actions.join('\n')
+        }
         onClick={() => setOpen((previous) => !previous)}
       >
         <ChannelSidebarIcon name="shield-check" size={14} />
@@ -402,10 +442,16 @@ export function AutoApprovalLine({
             },
           )}
         </span>
-        <span className="bh-memory-commit-subject">{record.reason}</span>
-        <span className="bh-memory-commit-files">{record.toolName}</span>
+        <span className="bh-memory-commit-subject">
+          {[...(actions ?? []), record.reason].join(' · ')}
+        </span>
+        {actions === undefined ? (
+          <span className="bh-memory-commit-files">{record.toolName}</span>
+        ) : null}
       </button>
-      {open ? <pre className="bh-tool-approval-input">{record.input}</pre> : null}
+      {open ? (
+        <pre className="bh-tool-approval-input">{actions?.join('\n') ?? record.input}</pre>
+      ) : null}
     </div>
   );
 }

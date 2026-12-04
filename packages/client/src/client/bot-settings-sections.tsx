@@ -1,10 +1,13 @@
+import { OverviewMemoryView } from './overview-memory-view.js';
+import { OverviewUsageView } from './overview-usage-view.js';
+import { MessagingDefaultsSettings } from './messaging-defaults-settings.js';
 import type { Context as ClientContext } from '@deepseek-ai/cordis';
 import { BOT_SETTINGS_SECTIONS } from './bot-settings.js';
 import { LOCALE_NS } from './locale.js';
 import { ModelPresetsSettings } from './model-presets-settings.js';
 import { useTeamMode } from './team-state.js';
+import { canConfigureModels } from './team-bridge.js';
 import { ModelProvidersSettings } from './model-providers-settings.js';
-import { WindowZoomSettings } from './window-zoom-settings.js';
 import { WindowZoomSetup } from './window-zoom-setup.js';
 import type { ZoomSurface } from './window-zoom-mount.js';
 import { useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
@@ -22,6 +25,7 @@ import { VoiceProviderSettings } from './voice-settings.js';
 import {
   AssignmentConcurrencyRow,
   BotHopLimitRow,
+  BotIconSetting,
   ApprovalReviewSessionsVisibilitySetting,
   BotSessionsVisibilitySetting,
   DeveloperModeSetting,
@@ -39,14 +43,21 @@ import {
 } from './bot-mode-setting-rows.js';
 import { ApprovalTemplateLibrarySettings } from './approval-template-library.js';
 import { PromptPresetSettings } from './prompt-preset-settings.js';
+import { BotOverridesSection } from './bot-overrides.js';
 import { ConnectorsSettings } from './connectors-settings.js';
 import { BotModeDefaultSetting, BotModeTemplateSettings } from './bot-mode-settings.js';
 import { buildLabel, clientBuild } from './build-id.js';
 import { DataResetSettings } from './data-reset-settings.js';
 import { StorageSettings } from './storage-settings.js';
-import { botModePrefsFace, type BotModePrefs, type BotModePrefsFace } from './bot-mode-prefs.js';
+import {
+  botModePrefsFace,
+  type BotModePrefs,
+  type BotModePrefsFace,
+  type DevicePreferencesFace,
+} from './bot-mode-prefs.js';
 import type { BridgeCall } from './bridge.js';
 import { Note } from './ds/note.js';
+import { useSettingsReadOnly } from './settings-read-only.js';
 import { SettingsRow, SettingsRows, SettingsSection } from './ds/settings-row.js';
 import { GitSettings } from './git-settings.js';
 import { HumanNameSettings } from './human-name-settings.js';
@@ -74,7 +85,7 @@ function Rows({ children }: { children: ReactNode }): ReactElement {
 
 export type LocaleSource = Pick<LocaleRuntime, 'getSnapshot' | 'subscribe' | 'setLocale'>;
 
-export type GeneralSectionFace = BotModePrefsFace & {
+export type GeneralSectionFace = {
   zoomSurface: ZoomSurface;
   actions: BridgeActions;
   closeBotSettings(): void;
@@ -89,6 +100,7 @@ function LanguageSetting({
   t: SectionProps<object>['t'];
 }): ReactElement {
   const locale = useSyncExternalStore(localeSource.subscribe, localeSource.getSnapshot);
+  const readOnly = useSettingsReadOnly();
   return (
     <SettingsRow
       title={t('settings.language')}
@@ -96,6 +108,7 @@ function LanguageSetting({
         <Select
           label={t('settings.language')}
           value={locale.active}
+          disabled={readOnly}
           options={locale.locales.map((item) => ({ value: item.id, label: item.label }))}
           onChange={localeSource.setLocale}
         />
@@ -103,11 +116,31 @@ function LanguageSetting({
     />
   );
 }
-export type MessagingSectionFace = BotModePrefsFace & {
+
+export function ChatProfileSettings({
+  actions,
+  call,
+  store,
+  onSaved,
+  t,
+}: {
+  actions: BridgeActions;
   call: BridgeCall;
   store: ClientStore;
   onSaved(): Promise<void>;
-};
+  t: SectionProps<object>['t'];
+}): ReactElement {
+  return (
+    <SettingsSection
+      title={t('profile.section.chat')}
+      description={t('profile.section.chatHint')}
+      data={{ 'data-chat-profile': '' }}
+    >
+      <HumanAvatarSettings actions={actions} t={t} />
+      <HumanNameSettings call={call} store={store} onSaved={onSaved} t={t} />
+    </SettingsSection>
+  );
+}
 
 export function AccountSection(
   props: SectionProps<{
@@ -118,27 +151,18 @@ export function AccountSection(
     onSaved(): Promise<void>;
   }>,
 ): ReactElement {
+  const viewer = useTeamMode(props.call)?.viewer;
   return (
     <Rows>
-      <SettingsSection
-        title={props.t('profile.section.chat')}
-        description={props.t('profile.section.chatHint')}
-        data={{ 'data-chat-profile': '' }}
-      >
-        <HumanAvatarSettings actions={props.actions} t={props.t} />
-        <HumanNameSettings
-          call={props.call}
-          store={props.store}
-          onSaved={props.onSaved}
+      <ChatProfileSettings {...props} />
+      {viewer?.owner === false ? null : (
+        <AccountProfileSettings
+          actions={props.actions}
+          startSignIn={props.startSignIn}
+          uploads={<MyUploadsSettingsRow actions={props.actions} t={props.t} />}
           t={props.t}
         />
-      </SettingsSection>
-      <AccountProfileSettings
-        actions={props.actions}
-        startSignIn={props.startSignIn}
-        uploads={<MyUploadsSettingsRow actions={props.actions} t={props.t} />}
-        t={props.t}
-      />
+      )}
     </Rows>
   );
 }
@@ -148,12 +172,8 @@ export function GeneralSection(props: SectionProps<GeneralSectionFace>): ReactEl
     <Rows>
       <SettingsSection title={props.t('general.section.language')}>
         <LanguageSetting localeSource={props.localeSource} t={props.t} />
-        <WindowZoomSettings surface={props.zoomSurface} t={props.t} />
-        <WindowZoomSetup surface={props.zoomSurface} t={props.t} />
       </SettingsSection>
-      <SettingsSection title={props.t('general.section.motion')}>
-        <MotionSetting {...props} />
-      </SettingsSection>
+      <WindowZoomSetup surface={props.zoomSurface} t={props.t} />
       <SettingsSection title={props.t('general.section.onboarding')}>
         <OnboardingSetting
           actions={props.actions}
@@ -165,32 +185,49 @@ export function GeneralSection(props: SectionProps<GeneralSectionFace>): ReactEl
   );
 }
 
+export function BotRunSettings({
+  actions,
+  call,
+  concurrency,
+  t,
+}: {
+  actions: BridgeActions;
+  call: BridgeCall;
+  concurrency: ReactNode;
+  t: SectionProps<object>['t'];
+}): ReactElement {
+  const viewer = useTeamMode(call)?.viewer;
+  if (!canConfigureModels(viewer)) return <Rows>{null}</Rows>;
+  return (
+    <Rows>
+      <SettingsSection title={t('models.section.mode')}>
+        <BotModeDefaultSetting actions={actions} t={t} />
+      </SettingsSection>
+      <BotOverridesSection section="loadouts" actions={actions} t={t} />
+      <BotModeTemplateSettings actions={actions} t={t} />
+      <SettingsSection title={t('models.section.context')}>
+        <IdleCompactionSetting call={call} t={t} />
+        <CompactionThresholdSetting call={call} t={t} />
+      </SettingsSection>
+      {viewer?.owner === true ? concurrency : null}
+    </Rows>
+  );
+}
+
 export function ModelsSection(
   props: SectionProps<BotModePrefsFace & { actions: BridgeActions; call: BridgeCall }>,
 ): ReactElement {
-  const viewer = useTeamMode(props.call)?.viewer;
   return (
-    <Rows>
-      {viewer?.owner === true ? (
-        <>
-          <SettingsSection title={props.t('models.section.mode')}>
-            <BotModeDefaultSetting actions={props.actions} t={props.t} />
-          </SettingsSection>
-          <BotModeTemplateSettings actions={props.actions} t={props.t} />
-          <SettingsSection title={props.t('models.section.context')}>
-            <IdleCompactionSetting call={props.call} t={props.t} />
-            <CompactionThresholdSetting call={props.call} t={props.t} />
-          </SettingsSection>
-          <SettingsSection title={props.t('models.section.run')}>
-            <AssignmentConcurrencyRow {...props} />
-          </SettingsSection>
-        </>
-      ) : viewer === undefined ? null : (
-        <SettingsSection>
-          <Note>{props.t('models.runtimeOwnerOnly')}</Note>
+    <BotRunSettings
+      actions={props.actions}
+      call={props.call}
+      concurrency={
+        <SettingsSection title={props.t('models.section.run')}>
+          <AssignmentConcurrencyRow {...props} />
         </SettingsSection>
-      )}
-    </Rows>
+      }
+      t={props.t}
+    />
   );
 }
 
@@ -200,9 +237,10 @@ export function AutoApprovalSection(
   return (
     <Rows>
       <SettingsSection>
-        <ApprovalReviewerModelSetting actions={props.actions} t={props.t} />
+        <ApprovalReviewerModelSetting actions={props.actions} call={props.call} t={props.t} />
       </SettingsSection>
       <ApprovalTemplateLibrarySettings call={props.call} store={props.store} t={props.t} />
+      <BotOverridesSection section="approvals" actions={props.actions} t={props.t} />
     </Rows>
   );
 }
@@ -211,6 +249,7 @@ export function PromptsSection(props: SectionProps<{ actions: BridgeActions }>):
   return (
     <Rows>
       <PromptPresetSettings actions={props.actions} t={props.t} />
+      <BotOverridesSection section="prompts" actions={props.actions} t={props.t} />
     </Rows>
   );
 }
@@ -218,16 +257,10 @@ export function PromptsSection(props: SectionProps<{ actions: BridgeActions }>):
 export function ConnectorsSection(
   props: SectionProps<{ actions: BridgeActions; call: BridgeCall }>,
 ): ReactElement {
-  const viewer = useTeamMode(props.call)?.viewer;
   return (
     <Rows>
-      {viewer?.owner === false ? (
-        <SettingsSection>
-          <Note>{props.t('connectors.bot.ownerOnly')}</Note>
-        </SettingsSection>
-      ) : (
-        <ConnectorsSettings actions={props.actions} t={props.t} />
-      )}
+      <ConnectorsSettings actions={props.actions} t={props.t} />
+      <BotOverridesSection section="connectors" actions={props.actions} t={props.t} />
     </Rows>
   );
 }
@@ -236,11 +269,12 @@ export function VoiceSection(props: SectionProps<{ actions: BridgeActions }>): R
   return (
     <Rows>
       <VoiceProviderSettings actions={props.actions} t={props.t} />
+      <BotOverridesSection section="voice" actions={props.actions} t={props.t} />
     </Rows>
   );
 }
 
-export function MessagingSection(props: SectionProps<MessagingSectionFace>): ReactElement {
+export function MessagingSection(props: SectionProps<DevicePreferencesFace>): ReactElement {
   return (
     <Rows>
       <SettingsSection title={props.t('messaging.section.input')}>
@@ -258,6 +292,24 @@ export function MessagingSection(props: SectionProps<MessagingSectionFace>): Rea
         <SessionCollapseSetting {...props} />
         <SessionFoldedRepliesSetting {...props} />
       </SettingsSection>
+      <SettingsSection title={props.t('general.section.motion')}>
+        <MotionSetting {...props} />
+      </SettingsSection>
+    </Rows>
+  );
+}
+
+export function ImDefaultsSection({ call, t }: SectionProps<{ call: BridgeCall }>): ReactElement {
+  return (
+    <Rows>
+      <MessagingDefaultsSettings call={call} t={t} />
+    </Rows>
+  );
+}
+
+export function ImCollaborationSection(props: SectionProps<BotModePrefsFace>): ReactElement {
+  return (
+    <Rows>
       <SettingsSection title={props.t('messaging.section.bots')}>
         <GroupAutoAcceptSetting {...props} />
         <BotHopLimitRow {...props} />
@@ -283,6 +335,18 @@ export function DevicesSection({
   pairPhone,
 }: SectionProps<BotSettingsSectionOwnerProps & { call: BridgeCall }>): ReactElement {
   return <ConnectionsPage call={call} t={t} pairPhone={pairPhone} />;
+}
+
+export function UsageSection({
+  actions,
+  t,
+}: SectionProps<{ actions: BridgeActions }>): ReactElement {
+  return (
+    <Rows>
+      <OverviewUsageView actions={actions} t={t} />
+      <OverviewMemoryView actions={actions} t={t} />
+    </Rows>
+  );
 }
 
 export function DataPrivacySection({ call, t }: SectionProps<{ call: BridgeCall }>): ReactElement {
@@ -389,7 +453,7 @@ export function registerModelSettingsSections(
       {
         name: 'botharness.settings.section',
         id: BOT_SETTINGS_SECTIONS.modelPresets,
-        order: 11,
+        order: 8,
         label: () => t('botSettings.section.modelPresets'),
         locale: LOCALE_NS,
         inject: () => ({ call, actions }),

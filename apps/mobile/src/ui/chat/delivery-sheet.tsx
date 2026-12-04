@@ -1,9 +1,10 @@
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, View } from 'react-native';
 
 import type { ConversationMessage } from '@botharness/host-client/conversation';
+import { Pressable } from '../primitives/press';
 import { receiptGroups, receiptRecipients } from '../../host/delivery-receipt';
 import { useDesignTheme } from '../design/theme';
-import { radius, rowGlyph, space } from '../design/tokens';
+import { radius, rowFill, rowGlyph, space } from '../design/tokens';
 import { SystemListSheet } from '../primitives/system-list-sheet';
 import { Text } from '../primitives/text';
 import { ChevronRightIcon } from '../shell/icons';
@@ -112,7 +113,7 @@ export function DeliverySheet({
                   backgroundColor: receiptColor(theme, item.state),
                 }}
               />
-              <Text numberOfLines={1} style={{ flex: 1 }}>
+              <Text numberOfLines={1} style={rowFill}>
                 {name}
               </Text>
               <Text variant="meta" tone="muted">

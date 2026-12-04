@@ -21,6 +21,7 @@ Material 3 (with its Expressive update) decides **which** control an Android sur
 | The user needs to…                                            | Use                                                                 | Not                                                   |
 | ------------------------------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------- |
 | run one of several commands from a ⋯ button or a long press   | **menu** (dropdown menu anchored to the trigger)                    | a dialog or panel of tonal buttons                    |
+| switch several options on and off                             | **menu** with checkbox items (`MaterialMenuItem.checked`), stays open | a menu that closes after each tap                     |
 | pick one value from a short set, shown in place               | **exposed dropdown menu** (or a menu with a checked item)           | a full-screen page for 3–7 options                    |
 | switch between 2–5 peer options, all visible                  | **button groups** or **filter / choice chips**                  | a dropdown that hides them                            |
 | choose from many options, or options that need explanation    | **modal bottom sheet** (radio list inside)                          | a menu                                                |
@@ -30,7 +31,9 @@ Material 3 (with its Expressive update) decides **which** control an Android sur
 | one primary creation action on a screen                       | **FAB** (or extended FAB); several related ones → **FAB menu**      | more than one FAB                                     |
 | a short, non-blocking result                                  | **snackbar**                                                        | a dialog                                              |
 
-The Human revisited ADR-0235: Android now uses native Compose NavigationBar/NavigationBarItem with vertically stacked native Icon/Label slots and a creation FAB above it. Activity keeps its label and changes its icon to the pending count. iOS retains its floating tab island. Follow `DESIGN.md` for the pinned Expo bridge adaptation.
+The app replaces the navigation bar with a floating tonal pill of icons only (ADR-0235, amended by #5842): `theme.tone.field`, the selected tab on `theme.tone.action`, no strip, border, shadow or name tooltip. Follow `DESIGN.md`; do not bring back `NavigationBar` or `HorizontalFloatingToolbar` there.
+
+The chat header is tonal (#5843): `chrome` band with rounded message-area corners, `field` icon buttons, `selected` identity, no rim, highlight or shadow. Use `tonalPill(theme, height, tone)` for a Compose pill. Bubbles use `bubbleTone(theme, human)` (#5844). Icon buttons use `MaterialIconButton` (filled, tonal or standard); the composer is `field` without an outline (#5846). Draw no hairline around a surface: use `surfaceEdge` and `floatingFill` (#5841).
 
 For inline peer choices, use Material 3 button groups instead of legacy segmented buttons. SDK 58 exposes `ToggleButton` and `Row`, but no connected button-group API: use a standard group with 12dp spacing, controlled single selection and the existing large-text radio-list fallback. Marketplace topic tags use borderless `FilterChip`s with inset/chosen fills for unselected/selected states. See [Material button groups](https://m3.material.io/components/button-groups/overview).
 
@@ -38,7 +41,7 @@ For inline peer choices, use Material 3 button groups instead of legacy segmente
 
 - **Edge-to-edge.** Apps targeting Android 15+ draw behind the status and navigation bars, and Android 16 removes the opt-out. Pad content with safe-area insets, keep the IME from covering the focused field (`DESIGN.md` → Keyboard and text entry), and do not paint opaque bars behind the system bars.
 - **Predictive back.** Back gestures preview the destination; every sheet, dialog, menu and drawer closes on Back, and custom back handling goes through the router or the platform callback, not a hardware-key listener.
-- **Dynamic colour** is the Material default, but this app maps its own design tokens onto Material roles (ADR-0201); use the token roles, never raw hex, and keep contrast at every Material contrast level.
+- **Colour.** The brand seed gives one vibrant scheme; the app does not follow the wallpaper (ADR-0201, #5840). Read `theme.tone` (`canvas`, `chrome`, `bubbleBot`, `bubbleMine`, `field`, `selected`, `action`, `special`), `theme.color` or `theme.layer`, never a raw Material role or hex. Spread `hostTheme(theme)` on every Compose `Host`. Separate surfaces by tone. Lint (`hostTheme`, `materialRole`) checks both.
 - **Text and targets.** Native nonlinear font scaling up to 200%; touch targets ≥ 48 × 48 dp; ripple on every pressable.
 - **Motion.** Material 3 Expressive uses spring motion; Compose components bring it themselves. Respect Remove animations (Reduce Motion).
 
@@ -47,7 +50,7 @@ For inline peer choices, use Material 3 button groups instead of legacy segmente
 - Every interactive element maps to a row of the decision table; menus hold verbs, exposed dropdowns hold state.
 - Menus: sentence-case labels, most-used first, dividers between groups, destructive items confirmed in a dialog.
 - Dialogs: one question, consequence stated, actions as text buttons on the trailing side with the confirming action last; never a menu disguised as a dialog.
-- Bottom sheets: drag handle when resizable, Back and scrim tap dismiss, content scrolls to its last action at 200% text.
+- Bottom sheets: drag handle when resizable, Back and scrim tap dismiss, content scrolls to its last action at 200% text. No close (×) button: swipe down, scrim tap, Back and the handle's dismiss accessibility action close the sheet (#6146; lint `androidSheetClose`). The M3 drag handle never closes on tap: on a resizable sheet a tap cycles the detents and it offers expand, collapse and dismiss accessibility actions; on a single-detent sheet it only offers dismiss. Rows share one Compose `Host` (a `LazyColumn`), never a `Host` per row, and a long list mounts in one batch after the open transition, with rows drawn in Compose rather than React Native views (#6145).
 - Insets correct edge-to-edge with the keyboard open; Back closes the topmost surface.
 - No iOS-only visuals; no hard-coded colours outside the design tokens.
 - Drift from `DESIGN.md` named in the PR, with the rule updated in the same change.
@@ -55,3 +58,4 @@ For inline peer choices, use Material 3 button groups instead of legacy segmente
 ## Keeping current
 
 Material ships guidance updates around Google I/O and Android releases (I/O 2026 refreshed menus, lists, search and the expressive layout system; Android 16 brought Material 3 Expressive to the system UI). When a rule here looks stale, check [m3.material.io](https://m3.material.io) and the Android release notes for the current target SDK, then update this file. Verify `@expo/ui` Compose component names against the SDK 58 docs, not memory.
+- Visual change: run the Android capture set ([device QA](../../../docs/agents/device-qa.md#android-capture-set)), look at each difference and update the baselines in the same pull request.

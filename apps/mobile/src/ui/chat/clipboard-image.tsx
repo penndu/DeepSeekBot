@@ -3,12 +3,13 @@ import { useState, useSyncExternalStore } from 'react';
 import { AppState, Platform, View } from 'react-native';
 
 import { useDesignTheme } from '../design/theme';
-import { edge, radius, space } from '../design/tokens';
-import { useLiquidGlass } from '../primitives/drawer-material';
+import { floatingFill, surfaceEdge } from '../design/surface-edge';
+import { radius, space } from '../design/tokens';
 import { Button } from '../primitives/button';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import { ComposerFieldMaterial } from './composer-chrome';
+import { useLiquidGlass } from '../surface/liquid-glass';
 
 type ClipboardState = { image: boolean; generation: number };
 
@@ -110,9 +111,8 @@ export function ClipboardImageOffer({
         ...(glass
           ? {}
           : {
-              borderWidth: edge.hairline,
-              borderColor: theme.layer.sheet.edge,
-              backgroundColor: theme.layer.sheet.fill,
+              ...surfaceEdge(theme.layer.sheet.edge),
+              backgroundColor: floatingFill(theme, theme.layer.sheet.fill),
             }),
       }}
     >

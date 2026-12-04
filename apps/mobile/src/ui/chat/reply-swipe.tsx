@@ -84,7 +84,7 @@ export function ReplySwipe({
   });
   return (
     <GestureDetector gesture={pan}>
-      <View collapsable={false} nativeID={enabled ? horizontalSwipeOwner : undefined}>
+      <View collapsable={false} nativeID={horizontalSwipeOwner}>
         <Animated.View
           pointerEvents="none"
           style={[

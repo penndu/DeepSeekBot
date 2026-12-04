@@ -69,6 +69,23 @@ export function createOutboundBinding(context: {
     return { ...account, token: entry.token };
   };
 
+  const revoke = (db: DatabaseSync, id: string, at: string) => {
+    const rows = db
+      .prepare('SELECT body FROM messaging_grants WHERE binding_id = ? AND revoked_at IS NULL')
+      .all(id) as { body: string }[];
+    for (const row of rows) {
+      const g = JSON.parse(row.body) as MessagingGrant;
+      db.prepare(
+        'UPDATE messaging_grants SET body = ?, revoked_at = ?, revision = ? WHERE id = ?',
+      ).run(
+        JSON.stringify({ ...g, revokedAt: at, revision: g.revision + 1 }),
+        at,
+        g.revision + 1,
+        g.id,
+      );
+    }
+  };
+
   const methods: Pick<
     OutboundMessaging,
     | 'defaults'
@@ -125,12 +142,15 @@ export function createOutboundBinding(context: {
       );
       return value;
     },
-    async identity(botSlug, input) {
+    async identity(botSlug, input, selection) {
       active(botSlug);
       if (input.kind === 'bind') {
         const account = await inspectIdentity(input);
-        const bound = transaction(
+        if (selection && account.reuseUnsupported)
+          throw new MessagingError('provider-incompatible');
+        const { bound, replaced } = transaction(
           (db) => {
+            selection?.validate();
             active(botSlug);
             current(input.providerId, account.token);
             const prior = db
@@ -138,10 +158,28 @@ export function createOutboundBinding(context: {
                 'SELECT id FROM messaging_bindings WHERE revoked_at IS NULL AND provider_id = ? AND (account_ref = ? OR fingerprint = ?)',
               )
               .get(input.providerId, input.accountRef, input.fingerprint);
-            if (prior) throw new MessagingError('binding-conflict');
+            const expected = selection?.expected;
+            if (prior?.id !== expected?.id) throw new MessagingError('binding-conflict');
+            const replaced = expected ? readMessagingIdentity(db, expected.id) : undefined;
+            if (
+              expected &&
+              replaced &&
+              (replaced.revision !== expected.revision ||
+                replaced.botSlug === botSlug ||
+                replaced.accountRef !== input.accountRef ||
+                replaced.fingerprint !== input.fingerprint)
+            )
+              throw new MessagingError('binding-conflict');
+            const at = now();
+            if (replaced) {
+              db.prepare(
+                'UPDATE messaging_bindings SET revision = revision + 1, enabled = 0, revoked_at = ? WHERE id = ?',
+              ).run(at, replaced.id);
+              revoke(db, replaced.id, at);
+            }
             const id = randomUUID();
             db.prepare(
-              'INSERT INTO messaging_bindings (id, bot_slug, provider_id, platform, account_ref, fingerprint, created_at, display_name, enabled_inherited, typing_inherited) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+              'INSERT INTO messaging_bindings (id, bot_slug, provider_id, platform, account_ref, fingerprint, created_at, display_name, enabled_inherited, typing_inherited, contact_workspace_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             ).run(
               id,
               botSlug,
@@ -149,15 +187,21 @@ export function createOutboundBinding(context: {
               account.platform,
               input.accountRef,
               input.fingerprint,
-              now(),
+              at,
               account.name,
               messagingDefaultsPlatform.safeParse(account.platform).success ? 1 : 0,
               account.platform === 'weixin' ? 1 : 0,
+              account.platform === 'slack' ? (account.contactWorkspaceId ?? null) : null,
             );
-            return readMessagingIdentity(db, id);
+            return { bound: readMessagingIdentity(db, id), replaced };
           },
-          ['bindings'],
+          selection?.expected ? ['bindings', 'grants', 'bot-inbox'] : ['bindings'],
         );
+        if (replaced) {
+          context.typing.invalidate((candidate) => candidate.bindingId === replaced.id);
+          options.onAuthorizationChanged?.(replaced.botSlug);
+          await bounded(context.inbound.reconcileBinding(replaced.id));
+        }
         await bounded(context.inbound.reconcileBinding(bound.id));
         if (bound.enabled) connectorEnabled(bound.platform);
         return bound;
@@ -292,19 +336,7 @@ export function createOutboundBinding(context: {
                 : 1,
             value.id,
           );
-          if (input.kind === 'unbind') {
-            for (const row of scopes) {
-              const g = JSON.parse(row.body) as MessagingGrant;
-              db.prepare(
-                'UPDATE messaging_grants SET body = ?, revoked_at = ?, revision = ? WHERE id = ?',
-              ).run(
-                JSON.stringify({ ...g, revokedAt: at, revision: g.revision + 1 }),
-                at,
-                g.revision + 1,
-                g.id,
-              );
-            }
-          }
+          if (input.kind === 'unbind') revoke(db, value.id, at);
           return readMessagingIdentity(db, value.id);
         },
         ['bindings', 'grants', 'bot-inbox'],

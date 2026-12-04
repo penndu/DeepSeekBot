@@ -1,27 +1,18 @@
+import { Box, Column, Host, Text as ComposeText } from '@expo/ui/jetpack-compose';
 import {
-  Box,
-  Column,
-  DropdownMenu,
-  Host,
-  Text as ComposeText,
-  useMaterialColors,
-} from '@expo/ui/jetpack-compose';
-import {
-  Shapes,
-  background,
-  clip,
   fillMaxSize,
   fillMaxWidth,
   padding,
+  testID,
   width,
 } from '@expo/ui/jetpack-compose/modifiers';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { useMaterialRoles } from '../design/material-tokens';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { materialMenu, presetChip, radius, space } from '../design/tokens';
-import { MaterialMenuGroup } from '../primitives/material-menu.android';
+import { MaterialMenu, MaterialMenuGroup } from '../primitives/material-menu.android';
 import { SystemSymbol } from '../primitives/system-symbol';
 import { Text } from '../primitives/text';
 import { ChevronDownIcon } from '../shell/icons';
@@ -40,8 +31,6 @@ export function ApprovalPresetPicker({
   onManage,
 }: ApprovalPresetPickerProps) {
   const theme = useDesignTheme();
-  const roles = useMaterialRoles();
-  const colors = useMaterialColors();
   const [open, setOpen] = useState(false);
   const iconSize = theme.type.meta.size * theme.fontScale;
   const inset = space.x3;
@@ -50,75 +39,46 @@ export function ApprovalPresetPicker({
   return (
     <View style={{ maxWidth: '100%' }}>
       <Host
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
+        {...hostTheme(theme)}
         ignoreSafeAreaKeyboardInsets
         pointerEvents="none"
         style={StyleSheet.absoluteFill}
       >
-        <DropdownMenu
+        <MaterialMenu
           expanded={open && !disabled}
           onDismissRequest={() => setOpen(false)}
-          color="transparent"
-          shadowElevation={0}
+          trigger={
+            <>
+              <Box modifiers={[fillMaxSize()]} />
+            </>
+          }
         >
-          <DropdownMenu.Trigger>
-            <Box modifiers={[fillMaxSize()]} />
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Items>
-            <Column
-              modifiers={[width(materialMenu.width)]}
-              verticalArrangement={{ spacedBy: materialMenu.groupGap }}
+          <Column
+            modifiers={[width(materialMenu.width)]}
+            verticalArrangement={{ spacedBy: materialMenu.groupGap }}
+          >
+            <MaterialMenuGroup
+              header={header}
+              items={options.map((option) => ({
+                key: option.key,
+                label:
+                  option.detail === undefined ? option.title : `${option.title} · ${option.detail}`,
+                selected: option.selected,
+                ...(option.disabled === true ? { disabled: true } : {}),
+                testID: `approval-preset-option-${option.key}`,
+                icon: blank,
+                onPress: () => {
+                  setOpen(false);
+                  onSelect(option);
+                },
+              }))}
             >
-              <MaterialMenuGroup
-                header={header}
-                items={options.map((option) => ({
-                  key: option.key,
-                  label:
-                    option.detail === undefined
-                      ? option.title
-                      : `${option.title} · ${option.detail}`,
-                  selected: option.selected,
-                  ...(option.disabled === true ? { disabled: true } : {}),
-                  testID: `approval-preset-option-${option.key}`,
-                  icon: blank,
-                  onPress: () => {
-                    setOpen(false);
-                    onSelect(option);
-                  },
-                }))}
-              />
-              {manageLabel === undefined || onManage === undefined ? null : (
-                <MaterialMenuGroup
-                  items={[
-                    {
-                      key: 'manage',
-                      label: manageLabel,
-                      testID: 'approval-preset-manage',
-                      icon: (
-                        <SystemSymbol
-                          name={{ ios: 'slider.horizontal.3', android: 'tune' }}
-                          color={theme.color.fg}
-                          size={materialMenu.iconSize}
-                        />
-                      ),
-                      onPress: () => {
-                        setOpen(false);
-                        onManage();
-                      },
-                    },
-                  ]}
-                />
-              )}
               <ComposeText
                 color={theme.color.muted}
-                style={{ typography: 'bodySmall' }}
+                style={{ typography: 'bodySmall', lineBreak: 'heading' }}
                 modifiers={[
                   fillMaxWidth(),
-                  clip(Shapes.RoundedCorner(materialMenu.containerRadius)),
-                  background(
-                    theme.scheme === 'dark' ? colors.surfaceContainerHigh : colors.surfaceContainer,
-                  ),
+                  testID('approval-preset-note'),
                   padding(
                     materialMenu.horizontalPadding,
                     materialMenu.verticalPadding,
@@ -129,9 +89,31 @@ export function ApprovalPresetPicker({
               >
                 {note}
               </ComposeText>
-            </Column>
-          </DropdownMenu.Items>
-        </DropdownMenu>
+            </MaterialMenuGroup>
+            {manageLabel === undefined || onManage === undefined ? null : (
+              <MaterialMenuGroup
+                items={[
+                  {
+                    key: 'manage',
+                    label: manageLabel,
+                    testID: 'approval-preset-manage',
+                    icon: (
+                      <SystemSymbol
+                        name={{ ios: 'slider.horizontal.3', android: 'tune' }}
+                        color={theme.color.fg}
+                        size={materialMenu.iconSize}
+                      />
+                    ),
+                    onPress: () => {
+                      setOpen(false);
+                      onManage();
+                    },
+                  },
+                ]}
+              />
+            )}
+          </Column>
+        </MaterialMenu>
       </Host>
       <Pressable
         testID="approval-preset-trigger"
@@ -152,16 +134,16 @@ export function ApprovalPresetPicker({
           paddingRight: space.x2,
           borderRadius: radius.round,
           overflow: 'hidden',
-          backgroundColor: roles.secondaryContainer,
+          backgroundColor: theme.tone.selected.fill,
           opacity: disabled ? 0.6 : 1,
         }}
       >
         <Text
           variant="meta"
-          numberOfLines={1}
+          numberOfLines={theme.largeText ? undefined : 1}
           style={{
             flexShrink: 1,
-            color: roles.onSecondaryContainer,
+            color: theme.tone.selected.ink,
             ...(maxWidth === undefined
               ? {}
               : { maxWidth: Math.max(0, maxWidth - iconSize - space.x1 - inset - space.x2) }),
@@ -169,7 +151,7 @@ export function ApprovalPresetPicker({
         >
           {value}
         </Text>
-        <ChevronDownIcon color={roles.onSecondaryContainer} size={iconSize} />
+        <ChevronDownIcon color={theme.tone.selected.ink} size={iconSize} />
       </Pressable>
     </View>
   );

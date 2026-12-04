@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
+import { Pressable } from './press';
 import type { LayerName } from '../design/layers';
 import { capsuleRadius } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';
-import { radius, space } from '../design/tokens';
+import { radius, rowFill, space } from '../design/tokens';
 import { useSelectionFeedback } from '../selection-feedback';
 
 export type IconTabOption<T extends string> = {
@@ -56,7 +57,7 @@ export function IconTabs<T extends string>({
             accessibilityState={{ selected }}
             onPress={() => select(option.value)}
             style={({ pressed }) => ({
-              flex: 1,
+              ...rowFill,
               minHeight: theme.touch - space.x1 * 2,
               alignItems: 'center',
               justifyContent: 'center',

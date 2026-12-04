@@ -1,12 +1,16 @@
+import { Platform } from 'react-native';
 import { useState, type ReactNode } from 'react';
 
 import type { OverviewUsage } from '@botharness/host-client/usage';
 import { SHEET_GROUP } from './chat/sheet';
 import { SettingsForm, SettingsFormItem } from './primitives/settings-form';
 import { SettingsRow, SettingsSection } from './primitives/settings-row';
-import { UsageCard } from './shell/usage-card';
+import { UsageCard, type Reread } from './shell/usage-card';
 import {
   AppearanceSetting,
+  AccentDepthSetting,
+  ColorStyleSetting,
+  ThemeColorSetting,
   HideBarsSetting,
   InterfaceSaveNotice,
   LanguageSetting,
@@ -20,11 +24,11 @@ export interface SettingsActions {
   onAppIcon(): void;
   onNotifications(): void;
   onStorage(): void;
-  onModelProviders(): void;
-  onModels(): void;
+  onModelProviders?: (() => void) | undefined;
+  onModels?: (() => void) | undefined;
   onVoice?: (() => void) | undefined;
   onImApps?: (() => void) | undefined;
-  onPrompts(): void;
+  onPrompts?: (() => void) | undefined;
   onCopyVersion(text: string): void;
 }
 
@@ -33,6 +37,7 @@ export function SettingsView({
   environmentFooter,
   profile,
   loadUsage,
+  rereadUsage,
   version,
   actions,
   statistics,
@@ -44,11 +49,13 @@ export function SettingsView({
   deliveryReceipts,
   tabBar,
   sessionRequests,
+  hostStorage = true,
 }: {
   environment?: ReactNode;
   environmentFooter?: string | undefined;
   profile?: ReactNode;
   loadUsage?: (() => Promise<OverviewUsage>) | undefined;
+  rereadUsage?: Reread | undefined;
   version: string;
   actions: SettingsActions;
   statistics?: ReactNode;
@@ -60,6 +67,7 @@ export function SettingsView({
   deliveryReceipts?: ReactNode;
   tabBar?: ReactNode;
   sessionRequests?: ReactNode;
+  hostStorage?: boolean;
 }) {
   const t = useStrings();
   const [versionCopied, setVersionCopied] = useState(false);
@@ -72,18 +80,25 @@ export function SettingsView({
         </SettingsSection>
       )}
       <SettingsFormItem>
-        <UsageCard load={loadUsage} on={SHEET_GROUP} onOpen={actions.onUsage} />
+        <UsageCard
+          load={loadUsage}
+          reread={rereadUsage}
+          on={SHEET_GROUP}
+          onOpen={actions.onUsage}
+        />
       </SettingsFormItem>
       <SettingsSection on={SHEET_GROUP} footer={environmentFooter}>
-        <SettingsRow
-          on={SHEET_GROUP}
-          title={t.modelProviders.title}
-          icon="encrypted"
-          detail={t.modelProviders.hint}
-          disclosure
-          testID="settings-model-providers"
-          onPress={actions.onModelProviders}
-        />
+        {actions.onModelProviders === undefined ? null : (
+          <SettingsRow
+            on={SHEET_GROUP}
+            title={t.modelProviders.title}
+            icon="encrypted"
+            detail={t.modelProviders.hint}
+            disclosure
+            testID="settings-model-providers"
+            onPress={actions.onModelProviders}
+          />
+        )}
         {actions.onVoice === undefined ? null : (
           <SettingsRow
             on={SHEET_GROUP}
@@ -95,14 +110,17 @@ export function SettingsView({
             onPress={actions.onVoice}
           />
         )}
-        <SettingsRow
-          on={SHEET_GROUP}
-          title={t.modelConfig.title}
-          icon="model"
-          detail={t.modelConfig.rowHint}
-          disclosure
-          onPress={actions.onModels}
-        />
+        {actions.onModels === undefined ? null : (
+          <SettingsRow
+            on={SHEET_GROUP}
+            title={t.modelConfig.title}
+            icon="model"
+            detail={t.modelConfig.rowHint}
+            disclosure
+            testID="settings-models"
+            onPress={actions.onModels}
+          />
+        )}
         {actions.onImApps === undefined ? null : (
           <SettingsRow
             on={SHEET_GROUP}
@@ -114,21 +132,24 @@ export function SettingsView({
             onPress={actions.onImApps}
           />
         )}
-        <SettingsRow
-          on={SHEET_GROUP}
-          title={t.prompts.title}
-          icon="prompts"
-          detail={t.prompts.hint}
-          disclosure
-          testID="settings-prompts"
-          onPress={actions.onPrompts}
-        />
+        {actions.onPrompts === undefined ? null : (
+          <SettingsRow
+            on={SHEET_GROUP}
+            title={t.prompts.title}
+            icon="prompts"
+            detail={t.prompts.hint}
+            disclosure
+            testID="settings-prompts"
+            onPress={actions.onPrompts}
+          />
+        )}
         <SettingsRow
           on={SHEET_GROUP}
           title={t.storage.title}
           icon="storage"
-          detail={t.storage.hint}
+          detail={hostStorage ? t.storage.hint : t.storage.phoneHint}
           disclosure
+          testID="settings-storage"
           onPress={actions.onStorage}
         />
       </SettingsSection>
@@ -146,6 +167,9 @@ export function SettingsView({
         />
         <LanguageSetting on={SHEET_GROUP} />
         <AppearanceSetting on={SHEET_GROUP} />
+        {Platform.OS === 'android' ? <ColorStyleSetting on={SHEET_GROUP} /> : null}
+        {Platform.OS === 'android' ? <ThemeColorSetting on={SHEET_GROUP} /> : null}
+        {Platform.OS === 'android' ? <AccentDepthSetting on={SHEET_GROUP} /> : null}
         <SessionsTabSetting on={SHEET_GROUP} />
         {tabBar}
         <HideBarsSetting on={SHEET_GROUP} />

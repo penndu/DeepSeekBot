@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
+import { Pressable } from '../primitives/press';
 import { ResourceImage as Image } from '../primitives/resource-image';
-import { Modal, Pressable, useWindowDimensions, View } from 'react-native';
+import { Modal, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
@@ -15,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { MessageAttachment } from '@botharness/host-client/conversation';
 import { decelerateCurve, spring } from '../design/motion';
-import { radius, space } from '../design/tokens';
+import { radius, rowFill, space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
 import { Text } from '../primitives/text';
 import { CloseIcon, ShareIcon } from '../shell/icons';
@@ -258,7 +259,11 @@ function ZoomableImage({
             <RoundButton label={t.closeViewer} onPress={onClose}>
               <CloseIcon color={theme.color.fg} size={theme.type.title.line} />
             </RoundButton>
-            <Text numberOfLines={1} ellipsizeMode="middle" style={{ flex: 1, textAlign: 'center' }}>
+            <Text
+              numberOfLines={1}
+              ellipsizeMode="middle"
+              style={{ ...rowFill, textAlign: 'center' }}
+            >
               {attachment.name}
             </Text>
             <RoundButton

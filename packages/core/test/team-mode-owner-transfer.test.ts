@@ -1,3 +1,9 @@
+import { PrivateAudit } from '../src/team/audit.js';
+import { createApprovalReviewerSettings } from '../src/workspaces/approval-reviewer-settings.js';
+import { createBridgeMethods } from '../src/bridge/methods.js';
+import { createTestRosterStore } from './roster-fixture.js';
+import { createTestOwnership } from './helpers.js';
+import { createBotStateTracker } from '../src/state/bot-state.js';
 import { createDevicePairing } from '../src/devices/pairing.js';
 import { Peer } from '@deepseek-ai/dsh-client-connection';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -48,6 +54,45 @@ describe('M3 Host Roles and devices', { timeout: 60_000 }, () => {
       member: { owner: true, roleIds: [] },
     });
     await f.invoke('memberRolesSet', { humanId: f.alice.member.humanId, roleIds: ['admin'] });
+  });
+
+  it('retains the reviewer override on a Bot the former Owner keeps', async () => {
+    const f = await actors();
+    f.registry.create({
+      slug: 'reviewer-owner-bot',
+      displayName: 'Reviewer Bot',
+      ownerHumanId: owner.humanId,
+    });
+    const deps = {
+      registry: f.registry,
+      channels: f.channels,
+      team: f.team,
+      states: createBotStateTracker(),
+      ownership: createTestOwnership(),
+      roster: createTestRosterStore({ database: f.db }),
+      approvalReviewer: createApprovalReviewerSettings(f.root, {
+        database: f.database,
+        audit: new PrivateAudit(f.database),
+      }),
+      modelCatalog: { list: async () => [], validate: async () => {} },
+    };
+    const former = createBridgeMethods(owner, deps);
+    const bot = { slug: 'reviewer-owner-bot' };
+    const route = { provider: 'fixture', model: 'reviewer' };
+    expect(await former.botApprovalReviewerModelSet({ ...bot, model: route })).toMatchObject({
+      ok: true,
+    });
+    await f.team.transferOwner(owner, f.human.humanId, 'owner-password-1');
+    const current = createBridgeMethods(f.human, deps);
+    expect(f.registry.get(bot.slug)?.ownerHumanId).toBe(owner.humanId);
+    expect(await current.botApprovalReviewerModel(bot)).toMatchObject({
+      ok: true,
+      value: { override: route, effective: { source: 'bot', model: route } },
+    });
+    expect(await former.botApprovalReviewerModelSet({ ...bot, model: null })).toMatchObject({
+      ok: false,
+      error: { code: 'permission-required' },
+    });
   });
 
   it('revokes old Owner paired-device streams and pending offers without rebinding their Human identity', async () => {

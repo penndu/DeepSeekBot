@@ -1,6 +1,8 @@
 import * as activityCopy from './features/activity/locale.js';
 import * as appearanceCopy from './features/appearance/locale.js';
 import * as approvalsCopy from './features/approvals/locale.js';
+import * as approvalReviewerCopy from './features/approvals/reviewer-locale.js';
+import * as approvalsSceneCopy from './features/approvals/scene-locale.js';
 import * as assignmentsCopy from './features/assignments/locale.js';
 import * as avatarsCopy from './features/avatars/locale.js';
 import * as channelFilesCopy from './features/channel-files/locale.js';
@@ -31,11 +33,22 @@ import * as sessionsCopy from './features/sessions/locale.js';
 import * as skillsCopy from './features/skills/locale.js';
 import * as takeoverCopy from './features/takeover/locale.js';
 import * as teamCopy from './features/team/locale.js';
+import * as teamPrivateCopy from './features/team/private-locale.js';
+import * as teamBotAccessCopy from './features/team/bot-access-locale.js';
+import * as teamExternalContactsCopy from './features/team/external-contacts-locale.js';
+import * as teamPairingRequestsCopy from './features/team/pairing-requests-locale.js';
+import * as teamOverviewCopy from './features/team/overview-locale.js';
+import * as teamBotContactsCopy from './features/team/bot-contacts-locale.js';
+import * as teamRoleChannelsCopy from './features/team/role-channels-locale.js';
+import * as teamExternalRolesCopy from './features/team/external-roles-locale.js';
+import * as teamMembersCopy from './features/team/members-locale.js';
+import * as teamImConnectionsCopy from './features/team/im-connections-locale.js';
 import * as tobCopy from './features/tob/locale.js';
 import * as usageCopy from './features/usage/locale.js';
 import * as voiceCopy from './features/voice/locale.js';
 import * as voiceTemplateCopy from './features/voice/template-locale.js';
 import * as workspacesCopy from './features/workspaces/locale.js';
+import * as privateFoldersCopy from './features/workspaces/private-folders-locale.js';
 
 import * as modelProviderCopy from './model-provider-copy.js';
 import { AVATAR_LABELS } from '../../../core/src/bots/avatar-labels.js';
@@ -49,6 +62,8 @@ export const zh = {
   ...activityCopy.zh,
   ...appearanceCopy.zh,
   ...approvalsCopy.zh,
+  ...approvalReviewerCopy.zh,
+  ...approvalsSceneCopy.zh,
   ...assignmentsCopy.zh,
   ...avatarsCopy.zh,
   ...channelFilesCopy.zh,
@@ -79,11 +94,22 @@ export const zh = {
   ...skillsCopy.zh,
   ...takeoverCopy.zh,
   ...teamCopy.zh,
+  ...teamPrivateCopy.zh,
+  ...teamBotAccessCopy.zh,
+  ...teamRoleChannelsCopy.zh,
+  ...teamExternalRolesCopy.zh,
+  ...teamMembersCopy.zh,
+  ...teamExternalContactsCopy.zh,
+  ...teamPairingRequestsCopy.zh,
+  ...teamOverviewCopy.zh,
+  ...teamBotContactsCopy.zh,
+  ...teamImConnectionsCopy.zh,
   ...tobCopy.zh,
   ...usageCopy.zh,
   ...voiceCopy.zh,
   ...voiceTemplateCopy.zh,
   ...workspacesCopy.zh,
+  ...privateFoldersCopy.zh,
   'home.starters': '快捷提问',
   'home.greeting': '你好，我是托布',
   'home.description': '你在这里的第一个 Bot。了解 Bot 的状态，或告诉我你想调整什么。',
@@ -92,6 +118,10 @@ export const zh = {
   'settings.results': '搜索结果',
   'settings.noResults': '没有找到匹配的设置',
   'settings.home': '常用',
+  'settings.readOnly': '只读',
+  'settings.readOnly.owner': '只有这台 Host 的 Owner 能修改这些设置。',
+  'settings.readOnly.permission':
+    '需要「{permission}」权限。让这台 Host 的 Owner 在 Team 工作台里给你的角色加上它。',
   'settings.home.restore': '恢复默认固定',
   'settings.home.pairPhone': '连接手机',
   'settings.home.empty': '还没有固定的设置。打开任意设置页，点右上角的星标把它固定到这里。',
@@ -118,7 +148,8 @@ export const zh = {
   'panel.sidebar.open': '打开侧边栏',
   'panel.sidebar.close': '关闭侧边栏',
   'panel.sidebar.collapse': '收起侧边栏',
-  'general.section.language': '语言与缩放',
+  'general.section.language': '语言',
+  'general.section.icon': '图标',
   'general.section.motion': '动效',
   'general.section.onboarding': '新手教程',
   'advanced.section.developer': '开发者',
@@ -184,7 +215,8 @@ export const zh = {
   'sidebar.views.keepOne': '至少保留一个视图',
   'access.section': '权限',
   'access.title': '完全访问',
-  'access.description':
+  'access.description': '可访问所有文件，无需逐次确认；权限变更仍需确认。关闭只影响聊天和新事项。',
+  'access.info':
     '普通操作可访问所有文件，无需逐次确认；权限变更仍需确认。关闭后，聊天和新事项恢复工作区权限；已有事项保留原权限。',
   'access.confirmTitle': '开启危险文件权限？',
   'access.confirmRisk':
@@ -216,6 +248,8 @@ export const en = {
   ...activityCopy.en,
   ...appearanceCopy.en,
   ...approvalsCopy.en,
+  ...approvalReviewerCopy.en,
+  ...approvalsSceneCopy.en,
   ...assignmentsCopy.en,
   ...avatarsCopy.en,
   ...channelFilesCopy.en,
@@ -246,11 +280,22 @@ export const en = {
   ...skillsCopy.en,
   ...takeoverCopy.en,
   ...teamCopy.en,
+  ...teamPrivateCopy.en,
+  ...teamBotAccessCopy.en,
+  ...teamRoleChannelsCopy.en,
+  ...teamExternalRolesCopy.en,
+  ...teamMembersCopy.en,
+  ...teamExternalContactsCopy.en,
+  ...teamPairingRequestsCopy.en,
+  ...teamOverviewCopy.en,
+  ...teamBotContactsCopy.en,
+  ...teamImConnectionsCopy.en,
   ...tobCopy.en,
   ...usageCopy.en,
   ...voiceCopy.en,
   ...voiceTemplateCopy.en,
   ...workspacesCopy.en,
+  ...privateFoldersCopy.en,
   'home.starters': 'Suggested questions',
   'home.greeting': 'Hello, I’m Tob',
   'home.description':
@@ -260,6 +305,10 @@ export const en = {
   'settings.results': 'Search results',
   'settings.noResults': 'No matching settings',
   'settings.home': 'Pinned',
+  'settings.readOnly': 'Read-only',
+  'settings.readOnly.owner': "Only this Host's Owner can change these settings.",
+  'settings.readOnly.permission':
+    'Needs the "{permission}" permission. Ask this Host\'s Owner to add it to your role in the Team workbench.',
   'settings.home.restore': 'Restore default pins',
   'settings.home.pairPhone': 'Connect phone',
   'settings.home.empty':
@@ -287,7 +336,8 @@ export const en = {
   'panel.sidebar.open': 'Open sidebar',
   'panel.sidebar.close': 'Close sidebar',
   'panel.sidebar.collapse': 'Collapse sidebar',
-  'general.section.language': 'Language and zoom',
+  'general.section.language': 'Language',
+  'general.section.icon': 'Icon',
   'general.section.motion': 'Motion',
   'general.section.onboarding': 'Getting started',
   'advanced.section.developer': 'Developer',
@@ -356,6 +406,8 @@ export const en = {
   'access.section': 'Access',
   'access.title': 'Full access',
   'access.description':
+    'All files, no repeated prompts. Permission changes still ask. Off affects chat and new Assignments.',
+  'access.info':
     'Ordinary work can access all files without repeated prompts. Permission changes still need confirmation. Turning this off restores workspace permissions for chat and new Assignments; existing Assignments keep their permissions.',
   'access.confirmTitle': 'Enable dangerous file access?',
   'access.confirmRisk':

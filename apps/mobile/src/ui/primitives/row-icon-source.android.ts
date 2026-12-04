@@ -3,13 +3,15 @@ import type { ImageSourcePropType } from 'react-native';
 import type { RowIconName } from './row-icon';
 
 export const ROW_ICON_SOURCES: Record<
-  RowIconName | 'check' | 'chevron' | 'expand' | 'collapse',
+  RowIconName | 'check' | 'chevron' | 'expand' | 'collapse' | 'more',
   ImageSourcePropType
 > = {
   feedback: require('../../../assets/row-icons/feedback.xml'),
   select: require('../../../assets/row-icons/select.xml'),
   language: require('../../../assets/row-icons/language.xml'),
   appearance: require('../../../assets/row-icons/appearance.xml'),
+  colorStyle: require('../../../assets/row-icons/colorStyle.xml'),
+  themeColor: require('../../../assets/row-icons/themeColor.xml'),
   system: require('../../../assets/row-icons/system.xml'),
   light: require('../../../assets/row-icons/light.xml'),
   dark: require('../../../assets/row-icons/dark.xml'),
@@ -41,7 +43,11 @@ export const ROW_ICON_SOURCES: Record<
   version: require('../../../assets/row-icons/version.xml'),
   open: require('../../../assets/row-icons/open.xml'),
   copy: require('../../../assets/row-icons/copy.xml'),
+  reply: require('../../../assets/row-icons/reply.xml'),
   testRoute: require('../../../assets/row-icons/testRoute.xml'),
+  chevronUp: require('../../../assets/row-icons/collapse.xml'),
+  chevronDown: require('../../../assets/row-icons/expand.xml'),
+  refresh: require('../../../assets/button/refresh.xml'),
   share: require('../../../assets/row-icons/share.xml'),
   download: require('../../../assets/row-icons/download.xml'),
   account: require('../../../assets/row-icons/account.xml'),
@@ -50,6 +56,7 @@ export const ROW_ICON_SOURCES: Record<
   encrypted: require('../../../assets/row-icons/encrypted.xml'),
   check: require('../../../assets/row-icons/check.xml'),
   chevron: require('../../../assets/row-icons/chevron.xml'),
+  more: require('../../../assets/row-icons/more.xml'),
   add: require('../../../assets/row-icons/add.xml'),
   newFolder: require('../../../assets/row-icons/newFolder.xml'),
   voice: require('../../../assets/row-icons/voice.xml'),

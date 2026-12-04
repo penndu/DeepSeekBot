@@ -100,7 +100,7 @@ export interface DeviceGatewayOptions {
   team?: TeamHttp;
   pairing: DevicePairing;
   port: () => number;
-  authenticatedUrl: (baseUrl: string) => string;
+  authenticatedUrl: (baseUrl: string) => string | undefined;
   now?: () => number;
   log?: (message: string) => void;
   localVideo?: (request: {
@@ -213,6 +213,7 @@ export function createDeviceGateway(options: DeviceGatewayOptions): DeviceGatewa
     minting ??= (async () => {
       try {
         const url = options.authenticatedUrl(`http://${loopback()}/`);
+        if (url === undefined) throw new Error('loopback login unavailable');
         const response = await fetch(url, { redirect: 'manual' });
         const issued = response.headers.getSetCookie();
         await response.body?.cancel();

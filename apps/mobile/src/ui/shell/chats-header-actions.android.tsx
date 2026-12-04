@@ -1,6 +1,5 @@
 import {
   Column,
-  DropdownMenu,
   Host,
   Icon,
   SplitButtonLayout,
@@ -11,11 +10,11 @@ import { semantics, testID, width } from '@expo/ui/jetpack-compose/modifiers';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
-import { useMaterialRoles } from '../design/material-tokens';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { materialIconButton, materialMenu } from '../design/tokens';
 import { haptic } from '../haptics';
-import { MaterialMenuGroup } from '../primitives/material-menu.android';
+import { MaterialMenu, MaterialMenuGroup } from '../primitives/material-menu.android';
 import { MenuIcon } from '../primitives/menu-icon';
 import type { ChatsCreateEntry } from './chats-create';
 import type { ChatsHeaderActionsProps } from './chats-header-actions';
@@ -26,21 +25,23 @@ const addIcon = require('../../../assets/header/add.xml');
 
 export function ChatsHeaderActions({ search, create }: ChatsHeaderActionsProps) {
   const theme = useDesignTheme();
-  const roles = useMaterialRoles();
   const [open, setOpen] = useState(false);
   const opened = useRef(false);
   if (create === undefined)
     return (
-      <HeaderAction
-        icon="search"
-        label={search.label}
-        testID="search-button"
-        onPress={search.onPress}
-      />
+      <View collapsable={false}>
+        {search.bar}
+        <HeaderAction
+          icon="search"
+          label={search.label}
+          testID="search-button"
+          onPress={search.onPress}
+        />
+      </View>
     );
   const colors = {
-    containerColor: roles.secondaryContainer,
-    contentColor: roles.onSecondaryContainer,
+    containerColor: theme.tone.header.fill,
+    contentColor: theme.tone.header.ink,
   };
   const close = () => {
     opened.current = false;
@@ -62,7 +63,8 @@ export function ChatsHeaderActions({ search, create }: ChatsHeaderActionsProps) 
       collapsable={false}
       style={{ minHeight: materialIconButton.target, justifyContent: 'center' }}
     >
-      <Host colorScheme={theme.scheme} seedColor={theme.color.accent} matchContents>
+      {search.bar}
+      <Host {...hostTheme(theme)} matchContents>
         <SplitButtonLayout>
           <SplitButtonLayout.LeadingButton>
             <SplitButtonLeadingButton
@@ -74,48 +76,46 @@ export function ChatsHeaderActions({ search, create }: ChatsHeaderActionsProps) 
             </SplitButtonLeadingButton>
           </SplitButtonLayout.LeadingButton>
           <SplitButtonLayout.TrailingButton>
-            <DropdownMenu
+            <MaterialMenu
               expanded={open && !create.disabled}
               onDismissRequest={close}
-              color="transparent"
-              shadowElevation={0}
+              trigger={
+                <>
+                  <SplitButtonTrailingButton
+                    checked={open}
+                    enabled={!create.disabled}
+                    colors={colors}
+                    onCheckedChange={() => {
+                      if (opened.current) return close();
+                      opened.current = true;
+                      haptic('menu');
+                      setOpen(true);
+                    }}
+                    modifiers={[
+                      semantics({ contentDescription: create.label }),
+                      testID('chats-create-button'),
+                    ]}
+                  >
+                    <Icon source={addIcon} size={materialIconButton.iconSize} />
+                  </SplitButtonTrailingButton>
+                </>
+              }
             >
-              <DropdownMenu.Trigger>
-                <SplitButtonTrailingButton
-                  checked={open}
-                  enabled={!create.disabled}
-                  colors={colors}
-                  onCheckedChange={() => {
-                    if (opened.current) return close();
-                    opened.current = true;
-                    haptic('menu');
-                    setOpen(true);
-                  }}
-                  modifiers={[
-                    semantics({ contentDescription: create.label }),
-                    testID('chats-create-button'),
-                  ]}
-                >
-                  <Icon source={addIcon} size={materialIconButton.iconSize} />
-                </SplitButtonTrailingButton>
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Items>
-                <Column
-                  modifiers={[width(materialMenu.width)]}
-                  verticalArrangement={{ spacedBy: materialMenu.groupGap }}
-                >
-                  {create.bot ? (
-                    <MaterialMenuGroup
-                      header={create.bot.label}
-                      items={create.bot.sources.map(row)}
-                    />
-                  ) : null}
-                  {create.actions.length > 0 ? (
-                    <MaterialMenuGroup items={create.actions.map(row)} />
-                  ) : null}
-                </Column>
-              </DropdownMenu.Items>
-            </DropdownMenu>
+              <Column
+                modifiers={[width(materialMenu.width)]}
+                verticalArrangement={{ spacedBy: materialMenu.groupGap }}
+              >
+                {create.bot ? (
+                  <MaterialMenuGroup
+                    header={create.bot.label}
+                    items={create.bot.sources.map(row)}
+                  />
+                ) : null}
+                {create.actions.length > 0 ? (
+                  <MaterialMenuGroup items={create.actions.map(row)} />
+                ) : null}
+              </Column>
+            </MaterialMenu>
           </SplitButtonLayout.TrailingButton>
         </SplitButtonLayout>
       </Host>

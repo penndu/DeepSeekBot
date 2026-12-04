@@ -3,7 +3,8 @@
 ## Sources
 
 - `apps/mobile/src/ui/shell/{native-workspace-navigation,workspace-navigation,workspace-panel-root}.ts`
-- `apps/mobile/src/ui/shell/workspace-pager.ios.tsx`
+- `apps/mobile/src/ui/shell/environment-sheet{,-rows,-list,-list.android}.tsx`
+- `apps/mobile/modules/environment-list/android/src/main/java/expo/modules/environmentlist/EnvironmentRow.kt`
 
 ## Terms
 
@@ -30,9 +31,11 @@ Use the assigned Windows/Android or Mac/iOS shared device lane. Do not boot a pr
 6. Change only the selected current Host through a notification, or refresh a Cloud Organization/session with the same account. Confirm valid history is retained. Chats/Activity switching retains list position, filters and drafts; no whole-app remount or draft deletion is allowed.
 7. Capture redacted before/after state and Back paths in light/dark and default/intermediate/maximum text sizes. Record Android hardware/predictive Back and TalkBack separately from iOS swipe/dismiss and VoiceOver. Keep native acceptance separate from source-test evidence.
 
-8. On iOS, scroll a populated Chats list into history, then left-swipe into the last visited chat and right-swipe back. The same list instance, offset and search text remain; there is no new skeleton. A right swipe on Chats does nothing: there is no Workspaces page. Repeat with three fast left/right flings starting over conversation rows: no row opens on release. Repeat from a typed search with the real keyboard, under live Reduce Motion, and at the three required text sizes in both themes. On Activity and inside a chat/profile, paging must not intercept their gestures. From Chats, left-swipe into the last visited chat, then left-swipe again into Profile. Right-swipe the Profile body back to chat; choose Profile tabs through the native segmented control.
+8. On iOS and Android, drag the Chats list left and right, on and between rows. The page and the tab bar do not move, and no chat opens (#5957). Open a chat from its row: from the chat, left-swipe into Profile on iOS and right-swipe the Profile body back; choose Profile tabs through the native segmented control. Repeat under live Reduce Motion and at the three required text sizes in both themes.
 
 9. On iOS, open Settings → Notifications on a task-only paired Host, receive and tap its genuine test notification, then return to Settings and open the Environment sheet. Unpair only that disposable Host from its ⋯ menu. Verify the removed Host is absent, all original pairings remain, and selecting an original Host works. A successful encrypted LAN revoke must not show the may-still-keep warning; a genuinely unreachable Host must retain that warning.
+
+10. On Android (Release build), tap the environment name at the top left of Chats. The sheet slides up at once with its title, Add button and the standard loading indicator; its rows appear together once it is up, with no pause before the sheet appears (#6145). With Perfetto and `dumpsys gfxinfo` over five open/close cycles, no frame exceeds ~33 ms and p95/p99 are no worse than main; the sheet body is one Compose `Host` holding one `EnvironmentListView` (one React Native view for the whole list); the ⋯ opens its menu without closing the sheet, and the header ＋ appears with the list after the open transition. A Host with nothing pending or unread shows no badge dot. The sheet has no close × (#6146): tapping the drag handle does nothing; close it with TalkBack's Actions → Close on the handle (labelled “Drag handle”), swipe down, scrim tap and Back. Open a Host's ⋯ menu. Repeat with the model picker sheet: no close ×, a handle tap toggles half and full height, and TalkBack offers expand, collapse and dismiss on the handle. On iOS the environment sheet and model picker keep their close button.
 
 ## Gotchas
 
@@ -40,4 +43,4 @@ Source tests do not qualify native gestures or accessibility. Account cleanup re
 
 ## Automated coverage
 
-`apps/mobile/test/workspace-navigation.test.tsx` drives the production Environment selection owner and Cloud selection adapter through the installed Expo stack reducer. `apps/mobile/test/workspace-lifecycle.test.tsx` mounts the production root lifecycle hook and the Environment sheet, changes external account/Host snapshots and asserts actual retained routes and Back. `apps/mobile/test/workspace-pager.test.tsx` covers the missing Workspaces page, retained child identity/input/offset, native commands, live Reduce Motion and inactive-tab gesture isolation; native motion still requires the assigned iOS device lane. `apps/mobile/test/environment-selection.test.ts` and bottom-navigation tests remain part of the focused run.
+`apps/mobile/test/workspace-navigation.test.tsx` drives the production Environment selection owner and Cloud selection adapter through the installed Expo stack reducer. `apps/mobile/test/workspace-lifecycle.test.tsx` mounts the production root lifecycle hook and the Environment sheet, changes external account/Host snapshots and asserts actual retained routes and Back. `apps/mobile/test/environment-selection.test.ts` and bottom-navigation tests remain part of the focused run. `apps/mobile/test/environment-sheet-list-android.test.tsx` checks the Android sheet presents its header and loading indicator before the rows and lays every row in one Compose `Host`; `apps/mobile/test/sheet-screen-android.test.tsx` checks Android bottom sheets draw no close button and the handle carries a dismiss action.

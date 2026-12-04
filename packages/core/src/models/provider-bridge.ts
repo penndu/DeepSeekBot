@@ -1,4 +1,3 @@
-import { invalidInput } from '../kernel/method-utils.js';
 export { invalidInput } from '../kernel/method-utils.js';
 import type {
   ModelProviderRemoval,
@@ -7,10 +6,8 @@ import type {
 } from '@botharness/host-client/model-providers';
 import type { BridgeResult } from '../kernel/method-utils.js';
 import type { TeamService } from '../team/service.js';
-import { EngineRefusal } from '../engines/engine-session.js';
 import { OWNER_HUMAN_CONTEXT, type HumanContext } from '../humans/context.js';
-import { ModelPresetError } from './presets.js';
-import { TeamError } from '../team-policy/error.js';
+import { TeamError, teamFailure } from '../team-policy/error.js';
 import {
   addModelProviderInput,
   editModelProviderInput,
@@ -24,32 +21,6 @@ export interface ModelProviderBridgeMethods {
   modelProviderAdd(payload: unknown): Promise<BridgeResult<ModelProviderSave>>;
   modelProviderEdit(payload: unknown): Promise<BridgeResult<ModelProviderSave>>;
   modelProviderRemove(payload: unknown): Promise<BridgeResult<ModelProviderRemoval>>;
-}
-
-export function modelFailure(error: unknown): BridgeResult<never> {
-  if (error instanceof ModelPresetError)
-    return { ok: false, error: { code: error.code, message: error.message } };
-  if (error instanceof EngineRefusal)
-    return {
-      ok: false,
-      error: {
-        code: error.code,
-        message: error.message,
-        ...(error.references === undefined
-          ? {}
-          : { details: { references: [...error.references] } }),
-      },
-    };
-  if (error instanceof TeamError)
-    return {
-      ok: false,
-      error: {
-        code: error.code,
-        message: error.code,
-        ...(error.details ? { details: error.details } : {}),
-      },
-    };
-  return invalidInput(error instanceof Error ? error.message : String(error));
 }
 
 export function canManageModelSources(human: HumanContext, team: TeamService | undefined): boolean {
@@ -79,7 +50,7 @@ export function createModelProviderBridge(
       if (!deps.modelProviders) throw new ModelProviderError('provider-unavailable');
       return { ok: true, value: await run(deps.modelProviders) };
     } catch (error) {
-      if (error instanceof TeamError) return modelFailure(error);
+      if (error instanceof TeamError) return teamFailure(error);
       const code = error instanceof ModelProviderError ? error.code : 'provider-write-failed';
       return {
         ok: false,

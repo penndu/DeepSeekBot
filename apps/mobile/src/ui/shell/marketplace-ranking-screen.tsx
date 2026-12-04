@@ -74,7 +74,9 @@ export function MarketplaceRankingScreen() {
               state.status === 'idle' || state.status === 'loading' ? (
                 <LoadingIndicator accessibilityLabel={t.marketplace.loading} />
               ) : state.status === 'ready' ? (
-                <Text tone="muted">{t.marketplace.empty}</Text>
+                <Text variant="support" tone="muted">
+                  {t.marketplace.empty}
+                </Text>
               ) : (
                 <></>
               )

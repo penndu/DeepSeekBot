@@ -1,4 +1,24 @@
 export const zh = {
+  'connectionDiagnostic.title': '连接诊断',
+  'connectionDiagnostic.unavailable': '频道暂时无法加载',
+  'connectionDiagnostic.computerSetup': '电脑设置诊断',
+  'connectionDiagnostic.computerAccess': '电脑访问权限诊断',
+  'connectionDiagnostic.reconnecting': '活动同步中断，正在重连…',
+  'connectionDiagnostic.possibleCause': '版本不匹配、Tobs 插件未加载或连接中断都可能导致此问题。',
+  'connectionDiagnostic.versionCause':
+    '可能原因包括版本不匹配、Tobs 插件未加载或连接中断。当前 DSH 为 {version}，支持范围为 {range}。',
+  'connectionDiagnostic.logs': '查看 Host 和 Client 日志',
+  'connectionDiagnostic.prompt': '复制分析提示词',
+  'connectionDiagnostic.report': '提交问题',
+  'connectionDiagnostic.attach': '提交问题前，检查并附上下载的诊断文件。',
+  'connectionDiagnostic.copied': '已复制，可粘贴到其他 AI 助手中分析。',
+  'connectionDiagnostic.copyFailed': '复制失败，可选中下方的提示词手动复制。',
+  'connectionDiagnostic.prepareFailed': '生成提示词失败，可下载日志排查。',
+  'connectionDiagnostic.clientBundle':
+    '已下载 Client 诊断包。Host 日志暂不可用，可在 Host 上通过 CLI 导出。',
+  'diagnosticLogs.connectionLocal':
+    'Host 日志暂不可用。当前显示 Client 连接日志，也可在 Host 上运行以下命令。',
+  'diagnosticLogs.connectionExported': '已导出 Client 日志 {name}。',
   'feedback.title': '反馈这条消息',
   'feedback.description': '评价这次 Bot 表现。诊断包可下载后自行发送。',
   'feedback.submit': '提交反馈',
@@ -24,6 +44,10 @@ export const zh = {
   'feedback.missing': '未能包含：',
   'feedback.unavailable': '暂时无法提交评价，你仍可下载诊断包。',
   'feedback.failed': '提交失败，材料和评价已保留。请重试；材料过期时请刷新。',
+  'feedback.networkFailed': '无法连接反馈服务，检查网络后重试。材料和评价已保留。',
+  'feedback.timedOut': '反馈服务响应超时，稍后重试。材料和评价已保留。',
+  'feedback.accessDenied': '反馈服务拒绝访问，检查登录状态后重试。材料和评价已保留。',
+  'feedback.serviceFailed': '反馈服务暂时无法接收，稍后重试。材料和评价已保留。',
   'feedback.receipt': '评价已提交。诊断包未上传。编号：{id}',
   'feedback.privacy':
     '提交仅发送评分、标签和评价到 PostHog。聊天与执行记录只保留在诊断包中，由你下载并自行发送。',
@@ -197,6 +221,29 @@ export const zh = {
 } as const;
 
 export const en = {
+  'connectionDiagnostic.title': 'Connection diagnostics',
+  'connectionDiagnostic.unavailable': 'Channels couldn’t load',
+  'connectionDiagnostic.computerSetup': 'Computer setup diagnostics',
+  'connectionDiagnostic.computerAccess': 'Computer Access diagnostics',
+  'connectionDiagnostic.reconnecting': 'Activity sync lost. Reconnecting…',
+  'connectionDiagnostic.possibleCause':
+    'Possible causes include a version mismatch, a Tobs Plugin that didn’t load, or a lost connection.',
+  'connectionDiagnostic.versionCause':
+    'Possible causes include a version mismatch, a Tobs Plugin that didn’t load, or a lost connection. DSH {version} is running (supported range {range}).',
+  'connectionDiagnostic.logs': 'View Host and Client logs',
+  'connectionDiagnostic.prompt': 'Copy analysis prompt',
+  'connectionDiagnostic.report': 'Report an issue',
+  'connectionDiagnostic.attach':
+    'Review and attach the downloaded diagnostics when reporting an issue.',
+  'connectionDiagnostic.copied': 'Copied. Paste into another AI assistant for analysis.',
+  'connectionDiagnostic.copyFailed': 'Couldn’t copy. Select and copy the prompt below.',
+  'connectionDiagnostic.prepareFailed':
+    'Couldn’t prepare the prompt. Download the logs to investigate.',
+  'connectionDiagnostic.clientBundle':
+    'Client diagnostics downloaded. Run the CLI on the Host to export its logs.',
+  'diagnosticLogs.connectionLocal':
+    'Host logs are unavailable. Showing Client connection events. Run this command on the Host to read its logs.',
+  'diagnosticLogs.connectionExported': 'Exported Client logs to {name}.',
   'feedback.title': 'Give feedback',
   'feedback.description': 'Rate this Bot experience. Download diagnostics to share yourself.',
   'feedback.submit': 'Submit feedback',
@@ -223,6 +270,14 @@ export const en = {
   'feedback.unavailable': 'Feedback is unavailable. You can still download diagnostics.',
   'feedback.failed':
     'Submission failed. Your evidence and rating are retained. Try again, or refresh expired evidence.',
+  'feedback.networkFailed':
+    'Check your connection to the feedback service and retry. Your evidence and rating are kept.',
+  'feedback.timedOut':
+    'The feedback service timed out. Try again later with your saved evidence and rating.',
+  'feedback.accessDenied':
+    'The feedback service denied access. Check your sign-in and retry with your saved evidence and rating.',
+  'feedback.serviceFailed':
+    'The feedback service could not accept your submission. Try again later with your saved evidence and rating.',
   'feedback.receipt': 'Feedback sent. Diagnostics were not uploaded. Reference: {id}',
   'feedback.privacy':
     'Only your rating, tags and comment go to PostHog. Chats and execution records stay in the diagnostic bundle for you to download and share.',

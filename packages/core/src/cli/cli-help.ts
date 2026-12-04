@@ -3,6 +3,10 @@ export const BOT_CREATE_HELP = `tobs: manage your Bots
 Usage:
   tobs ssh-tunnel <alias> --pairing-file <private-file> --out <new-private-file>
     --local-port <port> --remote-port <port> [--ssh-config <absolute-file>]
+  tobs device-lan enable --confirm [--allow-new-port] --host <url>
+    --allow-new-port permits a different port only if the saved port is in use.
+    If the port changes, update the route on your phones.
+  tobs device-lan disable --host <url>
   tobs create --name <name> [--persona <text> | --persona-stdin]
                     [--core-memory <text> | --core-memory-stdin]
                     [--description <text>] [--role <tag> ...] [--avatar-file <image>]
@@ -117,13 +121,21 @@ Usage:
   tobs skills publish <name> --bot <slug>  Publish a Project Skill / 发布 Bot 的 Project Skill
   tobs skills replace <id> <name> --bot <slug> --confirm  Replace a Marketplace Skill's files / 替换市场 Skill 的文件
   tobs skills delete <id> --confirm  Delete a Marketplace Skill / 删除市场 Skill
+  tobs market skills search <q>  Search Marketplace Skills / 搜索市场 Skill
+  tobs market skills show <id>  Read a Marketplace Skill / 查看市场 Skill
+  tobs skills add <id|url> (--bot <slug> | --global) [--review <id> --confirm]
+    Preview a Skill or a GitHub/skills.sh link, then add that review / 预览 Skill 或链接，确认后添加
+  tobs skills diff <name> (--bot <slug> | --global)  Review an update / 查看 Skill 更新的改动
+  tobs skills update <id> (--bot <slug> | --global) --review <id> --confirm
+    Apply a reviewed update / 应用看过的 Skill 更新
+  tobs market skills sections [--section hot|new|rising]  Skill rankings / Skill 榜单
   tobs skills mine  List your Skill uploads / 列出我发布的 Skill
   tobs marketplace-skill-report <id> [--reason <text>]  Report a Marketplace Skill / 举报市场 Skill
   tobs marketplace-blocklist <block|restore> <bot|avatar> <id-or-url>  Moderate a Marketplace entry / 封禁或恢复市场条目
   tobs marketplace-avatar-apply <id> --bot <bot> [--operation-key <key>]  Apply to a Bot / 应用到 Bot
   tobs marketplace-avatar-apply-candidates  List eligible Bots / 列出可应用头像的 Bot
   tobs marketplace-avatar-publish (--file <image> | --from-bot <bot>) --name <name> [--description <text>] [--avatar-tag <tag> ...] [--operation-key <key>] --confirm
-    Publish a processed image as the Host owner / Host 所有者从文件发布已处理的头像
+    Publish a processed image as the Host Owner / Host Owner 从文件发布已处理的头像
   tobs marketplace-file <listing-id> <path>
   tobs marketplace-submit <github-repo-url>
   tobs marketplace-report <owner/repo> [--reason <text>]
@@ -148,8 +160,17 @@ Usage:
   tobs telemetry-set (--enabled | --disabled)
   tobs git-status
   tobs git-install
+  tobs external-contacts [--bot-slugs <bot-a,bot-b>] [--contact-status <all|paired|blocked|requested>]
+  tobs external-contact-block <bot-id> --contact <contact-id>
+  tobs external-contact-unblock <bot-id> --contact <contact-id>
+    Person blocks apply across one Bot’s Apps where the platform gives a cross-App identity.
+  tobs external-roles
+  tobs external-role-create --input-stdin
+  tobs external-role-update --input-stdin
+  tobs external-contact-access <bot-id> --binding <binding-id> --actor <actor-id>
+  tobs pairing-requests [--bot-slugs <bot-a,bot-b>]
   tobs pairing-list <id>
-  tobs pairing-review <id> <pairing-id> --decision approve|reject|revoke [--role <role-id> | --capability <c> ... [--delegable]] [--confirm]
+  tobs pairing-review <id> <pairing-id> --decision approve|reapprove|reject|revoke [--role <role-id> | --capability <c> ... [--delegable]] [--confirm]
   tobs workspace-options
   tobs grant-create <id> --workspace <workspace-id>
   tobs browser-access-set <id> (--enabled | --disabled)
@@ -159,6 +180,9 @@ Usage:
   tobs settings <namespace>
   tobs settings-set <namespace> --patch-stdin [--expected-revision <n> --previous-value <json>]
   tobs workspace-create <absolute-path>
+  tobs private-folders
+  tobs private-folder-add <absolute-path>
+  tobs private-folder-remove <absolute-path>
   tobs channel <channel-id>
   tobs group-create <name> [--member <bot-id> ...] [--human <human-id> ...] [--operation-key <key>]
   tobs group-member-picker [channel-id] [--query <text>]
@@ -177,7 +201,9 @@ Usage:
   tobs im-bind <id> --app <app-id>
   tobs im-unbind <id> --app <app-id>
   tobs im-reconnect <id> --app <app-id>
+  tobs im-setup-account <channel> --message-id <card-id> [--app <selection-id> [--reconnect|--confirm]]
   tobs im-status <id> [--read-mode saved|status]
+  tobs im-connections [--read-mode saved|status]
   tobs channel-connect <channel> --bot <id> --conversation <external-id> [--app <app-id>]
   tobs channel-ingests <channel>
   tobs browser-open <id>
@@ -272,7 +298,7 @@ Usage:
   tobs bot-delete-preview <id>
   tobs bot-delete-memory-folder <id>
   tobs bot-delete-confirm <id> --confirmation-stdin --confirm [--erase-memory]
-  tobs bot-delete-retry <id> --confirm
+  tobs bot-delete-retry <id> --confirm [--confirmation-stdin]
   tobs bot-avatar-set|bot-banner-set <id> (--file <image> | --clear)
   tobs bot-banner-set|bot-appearance-set <id> --recipe-stdin
   tobs bot-primary-color-set <id> (--color <#rrggbb> | --automatic)
@@ -298,7 +324,7 @@ Usage:
   tobs part-library-import-image --file <png> --slot <slot> --colors <n> [--name <text>]
   tobs part-library-export --out <absolute-file> [--part-id <id> | --part-stdin]
   tobs im-apps
-  tobs im-authorize <feishu|weixin>
+  tobs im-authorize <feishu|weixin|qq>
   tobs im-credentials <attempt-id> --credentials-stdin
   tobs im-verify <attempt-id> --verification-stdin
   tobs pairing-status <attempt-id> [--wait] [--timeout <seconds>]
@@ -333,7 +359,8 @@ Machine contract:
   unknown-bot, unknown-channel, duplicate-preset, git-not-found, git-clone-failed, git-clone-timeout,
   memory-unavailable, lease-unavailable, bad-credentials, invalid-input, invalid-avatar,
   file-unreadable). Human-readable lines go to stderr only.
-  Stop the Host before offline database commands: the writer lease is exclusive.
+  Stop the Host before offline database commands that require the writer lease.
+  database-check [--home <DSH_HOME>] checks a read-only snapshot on this machine.
 
 Live Host:
   Require --host <loopback-origin|tailnet-HTTPS-origin> or DEEPSEEKBOT_HOST.
@@ -353,6 +380,15 @@ Live Host:
   Question stdin: {"answers":[{"id":"question-id","selected":["option"],"custom":"optional"}]}
   Private input stdin: {"field_id":"confidential value",...}; only declared fields.
   Private input commands return status/acceptance only and never retry a submission.
+
+Stopping device routes:
+  private-route stop, private-tunnel-disable, private-ingress-disable, private-direct-disable
+  and connection-host stop-route private-tunnel can leave existing peer connections open.
+  phone-route-disable stops new connections through the managed Tailscale route.
+  Existing peer connections may stay open.
+  device-lan disable and connection-host stop-route lan close LAN sockets.
+  Use device-revoke (connection-host revoke-device for a paired Host) to disconnect
+  the device immediately on every route.
 
 Models:
   model-presets lists the profile presets; model-preset-create mints one from

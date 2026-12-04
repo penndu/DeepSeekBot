@@ -10,8 +10,11 @@ import {
   type TurnModelSwitch,
   type TurnTarget,
 } from '@botharness/host-protocol/turn-target';
-import type { HostSessionPendingInput } from '@botharness/host-protocol/host-sessions';
-import { hostSessionPendingInput } from './host-sessions';
+import type {
+  HostSessionPendingInput,
+  HostSessionProject,
+} from '@botharness/host-protocol/host-sessions';
+import { hostSessionPendingInput, projectOf } from './host-sessions';
 import { record as asRecord, type HostCall } from './host-answer';
 
 type SessionOwner = {
@@ -256,6 +259,7 @@ export interface SessionTranscript {
   displayTitle?: string;
   titleFallback?: boolean;
   cwd?: string;
+  project?: HostSessionProject;
   items: SessionTranscriptItem[];
   omitted: number;
   running: boolean;
@@ -434,6 +438,7 @@ export async function sessionTranscript(
       : {}),
     ...(value['titleFallback'] === true ? { titleFallback: true } : {}),
     ...(typeof value['cwd'] === 'string' && value['cwd'] !== '' ? { cwd: value['cwd'] } : {}),
+    ...projectOf(asRecord(value['project'])),
     items: parseItems(items),
     omitted: typeof value['omitted'] === 'number' ? value['omitted'] : 0,
     running: value['running'] === true,

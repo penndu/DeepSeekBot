@@ -2,6 +2,7 @@ import { fakeCarrier, link, memoryStorage, releases } from './remote-hosts-fixtu
 import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 import { FakeHost } from '../../host-client/test/fake-host.js';
 import { serializeSavedHost, type SavedHost } from '@botharness/host-client/hosts';
+import { serializeSavedHost as serializeMain } from '../../host-client/test/fixtures/saved-host-main';
 import { manageConnections } from '../src/client/connection-management.js';
 import { hostSettingsDrafts, type HostDraftChoice } from '../src/client/host-settings-drafts.js';
 import { withRemoteHostStorageLock } from '../src/client/remote-host-storage-lock.js';
@@ -60,6 +61,52 @@ it('applies another tab saved routes and preference to the existing Client witho
 });
 
 describe('remote hosts', () => {
+  it('repairs a legacy mixed-route record, persists a route choice, and reopens the same Host', async () => {
+    const lan = 'http://192.168.1.2:32451';
+    const origin = 'https://relay.example.com';
+    const host: SavedHost = {
+      hostId: 'host-b',
+      hostName: 'Studio B',
+      deviceId: 'device-1',
+      credential: 'device-1.secret',
+      encryption: {
+        protocol: 'connect-noise-xk-v1',
+        hostKey: '11'.repeat(32),
+        deviceKey: '22'.repeat(32),
+        privateRelay: { origin, token: '33'.repeat(32) },
+      },
+      routes: [lan, 'https://unapproved.example.com', origin, lan],
+    };
+    const storage = memoryStorage({ [REMOTE_HOSTS_STORAGE_KEY]: JSON.stringify([host]) });
+    const carrier = fakeCarrier().carrier;
+    const source = createRemoteHosts({ storage, carrier });
+    try {
+      expect(source.getSnapshot().hosts[0]?.host.routes).toEqual([lan, origin]);
+      await source.client(host.hostId)?.setRouteOrder?.([origin, lan]);
+      expect(JSON.parse(storage.getItem(REMOTE_HOSTS_STORAGE_KEY)!)).toMatchObject([
+        { routes: [origin], lan: { routes: [lan] }, routeOrder: [origin, lan] },
+      ]);
+    } finally {
+      source.close();
+    }
+    const restored = createRemoteHosts({ storage, carrier });
+    try {
+      expect(restored.getSnapshot().hosts[0]?.host).toMatchObject({
+        ...host,
+        routes: [lan, origin],
+        routeOrder: [origin, lan],
+      });
+      expect(
+        restored
+          .client(host.hostId)
+          ?.getSnapshot()
+          .routes?.map(({ url }) => url),
+      ).toEqual([origin, lan]);
+    } finally {
+      restored.close();
+    }
+  });
+
   it.each(['legacy-missing', 'legacy-corrupt', 'inline-corrupt'] as const)(
     'refuses a %s indexed record for current and previous grants without discarding it',
     async (failure) => {
@@ -135,13 +182,23 @@ describe('remote hosts', () => {
       const pending = sources.pair(link(), 'Cancelled browser', undefined, {
         signal: abort.signal,
       });
-      await vi.waitFor(() => expect(calls.some((call) => call.url.endsWith('/pair'))).toBe(true));
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      const newerChoice = { ...choice, generation: 'newer-forget' };
-      if (mode === 'cancel') abort.abort();
-      else storage.setItem(REMOTE_HOSTS_STORAGE_KEY, JSON.stringify([newerChoice]));
-      release();
-      await held;
+      let newerChoice = choice;
+      const settleGate = async () => {
+        release();
+        await held;
+      };
+      try {
+        await vi.waitFor(() => expect(calls.some((call) => call.url.endsWith('/pair'))).toBe(true));
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        newerChoice = { ...choice, generation: 'newer-forget' };
+        if (mode === 'cancel') abort.abort();
+        else storage.setItem(REMOTE_HOSTS_STORAGE_KEY, JSON.stringify([newerChoice]));
+        await settleGate();
+      } catch (error) {
+        abort.abort();
+        await settleGate();
+        throw error;
+      }
       expect((await pending).ok).toBe(false);
       expect(sources.getSnapshot().hosts).toEqual([]);
       expect(JSON.parse(storage.getItem(REMOTE_HOSTS_STORAGE_KEY) ?? '[]')).toEqual([
@@ -315,6 +372,7 @@ describe('remote hosts', () => {
     const sources = createRemoteHosts({ storage, carrier });
     let dirty = true;
     let choose: (value: HostDraftChoice) => void = () => {};
+    let chosen = false;
     const releaseDraft = hostSettingsDrafts.register('host-b', {
       dirty: () => dirty,
       save: async () => false,
@@ -329,18 +387,22 @@ describe('remote hosts', () => {
           choose = resolve;
         }),
     );
+    let pending: Promise<unknown> = Promise.resolve();
     try {
       sources.select('host-b');
-      const pending = sources.remove('host-b');
+      pending = sources.remove('host-b');
       await Promise.resolve();
       await sources.retireRelationship(relationshipId);
       expect(sources.getSnapshot().tab).toBe(ALL_HOSTS);
       expect(storage.values.get(HOST_TAB_STORAGE_KEY)).toBe(ALL_HOSTS);
       expect((await sources.pair(link(), 'New browser')).ok).toBe(true);
       choose('discard');
+      chosen = true;
       await pending;
       expect(sources.getSnapshot().hosts[0]?.host.deviceId).toBe('device-1');
     } finally {
+      if (!chosen) choose('cancel');
+      await pending.catch(() => {});
       releasePrompt();
       releaseDraft();
     }
@@ -467,35 +529,35 @@ describe('remote hosts', () => {
     expect(sources.client(host.hostId)?.getSnapshot().routePreference).toBe(host.routes[0]);
     expect(sources.getSnapshot().hosts[0]?.host.pendingConnection).toEqual(pending);
     const persisted = JSON.parse(storage.values.get(REMOTE_HOSTS_STORAGE_KEY)!)[0];
-    expect(persisted).toMatchObject({
-      routes: [],
-      encryptedLoopbackRoutes: host.routes,
-    });
+    expect(persisted).toStrictEqual(serializeMain({ ...host, routePreference: host.routes[0]! }));
     expect(persisted).not.toHaveProperty('pendingConnection');
     expect(persisted).not.toHaveProperty('connectionOwnerChanged');
     expect(persisted).not.toHaveProperty('connectionOperationUnavailable');
     const release = sources.subscribe(() => {});
-    const changedRoute = 'http://127.0.0.1:47002';
-    const updated = JSON.stringify([
-      serializeSavedHost({
-        ...host,
-        routes: [changedRoute],
-        routePreference: changedRoute,
-      }),
-    ]);
-    storage.setItem(REMOTE_HOSTS_STORAGE_KEY, updated);
-    const write = vi.spyOn(storage, 'setItem');
-    const changed = new Event('storage');
-    Object.defineProperties(changed, {
-      key: { value: REMOTE_HOSTS_STORAGE_KEY },
-      storageArea: { value: storage },
-    });
-    events.dispatchEvent(changed);
-    expect(sources.client(host.hostId)?.getSnapshot().routePreference).toBe(changedRoute);
-    expect(sources.getSnapshot().hosts[0]?.host.pendingConnection).toEqual(pending);
-    expect(storage.getItem(REMOTE_HOSTS_STORAGE_KEY)).toBe(updated);
-    expect(write).not.toHaveBeenCalled();
-    release();
+    try {
+      const changedRoute = 'http://127.0.0.1:47002';
+      const updated = JSON.stringify([
+        serializeSavedHost({
+          ...host,
+          routes: [changedRoute],
+          routePreference: changedRoute,
+        }),
+      ]);
+      storage.setItem(REMOTE_HOSTS_STORAGE_KEY, updated);
+      const write = vi.spyOn(storage, 'setItem');
+      const changed = new Event('storage');
+      Object.defineProperties(changed, {
+        key: { value: REMOTE_HOSTS_STORAGE_KEY },
+        storageArea: { value: storage },
+      });
+      events.dispatchEvent(changed);
+      expect(sources.client(host.hostId)?.getSnapshot().routePreference).toBe(changedRoute);
+      expect(sources.getSnapshot().hosts[0]?.host.pendingConnection).toEqual(pending);
+      expect(storage.getItem(REMOTE_HOSTS_STORAGE_KEY)).toBe(updated);
+      expect(write).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
     sources.close();
   });
 });

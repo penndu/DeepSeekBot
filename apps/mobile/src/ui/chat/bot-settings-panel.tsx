@@ -3,7 +3,8 @@ import { useProfileFocusEffect } from './profile-visibility';
 import { useMemo, useCallback, useRef, useState, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 
-import { botSettings, errorText } from '@botharness/host-client/bot-settings';
+import { botSettings } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import { dmChannel } from '../../host/bot-profile';
 import { renameBot } from '../../host/bot-name';
 import type { HostClient, RosterBot } from '@botharness/host-client/client';
@@ -18,6 +19,7 @@ import { useComposerContext } from './composer-context';
 import { modelLabel } from './composer-labels';
 import { DmActivitySettings } from './dm-activity-settings';
 import { BotNameSetting } from './bot-name-setting';
+import { BotConnectorSettings } from './bot-connector-settings';
 
 export function BotSettingsPanel({
   client,
@@ -155,6 +157,9 @@ export function BotSettingsPanel({
         <Text accessibilityRole="alert" tone="danger">
           {backgroundError}
         </Text>
+      )}
+      {saved == null || saved.member !== undefined ? null : (
+        <BotConnectorSettings client={client} botSlug={bot.slug} on="raised" />
       )}
       {saved == null ? null : (
         <DmActivitySettings

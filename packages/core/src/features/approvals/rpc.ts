@@ -1,5 +1,10 @@
 import type {
+  WireBotApprovalReviewerModelView,
+  WireBotApprovalReviewerOverride,
+} from '@botharness/host-protocol/approval-reviewer-wire';
+import type {
   ShellPrefixApproval,
+  WireImConnectAccountResult,
   WireShellApprovalSuggestions,
 } from '@botharness/host-protocol/wire';
 import { toRemoteError } from '../../kernel/rpc-result.js';
@@ -452,9 +457,32 @@ export const approvalReviewerRpc = {
   approvalReviewerModelSet(model: ModelRoute | null): Promise<ApprovalReviewerModelView> {
     return approvalReviewerModelSet(this.methods, model);
   },
+  botApprovalReviewerModel(slug: string): Promise<WireBotApprovalReviewerModelView> {
+    return unwrapAsync(this.methods.botApprovalReviewerModel({ slug }));
+  },
+
+  botApprovalReviewerModelSet(
+    slug: string,
+    model: WireBotApprovalReviewerOverride,
+  ): Promise<WireBotApprovalReviewerModelView> {
+    return unwrapAsync(this.methods.botApprovalReviewerModelSet({ slug, model }));
+  },
 } satisfies ThisType<{ readonly methods: ApprovalsBridgeMethods }>;
 
 export const toolApprovalRpc = {
+  imConnectAccount(
+    channelId: string,
+    messageId: string,
+    selection?: { id: string; confirmMove?: true },
+  ): Promise<WireImConnectAccountResult> {
+    return unwrapAsync(
+      this.methods.imConnectAccount({
+        channelId,
+        messageId,
+        ...(selection === undefined ? {} : { selection }),
+      }),
+    );
+  },
   toolApprovalRules(slug: string): { rules: ToolApprovalRule[] } {
     return toolApprovalRules(this.methods, slug);
   },

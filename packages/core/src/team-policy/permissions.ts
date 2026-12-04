@@ -6,7 +6,12 @@ export const PERMISSION_CATALOG = [
   { id: 'roles.manage', group: 'members' },
   { id: 'team.settings', group: 'members' },
   { id: 'channels.create', group: 'channels' },
-  { id: 'channels.manageAll', group: 'channels' },
+  {
+    id: 'channels.manageAll',
+    group: 'channels',
+    description:
+      'Manage public and role-visible Channels. Private Channel content requires membership or an audited private view.',
+  },
   { id: 'dm.humans', group: 'channels' },
   { id: 'bots.createPrivate', group: 'bots' },
   { id: 'bots.createPublic', group: 'bots' },
@@ -19,6 +24,7 @@ export const PERMISSION_CATALOG = [
   { id: 'workspaces.manageShared', group: 'compute' },
   { id: 'workspaces.createFolder', group: 'compute' },
   { id: 'approvals.opaqueTools', group: 'oversight' },
+  { id: 'approvals.reviewer', group: 'oversight' },
   { id: 'usage.view', group: 'oversight' },
   { id: 'audit.view', group: 'oversight' },
   { id: 'privateContent.view', group: 'oversight' },
@@ -26,7 +32,12 @@ export const PERMISSION_CATALOG = [
 export type HostPermission = (typeof PERMISSION_CATALOG)[number]['id'];
 export const ALL_PERMISSIONS = PERMISSION_CATALOG.map(({ id }) => id);
 export function ownerGrantedPermission(id: string): boolean {
-  return id === 'privateContent.view' || id === 'modelSources.manage' || id === 'bots.manageGrants';
+  return (
+    id === 'privateContent.view' ||
+    id === 'modelSources.manage' ||
+    id === 'bots.manageGrants' ||
+    id === 'approvals.reviewer'
+  );
 }
 export const ADMIN_PERMISSIONS = ALL_PERMISSIONS.filter((id) => !ownerGrantedPermission(id));
 export const MEMBER_PERMISSIONS: HostPermission[] = ['dm.humans'];
@@ -85,6 +96,7 @@ export const roleSchema = z.object({
   policy: z.string().transform((v) => rolePolicySchema.parse(JSON.parse(v))),
   policyRevision: z.number().int().positive(),
   revision: roleRevisionSchema,
+  allPublicBots: z.coerce.boolean(),
   memberCount: z.number().int().nonnegative(),
 });
 export type HostRole = z.infer<typeof roleSchema>;

@@ -20,6 +20,7 @@ const {
   mockSwipeOpen,
   mockConversationTopBar,
   mockHeaderChrome,
+  mockKeyboardController,
   mockKeyboardFrame,
   mockMessageBubble,
   resetConversation,
@@ -58,7 +59,8 @@ vi.mock('../src/ui/shell/recent-chats', () => ({
   useRecentChat: () => visibility.recent,
 }));
 
-vi.mock('../src/host/native-source-drafts', () => ({
+vi.mock('../src/host/native-source-drafts', async () => ({
+  ...(await import('./composer-extras-shim')),
   useSourceDraft: () => ['', () => {}, { loaded: true, failed: false, retry: async () => true }],
 }));
 
@@ -192,6 +194,10 @@ vi.mock('../src/host/speech', () => ({
   useDictation: () => ({ state: { status: 'idle' }, mountRef: () => undefined }),
 }));
 
+vi.mock('../src/ui/surface/system-surface', async (original) => ({
+  ...(await original<typeof import('../src/ui/surface/system-surface')>()),
+  systemGlass: () => state.glassHeader,
+}));
 vi.mock('../src/ui/chat/native-header', mockNativeHeader);
 
 vi.mock('../src/ui/chat/chat-header-actions', mockChatHeaderActions);
@@ -209,6 +215,7 @@ vi.mock('../src/ui/chat/conversation-top-bar', mockConversationTopBar);
 vi.mock('../src/ui/chat/header-chrome', mockHeaderChrome);
 
 vi.mock('../src/ui/primitives/keyboard-frame', mockKeyboardFrame);
+vi.mock('react-native-keyboard-controller', mockKeyboardController);
 
 vi.mock('../src/ui/chat/speaker-row', async () => {
   const { createContext } = await import('react');

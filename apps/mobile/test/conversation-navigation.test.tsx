@@ -22,6 +22,7 @@ const {
   mockSwipeOpen,
   mockConversationTopBar,
   mockHeaderChrome,
+  mockKeyboardController,
   mockKeyboardFrame,
   mockMessageBubble,
   resetConversation,
@@ -31,7 +32,9 @@ import { focusConversation } from './conversation-navigation-fixtures';
 
 let profileHistory = channelNavigationHarness();
 
-vi.mock('../src/ui/chat/model-brand-icon', () => ({ ModelBrandIcon: () => null }));
+vi.mock('../src/ui/chat/model-brand-icon', () => ({
+  ModelBrandIcon: ({ brand }: { brand?: string }) => <span data-model-brand={brand} />,
+}));
 
 vi.mock('../src/host/native-host-look', () => ({
   useHostLook: () => ({ icon: { kind: 'symbol', id: 'desktop' } }),
@@ -60,7 +63,8 @@ vi.mock('../src/ui/shell/recent-chats', () => ({
   useRecentChat: () => visibility.recent,
 }));
 
-vi.mock('../src/host/native-source-drafts', () => ({
+vi.mock('../src/host/native-source-drafts', async () => ({
+  ...(await import('./composer-extras-shim')),
   useSourceDraft: () => ['', () => {}, { loaded: true, failed: false, retry: async () => true }],
 }));
 
@@ -194,6 +198,10 @@ vi.mock('../src/host/speech', () => ({
   useDictation: () => ({ state: { status: 'idle' }, mountRef: () => undefined }),
 }));
 
+vi.mock('../src/ui/surface/system-surface', async (original) => ({
+  ...(await original<typeof import('../src/ui/surface/system-surface')>()),
+  systemGlass: () => state.glassHeader,
+}));
 vi.mock('../src/ui/chat/native-header', mockNativeHeader);
 
 vi.mock('../src/ui/chat/chat-header-actions', mockChatHeaderActions);
@@ -211,6 +219,7 @@ vi.mock('../src/ui/chat/conversation-top-bar', mockConversationTopBar);
 vi.mock('../src/ui/chat/header-chrome', mockHeaderChrome);
 
 vi.mock('../src/ui/primitives/keyboard-frame', mockKeyboardFrame);
+vi.mock('react-native-keyboard-controller', mockKeyboardController);
 
 vi.mock('../src/ui/chat/speaker-row', async () => {
   const { createContext } = await import('react');
@@ -345,17 +354,17 @@ it('shows delivery receipts on bubbles only after the setting turns them on', as
   expect(receipt()).toBe('on');
 });
 
-it('shows a message-shaped skeleton only while an empty history is opening', async () => {
+it('shows the standard loading indicator, not skeleton rows, only while an empty history is opening', async () => {
   state.host.roster.channels = [
     { id: 'group-a', name: 'Review group', members: [], memberCount: 0 },
   ];
   state.conversation.status = 'opening';
   const place: ChatPlace = { kind: 'channel', channelId: 'group-a' };
   const view = await render(place);
-  expect(view.querySelector('[data-testid="message-skeleton"]')).not.toBeNull();
+  expect(view.querySelector('[data-testid="history-loading"]')).not.toBeNull();
   state.conversation.status = 'live';
   await act(async () => root!.render(<ConversationScreen place={place} focus={undefined} />));
-  expect(view.querySelector('[data-testid="message-skeleton"]')).toBeNull();
+  expect(view.querySelector('[data-testid="history-loading"]')).toBeNull();
 });
 
 it('retries a failed earlier page through the Conversation owner without replacing loaded history', async () => {
@@ -590,12 +599,12 @@ async function render(place: ChatPlace, focus?: string) {
 }
 
 describe('chat list chrome', () => {
-  it('keeps the list first under the header and cancels the automatic bottom safe area', async () => {
+  it('keeps the list first under the header without an automatic inset to cancel', async () => {
     state.history = ['/dm/gone'];
     const view = await render({ kind: 'dm', slug: 'gone' });
     expect(view.querySelector('[data-testid="chat-background"]')!.textContent).toBe('none');
     const list = view.querySelector<HTMLElement>('[data-testid="chat-list"]')!;
-    expect(list.dataset['insetBottom']).toBe('-34');
+    expect(list.dataset['insetBottom']).toBe('0');
     expect(list.dataset['dismiss']).toBe('on-drag');
     expect(list.dataset['persistTaps']).toBe('never');
   });
@@ -702,6 +711,21 @@ it('opens the related Session from a Bot message and leaves the DM composer with
   const place = focusConversation();
   profileHistory.push('dm/[slug]', { slug: 'ada', hostId: 'computer_a' });
   const [first, ...rest] = state.conversation.messages;
+  state.client = {
+    call: async (method) =>
+      method === 'sessions'
+        ? {
+            sessions: [
+              {
+                sessionId: 'release-task',
+                createdAt: '2026-01-01T00:00:00Z',
+                role: 'assignment',
+                linkModel: { kind: 'dsh', provider: 'anthropic', model: 'claude-sonnet-4' },
+              },
+            ],
+          }
+        : {},
+  };
   state.conversation.messages = [
     {
       ...first!,
@@ -732,7 +756,10 @@ it('opens the related Session from a Bot message and leaves the DM composer with
   const chip = view.querySelector<HTMLButtonElement>(
     '[data-testid="message-session-release-task"]',
   );
-  expect(chip?.getAttribute('aria-label')).toBe('Open session: Release review · Waiting on you');
+  expect(chip?.getAttribute('aria-label')).toBe(
+    `${t.sessionDetail.open('Release review')} · ${t.sessionDetail.linkNeeds['waiting-human']}`,
+  );
+  expect(chip?.querySelector('[data-model-brand="claude"]')).not.toBeNull();
   expect(
     view.querySelector('[data-testid="composer-input"]')?.getAttribute('data-session-controls'),
   ).toBeNull();

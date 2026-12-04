@@ -1,5 +1,7 @@
+import type { BridgeActions } from './actions.js';
 import { useState, type ReactElement, type RefCallback } from 'react';
 
+import { BotDefaultRow } from './bot-default-row.js';
 import type { ChannelSidebarEntryProps } from './channel-sidebar.js';
 import { errorMessage } from './bridge.js';
 import { Button } from './ds/button.js';
@@ -44,7 +46,7 @@ export function BotVoiceSettings({
   slug,
   t,
 }: {
-  actions: VoiceActions;
+  actions: VoiceActions & Pick<BridgeActions, 'teamCall'>;
   slug: string;
   t: BotHarnessTranslate;
 }): ReactElement | null {
@@ -190,6 +192,15 @@ export function BotVoiceSettings({
               onChange={(next) => bindAsr(next === FOLLOW ? null : next)}
             />
           }
+        />
+        <BotDefaultRow
+          section="voice"
+          value={t('botDefault.voice', {
+            tts: defaultTts?.name ?? t('botDefault.none'),
+            asr: defaultAsr?.name ?? t('botDefault.none'),
+          })}
+          actions={actions}
+          t={t}
         />
         {selected === null ? null : (
           <SettingsRow

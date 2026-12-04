@@ -4,24 +4,52 @@ import { CONNECT_CHANNEL_PATH } from '@botharness/host-protocol/noise/channel';
 
 export const DIRECT_PATH = '/direct';
 export const DIRECT_LABEL = 'botharness-direct-v1';
-export const DIRECT_STUN = ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'];
 const FRAME_LIMIT = 70_000;
 const QUEUE_LIMIT = 2 * 1024 * 1024;
 const OFFER_LIMIT = 16_384;
+
+export function decodeDirectOffer(body: string, encoding: unknown): string | undefined {
+  const bytes = Buffer.from(body, encoding === 'base64' ? 'base64' : 'utf8');
+  if (bytes.length > 20_000) return;
+  try {
+    const value: unknown = JSON.parse(bytes.toString('utf8'));
+    if (value && typeof value === 'object' && 'offer' in value && typeof value.offer === 'string')
+      return value.offer;
+  } catch {}
+}
 
 export type DirectResult =
   | { ok: true; answer: string }
   | { ok: false; code: 'direct-invalid' | 'direct-busy' | 'direct-failed' };
 
+type BridgeCloseCause = 'bridge-error' | 'bridge-closed' | 'frame-invalid' | 'queue-limit';
+type DirectClose =
+  | { cause: 'replaced'; replacing: number }
+  | {
+      cause:
+        | BridgeCloseCause
+        | 'open-timeout'
+        | 'peer-failed'
+        | 'peer-closed'
+        | 'data-channel-closed'
+        | 'signalling-aborted'
+        | 'signalling-failed'
+        | 'host-dispose';
+    };
+
 export interface DirectPeers {
-  answer(input: { deviceId: string; offer: unknown; signal?: AbortSignal }): Promise<DirectResult>;
+  answer(input: {
+    deviceId: string;
+    offer: unknown;
+    iceServers: readonly string[];
+    signal?: AbortSignal;
+  }): Promise<DirectResult>;
   status(): { peers: number; open: number; devices: string[] };
   close(): void;
 }
 
 export function createDirectPeers(options: {
   port(): number;
-  iceServers?: readonly string[];
   maxPeers?: number;
   openTimeoutMs?: number;
   gatherTimeoutMs?: number;
@@ -31,10 +59,11 @@ export function createDirectPeers(options: {
   const openTimeout = options.openTimeoutMs ?? 20_000;
   const gatherTimeout = options.gatherTimeoutMs ?? 3_000;
   const log = options.log ?? (() => {});
-  const peers = new Map<string, { pc: RTCPeerConnection; open: boolean; close(): void }>();
+  const peers = new Map<string, { open: boolean; close(reason: DirectClose): void }>();
+  let ordinal = 0;
   let closed = false;
 
-  const bridge = (channel: RTCDataChannel, finish: () => void) => {
+  const bridge = (channel: RTCDataChannel, finish: (cause: BridgeCloseCause) => void) => {
     const local = new WebSocket(`ws://127.0.0.1:${options.port()}${CONNECT_CHANNEL_PATH}`, {
       maxPayload: FRAME_LIMIT,
       handshakeTimeout: 10_000,
@@ -49,32 +78,32 @@ export function createDirectPeers(options: {
     });
     local.on('message', (data, binary) => {
       if (binary || data.toString().length > FRAME_LIMIT || channel.readyState !== 'open') {
-        finish();
+        finish('frame-invalid');
         return;
       }
       channel.send(data.toString());
     });
-    local.on('error', () => finish());
-    local.on('close', () => finish());
+    local.on('error', () => finish('bridge-error'));
+    local.on('close', () => finish('bridge-closed'));
     channel.onMessage.subscribe((data) => {
       if (typeof data !== 'string' || data.length > FRAME_LIMIT) {
-        finish();
+        finish('frame-invalid');
         return;
       }
       if (local.readyState === WebSocket.OPEN) {
-        if (local.bufferedAmount > QUEUE_LIMIT) finish();
+        if (local.bufferedAmount > QUEUE_LIMIT) finish('queue-limit');
         else local.send(data);
       } else if (local.readyState === WebSocket.CONNECTING) {
         bytes += data.length;
-        if (bytes > QUEUE_LIMIT) finish();
+        if (bytes > QUEUE_LIMIT) finish('queue-limit');
         else queued.push(data);
-      } else finish();
+      } else finish('bridge-closed');
     });
     return () => local.terminate();
   };
 
   return {
-    async answer({ deviceId, offer, signal }) {
+    async answer({ deviceId, offer, iceServers, signal }) {
       if (closed) return { ok: false, code: 'direct-failed' };
       if (
         typeof offer !== 'string' ||
@@ -83,29 +112,46 @@ export function createDirectPeers(options: {
         !offer.startsWith('v=0')
       )
         return { ok: false, code: 'direct-invalid' };
-      peers.get(deviceId)?.close();
+      const peer = ++ordinal;
+      peers.get(deviceId)?.close({ cause: 'replaced', replacing: peer });
       if (peers.size >= maxPeers) return { ok: false, code: 'direct-busy' };
       const pc = new RTCPeerConnection({
-        iceServers: (options.iceServers ?? DIRECT_STUN).map((urls) => ({ urls })),
+        iceServers: iceServers.map((urls) => ({ urls })),
       });
       let unbridge: (() => void) | undefined;
       let done = false;
+      let answered = false;
+      const started = performance.now();
+      const elapsed = () => Math.round(performance.now() - started);
       const entry = {
-        pc,
         open: false,
-        close: () => {
+        close: (reason: DirectClose) => {
           if (done) return;
           done = true;
           clearTimeout(timer);
           unbridge?.();
           if (peers.get(deviceId) === entry) peers.delete(deviceId);
           void pc.close().catch(() => {});
-          log('closed', entry.open ? 'after-open' : 'before-open');
+          const prior = entry.open ? 'open' : answered ? 'answered' : 'offered';
+          const cause = reason.cause;
+          const initiator =
+            cause.startsWith('peer-') || cause === 'data-channel-closed'
+              ? 'peer'
+              : cause.startsWith('bridge-') || cause === 'frame-invalid' || cause === 'queue-limit'
+                ? 'bridge'
+                : cause.startsWith('signalling-')
+                  ? 'signalling'
+                  : 'host';
+          const replacement = 'replacing' in reason ? ` replacing=${reason.replacing}` : '';
+          log(
+            'closed',
+            `peer=${peer} cause=${cause} initiator=${initiator} prior=${prior} elapsedMs=${elapsed()}${replacement}`,
+          );
         },
       };
       peers.set(deviceId, entry);
       const timer = setTimeout(() => {
-        if (!entry.open) entry.close();
+        if (!entry.open) entry.close({ cause: 'open-timeout' });
       }, openTimeout);
       timer.unref?.();
       pc.onDataChannel.subscribe((channel) => {
@@ -117,38 +163,42 @@ export function createDirectPeers(options: {
           if (entry.open || done) return;
           entry.open = true;
           clearTimeout(timer);
-          unbridge = bridge(channel, entry.close);
-          log('open');
+          unbridge = bridge(channel, (cause) => entry.close({ cause }));
+          log('open', `peer=${peer} elapsedMs=${elapsed()}`);
         };
         channel.stateChanged.subscribe((state) => {
           if (state === 'open') start();
-          if (state === 'closed') entry.close();
+          if (state === 'closed') entry.close({ cause: 'data-channel-closed' });
         });
         if (channel.readyState === 'open') start();
       });
       pc.connectionStateChange.subscribe((state) => {
-        if (state === 'failed' || state === 'closed') entry.close();
+        if (state === 'failed') entry.close({ cause: 'peer-failed' });
+        if (state === 'closed') entry.close({ cause: 'peer-closed' });
       });
       try {
         await pc.setRemoteDescription({ type: 'offer', sdp: offer });
+        if (iceServers.length === 0)
+          for (const transport of pc.iceTransports) delete transport.connection.stunServer;
         await pc.setLocalDescription(await pc.createAnswer());
         if (pc.iceGatheringState !== 'complete')
           await pc.iceGatheringStateChange
             .watch((state) => state === 'complete', gatherTimeout)
             .catch(() => undefined);
         if (signal?.aborted || done) {
-          entry.close();
+          entry.close({ cause: 'signalling-aborted' });
           return { ok: false, code: 'direct-failed' };
         }
         const answer = pc.localDescription?.sdp;
         if (!answer) {
-          entry.close();
+          entry.close({ cause: 'signalling-failed' });
           return { ok: false, code: 'direct-failed' };
         }
-        log('answered');
+        answered = true;
+        log('answered', `peer=${peer} elapsedMs=${elapsed()}`);
         return { ok: true, answer };
       } catch {
-        entry.close();
+        entry.close({ cause: 'signalling-failed' });
         return { ok: false, code: 'direct-invalid' };
       }
     },
@@ -158,7 +208,7 @@ export function createDirectPeers(options: {
     },
     close() {
       closed = true;
-      for (const peer of [...peers.values()]) peer.close();
+      for (const peer of [...peers.values()]) peer.close({ cause: 'host-dispose' });
     },
   };
 }

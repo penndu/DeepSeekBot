@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Pressable } from '../primitives/press';
 import type {
   BackgroundChoice,
   BackgroundEdit,
@@ -7,7 +8,7 @@ import type {
 } from '../../host/chat-background';
 import { DesignThemeProvider, useDesignTheme, type ColorScheme } from '../design/theme';
 import { backgroundColors } from '../design/background-colors';
-import { radius, space } from '../design/tokens';
+import { radius, rowFill, space } from '../design/tokens';
 import { Button } from '../primitives/button';
 import { PercentageSlider } from '../primitives/percentage-slider';
 import { Text } from '../primitives/text';
@@ -206,10 +207,10 @@ export function ChatBackgroundEditor({
           </Text>
         ) : null}
         <View style={{ flexDirection: 'row', gap: space.x3 }}>
-          <View style={{ flex: 1 }}>
+          <View style={rowFill}>
             <Button label={t.cancel} disabled={busy} onPress={onCancel} />
           </View>
-          <View style={{ flex: 1 }}>
+          <View style={rowFill}>
             <Button
               label={t.done}
               tone="primary"

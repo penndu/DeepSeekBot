@@ -1,7 +1,10 @@
 import { useCallback, useSyncExternalStore, type ReactElement } from 'react';
 
+import {
+  connectorLogo,
+  connectorLogoService,
+} from '@botharness/host-client/shared/connector-logos';
 import { BrandLogo } from '../../ds/brand-logo.js';
-import { connectorLogo } from '../../ds/brand-logos.js';
 
 export type FetchLogos = (services: string[]) => Promise<{ logos: Record<string, string> }>;
 
@@ -76,6 +79,6 @@ export function ConnectorLogo({
   size?: number;
   logos: FetchLogos | undefined;
 }): ReactElement {
-  const src = useConnectorLogo(service, logos);
+  const src = useConnectorLogo(connectorLogoService(service), logos);
   return <BrandLogo src={src} {...(size === undefined ? {} : { size })} />;
 }

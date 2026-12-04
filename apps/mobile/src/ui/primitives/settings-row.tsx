@@ -1,9 +1,10 @@
-import { Children, isValidElement, type ReactNode } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Children, isValidElement, useContext, type ReactNode } from 'react';
+import { Platform, View } from 'react-native';
 
+import { Pressable } from './press';
 import type { LayerName } from '../design/layers';
 import { settingsColors } from '../design/controls';
-import { androidSettings, edge, radius, space } from '../design/tokens';
+import { androidSettings, edge, radius, rowFill, space } from '../design/tokens';
 import { accessibilityTextSize } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';
 import { ChevronRightIcon, PlusIcon } from '../shell/icons';
@@ -19,6 +20,7 @@ import { segmentCorners } from '../design/segment-corners';
 import { useSettingsFormPlace } from './settings-form-context';
 import { FormRow, FormSection } from './settings-form-row';
 import { useSheetGroupFill } from './sheet-group-fill';
+import { GroupFill } from './group-fill';
 
 function ControlView({
   control,
@@ -63,6 +65,7 @@ function ControlView({
           }}
         >
           <Text
+            variant="support"
             tone="muted"
             style={{ fontVariant: ['tabular-nums'], flexShrink: 1 }}
             {...(oneLine ? { numberOfLines: 1 } : {})}
@@ -139,7 +142,9 @@ function ReactNativeSettingsRow({
   const text = (
     <View
       style={
-        stacked ? { alignSelf: 'stretch', gap: space.x1 } : { flex: 1, minWidth: 0, gap: space.x1 }
+        stacked
+          ? { alignSelf: 'stretch', gap: space.x1 }
+          : { ...rowFill, minWidth: 0, gap: space.x1 }
       }
     >
       <Text variant="body" tone={tone} strong={strong} {...(oneLine ? { numberOfLines: 1 } : {})}>
@@ -196,7 +201,7 @@ function ReactNativeSettingsRow({
       })}
     >
       {stacked ? (
-        <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-start', gap: space.x3 }}>
+        <View style={{ ...rowFill, minWidth: 0, alignItems: 'flex-start', gap: space.x3 }}>
           {glyph}
           {text}
         </View>
@@ -247,6 +252,7 @@ export function SettingsSection(props: SettingsSectionProps) {
 
 function SettingsSectionView({ title, footer, on = 'sheet', children }: SettingsSectionProps) {
   const theme = useDesignTheme();
+  const groupFill = useContext(GroupFill);
   const android = Platform.OS === 'android';
   const rows = android ? Children.toArray(children) : [];
   return (
@@ -270,7 +276,7 @@ function SettingsSectionView({ title, footer, on = 'sheet', children }: Settings
       ) : (
         <View
           style={{
-            backgroundColor: theme.layer[on].fill,
+            backgroundColor: groupFill ?? theme.layer[on].fill,
             borderRadius: radius.md,
             overflow: 'hidden',
           }}
@@ -288,7 +294,7 @@ export function SettingsHeading({ children }: { children: string }) {
   const theme = useDesignTheme();
   return (
     <Text
-      variant={android ? 'body' : 'meta'}
+      variant={android ? 'label' : 'meta'}
       tone={android ? 'accent' : 'muted'}
       strong={android}
       accessibilityRole="header"

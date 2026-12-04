@@ -34,6 +34,7 @@ class ChatRecyclerModule : Module() {
       Prop("rowSwipe") { view: ChatRecyclerView, value: Boolean -> view.rowSwipe = value }
       Prop("contentTop") { view: ChatRecyclerView, value: Double -> view.setTop(value) }
       Prop("contentBottom") { view: ChatRecyclerView, value: Double -> view.setBottom(value) }
+      Prop("keyboardFloor") { view: ChatRecyclerView, value: Double -> view.setKeyboardFloor(value) }
       AsyncFunction("measureCell") { view: ChatRecyclerView, key: String, height: Double -> view.measureCell(key, height) }
       AsyncFunction("scrollToOffset") { view: ChatRecyclerView, offset: Double, animated: Boolean -> view.scrollToOffset(offset, animated) }
       AsyncFunction("scrollToIndex") { view: ChatRecyclerView, index: Int, position: Double -> view.scrollToIndex(index, position) }

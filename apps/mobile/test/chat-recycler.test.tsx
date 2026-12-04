@@ -11,12 +11,16 @@ const state = vi.hoisted(() => ({
     | ((event: { nativeEvent: { key: string; action: string; anchor?: object } }) => void),
   keyboard: false,
   speakerRows: [] as object[],
+  keyboardFloor: undefined as number | undefined,
   window: undefined as
     | undefined
     | ((event: { nativeEvent: { start: number; end: number; width: number } }) => void),
 }));
 vi.mock('react-native', () => import('./react-native-shim'));
 vi.mock('react-native-reanimated', () => import('./reanimated-shim'));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 24, bottom: 24, left: 0, right: 0 }),
+}));
 vi.mock('expo', () => ({
   requireNativeView: (name: string) =>
     function Native(props: {
@@ -27,6 +31,7 @@ vi.mock('expo', () => ({
       rowSwipe?: boolean;
       onRowAction?: typeof state.rowAction;
       speakerRows?: object[];
+      keyboardFloor?: number;
     }) {
       if (name === 'ChatRecycler') {
         state.window = props.onWindow;
@@ -34,6 +39,7 @@ vi.mock('expo', () => ({
         state.rowSwipe = props.rowSwipe;
         state.rowAction = props.onRowAction;
         state.speakerRows = props.speakerRows ?? [];
+        state.keyboardFloor = props.keyboardFloor;
       }
       return <div data-cell={props.rowKey}>{props.children}</div>;
     },
@@ -151,5 +157,21 @@ it('sends speaker runs to the list and mounts one avatar cell per run in the win
   ]);
   expect(container.querySelectorAll('[data-cell="avatar:run"]')).toHaveLength(1);
   expect(container.querySelector('[data-avatar="run"]')).not.toBeNull();
+  await act(async () => root.unmount());
+});
+
+it('lets the keyboard cover the tab bar band only when the tab bar shows in the chat', async () => {
+  const { ChatList } = await import('../src/ui/primitives/chat-list.android');
+  const { ChatIslandInset } = await import('../src/ui/primitives/chat-keyboard');
+  const root = createRoot(document.createElement('div'));
+  const list = (island: number) => (
+    <ChatIslandInset value={island}>
+      <ChatList data={['a']} keyExtractor={(item) => item} renderItem={() => null} />
+    </ChatIslandInset>
+  );
+  await act(async () => root.render(list(104)));
+  expect(state.keyboardFloor).toBe(104);
+  await act(async () => root.render(list(0)));
+  expect(state.keyboardFloor).toBe(0);
   await act(async () => root.unmount());
 });

@@ -25,11 +25,12 @@ import {
   testID as composeTestID,
 } from '@expo/ui/jetpack-compose/modifiers';
 
-import { materialType, useMaterialRoles } from '../design/material-tokens';
+import { hostTheme, materialType } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { edge, radius, space } from '../design/tokens';
 import { ComposeTreeContext } from '../primitives/compose-tree';
 import { LoadingIndicator } from '../primitives/loading-indicator';
+import { Text as NativeText } from '../primitives/text';
 import { ROW_ICON_SOURCES } from '../primitives/row-icon-source.android';
 import { useStrings } from '../strings';
 import { stacksCardButtons } from './card-buttons';
@@ -38,19 +39,20 @@ import type {
   CardField as SharedCardField,
   CardNote as SharedCardNote,
   CardPreview as SharedCardPreview,
+  DetailRow as SharedDetailRow,
 } from './action-card';
 
 type Props<T extends (...args: never[]) => unknown> = Parameters<T>[0];
 
 function Well({ children }: { children: ReactNode }) {
-  const roles = useMaterialRoles();
+  const theme = useDesignTheme();
   return (
     <Column
       verticalArrangement={{ spacedBy: space.x4 }}
       modifiers={[
         fillMaxWidth(),
         clip(Shapes.RoundedCorner(radius.md)),
-        background(roles.surfaceContainerLow),
+        background(theme.color.sheet),
         padding(space.x4, space.x3, space.x4, space.x3),
       ]}
     >
@@ -65,12 +67,12 @@ function StatusPill({ label }: { label: string }) {
     <Box
       modifiers={[
         clip(Shapes.RoundedCorner(radius.round)),
-        background(theme.color.warningSoft),
+        background(theme.tone.special.fill),
         padding(space.x4, space.x1, space.x4, space.x1),
       ]}
     >
       <Text
-        color={theme.color.warning}
+        color={theme.tone.special.ink}
         style={{ typography: materialType.meta, fontWeight: 'bold' }}
       >
         {label}
@@ -79,13 +81,24 @@ function StatusPill({ label }: { label: string }) {
   );
 }
 
-function Details({ children }: { children: ReactNode }) {
+function Details({
+  open,
+  onToggle,
+  children,
+}: {
+  open: boolean;
+  onToggle(): void;
+  children: ReactNode;
+}) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const [open, setOpen] = useState(false);
   return (
     <Column verticalArrangement={{ spacedBy: space.x2 }} modifiers={[fillMaxWidth()]}>
-      <TextButton onClick={() => setOpen(!open)} modifiers={[composeTestID('action-card-details')]}>
+      <TextButton
+        onClick={onToggle}
+        contentPadding={{ start: 0, top: space.x3, end: space.x4, bottom: space.x3 }}
+        modifiers={[composeTestID('action-card-details')]}
+      >
         <Row horizontalArrangement={{ spacedBy: space.x2 }} verticalAlignment="center">
           <Text>{t.details}</Text>
           <Icon
@@ -99,25 +112,32 @@ function Details({ children }: { children: ReactNode }) {
   );
 }
 
-export function DetailRow({ label, value }: { label: string; value: string }) {
-  const roles = useMaterialRoles();
+export function DetailRow({ label, value, mono = true }: Props<typeof SharedDetailRow>) {
+  const theme = useDesignTheme();
   return (
     <Column verticalArrangement={{ spacedBy: space.x1 }}>
       {label === '' ? null : (
-        <Text color={roles.onSurfaceVariant} style={{ typography: materialType.meta }}>
+        <Text color={theme.color.muted} style={{ typography: materialType.meta }}>
           {label}
         </Text>
       )}
-      <Text style={{ typography: materialType.meta, fontFamily: 'monospace' }}>{value}</Text>
+      <Text
+        style={{
+          typography: materialType.meta,
+          ...(mono ? { fontFamily: 'monospace' as const } : {}),
+        }}
+      >
+        {value}
+      </Text>
     </Column>
   );
 }
 
 export function CardNote({ children, variant = 'note', testID }: Props<typeof SharedCardNote>) {
-  const roles = useMaterialRoles();
+  const theme = useDesignTheme();
   return (
     <Text
-      {...(variant === 'note' ? { color: roles.onSurfaceVariant } : {})}
+      {...(variant === 'note' ? { color: theme.color.muted } : {})}
       style={{ typography: variant === 'note' ? materialType.meta : materialType.body }}
       modifiers={testID ? [composeTestID(testID)] : []}
     >
@@ -134,10 +154,10 @@ export function CardPreview({
   tone = 'fg',
   maxLines,
 }: Props<typeof SharedCardPreview>) {
-  const roles = useMaterialRoles();
+  const theme = useDesignTheme();
   const body = (
     <Text
-      {...(tone === 'muted' ? { color: roles.onSurfaceVariant } : {})}
+      {...(tone === 'muted' ? { color: theme.color.muted } : {})}
       {...(maxLines === undefined ? {} : { maxLines, overflow: 'ellipsis' as const })}
       style={{
         typography: variant === 'meta' ? materialType.meta : materialType.body,
@@ -233,28 +253,34 @@ export function ActionCard({
   category,
   status,
   title,
+  heading = false,
   preview,
   details,
+  detailsOpen,
+  onDetails,
   focused = false,
   error,
   busy = false,
   wide = false,
   children,
 }: Props<typeof SharedActionCard>) {
+  const [own, setOwn] = useState(false);
+  const open = detailsOpen ?? own;
   const theme = useDesignTheme();
-  const roles = useMaterialRoles();
   return (
     <View style={{ paddingHorizontal: space.x4, paddingTop: space.x3 }}>
       <Host
         matchContents={{ vertical: true }}
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
+        {...hostTheme(theme)}
         ignoreSafeAreaKeyboardInsets
         style={{ width: wide ? '100%' : '92%' }}
       >
         <ComposeTreeContext.Provider value={{ fill: true }}>
           <Card
-            colors={{ containerColor: theme.layer.raised.fill, contentColor: theme.color.fg }}
+            colors={{
+              containerColor: theme.tone.bubbleBot.fill,
+              contentColor: theme.tone.bubbleBot.ink,
+            }}
             {...(focused ? { border: { width: edge.focus, color: theme.color.accent } } : {})}
             modifiers={[fillMaxWidth(), composeTestID('action-card')]}
           >
@@ -271,13 +297,32 @@ export function ActionCard({
                   <Text style={{ typography: 'titleSmall', fontWeight: 'bold' }}>{category}</Text>
                   {status === undefined ? null : <StatusPill label={status} />}
                 </FlowRow>
-                <Text style={{ typography: 'bodyLarge' }}>{title}</Text>
+                {heading ? (
+                  <CardEmbed>
+                    <NativeText
+                      accessibilityRole="header"
+                      textBreakStrategy="balanced"
+                      style={{ color: theme.tone.bubbleBot.ink }}
+                    >
+                      {title}
+                    </NativeText>
+                  </CardEmbed>
+                ) : (
+                  <Text style={{ typography: 'bodyLarge', lineBreak: 'heading' }}>{title}</Text>
+                )}
               </Column>
               {preview}
-              {details === undefined ? null : <Details>{details}</Details>}
+              {details === undefined ? null : (
+                <Details
+                  open={open}
+                  onToggle={() => (onDetails === undefined ? setOwn(!open) : onDetails(!open))}
+                >
+                  {details}
+                </Details>
+              )}
               {busy ? <LoadingIndicator /> : children}
               {error === undefined ? null : (
-                <Text color={roles.error} style={{ typography: materialType.meta }}>
+                <Text color={theme.color.danger} style={{ typography: materialType.meta }}>
                   {error}
                 </Text>
               )}

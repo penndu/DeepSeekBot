@@ -5,6 +5,7 @@ export const en = {
   storage: {
     title: 'Storage',
     hint: 'Space used on this computer',
+    phoneHint: 'Space used on this phone',
     total: (size: string) => `${size} used`,
     part: {
       media: 'Media and files',
@@ -127,6 +128,7 @@ export const zh: typeof en = {
   storage: {
     title: '存储空间',
     hint: '这台电脑上的占用空间',
+    phoneHint: '这台手机上的占用空间',
     total: (size: string) => `共占用 ${size}`,
     part: {
       media: '图片和文件',

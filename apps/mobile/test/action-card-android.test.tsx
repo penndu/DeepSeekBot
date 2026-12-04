@@ -35,6 +35,11 @@ vi.mock(
   () => import('../src/ui/primitives/loading-indicator.android'),
 );
 vi.mock('../src/ui/chat/action-card', () => import('../src/ui/chat/action-card.android'));
+vi.mock('../src/ui/primitives/radio-mark', () => import('../src/ui/primitives/radio-mark.android'));
+vi.mock(
+  '../src/ui/primitives/checkbox-mark',
+  () => import('../src/ui/primitives/checkbox-mark.android'),
+);
 vi.mock('../src/ui/chat/shell-scope-sheet', () => ({ ShellScopeSheet: () => null }));
 const actionMenu = vi.hoisted(() => vi.fn());
 vi.mock('../src/ui/primitives/app-dialog', async (load) => ({
@@ -124,10 +129,16 @@ function expectOption(control: HTMLButtonElement, rest: string, pressed = rest) 
 function optionLetter(control: HTMLButtonElement, letter: string) {
   const badge = control.querySelector('[data-testid="question-option-letter"]');
   expect(badge?.textContent).toBe(letter);
-  const style = JSON.parse(badge?.getAttribute('data-style') ?? '{}');
-  expect(style).toMatchObject({ borderRadius: radius.round });
-  expect(style.width).toBe(style.height);
-  return style;
+  return JSON.parse(badge?.getAttribute('data-style') ?? '{}');
+}
+
+function optionMark(control: HTMLButtonElement, name: 'RadioButton' | 'Checkbox') {
+  expect(
+    control.querySelector(`[data-compose="${name === 'Checkbox' ? 'RadioButton' : 'Checkbox'}"]`),
+  ).toBeNull();
+  const mark = control.querySelector(`[data-compose="${name}"]`);
+  expect(mark).not.toBeNull();
+  return mark!.getAttribute(name === 'Checkbox' ? 'data-value' : 'data-selected');
 }
 
 describe('ActionCard on Android', () => {
@@ -152,18 +163,20 @@ describe('ActionCard on Android', () => {
     const card = all(view, 'Card')[0]!;
     expect(card.getAttribute('data-border')).toBeNull();
     expect(JSON.parse(card.getAttribute('data-colors')!)).toEqual({
-      containerColor: theme.layer.raised.fill,
-      contentColor: theme.color.fg,
+      containerColor: theme.tone.bubbleBot.fill,
+      contentColor: theme.tone.bubbleBot.ink,
     });
     expect(
       all(card, 'Text')
         .find((text) => text.textContent === 'Needs you')
         ?.getAttribute('data-color'),
-    ).toBe(theme.color.warning);
+    ).toBe(theme.tone.special.ink);
     expect(modifiers(card)).toContainEqual({ testID: 'action-card' });
     expect(texts(card)).toEqual(
       expect.arrayContaining(['Terminal', 'Needs you', 'Run this command', 'git status']),
     );
+    const title = all(card, 'Text').find((text) => text.textContent === 'Run this command')!;
+    expect(JSON.parse(title.getAttribute('data-style')!)).toMatchObject({ lineBreak: 'heading' });
     const preview = all(card, 'Text').find((text) => text.textContent === 'git status')!;
     expect(preview.getAttribute('data-maxlines')).toBe('2');
     expect(JSON.parse(preview.getAttribute('data-style')!)).toMatchObject({
@@ -173,8 +186,8 @@ describe('ActionCard on Android', () => {
     expect(primary.textContent).toBe('Allow once');
     expect(modifiers(primary)).toContainEqual({ fillMaxWidth: true });
     expect(JSON.parse(deny.getAttribute('data-colors')!)).toEqual({
-      containerColor: 'role:error',
-      contentColor: 'role:onError',
+      containerColor: theme.color.danger,
+      contentColor: theme.color.onDanger,
     });
     await act(async () => (primary as HTMLElement).click());
     expect(allow).toHaveBeenCalledOnce();
@@ -234,6 +247,32 @@ describe('ActionCard on Android', () => {
     expect(all(toggle, 'Icon')[0]!.getAttribute('data-source')).toBe('collapse.xml');
   });
 
+  it('lines Details up with the card text and keeps plain values in the body face', async () => {
+    const view = await mount(
+      <ActionCard
+        category="App connection"
+        title="Run 2 app actions"
+        details={
+          <>
+            <DetailRow label={t.workingFolder} value="~/qa" />
+            <DetailRow label={t.action.field.account} value="Work" mono={false} />
+          </>
+        }
+      />,
+    );
+    const toggle = all(view, 'TextButton')[0]!;
+    expect(JSON.parse(toggle.getAttribute('data-contentpadding')!)).toMatchObject({ start: 0 });
+    await act(async () => (toggle as HTMLElement).click());
+    const style = (value: string) =>
+      JSON.parse(
+        all(view, 'Text')
+          .find((text) => text.textContent === value)!
+          .getAttribute('data-style')!,
+      );
+    expect(style('~/qa')).toMatchObject({ fontFamily: 'monospace' });
+    expect(style('Work')).not.toHaveProperty('fontFamily');
+  });
+
   it('shows the native loading indicator inside the card while loading, and the error', async () => {
     const view = await mount(
       <ActionCard category="Tool" title="Run" busy error="Could not load">
@@ -244,7 +283,7 @@ describe('ActionCard on Android', () => {
     expect(all(view, 'LoadingIndicator')).toHaveLength(1);
     expect(all(view, 'FilledTonalButton')).toHaveLength(0);
     const error = all(view, 'Text').find((text) => text.textContent === 'Could not load')!;
-    expect(error.getAttribute('data-color')).toBe('role:error');
+    expect(error.getAttribute('data-color')).toBe(theme.color.danger);
   });
 
   it('types into a native filled field with a floating label', async () => {
@@ -304,13 +343,8 @@ describe('question options on Android', () => {
     expect(rows[0]!.textContent).toContain('The default branch');
     expect(rows[1]!.getAttribute('aria-checked')).toBe('false');
     expectOption(rows[0]!, theme.layer.well.fill, theme.layer.well.pressed);
-    const badge = optionLetter(rows[0]!, 'A');
-    expect(badge).not.toHaveProperty('backgroundColor');
-    expect(badge).toMatchObject({
-      borderStyle: 'dashed',
-      borderWidth: edge.hairline,
-      borderColor: theme.color.muted,
-    });
+    expect(optionLetter(rows[0]!, 'A')).not.toHaveProperty('borderStyle');
+    expect(optionMark(rows[0]!, 'RadioButton')).toBe('false');
     await act(async () => rows[1]!.click());
     expect(pick).toHaveBeenCalledWith('dev');
     expect(view.querySelector('textarea')).not.toBeNull();
@@ -335,13 +369,13 @@ describe('question options on Android', () => {
       'true',
       'false',
     ]);
-    const selected = optionLetter(checkboxes[0]!, 'A');
-    expect(selected).toMatchObject({ backgroundColor: theme.color.accent, borderWidth: 0 });
-    expect(selected).not.toHaveProperty('borderColor');
-    expect(selected).not.toHaveProperty('borderStyle');
-    expect(optionLetter(checkboxes[1]!, 'B')).toMatchObject({ borderStyle: 'dashed' });
+    optionLetter(checkboxes[0]!, 'A');
+    optionLetter(checkboxes[1]!, 'B');
+    expect(optionMark(checkboxes[0]!, 'Checkbox')).toBe('true');
+    expect(optionMark(checkboxes[1]!, 'Checkbox')).toBe('false');
     expectOption(checkboxes[0]!, theme.layer.well.chosen);
-    expect(texts(view)).toEqual(expect.arrayContaining(['Which branch?', t.replyInChat]));
+    expect(view.querySelector('[role="header"]')?.textContent).toBe('Which branch?');
+    expect(texts(view)).toEqual(expect.arrayContaining([t.replyInChat]));
     expect(view.querySelector('textarea')).toBeNull();
     await act(async () => checkboxes[1]!.click());
     expect(change).toHaveBeenCalledWith(expect.objectContaining({ selected: ['main', 'dev'] }));

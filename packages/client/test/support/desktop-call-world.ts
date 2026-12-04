@@ -1,5 +1,5 @@
 import type { CallClientMedia } from '../../../core/src/voice/call-client.js';
-import { createVoiceCallHttp } from '../../../core/src/voice/call-http.js';
+import { createVoiceCallHttp } from '../../../core/src/features/voice/call-http.js';
 import {
   createVoiceCalls,
   type VoiceCallMedia,

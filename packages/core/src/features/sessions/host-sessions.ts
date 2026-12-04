@@ -1,3 +1,4 @@
+import { WorkspaceGrantError } from '../../workspaces/grants.js';
 import {
   sessionModelChoice,
   type SessionModelChoice,
@@ -14,6 +15,7 @@ import {
   type HostSessionListChanges,
   type HostSessionListResult,
   type HostSessionPendingInput,
+  type HostSessionProject,
   type HostSessionRow,
   type HostSessionSort,
   type HostSessionSourceOption,
@@ -38,7 +40,7 @@ import {
   summarizeSessionTranscript,
   type SessionTranscript,
 } from '../../runtime/session-transcript.js';
-import type { SessionLiveSnapshot } from '../../runtime/session-live.js';
+import { LIVE_WAIT_MS, type SessionLiveSnapshot } from '../../runtime/session-live.js';
 import type { DshSessionEvent } from '../../sessions/source.js';
 import {
   compareSessionKeys,
@@ -46,7 +48,13 @@ import {
   sessionPage,
   sessionPageLimit,
 } from './session-list-page.js';
-import { fillSessionTitles, mayKnowSession, readVisibleSessionRows } from './session-list-rows.js';
+import {
+  fillSessionTitles,
+  mayKnowSession,
+  readVisibleSessionRows,
+  sessionAccessKey,
+  visibleSourceFilter,
+} from './session-list-rows.js';
 import type { SessionListChangeSet } from './session-list-changes.js';
 
 export interface DshSessionListRow {
@@ -89,6 +97,7 @@ export interface NativeSessions {
     sessionId: string,
     choice: Extract<SessionModelChoice, { kind: 'model' }> | null | undefined,
   ): Promise<SessionModelState>;
+  defaultModel?(): SessionModelChoice | null;
   pendingInput?(sessionId: string): Promise<readonly HostSessionPendingInput[]>;
   answerApproval?(
     sessionId: string,
@@ -203,10 +212,15 @@ export function createHostSessionsMethods(
     }
   }
 
-  async function snapshot(id: string, after: number | undefined, unowned: boolean) {
+  async function snapshot(
+    id: string,
+    after: number | undefined,
+    unowned: boolean,
+    signal?: AbortSignal,
+  ) {
     const live = deps.sessionLive;
     if (live === undefined) return unavailable;
-    if (after !== undefined) await live.wait(id, after);
+    if (after !== undefined) await live.wait(id, after, LIVE_WAIT_MS, signal);
     if (unowned && deps.ownership.resolve(id) !== undefined) return missing;
     return { ok: true as const, value: { sessionId: id, ...live.snapshot(id) } };
   }
@@ -243,10 +257,12 @@ export function createHostSessionsMethods(
       const query = search === undefined ? '' : normalizeSessionSearch(search);
       const service = deps.nativeSessions;
       if (service === undefined) return unavailable;
-      const read = await readVisibleSessionRows(
-        { human, deps, globalRegistry, owner: nativeAllowed() },
-        { source, includeArchived, withSources: queryVersion === 1 },
-      );
+      const scope = { human, deps, globalRegistry, owner: nativeAllowed() };
+      const read = await readVisibleSessionRows(scope, {
+        source,
+        includeArchived,
+        withSources: queryVersion === 1,
+      });
       if (read === undefined) return unavailable;
       let sessions = read.sessions;
       const fillTitles = (rows: readonly HostSessionRow[]) => fillSessionTitles(deps, rows);
@@ -295,15 +311,27 @@ export function createHostSessionsMethods(
         sessionId: row.sessionId,
       });
       sessions.sort((a, b) => compareSessionKeys(key(a), key(b)));
-      const page = sessionPage(sessions, key, after, limit);
+      const visible = () => {
+        const shown = visibleSourceFilter(scope);
+        return sessions.filter((row) => shown(row.source));
+      };
+      let page = sessionPage(visible(), key, after, limit);
       if (!query) await fillTitles(page.rows);
+      for (;;) {
+        if (scope.owner && !nativeAllowed()) return denied;
+        const shown = visibleSourceFilter(scope);
+        if (page.rows.every((row) => shown(row.source))) break;
+        page = sessionPage(visible(), key, after, limit);
+        if (!query) await fillTitles(page.rows);
+      }
+      const shownSources = read.sources.filter(visibleSourceFilter(scope));
       if (queryVersion === 1) for (const row of page.rows) row.sortedAt = clock(row);
       return {
         ok: true,
         value: {
           sessions: page.rows,
           ...(includeArchived ? { includeArchived: true as const } : {}),
-          ...(queryVersion === 1 ? { queryVersion, sources: read.sources } : {}),
+          ...(queryVersion === 1 ? { queryVersion, sources: shownSources } : {}),
           ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
         },
       };
@@ -316,12 +344,22 @@ export function createHostSessionsMethods(
         return invalidInput('epoch must be a string');
       const service = deps.nativeSessions;
       if (service?.listChanges === undefined) return unavailable;
-      const changes = service.listChanges({
-        ...(sinceSeq === undefined ? {} : { sinceSeq: sinceSeq as number }),
-        ...(epoch === undefined ? {} : { epoch }),
-      });
-      if (changes.reset === true) return { ok: true, value: changes };
       const scope = { human, deps, globalRegistry, owner: nativeAllowed() };
+      const access = sessionAccessKey(scope);
+      const suffix = access === undefined ? '' : `.${access}`;
+      const journalEpoch =
+        epoch === undefined || !epoch.endsWith(suffix)
+          ? undefined
+          : epoch.slice(0, epoch.length - suffix.length);
+      const listed = service.listChanges({
+        ...(sinceSeq === undefined ? {} : { sinceSeq: sinceSeq as number }),
+        ...(journalEpoch === undefined ? {} : { epoch: journalEpoch }),
+      });
+      const changes = {
+        ...listed,
+        cursor: { epoch: `${listed.cursor.epoch}${suffix}`, seq: listed.cursor.seq },
+      };
+      if (changes.reset === true) return { ok: true, value: changes };
       const read = await readVisibleSessionRows(scope, {
         source: 'all',
         includeArchived: true,
@@ -341,6 +379,9 @@ export function createHostSessionsMethods(
         } else if (mayKnowSession(scope, id)) removed.push(id);
       }
       await fillSessionTitles(deps, sessions, { wait: false });
+      if (scope.owner && !nativeAllowed()) return denied;
+      if (sessionAccessKey(scope) !== access)
+        return { ok: true, value: { reset: true, cursor: changes.cursor } };
       return {
         ok: true,
         value: { sessions, removed, sources: read.sources, cursor: changes.cursor },
@@ -377,11 +418,17 @@ export function createHostSessionsMethods(
           sessionId: string;
           role: 'native';
           pendingInput?: readonly HostSessionPendingInput[];
+          project?: HostSessionProject;
         } & SessionTranscript
       >(payload, async (service, id) => {
         const snapshot = await service.read(id);
         const pendingInput = snapshot.pendingInput ?? (await service.pendingInput?.(id));
         if (!nativeAllowed()) return denied;
+        const project =
+          snapshot.cwd === undefined
+            ? undefined
+            : (await deps.workspaceLooks?.sessionFolders([snapshot.cwd]))?.get(snapshot.cwd)
+                ?.project;
         if (deps.ownership.resolve(id) !== undefined) return missing;
         const title = snapshot.title ?? sessionDisplayTitle(snapshot.events);
         const recorded = snapshot.events.findLast((event) => event.type === 'session/title');
@@ -401,6 +448,7 @@ export function createHostSessionsMethods(
             ...(title === undefined ? {} : { displayTitle: title }),
             ...(fallbackTitle ? { titleFallback: true } : {}),
             ...(snapshot.cwd === undefined ? {} : { cwd: snapshot.cwd }),
+            ...(project === undefined ? {} : { project }),
             running: snapshot.running,
             seq: snapshot.seq,
             ...(pendingInput === undefined ? {} : { pendingInput }),
@@ -408,7 +456,10 @@ export function createHostSessionsMethods(
         };
       });
     },
-    async sessionLive(payload: unknown): Promise<
+    async sessionLive(
+      payload: unknown,
+      signal?: AbortSignal,
+    ): Promise<
       BridgeResult<
         {
           sessionId: string;
@@ -424,7 +475,7 @@ export function createHostSessionsMethods(
         return invalidInput('after must be an integer');
       if (source['slug'] === null)
         return native(payload, async (service, id) => {
-          const current = await snapshot(id, after, true);
+          const current = await snapshot(id, after, true, signal);
           if (!current.ok || service.pendingInput === undefined) return current;
           const pendingInput = await service.pendingInput(id);
           if (!nativeAllowed()) return denied;
@@ -440,9 +491,22 @@ export function createHostSessionsMethods(
           ok: false,
           error: { code: 'not-found', message: `unknown Session: ${sessionId}` },
         };
-      return snapshot(sessionId, after, false);
+      const current = await snapshot(sessionId, after, false, signal);
+      if (deps.ownership.resolve(sessionId)?.botSlug !== slug)
+        return {
+          ok: false,
+          error: { code: 'not-found', message: `unknown Session: ${sessionId}` },
+        };
+      return current;
     },
-    sessionModel(payload: unknown) {
+    async sessionModel(payload: unknown): Promise<BridgeResult<SessionModelState>> {
+      const input = asObject(payload);
+      if (asNonBlank(input, 'sessionId') === undefined && input['choice'] === undefined) {
+        if (!nativeAllowed()) return denied;
+        const preview = deps.nativeSessions?.defaultModel;
+        if (preview === undefined) return unavailable;
+        return { ok: true, value: { override: null, default: preview() } };
+      }
       return native(payload, async (service, id) => {
         if (service.model === undefined) return unavailable;
         const proposed = asObject(payload)['choice'];
@@ -478,6 +542,9 @@ export function createHostSessionsMethods(
       if (choice !== undefined && service.model === undefined) return unavailable;
       let created: string | undefined;
       try {
+        const path =
+          cwd ?? deps.grants?.availableWorkspaces().find(({ id }) => id === workspaceId)?.path;
+        if (path !== undefined) deps.grants?.assertWorkspace?.(path, human);
         const place = cwd === undefined ? { workspaceId: workspaceId! } : { cwd };
         const { sessionId } = await service.create(
           reuse === undefined ? place : { ...place, sessionId: reuse },
@@ -502,6 +569,8 @@ export function createHostSessionsMethods(
         const { requestId } = await service.send(sessionId, text);
         return { ok: true, value: { sessionId, requestId } };
       } catch (cause) {
+        if (cause instanceof WorkspaceGrantError)
+          return { ok: false, error: { code: cause.code, message: cause.message } };
         const failure = dshFailure(cause);
         if (created === undefined || failure.ok) return failure;
         return {

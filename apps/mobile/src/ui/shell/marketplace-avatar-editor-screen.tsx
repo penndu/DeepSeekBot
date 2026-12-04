@@ -301,7 +301,11 @@ function AvatarEditor({ actions, mode }: { actions: MarketplaceAvatars; mode: Ed
         editable={!action.busy && !submitted}
         supportingText={copy.tagHint}
       />
-      {!text && name.trim() ? <Text tone="muted">{copy.invalidText}</Text> : null}
+      {!text && name.trim() ? (
+        <Text variant="support" tone="muted">
+          {copy.invalidText}
+        </Text>
+      ) : null}
       {action.error ? (
         <Text tone="danger" accessibilityRole="alert">
           {action.error}

@@ -102,7 +102,9 @@ export function DeletionSheet({
         <Text variant="title" strong>
           {preview?.displayName ?? target.name}
         </Text>
-        <Text tone="muted">{t.deletion.scope(hostName)}</Text>
+        <Text variant="support" tone="muted">
+          {t.deletion.scope(hostName)}
+        </Text>
         <Text>
           {target.kind === 'bot'
             ? t.deletion.botBody
@@ -113,19 +115,25 @@ export function DeletionSheet({
         {target.kind === 'bot' && !preview && !error ? <Text>{t.loading}</Text> : null}
         {preview ? (
           <>
-            <Text tone="muted">
+            <Text variant="support" tone="muted">
               {t.deletion.dependencies(
                 preview.dependencies.sessions.length,
                 preview.dependencies.grants.length + preview.dependencies.identities.length,
-                preview.dependencies.channels.length,
+                preview.dependencies.channels.length -
+                  (preview.dependencies.dmChannelsToArchive?.length ?? 0),
               )}
             </Text>
+            {preview.dependencies.dmChannelsToArchive?.length ? (
+              <Text variant="support" tone="muted">
+                {t.deletion.archiveDms(preview.dependencies.dmChannelsToArchive.length)}
+              </Text>
+            ) : null}
             <Text strong>{t.deletion.memory}</Text>
             <Text testID="deletion-memory-path" selectable>
               {preview.memoryDir}
             </Text>
             {preview.dependencies.workspaces.map((path) => (
-              <Text key={path} tone="muted" selectable>
+              <Text variant="support" key={path} tone="muted" selectable>
                 {path}
               </Text>
             ))}
@@ -145,7 +153,9 @@ export function DeletionSheet({
                     onChange={setErase}
                   />
                 </View>
-                <Text tone="muted">{t.deletion.eraseBody}</Text>
+                <Text variant="support" tone="muted">
+                  {t.deletion.eraseBody}
+                </Text>
                 {!preview.eraseAvailable ? (
                   <Text tone="warning">{t.deletion.eraseUnavailable}</Text>
                 ) : null}

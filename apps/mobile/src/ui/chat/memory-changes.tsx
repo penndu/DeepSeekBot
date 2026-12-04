@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
-import { Pressable, SectionList, View } from 'react-native';
+import { SectionList, View } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import type {
   MemoryChange,
   MemoryChangesPage,
@@ -9,7 +10,7 @@ import type {
   MemoryDiffRow,
 } from '../../host/memory-changes';
 import { useDesignTheme } from '../design/theme';
-import { memoryDiff, radius, space } from '../design/tokens';
+import { memoryDiff, radius, rowFill, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import { ChevronRightIcon } from '../shell/icons';
@@ -168,7 +169,7 @@ function DiffRow({ row }: { row: MemoryDiffRow }) {
       >
         {row.newLine ?? row.oldLine}
       </Text>
-      <View style={{ flex: 1, paddingRight: space.x4 }}>
+      <View style={{ ...rowFill, paddingRight: space.x4 }}>
         <DiffText row={row} />
       </View>
     </View>
@@ -192,7 +193,11 @@ function FileHeader({
   const status = file.kind === 'modified' ? '' : t.memoryFileChange[file.kind];
   const path = (
     <Text {...(theme.largeText ? {} : { numberOfLines: 1, style: { flex: 1 } })}>
-      {folder === '' ? null : <Text tone="muted">{folder}</Text>}
+      {folder === '' ? null : (
+        <Text variant="support" tone="muted">
+          {folder}
+        </Text>
+      )}
       <Text strong>{name}</Text>
     </Text>
   );
@@ -239,7 +244,7 @@ function FileHeader({
           />
         </View>
         {theme.largeText ? (
-          <View style={{ flex: 1, gap: space.x1 }}>
+          <View style={{ ...rowFill, gap: space.x1 }}>
             {path}
             {status === '' && file.binary ? null : (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.x3 }}>
@@ -362,7 +367,7 @@ export function MemoryCommitView({ load }: { load: () => Promise<MemoryCommit> }
       }
       ListEmptyComponent={
         state.status === 'ready' ? (
-          <Text tone="muted" style={{ padding: space.x5 }}>
+          <Text variant="support" tone="muted" style={{ padding: space.x5 }}>
             {t.memoryChangeNoFiles}
           </Text>
         ) : (

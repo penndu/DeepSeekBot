@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, ToastAndroid, View, type ViewInstance } from 'react-native';
+import { AccessibilityInfo, Platform, View, type ViewInstance } from 'react-native';
 
 import type { ApprovalTemplates } from '@botharness/host-client/bot-settings';
-import { space } from '../design/tokens';
+import { useDesignTheme } from '../design/theme';
+import { rowFill, space } from '../design/tokens';
 import { useMounted } from '../mounted';
+import { appNotices } from '../primitives/app-notice';
 import { Text } from '../primitives/text';
 import { errorText } from '../request-parts';
 import { useStrings } from '../strings';
@@ -28,6 +30,7 @@ function presetMenu(presets: ApprovalTemplates, inheritTitle: string) {
 
 export function ApprovalPresetRow({ port }: { port: ApprovalPresetPort }) {
   const t = useStrings();
+  const theme = useDesignTheme();
   const [presets, setPresets] = useState<ApprovalTemplates>();
   const [busy, setBusy] = useState(false);
   const [switched, setSwitched] = useState(false);
@@ -74,7 +77,7 @@ export function ApprovalPresetRow({ port }: { port: ApprovalPresetPort }) {
         const message = t.autoApprovalSwitched(
           presetMenu(optimistic, t.autoApprovalFollowGlobal).name,
         );
-        if (Platform.OS === 'android') ToastAndroid.show(message, ToastAndroid.SHORT);
+        if (Platform.OS === 'android') appNotices.show(message);
         else AccessibilityInfo.announceForAccessibility(message);
         seq = ++reads.current;
         const next = await port.load().catch(() => undefined);
@@ -110,7 +113,7 @@ export function ApprovalPresetRow({ port }: { port: ApprovalPresetPort }) {
               {error}
             </Text>
           )}
-          <View style={{ flex: 1, alignItems: 'flex-end' }}>
+          <View style={{ ...rowFill, alignItems: 'flex-end' }}>
             <ApprovalPresetPicker
               label={t.autoApprovalPresetTrigger(
                 presetMenu(presets, t.autoApprovalFollowGlobal).name,
@@ -123,7 +126,7 @@ export function ApprovalPresetRow({ port }: { port: ApprovalPresetPort }) {
                 ? {}
                 : { manageLabel: t.autoApprovalManage, onManage: port.manage })}
               disabled={busy}
-              {...(width > 0 ? { maxWidth: width / 2 } : {})}
+              {...(width > 0 ? { maxWidth: theme.largeText ? width : width / 2 } : {})}
               {...(switched && error === undefined && Platform.OS !== 'android'
                 ? { next: t.autoApprovalNext }
                 : {})}

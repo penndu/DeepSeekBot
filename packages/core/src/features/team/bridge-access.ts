@@ -1,3 +1,4 @@
+import { OperationalDatabaseError } from '../../database/owner-errors.js';
 import { botAdminActionSchema } from '../../team/private-contract.js';
 import { parseSkillOwnerKey } from '../../skills/entries.js';
 import { BOT_ADMIN_READS, botMetadata, administrativeResult } from './bot-administration.js';
@@ -10,10 +11,15 @@ import {
   MEMBER_BOT_SESSION_ID_METHODS,
   MEMBER_BOT_IMPORT_METHODS,
   MEMBER_APPROVAL_METHODS,
+  BOT_RUNTIME_SETTINGS_METHODS,
   MODEL_CONFIGURATION_METHODS,
+  TEAM_SETTINGS_METHODS,
 } from '../../team/member-methods.js';
 import { ownsBot } from '../../team-policy/bot-access.js';
 import { TeamError } from '../../team-policy/error.js';
+import { recordAdmission } from '../../humans/call-admission.js';
+import { asSlug } from '../../kernel/method-utils.js';
+import { toRemoteError } from '../../kernel/rpc-result.js';
 
 const adminSettings = new Set([
   ...BOT_ADMIN_READS,
@@ -30,6 +36,37 @@ const refuse = (code: string, details?: Record<string, unknown>): BridgeResult<n
   ok: false,
   error: { code, message: code, ...(details ? { details } : {}) },
 });
+
+const teamGuardedMethods = new Set([
+  'botAccessRoles',
+  'botInternalMembers',
+  'botVisibility',
+  'botVisibilitySet',
+  'botSwitches',
+  'reachableBots',
+  'botProactiveOptOut',
+  'roleConflicts',
+  'memberPermissions',
+  'speakerPolicy',
+]);
+const channelGuardedMethods = new Set([
+  'channelPublicSet',
+  'channelVisibilitySet',
+  'channelPolicySet',
+  'channelRoleDirectory',
+  'channelBotSettings',
+  'channelHumanAdd',
+  'channelHumanRemovalPreview',
+  'channelHumanRemove',
+  'channelMemberCandidates',
+  'channelGroupMemberPicker',
+  'channelGroupMembersAdd',
+  'channelAccessState',
+]);
+
+class Admitted {
+  constructor(readonly run: () => unknown) {}
+}
 
 export function guardHumanBridge(
   human: HumanContext,
@@ -70,6 +107,25 @@ export function guardHumanBridge(
       return refuse('internal');
     }
   };
+  const heldAuthority = (method: string, payload: unknown) => {
+    const { channelId, slug } = object(payload);
+    const channel = (): boolean =>
+      typeof channelId === 'string' && deps.team?.channelAccess.canRead(human, channelId) === true;
+    const bot = (): boolean =>
+      typeof slug === 'string' &&
+      (ownsBot(human, deps.registry.getHistorical(slug)) ||
+        deps.team?.bots.canReach(human, slug) === true ||
+        deps.team?.roles.permissions(human).includes('bots.manageAll') === true);
+    const channelHeld = channelGuardedMethods.has(method) && channel();
+    const botHeld = teamGuardedMethods.has(method) && bot();
+    return (): BridgeResult<never> | undefined =>
+      channelHeld && !channel()
+        ? refuse('channel-not-found')
+        : botHeld && !bot()
+          ? refuse('bot-not-found')
+          : undefined;
+  };
+  let admitted = 0;
   const wrappers = new Map<PropertyKey, { operation: unknown; guarded: unknown }>();
   return new Proxy(methods, {
     get(target, property, receiver) {
@@ -77,8 +133,17 @@ export function guardHumanBridge(
       if (typeof operation !== 'function' || typeof property !== 'string') return operation;
       const cached = wrappers.get(property);
       if (cached?.operation === operation) return cached.guarded;
-      const guarded = (payload: unknown, ...args: unknown[]) => {
+      const decide = (payload: unknown, args: unknown[]): Admitted | BridgeResult<never> => {
         const owner = deps.team?.isOwner(human) ?? human.humanId === OWNER_HUMAN_CONTEXT.humanId;
+        if (
+          (property === 'externalRoles' ||
+            property === 'externalRoleChange' ||
+            property === 'externalContactAccess' ||
+            property === 'pairingRequests' ||
+            property === 'pairingReview') &&
+          (!owner || human.caller === 'bot')
+        )
+          return refuse('permission-required', { permission: 'owner' });
         if (!owner && !deps.team && botCreationMethods.has(property))
           return refuse('permission-required', { permission: 'bots.createPrivate' });
         if (!owner && deps.team) {
@@ -93,7 +158,56 @@ export function guardHumanBridge(
           if (deps.team.member(human.humanId)?.status !== 'active')
             return refuse('member-suspended');
         }
+        if (
+          property === 'approvalReviewerModel' ||
+          property === 'approvalReviewerModelSet' ||
+          property === 'botApprovalReviewerModel' ||
+          property === 'botApprovalReviewerModelSet'
+        ) {
+          if (human.caller === 'bot' || (!owner && !deps.team))
+            return refuse('permission-required', { permission: 'approvals.reviewer' });
+          if (!owner) {
+            try {
+              deps.team?.roles.require(human, 'approvals.reviewer');
+            } catch (error) {
+              if (error instanceof TeamError) return refuse(error.code, error.details);
+              throw error;
+            }
+          }
+          const reviewed = property.startsWith('bot') ? asSlug(payload) : undefined;
+          if (reviewed !== undefined) {
+            const bot = deps.registry.get(reviewed);
+            if (
+              !bot ||
+              (!owner &&
+                !ownsBot(human, bot) &&
+                !deps.team?.roles.permissions(human).includes('bots.manageAll'))
+            )
+              return refuse('bot-not-found');
+          }
+          return new Admitted(() => {
+            const result: Promise<unknown> = Reflect.apply(operation, target, [payload]);
+            return result.catch((error: unknown) => {
+              const cause = error instanceof OperationalDatabaseError ? error.cause : error;
+              if (cause instanceof TeamError) return refuse(cause.code, cause.details);
+              throw error;
+            });
+          });
+        }
+        if (property === 'externalContacts' || property === 'externalContactBlock') {
+          const permissions = deps.team?.roles.permissions(human) ?? [];
+          const manageAll = owner || permissions.includes('bots.manageAll');
+          if (human.caller === 'bot' || (!manageAll && !permissions.includes('im.bind')))
+            return refuse('permission-required');
+          const slugs = deps.registry
+            .listHistorical()
+            .filter((bot) => manageAll || ownsBot(human, bot))
+            .map((bot) => bot.slug);
+          return new Admitted(() => Reflect.apply(operation, target, [payload, slugs]));
+        }
         const input = object(payload);
+        if (human.caller === 'bot' && BOT_RUNTIME_SETTINGS_METHODS.has(property))
+          return refuse('permission-required', { permission: 'models.configure' });
         if (!owner && MODEL_CONFIGURATION_METHODS.has(property)) {
           if (
             property === 'onboardingModel' &&
@@ -109,20 +223,19 @@ export function guardHumanBridge(
             throw error;
           }
         }
-        if (
-          deps.team &&
-          [
-            'botVisibility',
-            'botVisibilitySet',
-            'botSwitches',
-            'reachableBots',
-            'botProactiveOptOut',
-            'roleConflicts',
-            'memberPermissions',
-            'speakerPolicy',
-          ].includes(property)
-        )
-          return Reflect.apply(operation, target, [payload, ...args]);
+        if (TEAM_SETTINGS_METHODS.has(property) && human.caller === 'bot')
+          return refuse('permission-required', { permission: 'team.settings' });
+        if (!owner && TEAM_SETTINGS_METHODS.has(property)) {
+          try {
+            if (!deps.team) return refuse('permission-required', { permission: 'team.settings' });
+            deps.team.roles.require(human, 'team.settings');
+          } catch (error) {
+            if (error instanceof TeamError) return refuse(error.code, error.details);
+            throw error;
+          }
+        }
+        if (deps.team && teamGuardedMethods.has(property))
+          return new Admitted(() => Reflect.apply(operation, target, [payload, ...args]));
         if (
           deps.team &&
           property === 'botAttention' &&
@@ -141,9 +254,11 @@ export function guardHumanBridge(
                 (channel.dmHumanId ?? deps.registry.get(sharedSlug)?.ownerHumanId) ===
                   human.humanId,
             );
-          if (!dm) return { ok: true, value: { items: [] } };
-          admin ??= administration();
-          return admin.botAttention({ ...input, channelId: dm.id });
+          return new Admitted(() => {
+            if (!dm) return { ok: true, value: { items: [] } };
+            admin ??= administration();
+            return admin.botAttention({ ...input, channelId: dm.id });
+          });
         }
         if (
           deps.team &&
@@ -176,13 +291,16 @@ export function guardHumanBridge(
             return refuse('channel-not-found');
         }
         if (deps.team && property === 'channelDm' && typeof input['slug'] === 'string') {
-          try {
-            const channel = deps.team.bots.dm(human, input['slug']);
-            return { ok: true, value: { channel } };
-          } catch (error) {
-            if (error instanceof TeamError) return refuse(error.code, error.details);
-            throw error;
-          }
+          const bots = deps.team.bots;
+          const target = input['slug'];
+          return new Admitted(() => {
+            try {
+              return { ok: true, value: { channel: bots.dm(human, target) } };
+            } catch (error) {
+              if (error instanceof TeamError) return refuse(error.code, error.details);
+              throw error;
+            }
+          });
         }
         const interaction = [
           'channelCreate',
@@ -213,30 +331,32 @@ export function guardHumanBridge(
             human.caller === 'bot'
           )
             return refuse('permission-required');
-          const own = target.list(payload);
-          if (!own.ok) return own;
-          const listed = new Set(own.value.bots.map((bot) => bot.slug));
-          const query =
-            typeof input['query'] === 'string' ? input['query'].trim().toLowerCase() : '';
-          return {
-            ok: true,
-            value: {
-              bots: [
-                ...own.value.bots,
-                ...deps.registry
-                  .listHistorical()
-                  .filter(
-                    (bot) =>
-                      !ownsBot(human, bot) &&
-                      !listed.has(bot.slug) &&
-                      (!query ||
-                        bot.displayName.toLowerCase().includes(query) ||
-                        bot.slug.includes(query)),
-                  )
-                  .map((bot) => botMetadata(human, bot)),
-              ],
-            },
-          };
+          return new Admitted(() => {
+            const own = target.list(payload);
+            if (!own.ok) return own;
+            const listed = new Set(own.value.bots.map((bot) => bot.slug));
+            const query =
+              typeof input['query'] === 'string' ? input['query'].trim().toLowerCase() : '';
+            return {
+              ok: true,
+              value: {
+                bots: [
+                  ...own.value.bots,
+                  ...deps.registry
+                    .listHistorical()
+                    .filter(
+                      (bot) =>
+                        !ownsBot(human, bot) &&
+                        !listed.has(bot.slug) &&
+                        (!query ||
+                          bot.displayName.toLowerCase().includes(query) ||
+                          bot.slug.includes(query)),
+                    )
+                    .map((bot) => botMetadata(human, bot)),
+                ],
+              },
+            };
+          });
         }
         if (!owner && ['channelCreate', 'channelGroupInvite'].includes(property)) {
           const refs = Array.isArray(input['members']) ? input['members'] : [input['botSlug']];
@@ -309,25 +429,11 @@ export function guardHumanBridge(
               !adminSettings.has(property)
             )
               return refuse('bot-not-found');
-            return administrate(property, bot, payload, args);
+            return new Admitted(() => administrate(property, bot, payload, args));
           }
         }
         const channelId = input['channelId'];
-        if (
-          typeof channelId === 'string' &&
-          ![
-            'channelPublicSet',
-            'channelVisibilitySet',
-            'channelPolicySet',
-            'channelRoleDirectory',
-            'channelBotSettings',
-            'channelHumanAdd',
-            'channelMemberCandidates',
-            'channelGroupMemberPicker',
-            'channelGroupMembersAdd',
-            'channelAccessState',
-          ].includes(property)
-        ) {
+        if (typeof channelId === 'string' && !channelGuardedMethods.has(property)) {
           const channel = deps.channels.get(channelId);
           if (
             channel?.type === 'dm' &&
@@ -432,49 +538,62 @@ export function guardHumanBridge(
           ['memoryDir', 'memoryLocation', 'workspaces'].some((field) => input[field] !== undefined)
         )
           return refuse('permission-required');
-        const result: unknown = Reflect.apply(operation, target, [payload, ...args]);
-        const project = (result: unknown): unknown => {
-          if (
-            !deps.team ||
-            ![
-              'channelGet',
-              'channels',
-              'channelListChanges',
-              'activitySnapshot',
-              'activityOverview',
-              'channelMessages',
-              'channelTimeline',
-              'channelSearch',
-              'messageSearch',
-              'humanAttention',
-              'toolApprovalStatus',
-              'userQuestionStatus',
-            ].includes(property)
-          )
-            return result;
-          const record = object(result);
-          if (
-            record['ok'] === true &&
-            ['toolApprovalStatus', 'userQuestionStatus'].includes(property) &&
-            typeof channelId === 'string' &&
-            typeof input['messageId'] === 'string'
-          ) {
-            const message = deps.team.approvals.request(channelId, input['messageId']);
-            const approval = message && deps.team.approvals.card(human, channelId, message);
-            if (approval) return { ...record, value: { ...object(record['value']), approval } };
-          }
-          return deps.team.approvals.project(
-            human,
-            result,
-            typeof channelId === 'string' ? channelId : undefined,
-          );
-        };
-        return result instanceof Promise
-          ? result.then(project, (error: unknown) => {
-              if (error instanceof TeamError) return refuse(error.code, error.details);
-              throw error;
-            })
-          : project(result);
+        return new Admitted(() => {
+          const result: unknown = Reflect.apply(operation, target, [payload, ...args]);
+          const project = (result: unknown): unknown => {
+            if (
+              !deps.team ||
+              ![
+                'channelGet',
+                'channels',
+                'channelListChanges',
+                'activitySnapshot',
+                'activityOverview',
+                'channelMessages',
+                'channelTimeline',
+                'channelSearch',
+                'messageSearch',
+                'humanAttention',
+                'toolApprovalStatus',
+                'userQuestionStatus',
+              ].includes(property)
+            )
+              return result;
+            const record = object(result);
+            if (
+              record['ok'] === true &&
+              ['toolApprovalStatus', 'userQuestionStatus'].includes(property) &&
+              typeof channelId === 'string' &&
+              typeof input['messageId'] === 'string'
+            ) {
+              const message = deps.team.approvals.request(channelId, input['messageId']);
+              const approval = message && deps.team.approvals.card(human, channelId, message);
+              if (approval) return { ...record, value: { ...object(record['value']), approval } };
+            }
+            return deps.team.approvals.project(
+              human,
+              result,
+              typeof channelId === 'string' ? channelId : undefined,
+            );
+          };
+          return result instanceof Promise
+            ? result.then(project, (error: unknown) => {
+                if (error instanceof TeamError) return refuse(error.code, error.details);
+                throw error;
+              })
+            : project(result);
+        });
+      };
+      const guarded = (payload: unknown, ...args: unknown[]) => {
+        const decision = decide(payload, args);
+        if (!(decision instanceof Admitted)) return decision;
+        const authority = heldAuthority(property, payload);
+        recordAdmission(human, `bridge:${property}:${String(++admitted)}`, () => {
+          const again = decide(payload, args);
+          const refusal = again instanceof Admitted ? authority() : again;
+          if (refusal && !refusal.ok) throw toRemoteError(refusal.error);
+        });
+        return decision.run();
       };
       wrappers.set(property, { operation, guarded });
       return guarded;

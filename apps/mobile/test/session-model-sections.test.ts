@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionModelCatalog } from '../src/host/session-model-query';
 import {
-  SKELETON_API_ROWS,
-  SKELETON_SUB_ROWS,
-  catalogDefaultChoice,
+  catalogDefaultRoute,
   filterSessionModelSections,
   sessionModelEffort,
   sessionModelFilters,
   sessionModelSections,
-  sessionModelSkeleton,
 } from '../src/ui/chat/session-model-sections';
 
 const strings = {
@@ -59,7 +56,7 @@ const catalog = {
 const build = (native = false) =>
   sessionModelSections({
     catalog,
-    defaultChoice: catalogDefaultChoice(catalog),
+    defaultChoice: catalogDefaultRoute(catalog),
     native,
     strings,
   });
@@ -73,9 +70,10 @@ describe('Session model picker sections', () => {
       ['api', 'API models'],
       ['groups', 'Routing Groups'],
     ]);
-    expect(sections[1]!.rows.map((row) => [row.source, row.brand, row.tag])).toEqual([
-      ['sub', 'claude', 'Sub'],
+    expect(sections[1]!.rows.map((row) => [row.source, row.brand, row.external, row.tag])).toEqual([
+      ['sub', 'claude', true, 'Sub'],
     ]);
+    expect(sections[2]!.rows.every((row) => row.external === undefined)).toBe(true);
   });
 
   it('names the concrete model the Default row resolves to', () => {
@@ -85,10 +83,14 @@ describe('Session model picker sections', () => {
     expect(defaults!.rows[0]!.brand).toBe('claude');
   });
 
-  it('resolves the Default row to the Default preset group when one is set', () => {
+  it('resolves a native Default row to the default model, never a Routing Group', () => {
     const grouped = { ...catalog, defaultGroupId: 'fast' } as SessionModelCatalog;
-    expect(catalogDefaultChoice(grouped)).toEqual({ kind: 'group', id: 'fast' });
-    expect(catalogDefaultChoice(undefined)).toBeNull();
+    expect(catalogDefaultRoute(grouped)).toEqual({
+      kind: 'model',
+      provider: 'opencode-go',
+      model: 'claude-haiku-5-5',
+    });
+    expect(catalogDefaultRoute(undefined)).toBeNull();
   });
 
   it('offers one filter per brand and source, subscriptions first', () => {
@@ -123,16 +125,7 @@ describe('Session model picker sections', () => {
     ]);
   });
 
-  it('draws the skeleton with the same sections and headers as the loaded list', () => {
-    expect(sessionModelSkeleton(false, strings)).toEqual([
-      { id: 'default', title: '', rows: 1 },
-      { id: 'subs', title: 'Subscriptions', rows: SKELETON_SUB_ROWS },
-      { id: 'api', title: 'API models', rows: SKELETON_API_ROWS },
-    ]);
-    expect(sessionModelSkeleton(true, strings).map((section) => section.id)).toEqual([
-      'default',
-      'api',
-    ]);
+  it('lists only the Default and API sections for a native Bot', () => {
     expect(
       build(true)
         .filter((s) => s.rows.length > 0)

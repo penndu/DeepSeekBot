@@ -1,5 +1,6 @@
-import { useState, type ReactElement } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 
+import { Button } from '../ds/button.js';
 import { Icon } from '../ds/icon.js';
 import { NavItem } from '../ds/nav-item.js';
 import { Note } from '../ds/note.js';
@@ -30,7 +31,11 @@ export function MembersSection({
   inspected,
   pending,
   error,
+  action,
+  toolbar,
+  aside,
   onInspect,
+  onManage,
 }: {
   t: BotHarnessTranslate;
   members: readonly TeamMember[];
@@ -39,7 +44,11 @@ export function MembersSection({
   inspected: Inspection | undefined;
   pending?: string | undefined;
   error: string | undefined;
+  action?: ReactNode;
+  toolbar?: ReactNode;
+  aside?: ReactNode;
   onInspect(member: TeamMember): void;
+  onManage?(member: TeamMember): void;
 }): ReactElement {
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<string>();
@@ -50,7 +59,7 @@ export function MembersSection({
       member.displayName.toLocaleLowerCase().includes(needle) ||
       member.username.toLocaleLowerCase().includes(needle),
   );
-  const member = members.find((item) => item.humanId === picked);
+  const member = aside === undefined ? members.find((item) => item.humanId === picked) : undefined;
   const select = (next: TeamMember): void => {
     setPicked(next.humanId);
     onInspect(next);
@@ -60,6 +69,8 @@ export function MembersSection({
       <ListColumn
         title={t('team.workbench.members')}
         count={members.length}
+        action={action}
+        toolbar={toolbar}
         search={{ label: t('team.workbench.searchMembers'), value: query, onChange: setQuery }}
         status={
           members.length === 0 ? (
@@ -84,7 +95,9 @@ export function MembersSection({
         ))}
       </ListColumn>
       <PanelGap />
-      {member === undefined ? (
+      {aside !== undefined ? (
+        aside
+      ) : member === undefined ? (
         <EmptyDetail icon="user">{t('team.workbench.pickMember')}</EmptyDetail>
       ) : (
         <DetailColumn
@@ -103,6 +116,19 @@ export function MembersSection({
                 </Tag>
               )}
             </>
+          }
+          action={
+            onManage === undefined ? undefined : (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={t('team.members.manageNamed', { name: member.displayName })}
+                data-team-member-manage={member.username}
+                onClick={() => onManage(member)}
+              >
+                {t('team.members.manage')}
+              </Button>
+            )
           }
           data={{ 'data-team-member-detail': member.username }}
         >

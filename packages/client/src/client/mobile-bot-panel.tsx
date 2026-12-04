@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
 import { BotPanel } from './bot-main.js';
+import { EnvironmentJoinDialog } from './environment-panel.js';
 import { BotModeSidebar, type BotModeSidebarProps } from './bot-mode-sidebar.js';
 import { Dialog } from './ds/dialog.js';
 import { dimension } from './ds/dimensions.stylex.js';
@@ -17,10 +18,10 @@ const styles = stylex.create({
   inline: { display: 'contents' },
   narrow: {
     position: 'fixed',
-    top: 'var(--bh-mobile-top, 0px)',
+    top: `calc(var(--bh-mobile-top, 0px) + ${viewportInsets.frameTop})`,
     right: 0,
     left: 0,
-    height: 'var(--bh-mobile-height, 100dvh)',
+    height: `calc(var(--bh-mobile-height, 100dvh) - ${viewportInsets.frameTop})`,
     zIndex: 10,
     display: 'flex',
     flexDirection: 'column',
@@ -154,6 +155,7 @@ export function MobileBotPanel(props: MobileBotPanelProps): ReactElement {
           }
         />
       </div>
+      <EnvironmentJoinDialog t={props.t} />
       {compact && (
         <Dialog
           open={drawerSource !== undefined}

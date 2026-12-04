@@ -206,6 +206,9 @@ describe('swipe left to reply', () => {
       ),
     );
     expect(container.querySelector(`[data-native-id="${horizontalSwipeOwner}"]`)).not.toBeNull();
+  });
+
+  it('keeps the bubble owning its swipe left while replying is off, so it never opens the profile', async () => {
     await act(async () =>
       root.render(
         <ReplySwipe enabled={false} onReply={() => undefined}>
@@ -213,7 +216,8 @@ describe('swipe left to reply', () => {
         </ReplySwipe>,
       ),
     );
-    expect(container.querySelector('[data-native-id]')).toBeNull();
+    expect(state.pans.at(-1)!.enabled).toBe(false);
+    expect(container.querySelector(`[data-native-id="${horizontalSwipeOwner}"]`)).not.toBeNull();
   });
 
   it('does nothing when let go before the threshold, swiped right or when off', async () => {

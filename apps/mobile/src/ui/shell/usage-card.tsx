@@ -1,12 +1,13 @@
 import { useCallback, useRef, useState } from 'react';
-import { Platform, Pressable, View, type ViewInstance } from 'react-native';
+import { Platform, View, type ViewInstance } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import { compactTokenCount, weekdayLabel } from '../../host/usage-days';
 import { usageWeek, type OverviewUsage } from '@botharness/host-client/usage';
 import { useDesignTheme } from '../design/theme';
 import { chart } from '../design/chart';
 import type { LayerName } from '../design/layers';
-import { androidSettings, radius, space } from '../design/tokens';
+import { androidSettings, radius, rowFill, space } from '../design/tokens';
 import { useMounted } from '../mounted';
 import { Text } from '../primitives/text';
 import { DayBars, type DayBar } from '../primitives/day-bars';
@@ -18,12 +19,24 @@ export type Loaded<T> =
   | { status: 'ready'; value: T }
   | { status: 'failed'; error: string; value?: T | undefined };
 
-export function useLoaded<T, N>(load: (() => Promise<T>) | undefined) {
-  const [state, setState] = useState<Loaded<T>>({ status: 'loading' });
+export type Reread = (read: () => void) => () => void;
+
+export function useLoaded<T, N>(load: (() => Promise<T>) | undefined, reread?: Reread) {
+  const [state, setState] = useState<Loaded<T>>(
+    load === undefined ? { status: 'failed', error: '' } : { status: 'loading' },
+  );
   const latest = useRef(0);
   const read = useCallback(
     (next: (() => Promise<T>) | undefined = load) => {
-      if (next === undefined) return () => undefined;
+      if (next === undefined) {
+        latest.current += 1;
+        setState((current) =>
+          current.status === 'failed' && current.error === ''
+            ? current
+            : { status: 'failed', error: '', value: current.value },
+        );
+        return () => undefined;
+      }
       const id = ++latest.current;
       const live = () => latest.current === id;
       setState((current) => ({ status: 'loading', value: current.value }));
@@ -43,7 +56,16 @@ export function useLoaded<T, N>(load: (() => Promise<T>) | undefined) {
     },
     [load],
   );
-  const mount = useMounted<N>(() => read(), [read]);
+  const mount = useMounted<N>(() => {
+    let stop = read();
+    const unsubscribe = reread?.(() => {
+      stop = read();
+    });
+    return () => {
+      unsubscribe?.();
+      stop();
+    };
+  }, [read, reread]);
   return { state, read, mount };
 }
 
@@ -81,8 +103,10 @@ export function UsageBars({
   on = 'sheet',
   selected,
   onSelect,
+  unavailable = false,
 }: {
   days: readonly Day[] | undefined;
+  unavailable?: boolean;
   height: number;
   on?: LayerName;
   selected?: number | undefined;
@@ -96,7 +120,9 @@ export function UsageBars({
       colors={[theme.color.accent]}
       height={height}
       empty={theme.layer[on].inset}
-      accessibilityLabel={days === undefined ? t.usageLoading : daysLabel(days)}
+      accessibilityLabel={
+        days !== undefined ? daysLabel(days) : unavailable ? t.usageUnavailable : t.usageLoading
+      }
       selected={selected}
       {...(onSelect === undefined ? {} : { onSelect })}
     />
@@ -105,16 +131,18 @@ export function UsageBars({
 
 export function UsageCard({
   load,
+  reread,
   on = 'raised',
   onOpen,
 }: {
   load: (() => Promise<OverviewUsage>) | undefined;
+  reread?: Reread | undefined;
   on?: LayerName;
   onOpen(): void;
 }) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const { state, read, mount } = useLoaded<OverviewUsage, ViewInstance>(load);
+  const { state, read, mount } = useLoaded<OverviewUsage, ViewInstance>(load, reread);
   const week = state.value === undefined ? undefined : usageWeek(state.value);
   const amount = week === undefined ? undefined : tokenAmount(week.total, week.partial);
   return (
@@ -137,7 +165,7 @@ export function UsageCard({
             gap: space.x3,
           }}
         >
-          <Text strong style={theme.largeText ? undefined : { flex: 1 }}>
+          <Text strong style={theme.largeText ? undefined : rowFill}>
             {t.usage}
           </Text>
           <Text variant="meta" tone="muted">
@@ -147,9 +175,18 @@ export function UsageCard({
         </View>
         <Text variant="display">
           {amount === undefined ? '—' : amount}
-          <Text tone="muted">{t.usageUnit}</Text>
+          <Text variant="support" tone="muted">
+            {t.usageUnit}
+          </Text>
         </Text>
-        {theme.largeText ? null : <UsageBars days={week?.days} height={chart.spark} on={on} />}
+        {theme.largeText ? null : (
+          <UsageBars
+            days={week?.days}
+            height={chart.spark}
+            on={on}
+            unavailable={state.status === 'failed'}
+          />
+        )}
       </Pressable>
       {state.status === 'loading' && state.value === undefined ? (
         <Text
@@ -169,19 +206,21 @@ export function UsageCard({
             paddingHorizontal: space.x5,
           }}
         >
-          <Text variant="meta" tone="danger" style={{ flex: 1 }}>
-            {`${t.usageFailed} ${state.error}`}
+          <Text variant="meta" tone="danger" style={rowFill}>
+            {load === undefined ? t.usageUnavailable : `${t.usageFailed} ${state.error}`}
           </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.tryAgain}
-            onPress={() => read()}
-            style={{ minHeight: theme.touch, justifyContent: 'center' }}
-          >
-            <Text tone="accent" strong>
-              {t.tryAgain}
-            </Text>
-          </Pressable>
+          {load === undefined ? null : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.tryAgain}
+              onPress={() => read()}
+              style={{ minHeight: theme.touch, justifyContent: 'center' }}
+            >
+              <Text variant="label" tone="accent" strong>
+                {t.tryAgain}
+              </Text>
+            </Pressable>
+          )}
         </View>
       ) : null}
     </View>

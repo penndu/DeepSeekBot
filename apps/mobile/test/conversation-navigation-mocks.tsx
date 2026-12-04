@@ -137,9 +137,6 @@ export function mockNativeHeader() {
   return {
     headerContentScale: () => 1,
     headerControlHeight: (theme: { touch: number }) => theme.touch,
-    get glassHeader() {
-      return state.glassHeader;
-    },
     get headerIslands() {
       return !state.glassHeader;
     },
@@ -195,12 +192,16 @@ export function mockConversationTopBar() {
   return {
     ConversationTopBar: ({
       title,
+      subtitle,
+      connectionLabel,
+      leading,
       onBack,
       onProfile,
       onCall,
     }: import('../src/ui/chat/conversation-top-bar').ConversationTopBarProps) => (
-      <div data-testid="android-conversation-top-bar">
+      <div data-testid="android-conversation-top-bar" data-leading={leading}>
         <span>{title}</span>
+        <span>{connectionLabel ?? subtitle}</span>
         <button onClick={onBack}>Header back</button>
         {onProfile === undefined ? null : (
           <button data-testid="chat-profile-button" onClick={onProfile}>
@@ -254,6 +255,13 @@ export function mockHeaderChrome() {
   };
 }
 
+export function mockKeyboardController() {
+  return {
+    KeyboardController: { isVisible: () => false },
+    KeyboardEvents: { addListener: () => ({ remove() {} }) },
+  };
+}
+
 export function mockKeyboardFrame() {
   return {
     useListBottomSafeArea: () => 34,
@@ -285,6 +293,7 @@ export async function mockMessageBubble() {
       onOpenDelivery,
       onOpenSession,
       sessionLinkNeeds,
+      sessionLinkBrands,
     }: React.ComponentProps<typeof import('../src/ui/chat/message-bubble').PlaybackBubble>) =>
       message === undefined ? (
         <span data-testid="draft">visible draft</span>
@@ -296,6 +305,7 @@ export async function mockMessageBubble() {
               kind="created"
               links={message.sessionLinks}
               needs={sessionLinkNeeds}
+              brands={sessionLinkBrands}
               onOpen={(link) => onOpenSession(link, message.bot)}
             />
           ) : null}

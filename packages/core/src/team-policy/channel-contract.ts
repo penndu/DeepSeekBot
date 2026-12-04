@@ -64,14 +64,20 @@ export const channelPolicyWriteSchema = channelPolicyInputSchema.transform((valu
     ),
 }));
 
+export function channelHumanRemovedSql(channel: string, humanId: string): string {
+  return `EXISTS (SELECT 1 FROM channel_human_members rm
+    WHERE rm.channel_id = ${channel}.channel_id AND rm.human_id = ${humanId}
+      AND rm.removed_at IS NOT NULL)`;
+}
+
 export function channelRoleEligibleSql(channel: string, humanId: string): string {
-  return `(json_extract(${channel}.visibility_json, '$.kind') <> 'roles'
+  return `(NOT ${channelHumanRemovedSql(channel, humanId)} AND (json_extract(${channel}.visibility_json, '$.kind') <> 'roles'
     OR EXISTS (SELECT 1 FROM human_roles ar
       JOIN json_each(${channel}.visibility_json, '$.roleIds') vr ON vr.value = ar.role_id
       WHERE ar.human_id = ${humanId})
     OR EXISTS (SELECT 1 FROM channel_human_members cm
       WHERE cm.channel_id = ${channel}.channel_id AND cm.human_id = ${humanId} AND cm.left_at IS NULL
-      AND cm.membership_basis = 'invited'))`;
+      AND cm.membership_basis = 'invited')))`;
 }
 
 export function channelRoleMembershipExitSql(scope: 'human' | 'channel' | 'all'): string {

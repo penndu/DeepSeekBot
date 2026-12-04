@@ -4,10 +4,20 @@ import * as memberAuth from './member-auth.js';
 import type { MemberAuthHost } from './member-auth.js';
 import * as memberLifecycle from './member-lifecycle.js';
 import type { MemberLifecycleHost } from './member-lifecycle.js';
-import { credentialPasswordJson, fields, memberSchema, type TeamMember } from './member-auth.js';
+import {
+  credentialPasswordJson,
+  credentialPasswordSchema,
+  credentialSchema,
+  fields,
+  memberSchema,
+  type TeamMember,
+} from './member-auth.js';
+import type { TeamModeView } from './mode-view.js';
+export type { TeamModeView } from './mode-view.js';
 export type { TeamMember } from './member-auth.js';
 import { audienceContains, type BotVisibility } from '../team-policy/bot-contract.js';
-import { TeamBots } from './bots.js';
+import { TeamBots, type ReplaceBotMemory } from './bots.js';
+import { TeamBotRoleAccess } from './bot-role-access.js';
 import { SpeakerPolicy } from './speaker-policy.js';
 import { TeamPrivateContent } from './private-content.js';
 import type { ConfinementStatus } from '../execution/linux-confinement.js';
@@ -19,6 +29,7 @@ import { TeamChannels } from './channels.js';
 import { channelRoleMembershipEntrySql } from '../team-policy/channel-contract.js';
 import type { ContentPurge } from '../purge/contracts.js';
 import { TeamRoles } from './roles.js';
+import { teamViewer, ViewerAccessWatch } from './viewer-access.js';
 import type { DevicePairing } from '../devices/pairing.js';
 import { TeamError } from '../team-policy/error.js';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -32,6 +43,12 @@ import { hashPassword, passwordHashSchema, verifyPassword } from './password.js'
 import { SignInRateLimit } from './rate-limit.js';
 import { memberUrls } from '../team-policy/member-urls.js';
 import type { MemberInvitation, MemberPairingOffer } from './device-contract.js';
+import { memberEnginePolicy, writeMemberEnginePolicy } from './member-engine-policy.js';
+import { readActiveMemberCount, readTeamSettings, writeTeamMemberSettings } from './settings.js';
+import type {
+  TeamMemberSettings,
+  TeamMemberSettingsPatch,
+} from '@botharness/host-protocol/team-member-settings';
 
 export interface MemberPrincipal {
   readonly kind: 'botharness-member';
@@ -45,41 +62,9 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
   }
 }
 
-export interface TeamModeView {
-  isolation: 'trial' | 'enforced';
-  confinement?: ConfinementStatus;
-  enabled: boolean;
-  privateAccessNotice?: true;
-  activeMembers: number;
-  suspendedMembers?: number;
-  ownerPasswordSet: boolean;
-  insecureHttpAllowed: boolean;
-  memberUrls: string[];
-  viewer: {
-    humanId: string;
-    kind: 'owner' | 'member';
-    displayName: string;
-    mustChangePassword: boolean;
-    models: import('../team-policy/permissions.js').ModelsAllowed;
-    permissions: string[];
-    roleIds: string[];
-    owner: boolean;
-  };
-}
-
-const credentialPasswordSchema = passwordHashSchema.extend({
-  ownerIssuerHumanId: z.string().min(1).optional(),
-});
-
-const credentialSchema = z.object({
-  username: z.string(),
-  password_json: z.string(),
-  history_json: z.string(),
-  must_change: z.coerce.boolean(),
-});
-
 export class TeamService {
   readonly bots: TeamBots;
+  readonly botRoleAccess: TeamBotRoleAccess;
   readonly speakerPolicy: SpeakerPolicy;
   readonly privateAccess: TeamPrivateContent;
   readonly roles: TeamRoles;
@@ -87,6 +72,11 @@ export class TeamService {
   readonly channelAccess: TeamChannels;
   readonly channelBots: TeamChannelBots;
   private readonly accessListeners = new Set<() => void>();
+  readonly viewerAccess = new ViewerAccessWatch(
+    (humanId) => this.member(humanId),
+    (human, member) =>
+      teamViewer(human, member, this.roles, () => this.channels.humanIdentity(human)),
+  );
   private readonly ownerListeners = new Set<() => Promise<unknown>>();
   onOwnerTransferred(listener: () => Promise<unknown>): () => void {
     this.ownerListeners.add(listener);
@@ -104,12 +94,12 @@ export class TeamService {
   accessSettled(): Promise<void> {
     return this.pendingAccess;
   }
-  private accessChanged(revoke = false): void {
+  private accessChanged(revoke: boolean | ReadonlySet<string> = false): void {
     this.invalidate();
     if (!revoke) return;
     this.privateAccess.closeViews();
     for (const listener of this.accessListeners) listener();
-    this.pairing?.closeStreams?.();
+    if (revoke === true) this.pairing?.closeStreams?.();
     this.db.transaction(
       (db) =>
         db
@@ -119,12 +109,11 @@ export class TeamService {
           .run(),
       ['channel'],
     );
-    this.pendingAccess = Promise.allSettled([this.pendingAccess, this.disposePeers()]).then(
-      (settled) => {
-        if (settled.some((result) => result.status === 'rejected'))
-          this.log('access-disposal-failed', { initiator: 'host', reason: 'peer-disposal-failed' });
-      },
-    );
+    const disposal = this.disposePeers(revoke === true ? undefined : revoke);
+    this.pendingAccess = Promise.allSettled([this.pendingAccess, disposal]).then((settled) => {
+      if (settled.some((result) => result.status === 'rejected'))
+        this.log('access-disposal-failed', { initiator: 'host', reason: 'peer-disposal-failed' });
+    });
   }
   private pairing:
     | (Pick<DevicePairing, 'revoke' | 'clearOffers'> & Partial<Pick<DevicePairing, 'closeStreams'>>)
@@ -186,15 +175,17 @@ export class TeamService {
     if (!spaces) throw new TeamError('unavailable');
     return spaces;
   }
-  private readonly replaceBotMemory:
-    | (<T>(slug: string, action: () => T, nextCwd: () => string | undefined) => Promise<T>)
-    | undefined;
+  private readonly replaceBotMemory: ReplaceBotMemory | undefined;
   private readonly stopBots: ((slugs: readonly string[]) => Promise<void>) | undefined;
   private readonly settleBotPreparations: ((humanId: string) => Promise<void>) | undefined;
   private readonly peers = new Map<string, PeerScope>();
   private readonly limiter: SignInRateLimit;
   private peerFactory: ((principal: MemberPrincipal) => PeerScope) | undefined;
-  private invalidate: () => void = () => {};
+  private runtimeInvalidate: () => void = () => {};
+  private invalidate(): void {
+    this.runtimeInvalidate();
+    this.viewerAccess.check();
+  }
   private devices:
     | {
         routes(): Promise<string[]>;
@@ -204,6 +195,7 @@ export class TeamService {
     | undefined;
   private urls: () => string[] = () => [];
   private confinement: () => ConfinementStatus | undefined = () => undefined;
+  private waitForConfinement: (() => Promise<void>) | undefined;
   private readonly ensureTob: ((human: HumanContext) => Promise<unknown>) | undefined;
   private readonly now: () => number;
   private readonly log: (phase: string, facts: Record<string, string | number | boolean>) => void;
@@ -293,11 +285,7 @@ export class TeamService {
     options: {
       purge?: ContentPurge;
       spaces?: () => WorkspaceSpaces;
-      replaceBotMemory?: <T>(
-        slug: string,
-        action: () => T,
-        nextCwd: () => string | undefined,
-      ) => Promise<T>;
+      replaceBotMemory?: ReplaceBotMemory;
       stopBots?: (slugs: readonly string[]) => Promise<void>;
       settleBotPreparations?: (humanId: string) => Promise<void>;
       now?: () => number;
@@ -312,8 +300,18 @@ export class TeamService {
     this.settleBotPreparations = options.settleBotPreparations;
     this.ensureTob = options.ensureTob;
     this.roles = new TeamRoles(db, (revoke) => this.accessChanged(revoke));
-    this.channelAccess = new TeamChannels(db, channels, this.roles, (revoke) =>
-      this.accessChanged(revoke),
+    this.channelAccess = new TeamChannels(
+      db,
+      channels,
+      this.roles,
+      (revoke) => this.accessChanged(revoke),
+      () =>
+        new Set(
+          [...this.peers.values()].flatMap(({ principal }) =>
+            principal.kind === 'botharness-member' ? [principal.humanId] : [],
+          ),
+        ),
+      (...args) => this.privateAccess.recordOpen(...args),
     );
     this.channelBots = new TeamChannelBots(db, channels, this.channelAccess);
     this.bots = new TeamBots(
@@ -322,8 +320,17 @@ export class TeamService {
       this.roles,
       this.channelAccess,
       (revoke) => this.accessChanged(revoke),
-      (human, bot) => this.privateAccess.recordBotAction(human, bot, 'botVisibilitySet'),
+      (human, bot, sql) => this.privateAccess.recordBotAction(human, bot, 'botVisibilitySet', sql),
       this.spaceProvider,
+    );
+    this.botRoleAccess = new TeamBotRoleAccess(
+      db,
+      this.roles,
+      this.bots,
+      channels,
+      this.channelAccess,
+      options.now ?? Date.now,
+      this.replaceBotMemory,
     );
 
     this.speakerPolicy = new SpeakerPolicy(db, this.roles);
@@ -347,19 +354,21 @@ export class TeamService {
     urls: () => string[];
   }): () => Promise<void> {
     this.peerFactory = runtime.createPeer;
-    this.invalidate = runtime.invalidate;
+    this.runtimeInvalidate = runtime.invalidate;
     this.urls = runtime.urls;
     this.log('carrier-ready', { initiator: 'host' });
     return async () => {
       this.peerFactory = undefined;
       await this.disposePeers();
       this.invalidate();
-      this.invalidate = () => {};
+      this.runtimeInvalidate = () => {};
       this.urls = () => [];
     };
   }
 
   async modeStatus(human: HumanContext): Promise<TeamModeView> {
+    if (human.caller !== 'bot' && this.waitForConfinement && this.isOwner(human))
+      await this.waitForConfinement();
     const view = this.mode(human);
     if (!this.devices) return view;
     return {
@@ -394,8 +403,12 @@ export class TeamService {
     return this.devices.pairingOffer(human.humanId);
   }
 
-  bindConfinement(status: () => ConfinementStatus | undefined): void {
+  bindConfinement(
+    status: () => ConfinementStatus | undefined,
+    waitForStatus?: () => Promise<void>,
+  ): void {
     this.confinement = status;
+    this.waitForConfinement = waitForStatus;
   }
 
   enabled(): boolean {
@@ -406,16 +419,43 @@ export class TeamService {
     return this.confinement()?.enforcement === 'full' ? 'enforced' : 'trial';
   }
 
+  memberEnginePolicy(allowed = this.settings().allowUnisolatedMemberEngines) {
+    return memberEnginePolicy(this.confinement(), allowed);
+  }
+
+  setMemberEnginePolicy(human: HumanContext, allowed: boolean) {
+    this.owner(human);
+    if (human.caller === 'bot')
+      throw new TeamError('permission-required', undefined, { permission: 'owner' });
+    const previous = this.settings().allowUnisolatedMemberEngines;
+    if (previous !== allowed) {
+      writeMemberEnginePolicy(this.db, {
+        at: new Date(this.now()).toISOString(),
+        humanId: human.humanId,
+        viewerName: this.channels.humanIdentity(human).displayName,
+        previous,
+        allowed,
+      });
+      this.invalidate();
+    }
+    return this.memberEnginePolicy(allowed);
+  }
+
   private settings() {
-    return z
-      .object({ enabled: z.coerce.boolean(), insecure_http_allowed: z.coerce.boolean() })
-      .parse(
-        this.db.read((db) =>
-          db
-            .prepare('SELECT enabled, insecure_http_allowed FROM team_settings WHERE singleton = 1')
-            .get(),
-        ),
-      );
+    return readTeamSettings(this.db);
+  }
+
+  memberSettings(): TeamMemberSettings {
+    return this.settings().memberSettings;
+  }
+
+  setMemberSettings(human: HumanContext, patch: TeamMemberSettingsPatch): TeamMemberSettings {
+    this.roles.require(human, 'team.settings');
+    if (patch.defaultRoleId !== undefined) {
+      this.roles.require(human, 'members.manage');
+      this.roles.validateAssignments(human, [patch.defaultRoleId]);
+    }
+    return writeTeamMemberSettings(this.db, patch);
   }
 
   member(humanId: string): TeamMember | undefined {
@@ -497,35 +537,22 @@ export class TeamService {
     const member = this.member(human.humanId);
     if (!member) throw new TeamError('credentials-invalid');
     const confinement = this.confinement();
+    const viewer = teamViewer(human, member, this.roles, () => this.channels.humanIdentity(human));
+    if (human.caller !== 'bot') this.viewerAccess.seen(viewer);
     return {
       isolation: confinement?.enforcement === 'full' ? 'enforced' : 'trial',
       ...(confinement === undefined || !this.isOwner(human) ? {} : { confinement }),
+      ...(human.caller === 'bot'
+        ? {}
+        : { memberEnginePolicy: this.memberEnginePolicy(settings.allowUnisolatedMemberEngines) }),
       enabled: settings.enabled,
       ...(settings.enabled ? { privateAccessNotice: true as const } : {}),
-      activeMembers: this.db.read((db) =>
-        Number(
-          db
-            .prepare(
-              "SELECT COUNT(*) AS n FROM humans WHERE status = 'active' AND human_id <> (SELECT owner_human_id FROM team_settings)",
-            )
-            .get()?.n ?? 0,
-        ),
-      ),
-      insecureHttpAllowed: settings.insecure_http_allowed,
+      activeMembers: readActiveMemberCount(this.db),
+      insecureHttpAllowed: settings.insecureHttpAllowed,
       ownerPasswordSet: this.hasCredential(this.ownerContext().humanId),
       memberUrls: memberUrls(this.urls()),
-      viewer: {
-        humanId: member.humanId,
-        kind: member.owner ? 'owner' : 'member',
-        displayName: member.owner
-          ? this.channels.humanIdentity(human).displayName
-          : member.displayName,
-        mustChangePassword: member.mustChangePassword,
-        permissions: this.roles.permissions(human),
-        models: member.owner ? { all: true } : this.roles.modelsAllowed(human),
-        roleIds: member.roleIds,
-        owner: member.owner,
-      },
+      memberSettings: settings.memberSettings,
+      viewer,
     };
   }
 
@@ -619,11 +646,13 @@ export class TeamService {
     human: HumanContext,
     username: string,
     displayName: string,
-    roleIds: string[] = ['member'],
+    roleIds?: string[],
   ): Promise<{ member: TeamMember; initialPassword: string; isolation: 'trial' | 'enforced' }> {
     this.roles.require(human, 'members.manage');
-    this.roles.validateAssignments(human, roleIds);
-    if (!this.settings().enabled) throw new TeamError('team-mode-off');
+    const settings = this.settings();
+    const requestedRoles = roleIds ?? [settings.memberSettings.defaultRoleId];
+    this.roles.validateAssignments(human, requestedRoles);
+    if (!settings.enabled) throw new TeamError('team-mode-off');
     if (!/^[a-z0-9][a-z0-9._-]{1,31}$/u.test(username)) throw new TeamError('username-invalid');
     if (displayName.trim().length === 0 || displayName.length > 128)
       throw new TeamError('invalid-input');
@@ -631,10 +660,10 @@ export class TeamService {
     const initialPassword = randomBytes(18).toString('base64url');
     const hash = await hashPassword(initialPassword);
     const humanId = randomUUID();
-    if (!this.settings().enabled) throw new TeamError('team-mode-off');
+    if (!this.enabled()) throw new TeamError('team-mode-off');
     if (this.byUsername(username)) throw new TeamError('username-taken');
     this.roles.require(human, 'members.manage');
-    const ids = this.roles.validateAssignments(human, roleIds);
+    const ids = this.roles.validateAssignments(human, requestedRoles);
     const ownerIssuerHumanId = this.isOwner(human) ? human.humanId : undefined;
     this.db.transaction(
       (db) => {
@@ -874,7 +903,7 @@ export class TeamService {
       ? this.replaceBotMemory(
           slug,
           action,
-          () => this.bots.setVisibility(human, slug, visibility, false).preview.memory?.to,
+          () => this.bots.planVisibilityChanges(human, [{ slug, visibility }])[0]?.memory?.target,
         )
       : action();
   }
@@ -964,7 +993,7 @@ export class TeamService {
     return this.channelAccess.canRead(human, channelId, true);
   }
 
-  disposePeers(humanId?: string, keepGrant?: string): Promise<void> {
-    return memberAuth.disposePeers.call(this.#memberOperations, humanId, keepGrant);
+  disposePeers(target?: string | ReadonlySet<string>, keepGrant?: string): Promise<void> {
+    return memberAuth.disposePeers.call(this.#memberOperations, target, keepGrant);
   }
 }

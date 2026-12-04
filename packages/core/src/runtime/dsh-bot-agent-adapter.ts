@@ -1,7 +1,10 @@
+import type { ConnectorCapability } from '../kernel/grants.js';
 import type { RoutingGroupEngineMember } from '@botharness/host-protocol/subscription-engine';
 import type { AssignmentModeChoices } from '../features/assignments/loadout-parameter.js';
 import type { AgentFeatureContribution } from './agent-feature-context.js';
+import type { DiagnosticEvents } from '../diagnostics/diagnostic-log.js';
 import type { ModelFreeTobCliInvocation } from './tob-cli-invocation.js';
+import type { DshAgentPresetHost } from '../workspaces/orchestrator-file-tools.js';
 import type { Context } from '@deepseek-ai/cordis';
 import type {
   Agent,
@@ -41,6 +44,7 @@ import {
   acceptAssistantStream,
   captureNativeOrchestratorModel,
   loadOrchestrator,
+  orchestratorHandle,
 } from './dsh-bot-agent-adapter-orchestrator.js';
 import { runsOnEngine, engineToolCatalog } from './dsh-bot-agent-adapter-engine.js';
 import {
@@ -48,18 +52,10 @@ import {
   requestAssignment,
   stopAssignment,
 } from './dsh-bot-agent-adapter-assignment.js';
-import { directTools, runDirectTool } from './dsh-bot-agent-adapter-tools.js';
+import { directTools, isNativeDirectTool, runDirectTool } from './dsh-bot-agent-adapter-tools.js';
 import { DshBotAgentAdapterState } from './dsh-bot-agent-adapter-state.js';
 export { TURN_ONLY_BOT_TOOLS } from './dsh-bot-agent-adapter-shared.js';
 export { hostWorkContext } from './dsh-bot-agent-adapter-orchestrator.js';
-
-export { onlyActiveGrant } from '../features/assignments/tools.js';
-export {
-  assignmentLoadoutParameter,
-  type AssignmentModeChoices,
-} from '../features/assignments/loadout-parameter.js';
-
-export { replyReminderText } from '../features/messaging/prompt.js';
 
 export interface AssignmentGroupRoutes {
   pick(botSlug: string, groupId: string, effort?: string): Promise<GroupPick | MixedGroupPick>;
@@ -84,11 +80,7 @@ export interface DshAgentHost {
   get?(id: ReturnType<typeof SessionId>): Agent | undefined;
 }
 
-export interface DshAgentPresetHost {
-  mount(agentCtx: Context, id?: string): Promise<unknown>;
-  presetForSession?(session: Agent['session']): string | null | undefined;
-  serviceFor?(agent: Agent, name: string): unknown;
-}
+export type { DshAgentPresetHost } from '../workspaces/orchestrator-file-tools.js';
 
 export interface DshBotAgentAdapterOptions {
   tobCliInvocation?: ModelFreeTobCliInvocation;
@@ -149,6 +141,7 @@ export interface DshBotAgentAdapterOptions {
 
   observePreparation?: (botSlug: string, sessionId: string, preparing: boolean) => void;
   observeDirectToolCleanupFailure?: (event: { sessionId: string; durationMs: number }) => void;
+  botMessageDiagnostics?: DiagnosticEvents;
   engines?: DshBotEngines;
   engineWorkspaceMode?(
     slug: string,
@@ -177,6 +170,7 @@ export interface DshBotEngines {
 export interface BotAgentSetupInfo {
   readonly botSlug: string;
   readonly rootRole: 'orchestrator' | 'assignment';
+  readonly connectorCeiling?: readonly ConnectorCapability[];
 }
 
 export interface DshDefaultModelHost {
@@ -269,6 +263,27 @@ class DshBotAgentAdapter implements BotAgentAdapter {
     return loadOrchestrator(this.#state, run);
   }
 
+  hasOrchestratorSetup(agent: Agent): boolean {
+    return this.#state.configuredOrchestrators.has(agent);
+  }
+
+  async attachResumedOrchestrator(
+    agent: Agent,
+    run: OrchestratorAgentRun,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    this.#state.assertOpen();
+    await this.#state.prepare(
+      run.sessionId,
+      (preparationSignal) => orchestratorHandle(this.#state, run, preparationSignal, agent),
+      signal,
+    );
+  }
+
+  isNativeDirectTool(name: string): boolean {
+    return isNativeDirectTool(this.#state, name);
+  }
+
   directTools(): DirectBotToolSpec[] {
     return directTools(this.#state);
   }
@@ -293,6 +308,12 @@ class DshBotAgentAdapter implements BotAgentAdapter {
 }
 
 export function createDshBotAgentAdapter(options: DshBotAgentAdapterOptions): BotAgentAdapter & {
+  hasOrchestratorSetup(agent: Agent): boolean;
+  attachResumedOrchestrator(
+    agent: Agent,
+    run: OrchestratorAgentRun,
+    signal?: AbortSignal,
+  ): Promise<void>;
   acceptAssistantStream(sessionId: string, frame: AssistantStreamFrame, agent?: Agent): void;
   forgetAgent(agent: Agent): void;
   modelSelection(sessionId: string): ModelSelection | undefined;

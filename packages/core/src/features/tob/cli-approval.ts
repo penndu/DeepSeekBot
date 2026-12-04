@@ -1,3 +1,4 @@
+import type { TobCliExecutionGuard } from '../../kernel/tob-cli-operations.js';
 import { randomUUID } from 'node:crypto';
 import { ToolCallId } from '@deepseek-ai/dsh-llm';
 import type { ToolExecution } from '@deepseek-ai/dsh-tools';
@@ -10,6 +11,8 @@ import { canonicalCliCommandName } from '../../kernel/cli-command-names.js';
 import { brokerCliEffects } from '../../kernel/cli-effects.js';
 
 export const ALWAYS_ASK_CLI_COMMANDS: ReadonlySet<string> = new Set([
+  'private-folder-add',
+  'private-folder-remove',
   'release-install',
   'release-restart',
   'pause',
@@ -24,6 +27,8 @@ export const ALWAYS_ASK_CLI_COMMANDS: ReadonlySet<string> = new Set([
   'skills-publish',
   'skills-replace',
   'skills-delete',
+  'skills-add',
+  'skills-update',
   'memory-save',
   'memory-restore',
   'memory-restore-commit',
@@ -50,6 +55,7 @@ export const ALWAYS_ASK_CLI_COMMANDS: ReadonlySet<string> = new Set([
   'device-revoke',
   'pairing-review',
   'messaging-revoke',
+  'member-engine-policy-set',
 ]);
 
 export function alwaysAsksHuman(command: string): boolean {
@@ -63,17 +69,22 @@ export async function approveTobCliOperation(options: {
   authorize: () => void;
   approvalChannelId?: string | undefined;
   approval: ApprovalService | undefined;
+  engine?: boolean;
   channelApproval: ChannelToolApproval | undefined;
   fullAccess: () => boolean;
-}): Promise<() => void> {
+}): Promise<TobCliExecutionGuard> {
   const { execution, operation, signal, channelApproval, approval, authorize } = options;
   const actor = execution.agent;
   const command = 'command' in operation ? operation.command : 'settings-set';
   const generic = 'via' in operation && operation.via === 'cli';
+  const skillsEffect =
+    command === 'skills' ? brokerCliEffects('deepseekbot skills', operation) : undefined;
+  const typedSkillAdd = !generic && command === 'skills-add';
   const requireExplicitApproval =
-    alwaysAsksHuman(command) ||
-    (command === 'skills' &&
-      brokerCliEffects('deepseekbot skills', operation)?.authority === 'management');
+    ('explicitApproval' in operation && operation.explicitApproval === true) ||
+    (alwaysAsksHuman(command) && !typedSkillAdd) ||
+    skillsEffect?.authority === 'management' ||
+    (generic && skillsEffect?.changes === 'irreversible');
   const scope =
     !generic &&
     'target' in operation &&
@@ -108,18 +119,28 @@ export async function approveTobCliOperation(options: {
     }),
     signal,
   };
-  const untrack = channelApproval?.track(call, 'operation', false, undefined, undefined, {
-    requireExplicitApproval,
-    ...(options.approvalChannelId === undefined
-      ? {}
-      : { origin: { kind: 'turn', channelId: options.approvalChannelId } }),
-  });
-  if (!untrack || !approval || !channelApproval) {
+  const eachUse =
+    ['private-folder-add', 'private-folder-remove', 'member-engine-policy-set'].includes(command) ||
+    (generic && 'explicitApproval' in operation && operation.explicitApproval === true);
+  const untrack = channelApproval?.track(
+    call,
+    eachUse ? 'each-use' : 'operation',
+    false,
+    undefined,
+    undefined,
+    {
+      requireExplicitApproval,
+      ...(options.approvalChannelId === undefined
+        ? {}
+        : { origin: { kind: 'turn', channelId: options.approvalChannelId } }),
+    },
+  );
+  if (!untrack || (!approval && !options.engine) || !channelApproval) {
     untrack?.();
     throw new TobError('approval-unavailable');
   }
   try {
-    const outcome = await approval.request({
+    const request = {
       agent: actor,
       toolName: call.name,
       callId: call.callId,
@@ -127,9 +148,14 @@ export async function approveTobCliOperation(options: {
         ? 'This Bot wants to run this exact deepseekbot command on this Host as you. Review patch.argv (and the stdin size and hash, if any); approve only if it is what you asked for.'
         : command.startsWith('memory-')
           ? `This Bot wants to change the Memory of ${'target' in operation ? operation.target : 'a Bot'}. Review patch.diff against previousValue.revision, the base commit it applies to; patch.takesEffect says when Sessions see it. If Memory changes before you decide, nothing is written.`
-          : 'Review the actual CLI target, previousValue, patch and expectedRevision. Restart interrupts running work and deletion may erase Memory; approve only the requested operation.',
+          : command === 'skills-add'
+            ? 'Review the Skill source, scan findings, scripts, and installation target before confirming.'
+            : 'Review the actual CLI target, previousValue, patch and expectedRevision. Restart interrupts running work and deletion may erase Memory; approve only the requested operation.',
       signal,
-    });
+    };
+    const outcome = await (options.engine
+      ? channelApproval.ask(request)
+      : approval?.request(request));
     if (outcome !== 'allowed-once')
       throw new TobError(
         outcome === 'rejected'
@@ -145,7 +171,10 @@ export async function approveTobCliOperation(options: {
         throw new TobError('approval-authority-changed');
     };
     check();
-    return check;
+    const reviewed: { reviewed?: true } = channelApproval.wasHumanReviewed?.(actor, call.callId)
+      ? { reviewed: true }
+      : {};
+    return Object.assign(check, reviewed);
   } finally {
     untrack();
   }

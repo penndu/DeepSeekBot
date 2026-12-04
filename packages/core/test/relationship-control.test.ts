@@ -6,14 +6,54 @@ import {
   accountRelationshipVerifier,
   type AccountRelationshipProof,
 } from '../src/devices/account-relationship-proof.js';
-import type { AccountRelationshipSession } from '../src/devices/connect-account.js';
+import type { AccountRelationshipSession } from '../src/features/environments/connect-account-types.js';
 import { CONNECT_PROTOCOL } from '@botharness/host-protocol/noise/channel';
 import { createRelationshipControl } from '../src/devices/relationship-control.js';
 import { createRelationshipHttp } from '../src/devices/relationship-http.js';
 import { enrollRelationshipClient } from '../src/devices/relationship-enrollment.js';
 import { nodeDeviceCarrier } from '../src/devices/node-carrier.js';
 import { parseSavedHost, serializeSavedHost } from '@botharness/host-client/hosts';
+import { serializeSavedHost as serializeMain } from '../../host-client/test/fixtures/saved-host-main';
 import { host } from './support/relationship-control.js';
+import { memoryCredentials } from './private-tunnel-fixtures.js';
+
+it('syncs a relationship with matching admission and routes when three private routes are connected', async () => {
+  const [direct, quick, custom] = [
+    'https://direct.example.com',
+    'https://quick-test.trycloudflare.com',
+    'https://private.example.com',
+  ];
+  const token = 'ab'.repeat(32);
+  const connected: { origin: string; token: string }[] = [];
+  const a = await host('A', Date.now, { credentials: memoryCredentials() });
+  const b = await host('B', Date.now, { managedPrivateAdmissions: () => connected });
+  try {
+    const relationship = await a.control.initiate(await b.link(), b.publicKey);
+    b.control.approve(relationship.id, a.publicKey);
+    await a.control.sync(relationship.id);
+    for (const origins of [
+      [quick, custom],
+      [direct, quick, custom],
+    ]) {
+      connected.splice(0, connected.length, ...origins.map((origin) => ({ origin, token })));
+      const expected = origins.slice(0, 2);
+      expect(
+        await b.control.receive(a.publicKey, { action: 'status', id: relationship.id }),
+      ).toMatchObject({
+        ok: true,
+        peer: {
+          routes: expected,
+          privateRelay: { origin: expected[0], additionalOrigins: [expected[1]], token },
+        },
+      });
+    }
+    const synced = await a.control.sync(relationship.id);
+    expect(synced.reachability.outgoing.state).toBe('reachable');
+    expect(synced.peer.routes).toEqual([direct, quick]);
+  } finally {
+    await Promise.all([a.close(), b.close()]);
+  }
+});
 
 it('qualifies the same manual relationship through pinned Noise proof before accepting account-enroll for a new independent Client', async () => {
   let account: ReturnType<NonNullable<Parameters<typeof createRelationshipControl>[0]['account']>>;
@@ -196,7 +236,9 @@ it('establishes exact reciprocal authorization over real Noise sockets and retir
       if (grant.ok) {
         const { relationshipEnrollment: pending, ...saved } = grant.host;
         expect(pending.publicKey).toBe(grant.enrollmentPublicKey);
-        expect(parseSavedHost(serializeSavedHost(grant.host))).toEqual(saved);
+        const wire = serializeSavedHost(grant.host);
+        if (!saved.encryption?.privateRelay) expect(wire).toStrictEqual(serializeMain(grant.host));
+        expect(parseSavedHost(wire)).toEqual(saved);
       }
       expect(target!.pairing.list()).toHaveLength(1);
     }
@@ -239,6 +281,49 @@ it('preserves an activated relationship when stale pending cleanup arrives after
     expect([a.relationships.read(relationship.id), b.relationships.read(relationship.id)]).toEqual(
       before,
     );
+  } finally {
+    await Promise.all([a.close(), b.close()]);
+  }
+});
+
+it('removes a cancelled unapproved relationship from both Hosts and keeps the peer key usable', async () => {
+  const a = await host('A');
+  const b = await host('B');
+  try {
+    const cancel = async (id: string) =>
+      createRelationshipHttp(a.control)(
+        new Request('http://localhost/api/botharness/relationships', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'cancel', id, confirm: true }),
+        }),
+      );
+    const pending = await a.control.initiate(await b.link(), b.publicKey);
+    expect(b.control.list()).toMatchObject([{ id: pending.id, state: 'pending' }]);
+    const cancelled = await cancel(pending.id);
+    expect(cancelled.status).toBe(200);
+    expect(await cancelled.json()).toMatchObject({
+      relationship: { id: pending.id, state: 'disconnected', peerRevocationPending: false },
+    });
+    expect(a.control.list()).toEqual([]);
+    expect(b.control.list()).toEqual([]);
+    expect(await b.control.receive(a.publicKey, { action: 'disconnect', id: pending.id })).toEqual({
+      ok: true,
+      state: 'disconnected',
+    });
+
+    const approved = await a.control.initiate(await b.link(), b.publicKey);
+    b.control.approve(approved.id, a.publicKey);
+    expect((await cancel(approved.id)).status).toBe(200);
+    expect(a.control.list()).toEqual([]);
+    expect(b.control.list()).toEqual([]);
+
+    const active = await a.control.initiate(await b.link(), b.publicKey);
+    b.control.approve(active.id, a.publicKey);
+    expect((await a.control.sync(active.id)).state).toBe('active');
+    expect(b.control.list()).toMatchObject([{ id: active.id, state: 'active' }]);
+    await a.control.disconnect(active.id);
+    expect(a.control.list()).toMatchObject([{ id: active.id, state: 'disconnected' }]);
+    expect(b.control.list()).toMatchObject([{ id: active.id, state: 'disconnected' }]);
   } finally {
     await Promise.all([a.close(), b.close()]);
   }

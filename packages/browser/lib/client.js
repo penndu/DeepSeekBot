@@ -1432,10 +1432,11 @@ window.__ModuleLoader__.load({
 				$$css: true
 			}
 		};
-		const Button = (0, react.forwardRef)(function Button({ variant = "ghost", size = "md", icon, className, xstyle, children, style, ...rest }, ref) {
+		const Button = (0, react.forwardRef)(function Button({ variant = "ghost", size = "md", type = "button", icon, className, xstyle, children, style, ...rest }, ref) {
 			const styled = props(styles$5.base, styles$5[size], styles$5[variant], xstyle);
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
 				ref,
+				type,
 				...rest,
 				className: joinClass(styled.className, className),
 				style: styled.style === void 0 ? style : {
@@ -10587,7 +10588,8 @@ window.__ModuleLoader__.load({
 					node.style.left = `${left - origin.left}px`;
 					const below = target.bottom + gap;
 					const above = target.top - gap - origin.height;
-					const top = below + origin.height > window.innerHeight && above >= 0 ? above : below;
+					const bottom = Math.max(0, window.innerHeight - origin.height);
+					const top = below + origin.height > window.innerHeight && above >= 0 ? above : Math.min(below, bottom);
 					node.style.top = `${top - origin.top}px`;
 				};
 				place();
@@ -10630,7 +10632,7 @@ window.__ModuleLoader__.load({
 							setFocus(false);
 						}
 					},
-					className: "bhx3nfvp2 bhx6s0dn4 bhxl56j7k bhx1x2ywmj bhx6nhqxt bhx1717udv bhxc342km bhx13u8aww bhxjbqb8w bhx1axu3v7 bhx1a36vn4 bhx1146j2 bhx1a2a7pz bhx1i94p6w",
+					className: "bhx1n2onr6 bhx3nfvp2 bhx6s0dn4 bhxl56j7k bhx1x2ywmj bhx6nhqxt bhx1717udv bhxc342km bhx13u8aww bhxjbqb8w bhx1axu3v7 bhx1a36vn4 bhx1146j2 bhx1a2a7pz bhx1i94p6w bhx1s928wv bhx1j6awrg bhx1cel7k3",
 					children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
 						width: "14",
 						height: "14",
@@ -10663,7 +10665,7 @@ window.__ModuleLoader__.load({
 					ref: bubble,
 					id,
 					role: "tooltip",
-					className: "bhxixxii4 bhxu96u03 bhx13vifvy bhxp6lfbs bhxezivpi bhx1jkqq1h bhx1kz1gct bhxq23ktl bhx1i9s7pd bhx1k5awnc bhxb3z3mx bhx103lb5k bhx1779mkw bhxe5wb2f bhxo1l8bm bhx1fj9vlw bhxj0a0fe bhx47corl",
+					className: "bhxixxii4 bhxu96u03 bhx13vifvy bhxp6lfbs bhxezivpi bhx9f619 bhxj0jkb2 bhxgkfk6l bhx1odjw0f bhx1kz1gct bhxq23ktl bhx1i9s7pd bhx1k5awnc bhxb3z3mx bhx103lb5k bhx1779mkw bhxe5wb2f bhxo1l8bm bhx1fj9vlw bhxj0a0fe bhx47corl",
 					children: text
 				}), document.body) : null]
 			});
@@ -15081,11 +15083,12 @@ window.__ModuleLoader__.load({
 .bhx1xd5puz:not(#\\#):not(#\\#):not(#\\#):not(#\\#){height:var(--tobs-style-switch-thumb-on)}
 .bhxu96u03:not(#\\#):not(#\\#):not(#\\#):not(#\\#){left:0}
 .bhxes3if4:not(#\\#):not(#\\#):not(#\\#):not(#\\#){margin-top:2px}
+.bhxgkfk6l:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-height:calc(100vh - 2 * 8px)}
 .bhx8l92br:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-height:var(--available-height,70vh)}
 .bhx193iq5w:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:100%}
-.bhx1jkqq1h:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:280px}
 .bhxxc7z9f:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:360px}
 .bhxh9uqaf:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:60%}
+.bhxj0jkb2:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:min(304px,calc(100vw - 2 * 8px))}
 .bhx74h4c1:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:min(320px,calc(100vw - 32px))}
 .bhx2lwn1j:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-height:0}
 .bhxov48po:not(#\\#):not(#\\#):not(#\\#):not(#\\#){min-height:24px}
@@ -15121,9 +15124,12 @@ window.__ModuleLoader__.load({
 @container bh-settings (max-width: 480px){.bhx1r6q2vj.bhx1r6q2vj:not(#\\#):not(#\\#):not(#\\#):not(#\\#){max-width:100%}}
 .bhx-level-5:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#){}
 .bhx-level-6:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#){}
+.bhx1cel7k3:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#)::after{inset:calc(-1 * 4px)}
 .bhx-level-7:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#){}
 .bhx-level-8:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#){}
 .bhx1t6c47z:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#)::placeholder{color:var(--tobs-ink-tertiary)}
+.bhx1s928wv:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#)::after{content:""}
+.bhx1j6awrg:not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#):not(#\\#)::after{position:absolute}
 `;
 		//#endregion
 		//#region packages/browser/src/client/access-power-icon.tsx

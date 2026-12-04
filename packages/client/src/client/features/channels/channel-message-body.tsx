@@ -1,6 +1,10 @@
 import { Icon } from '../../ds/icon.js';
 import { Tag } from '../../ds/tag.js';
-import { ApprovalDecider, MaskedApprovalCard, OpaqueToolWarning } from '../../approval-mask.js';
+import {
+  ChannelApprovalDecider,
+  MaskedApprovalCard,
+  OpaqueToolWarning,
+} from '../../approval-mask.js';
 import { ActionButton, ActionGroup } from '../../ds/action-button.js';
 import { InlineTokenButton } from '../../ds/inline-token-button.js';
 import { useSessionMaintenance, sessionMaintenanceText } from '../../session-maintenance.js';
@@ -12,7 +16,9 @@ import {
 } from '../../turn-continuation.js';
 import { autoContinueSeconds } from '@botharness/host-client/shared/turn-continuation';
 import { MessageFeedbackDialog } from '../../message-feedback.js';
+import { ENGINE_MEMBER_UNISOLATED } from '../../member-engine-policy.js';
 import { useMessageHost } from '../../message-host.js';
+import { useTeamMode } from '../../team-state.js';
 import { BridgeAudio } from '../../bridge-audio.js';
 import { BridgeFile } from '../../bridge-file.js';
 import { BridgeVideo } from '../../bridge-video.js';
@@ -25,7 +31,7 @@ import { BridgeImage } from '../../bridge-image.js';
 import { ExternalMessageText } from '../../external-message-text.js';
 import { ClearedMessageAttachment, MessageAttachment } from '../../message-attachment.js';
 import { MessageAlbum, messageFileAttachments } from '../../message-album.js';
-import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { useContext, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import {
   fileSizeText,
   MarkdownDelegateProvider,
@@ -51,15 +57,16 @@ import { toolApprovalText } from '../../approval-text.js';
 import { useFooterPreferences } from '../../composer-footer-preferences.js';
 import { messagePerfView } from '../../message-perf.js';
 import {
+  SessionLinkIcon,
   SessionLinkRail,
-  hasSessionMentions,
+  SessionLinkBrandContext,
   sessionMentionId,
-  useOpenSession,
   withSessionMentionLinks,
+  hasSessionMentions,
+  useOpenSession,
 } from '../../session-links.js';
 import { type BotSummary, type ChannelMessage } from '../../store.js';
 import { sessionReferenceRuns } from '../../session-refs.js';
-import { ASSIGNMENT_SESSION_ICON, ChannelSidebarIcon } from '../../channel-sidebar-icon.js';
 import { useConversationStore } from '../../use-client-store.js';
 import { skillOwnerLabel, skillSummary, useSkillPeek } from '../../skill-preview.js';
 import { renderGenuiCard } from '../genui/message-card.js';
@@ -86,55 +93,45 @@ export function MessageMarkdown({
   return <ChannelMarkdownText text={text} labels={labels} />;
 }
 
-function SessionMentionScope({
-  enabled,
+function SessionMentionMarkdown({
   botSlug,
   body,
-  children,
-}: {
-  enabled: boolean;
-  botSlug: string | undefined;
-  body: string;
-  children: ReactNode;
-}): ReactNode {
-  return enabled ? (
-    <SessionMentionDelegate botSlug={botSlug} body={body}>
-      {children}
-    </SessionMentionDelegate>
-  ) : (
-    children
-  );
-}
-
-function SessionMentionDelegate({
-  botSlug,
-  body,
-  children,
+  text,
+  streaming,
+  labels,
 }: {
   botSlug: string | undefined;
   body: string;
-  children: ReactNode;
-}): ReactNode {
-  const parent = useMarkdownDelegate();
+  text: string;
+  streaming: boolean;
+  labels: MarkdownLabels;
+}): ReactElement {
   const open = useOpenSession();
-  if (open === undefined) return children;
+  const parent = useMarkdownDelegate();
+  const brands = useContext(SessionLinkBrandContext);
+  const markdown = (
+    <ChannelMarkdownText
+      text={withSessionMentionLinks(text, brands)}
+      streaming={streaming}
+      labels={labels}
+    />
+  );
+  if (open === undefined) return markdown;
   return (
     <MarkdownDelegateProvider
       {...parent}
       openExternalLink={(href) => {
         const sessionId = sessionMentionId(href);
-        if (sessionId !== undefined)
-          open(
-            botSlug,
-            sessionId,
-            sessionReferenceRuns(body).find((run) => run.session?.sessionId === sessionId)?.session
-              ?.title ?? '',
+        if (sessionId !== undefined) {
+          const reference = sessionReferenceRuns(body).find(
+            (run) => run.session?.sessionId === sessionId,
           );
-        else if (parent.openExternalLink !== undefined) parent.openExternalLink(href);
+          open(botSlug, sessionId, reference?.session?.title ?? '');
+        } else if (parent.openExternalLink !== undefined) parent.openExternalLink(href);
         else window.open(href, '_blank', 'noopener,noreferrer');
       }}
     >
-      {children}
+      {markdown}
     </MarkdownDelegateProvider>
   );
 }
@@ -158,6 +155,7 @@ const REFUSAL_TEXT: Record<string, readonly [BotHarnessKey, BotHarnessKey?]> = {
   ],
   BOT_UNAVAILABLE: ['failure.refused.bot'],
   'model-not-allowed': ['failure.refused.modelNotAllowed', 'failure.refused.modelNotAllowedHint'],
+  [ENGINE_MEMBER_UNISOLATED]: ['failure.refused.memberEngine', 'failure.refused.memberEngineHint'],
   SESSION_OWNER_MISSING: ['failure.refused.owner', 'failure.refused.ownerHint'],
   SESSION_REFUSED: ['failure.refused.generic'],
   HOST_INCOMPATIBLE: ['failure.hostIncompatible', 'failure.hostIncompatibleHint'],
@@ -240,7 +238,15 @@ function SessionFailureNotice({
   const canRecover = maintenance.available;
   const recover = maintenance.run;
   const title = nativeChatT?.('message.turnError') ?? t('failure.title');
-  const refusalHint = failure.code === undefined ? undefined : REFUSAL_TEXT[failure.code]?.[1];
+  const memberEngine = failure.code === ENGINE_MEMBER_UNISOLATED;
+  const teamOwner =
+    useTeamMode(memberEngine ? actions?.teamCall : undefined)?.viewer.kind === 'owner';
+  const refusalHint =
+    failure.code === undefined
+      ? undefined
+      : memberEngine && teamOwner
+        ? 'failure.refused.memberEngineOwnerHint'
+        : REFUSAL_TEXT[failure.code]?.[1];
   const needsModels =
     host === undefined &&
     ['AUTH', 'MISSING_CREDENTIAL', 'INVALID_CREDENTIAL', 'QUOTA'].includes(failure.code ?? '');
@@ -433,18 +439,27 @@ export function ChannelMessageBody({
   const approvalBody = toolApprovalText(storedMessage, t);
   const message =
     approvalBody === undefined ? storedMessage : { ...storedMessage, body: approvalBody };
+  const decider = (
+    <ChannelApprovalDecider
+      approval={message.approval}
+      actions={actions}
+      humanMembers={humanMembers}
+      t={t}
+    />
+  );
   const humanMarkdown = rendersHumanMarkdown(message);
   const footer = useFooterPreferences();
   const perf = footer.hidden.includes('avg-perf') ? undefined : messagePerfView(message);
   const format =
     message.format ?? (message.author.kind === 'human' && !humanMarkdown ? 'text' : 'markdown');
+  if (message.unavailable) return <div className="bh-bubble-body">{t('message.unavailable')}</div>;
   if (message.contentPurged) return <div className="bh-bubble-body">{t('purge.purged')}</div>;
   if (requestCard !== undefined)
     return (
       <>
         <OpaqueToolWarning approval={message.approval} t={t} />
         {requestCard}
-        <ApprovalDecider approval={message.approval} t={t} />
+        {decider}
       </>
     );
   if (message.onboardingWelcome?.kind === 'tob')
@@ -477,7 +492,7 @@ export function ChannelMessageBody({
           channelId={channelId}
           t={t}
         />
-        <ApprovalDecider approval={message.approval} t={t} />
+        {decider}
       </>
     );
   }
@@ -485,7 +500,7 @@ export function ChannelMessageBody({
     return (
       <>
         <PrivateInputCard message={message} actions={actions} channelId={channelId} t={t} />
-        <ApprovalDecider approval={message.approval} t={t} />
+        {decider}
       </>
     );
   }
@@ -501,7 +516,7 @@ export function ChannelMessageBody({
           channelId={channelId}
           t={t}
         />
-        <ApprovalDecider approval={message.approval} t={t} />
+        {decider}
       </>
     );
   }
@@ -777,7 +792,7 @@ export function ChannelMessageBody({
           disabled={openSession === undefined}
           onClick={() => openSession?.(undefined, session.sessionId, session.title)}
         >
-          <ChannelSidebarIcon name={ASSIGNMENT_SESSION_ICON} size={14} />
+          <SessionLinkIcon sessionId={session.sessionId} />
           <span>{session.title}</span>
         </InlineTokenButton>
       );
@@ -905,29 +920,31 @@ export function ChannelMessageBody({
               {leading.text.length > 0 ? ' ' : null}
             </span>
           )}
-          {leading === undefined || leading.text.length > 0 ? (
-            <SessionMentionScope
-              enabled={
-                (message.author.kind === 'bot' || humanMarkdown) && hasSessionMentions(message.body)
-              }
+          {leading !== undefined && leading.text.length === 0 ? null : (humanMarkdown ||
+              message.author.kind === 'bot') &&
+            hasSessionMentions(message.body) ? (
+            <SessionMentionMarkdown
               botSlug={message.author.kind === 'bot' ? message.author.slug : undefined}
               body={message.body}
-            >
-              <ChannelMarkdownText
-                text={
-                  humanMarkdown
-                    ? withSessionMentionLinks(
-                        preserveHumanLineBreaks(leading?.text ?? message.body),
-                      )
-                    : message.author.kind === 'bot'
-                      ? withSessionMentionLinks(leading?.text ?? message.body)
-                      : (leading?.text ?? message.body)
-                }
-                streaming={message.streaming === true}
-                labels={labels}
-              />
-            </SessionMentionScope>
-          ) : null}
+              text={
+                humanMarkdown
+                  ? preserveHumanLineBreaks(leading?.text ?? message.body)
+                  : (leading?.text ?? message.body)
+              }
+              streaming={message.streaming === true}
+              labels={labels}
+            />
+          ) : (
+            <ChannelMarkdownText
+              text={
+                humanMarkdown
+                  ? preserveHumanLineBreaks(leading?.text ?? message.body)
+                  : (leading?.text ?? message.body)
+              }
+              streaming={message.streaming === true}
+              labels={labels}
+            />
+          )}
           {message.author.kind === 'bot' && message.sessionLinks !== undefined ? (
             <SessionLinkRail
               botSlug={message.author.slug}

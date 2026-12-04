@@ -1,4 +1,5 @@
-import { Pressable, View, type DimensionValue } from 'react-native';
+import { View, type DimensionValue } from 'react-native';
+import { Pressable } from '../primitives/press';
 import { pressTint, useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
 import { Button } from '../primitives/button';
@@ -36,7 +37,7 @@ export function MarketplaceLink({
         backgroundColor: pressed ? theme.layer.canvas.pressed : theme.layer.canvas.fill,
       })}
     >
-      <Text tone="accent" strong>
+      <Text variant="label" tone="accent" strong>
         {label}
       </Text>
       <ChevronRightIcon

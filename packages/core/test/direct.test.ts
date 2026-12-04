@@ -5,11 +5,13 @@ import type { AddressInfo } from 'node:net';
 import type { CredentialProvider, CredentialRecord } from '@deepseek-ai/dsh-credentials';
 import { expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { RTCPeerConnection } from 'werift';
+import { RTCPeerConnection, StunProtocol } from 'werift';
 import { createPrivateRelay } from '../../../deploy/private-relay/server.mjs';
 import { createPrivateConnection } from '../src/devices/private-relay.js';
 import { createEncryptedGateway } from '../src/devices/encrypted-gateway.js';
 import { createDirectPeers, DIRECT_LABEL } from '../src/devices/direct.js';
+import { directIceForRoute } from '../src/devices/direct-ice.js';
+import { DEFAULT_PRIVATE_ICE, type DirectIceConfig } from '@botharness/host-protocol/direct-ice';
 import { createDevicePairing } from '../src/devices/pairing.js';
 import { noisePublicKey } from '@botharness/host-protocol/noise/xk';
 import { attachOperationalModule, mountOperationalDatabase } from '../src/database/owner.js';
@@ -60,18 +62,22 @@ it(
     await once(http, 'listening');
     const port = (http.address() as AddressInfo).port;
     const opened: string[] = [];
+    const diagnostics: string[] = [];
     const directPeers = createDirectPeers({
       port: () => port,
-      iceServers: [],
-      log: (phase) => {
+      log: (phase, detail) => {
+        diagnostics.push(phase + ' ' + detail);
         if (phase === 'open') opened.push(phase);
       },
     });
+    let ice: DirectIceConfig = DEFAULT_PRIVATE_ICE;
+    const answerDirect = vi.fn(directPeers.answer);
     const gateway = createEncryptedGateway({
       pairing,
       key: async () => Uint8Array.from(hostKey),
       port: () => port,
-      direct: (input) => directPeers.answer(input),
+      direct: answerDirect,
+      directIce: (route) => directIceForRoute(route, ice),
     });
     http.on('upgrade', (request, socket, head) => {
       void gateway.upgrade(request, socket, head);
@@ -105,11 +111,29 @@ it(
       credentials: () => credentials,
       port: () => port,
       log: () => {},
+      relayBlockers: () => [],
     });
     let carrier: HostCarrier | undefined;
     let directCarrier: HostCarrier | undefined;
     let directCarrier2: HostCarrier | undefined;
     const peers: RTCPeerConnection[] = [];
+    const originalRequest = StunProtocol.prototype.request;
+    const stun = vi.spyOn(StunProtocol.prototype, 'request').mockImplementation(function (
+      this: StunProtocol,
+      message,
+      address,
+      ...rest
+    ) {
+      if (address[0].startsWith('stun.')) return Promise.reject(new Error('test STUN unavailable'));
+      return originalRequest.call(this, message, address, ...rest);
+    });
+    const phoneOffer = async (phone: RTCPeerConnection) => {
+      const offer = await phone.createOffer();
+      for (const transport of phone.iceTransports) delete transport.connection.stunServer;
+      await phone.setLocalDescription(offer);
+      if (phone.iceGatheringState !== 'complete')
+        await phone.iceGatheringStateChange.watch((state) => state === 'complete', 5000);
+    };
     try {
       expect(await connection.claim('https://relay.example.com', 'a'.repeat(64))).toMatchObject({
         ok: true,
@@ -177,9 +201,7 @@ it(
       const phone = new RTCPeerConnection({ iceServers: [] });
       peers.push(phone);
       const channel = phone.createDataChannel(DIRECT_LABEL, { ordered: true });
-      await phone.setLocalDescription(await phone.createOffer());
-      if (phone.iceGatheringState !== 'complete')
-        await phone.iceGatheringStateChange.watch((state) => state === 'complete', 5000);
+      await phoneOffer(phone);
       const signaled = await carrier.request(admission.origin + '/botharness-device/direct', {
         method: 'POST',
         body: JSON.stringify({ offer: phone.localDescription!.sdp }),
@@ -187,6 +209,8 @@ it(
       });
       const answer = JSON.parse(await signaled.text()) as { ok: boolean; answer: string };
       expect(answer.ok).toBe(true);
+      expect(answerDirect).toHaveBeenLastCalledWith(expect.objectContaining({ iceServers: [] }));
+      expect(stun.mock.calls.filter(([, address]) => address[0].startsWith('stun.'))).toEqual([]);
       await phone.setRemoteDescription({ type: 'answer', sdp: answer.answer });
       if (channel.readyState !== 'open')
         await channel.stateChanged.watch((state) => state === 'open', 10_000);
@@ -223,16 +247,16 @@ it(
         signal: AbortSignal.timeout(3000),
       });
       expect(JSON.parse(await refused.text())).toEqual({ ok: false, code: 'direct-invalid' });
+      ice = { kind: 'enabled', stunServers: ['stun:stun.example.com:3480'] };
       const upgraded = encryptedCarrier({
         raw: {
           ...raw,
-          openDirect: async (signal) => {
+          openDirect: async (signal, iceServers) => {
+            expect(iceServers).toEqual(['stun:stun.example.com:3480']);
             const pc = new RTCPeerConnection({ iceServers: [] });
             peers.push(pc);
             const dc = pc.createDataChannel(DIRECT_LABEL, { ordered: true });
-            await pc.setLocalDescription(await pc.createOffer());
-            if (pc.iceGatheringState !== 'complete')
-              await pc.iceGatheringStateChange.watch((state) => state === 'complete', 5000);
+            await phoneOffer(pc);
             await pc.setRemoteDescription({
               type: 'answer',
               sdp: await signal(pc.localDescription!.sdp),
@@ -265,6 +289,25 @@ it(
         );
       expect(await (await viaUpgraded()).text()).toBe('upgraded-sentinel');
       await vi.waitFor(() => expect(opened).toHaveLength(2), { timeout: 15_000 });
+      expect(diagnostics).toEqual([
+        expect.stringMatching(/^answered peer=1 elapsedMs=\d+$/u),
+        expect.stringMatching(/^open peer=1 elapsedMs=\d+$/u),
+        expect.stringMatching(
+          /^closed peer=1 cause=replaced initiator=host prior=open elapsedMs=\d+ replacing=2$/u,
+        ),
+        expect.stringMatching(/^answered peer=2 elapsedMs=\d+$/u),
+        expect.stringMatching(/^open peer=2 elapsedMs=\d+$/u),
+      ]);
+      expect(answerDirect).toHaveBeenLastCalledWith(
+        expect.objectContaining({ iceServers: ['stun:stun.example.com:3480'] }),
+      );
+      expect(
+        new Set(
+          stun.mock.calls
+            .map(([, address]) => address[0])
+            .filter((host) => host.startsWith('stun.')),
+        ),
+      ).toEqual(new Set(['stun.example.com']));
       await vi.waitFor(() => expect(directPeers.status()).toMatchObject({ peers: 1, open: 1 }));
       expect(await (await viaUpgraded()).text()).toBe('upgraded-sentinel');
       pairing.revoke(result.host.deviceId);
@@ -272,6 +315,7 @@ it(
       await expect(request()).rejects.toThrow();
       await vi.waitFor(() => expect(directPeers.status().open).toBe(0));
     } finally {
+      stun.mockRestore();
       directCarrier?.close?.();
       directCarrier2?.close?.();
       for (const peer of peers) await peer.close();

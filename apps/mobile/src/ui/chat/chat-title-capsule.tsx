@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { useDesignTheme } from '../design/theme';
-import { radius, space } from '../design/tokens';
+import { radius, rowFill, space } from '../design/tokens';
 import { Text } from '../primitives/text';
 import { titleChipFill } from './header-chrome';
 import { HeaderTitleButton, type HeaderTitleControl } from './header-title-button';
-import { barLabelProps, barLabelStyle, glassHeader, headerControlHeight } from './native-header';
+import { barLabelProps, barLabelStyle, headerControlHeight } from './native-header';
+import { systemGlass } from '../surface/system-surface';
 
 export function ChatTitleCapsule({
   title,
@@ -38,14 +39,14 @@ export function ChatTitleCapsule({
         paddingLeft:
           leadingSize === undefined
             ? theme.touch / 2
-            : ((glassHeader ? height : theme.touch) - leadingSize) / 2,
+            : ((systemGlass() ? height : theme.touch) - leadingSize) / 2,
         paddingRight: theme.touch / 2,
         borderRadius: radius.round,
         ...titleChipFill(theme, pressed),
       })}
     >
       {leading}
-      <View style={{ flex: 1, minWidth: 0 }}>
+      <View style={{ ...rowFill, minWidth: 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.x2 }}>
           <Text
             {...(control.kind === 'button' ? barLabelProps : {})}

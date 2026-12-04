@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
 import { readChannels } from '@botharness/host-client/channel-management';
+import { readChannelWorkbenchDirectory } from '@botharness/host-client/team-roles';
 import type { ChannelListItem } from '@botharness/host-protocol/wire';
 import { bridgeHost, type BridgeCall } from '../bridge.js';
 import { Button } from '../ds/button.js';
@@ -12,19 +13,26 @@ import { Note } from '../ds/note.js';
 import { Tag } from '../ds/tag.js';
 import type { BotHarnessTranslate } from '../locale.js';
 import { useMountedResource } from '../mounted-resource.js';
-import { loadChannelAccess, type ChannelVisibility } from '../team-channels-bridge.js';
+import type { ChannelVisibility } from '../team-channels-bridge.js';
+import { AuditedDetail, AuditedTag } from './audited-detail.js';
 import { CHANNEL_TABS, type ChannelTabId } from './channel-tabs.js';
 import { DetailColumn, EmptyDetail, ListColumn, PanelGap } from './frame.js';
+import { NextStep } from './next-step.js';
+import type { ChannelFocus } from './role-channels.js';
 
 const styles = stylex.create({ contents: { display: 'contents' } });
 
 type Visibility = ChannelVisibility['kind'];
 type Filter = Visibility | 'all';
 
-interface Entry extends ChannelListItem {
-  readonly visibility?: Visibility | undefined;
-  readonly accessFailed?: boolean;
-}
+type Entry =
+  | (ChannelListItem & { readonly visibility: Visibility; readonly requiresAudit?: undefined })
+  | {
+      readonly id: string;
+      readonly name: string;
+      readonly visibility: 'private';
+      readonly requiresAudit: true;
+    };
 
 const VISIBILITY_LABEL = {
   public: 'channelAccess.public',
@@ -36,45 +44,56 @@ function channelIcon(entry: Entry): string {
   return entry.visibility === 'private' ? 'lock' : 'hash';
 }
 
+function isReadable(entry: Entry): entry is Extract<Entry, { requiresAudit?: undefined }> {
+  return entry.requiresAudit !== true;
+}
+
 export function ChannelsSection({
   call,
   t,
+  focus,
 }: {
   call: BridgeCall;
   t: BotHarnessTranslate;
+  focus?: ChannelFocus | undefined;
 }): ReactElement {
   const [channels, setChannels] = useState<readonly Entry[]>([]);
   const [bots, setBots] = useState<ReadonlyMap<string, string>>(new Map());
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
+  const [incomplete, setIncomplete] = useState(0);
   const [attempt, setAttempt] = useState(0);
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState(focus?.channelId);
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
-  const [tab, setTab] = useState<ChannelTabId>('members');
+  const [tab, setTab] = useState<ChannelTabId>(focus?.tab ?? 'members');
   const mount = useMountedResource<HTMLDivElement>(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    void readChannels(bridgeHost(call, signal))
-      .then(async (items) => {
+    const host = bridgeHost(call, signal);
+    void Promise.all([readChannelWorkbenchDirectory(host), readChannels(host)])
+      .then(([directory, items]) => {
+        if (signal.aborted) return;
         const names = new Map(
           items.flatMap((item) =>
             item.type === 'dm' && item.botSlug !== undefined ? [[item.botSlug, item.name]] : [],
           ) as [string, string][],
         );
-        const groups = await Promise.all(
-          items
-            .filter((item) => item.type === 'group')
-            .map(async (item): Promise<Entry> => {
-              const access = await loadChannelAccess(call, item.id, signal).catch(() => undefined);
-              return access === undefined
-                ? { ...item, accessFailed: true }
-                : { ...item, visibility: access.visibility.kind };
-            }),
-        );
-        if (signal.aborted) return;
+        const byId = new Map(items.map((item) => [item.id, item]));
+        let missing = 0;
+        const groups = directory.flatMap((row): Entry[] => {
+          if (row.requiresAudit === true)
+            return [{ id: row.id, name: row.name, visibility: 'private', requiresAudit: true }];
+          const item = byId.get(row.id);
+          if (item === undefined) {
+            missing++;
+            return [];
+          }
+          return [{ ...item, visibility: row.visibility }];
+        });
         setBots(names);
         setChannels(groups);
+        setIncomplete(missing);
         setFailed(false);
         setReady(true);
       })
@@ -83,7 +102,6 @@ export function ChannelsSection({
       });
     return () => controller.abort();
   }, [call, attempt]);
-  const incomplete = channels.filter((item) => item.accessFailed === true).length;
   const retry = (): void => {
     setFailed(false);
     setAttempt((value) => value + 1);
@@ -94,13 +112,20 @@ export function ChannelsSection({
       (filter === 'all' || filter === item.visibility) &&
       (needle === '' || item.name.toLocaleLowerCase().includes(needle)),
   );
-  const active = visible.find((item) => item.id === selected) ?? visible[0];
+  const missing =
+    ready &&
+    selected !== undefined &&
+    selected === focus?.channelId &&
+    !channels.some((item) => item.id === selected);
+  const active = missing ? undefined : (visible.find((item) => item.id === selected) ?? visible[0]);
   const botName = (slug: string): string => bots.get(slug) ?? slug;
   const summary = (item: Entry): string =>
-    [
-      t('team.workbench.channels.headcount', { people: item.humanMembers?.length ?? 0 }),
-      ...item.members.map(botName),
-    ].join(' · ');
+    isReadable(item)
+      ? [
+          t('team.workbench.channels.headcount', { people: item.humanMembers?.length ?? 0 }),
+          ...item.members.map(botName),
+        ].join(' · ')
+      : t('team.workbench.audited.summary');
   return (
     <div ref={mount} {...stylex.props(styles.contents)} data-panel-columns="">
       <ListColumn<Filter>
@@ -147,8 +172,10 @@ export function ChannelsSection({
               label={
                 <>
                   {item.name}{' '}
-                  {item.visibility === undefined ? null : (
+                  {isReadable(item) ? (
                     <Tag>{t(VISIBILITY_LABEL[item.visibility])}</Tag>
+                  ) : (
+                    <AuditedTag t={t} />
                   )}
                 </>
               }
@@ -162,17 +189,31 @@ export function ChannelsSection({
         ))}
       </ListColumn>
       <PanelGap />
-      {active === undefined ? (
-        <EmptyDetail icon="hash">{t('team.workbench.channels.pick')}</EmptyDetail>
+      {missing ? (
+        <EmptyDetail icon="lock">{t('team.workbench.channels.missing')}</EmptyDetail>
+      ) : active === undefined ? (
+        <EmptyDetail
+          icon="hash"
+          action={
+            ready && channels.length === 0 ? (
+              <NextStep t={t} step="team.overview.next.internalRoles" to="roles" />
+            ) : undefined
+          }
+        >
+          {t('team.workbench.channels.pick')}
+        </EmptyDetail>
+      ) : !isReadable(active) ? (
+        <AuditedDetail
+          key={active.id}
+          call={call}
+          t={t}
+          target={{ kind: 'channel', objectId: active.id, name: active.name }}
+        />
       ) : (
         <DetailColumn<ChannelTabId>
           icon={<Icon name={channelIcon(active)} />}
           title={active.name}
-          meta={
-            active.visibility === undefined ? undefined : (
-              <Tag tone="quiet">{t(VISIBILITY_LABEL[active.visibility])}</Tag>
-            )
-          }
+          meta={<Tag tone="quiet">{t(VISIBILITY_LABEL[active.visibility])}</Tag>}
           tabs={CHANNEL_TABS.map((item) => {
             const count = item.count(active);
             const label = t(item.label);

@@ -58,6 +58,12 @@ import { BotPromptViewer, type BotPromptView } from './bot-prompt-viewer.js';
 import { ComposerContextBar, type ComposerFooterHandle } from './composer-context-bar.js';
 import { ChipButton } from './ds/chip-button.js';
 import { engineModelKey, useSubscriptionEngines } from './engine-choice.js';
+import {
+  memberEngineItems,
+  modelErrorText,
+  useMemberEngineChoice,
+} from './member-engine-policy.js';
+import { refreshTeamMode, useTeamMode } from './team-state.js';
 import { EngineBrandIcon, ModelBrandIcon, modelBrand, modelShortName } from './model-brand.js';
 import {
   ModelMenu,
@@ -129,6 +135,7 @@ export function useDmComposerContext({
     inheritedRoute?: ModelRouteView;
     unavailable?: boolean;
   }>(scopeKey ?? channelId);
+  const teamOwner = useTeamMode(actions.teamCall)?.viewer.kind === 'owner';
   const [modelBusy, setModelBusy] = useScopedState(scopeKey ?? channelId, false);
   const [modelError, setModelError] = useScopedState<string | undefined>(
     scopeKey ?? channelId,
@@ -253,7 +260,9 @@ export function useDmComposerContext({
     setModelError(undefined);
     void work()
       .catch((failure: unknown) => {
-        setModelError(t('modelPreset.changeFailed', { error: errorMessage(failure) }));
+        setModelError(
+          t('modelPreset.changeFailed', { error: modelErrorText(t, failure, teamOwner) }),
+        );
       })
       .finally(() => setModelBusy(false));
   };
@@ -466,8 +475,13 @@ function DmComposerContextView({
   const engineModel = engine === undefined ? undefined : engineModelOf(engine, engines.models);
   const selectedEngine =
     engine === undefined ? undefined : selectedEngineMenuItem(engine, engineModel, t);
+  const memberEngines = useMemberEngineChoice(actions.teamCall, t);
   const engineItems = modelMenuOpen
-    ? engineMenuItems(engines.view?.engines ?? [], engines.models, engines.signingIn, t, false)
+    ? memberEngineItems(
+        engineMenuItems(engines.view?.engines ?? [], engines.models, engines.signingIn, t, false),
+        memberEngines,
+        t,
+      )
     : [];
   const runnerAccount =
     engine === undefined
@@ -711,6 +725,7 @@ function DmComposerContextView({
               return;
             }
             if (!modelMenuOpen) {
+              if (actions.teamCall !== undefined) void refreshTeamMode(actions.teamCall);
               if (enginePickerStarted) void engines.refresh();
               else setEnginePickerStarted(true);
             }
@@ -718,7 +733,7 @@ function DmComposerContextView({
           }}
           aria-haspopup="dialog"
           aria-expanded={modelMenuOpen}
-          aria-label={`${t('entry.model')} · ${bot.displayName} · ${subscriptionActive ? chipTitle : chipName}`}
+          aria-label={`${t('entry.model')} · ${bot.displayName} · ${subscriptionActive || executed?.external ? chipTitle : chipName}`}
         />
         {avgPerf === undefined ? null : (
           <ChipButton

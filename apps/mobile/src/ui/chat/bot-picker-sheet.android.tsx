@@ -8,7 +8,6 @@ import {
   IconButton,
   Icon,
   Checkbox,
-  LoadingIndicator,
 } from '@expo/ui/jetpack-compose';
 import {
   defaultMinSize,
@@ -23,8 +22,10 @@ import {
 import { FlatList, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BotPickerSheetProps } from './bot-picker-sheet';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
+import { InlineLoadingIndicator } from '../primitives/inline-loading-indicator.android';
 import { useStrings } from '../strings';
 import { SheetCallout, SheetNote } from './sheet';
 
@@ -34,44 +35,19 @@ export function BotPickerSheet<T extends BotPickerCandidate>(props: BotPickerShe
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   return (
-    <Host
-      colorScheme={theme.scheme}
-      seedColor={theme.color.accent}
-      pointerEvents="box-none"
-      style={StyleSheet.absoluteFill}
-    >
+    <Host {...hostTheme(theme)} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       <ModalBottomSheet onDismissRequest={props.onClose} skipPartiallyExpanded>
         <RNHostView>
           <View
             ref={props.mount}
             style={{ height: height - insets.top - insets.bottom - theme.touch * 2 }}
           >
-            <Host
-              matchContents={{ vertical: true }}
-              colorScheme={theme.scheme}
-              seedColor={theme.color.accent}
-            >
+            <Host matchContents={{ vertical: true }} {...hostTheme(theme)}>
               <Row
                 verticalAlignment="center"
-                modifiers={[fillMaxWidth(), padding(space.x3, 0, space.x3, space.x3)]}
+                modifiers={[fillMaxWidth(), padding(space.x6, 0, space.x3, space.x3)]}
               >
-                <IconButton
-                  onClick={props.onClose}
-                  modifiers={[
-                    defaultMinSize({ minWidth: theme.touch, minHeight: theme.touch }),
-                    semantics({ contentDescription: t.close }),
-                    testID('invite-bots-close'),
-                  ]}
-                >
-                  <Icon
-                    source={require('../../../assets/toolbar/close.png')}
-                    size={theme.type.title.line}
-                  />
-                </IconButton>
-                <Text
-                  style={{ typography: 'titleLarge', textAlign: 'center' }}
-                  modifiers={[weight(1)]}
-                >
+                <Text style={{ typography: 'titleLarge' }} modifiers={[weight(1)]}>
                   {props.title}
                 </Text>
                 <IconButton
@@ -85,10 +61,7 @@ export function BotPickerSheet<T extends BotPickerCandidate>(props: BotPickerShe
                   ]}
                 >
                   {props.busy ? (
-                    <LoadingIndicator
-                      color={theme.color.accent}
-                      modifiers={[size(theme.type.title.line, theme.type.title.line)]}
-                    />
+                    <InlineLoadingIndicator />
                   ) : (
                     <Icon
                       source={require('../../../assets/toolbar/check.png')}
@@ -115,8 +88,7 @@ export function BotPickerSheet<T extends BotPickerCandidate>(props: BotPickerShe
                   <Host
                     style={{ width: '100%', minHeight: theme.touch + space.x3 * 2 }}
                     matchContents={{ vertical: true }}
-                    colorScheme={theme.scheme}
-                    seedColor={theme.color.accent}
+                    {...hostTheme(theme)}
                   >
                     <Row
                       verticalAlignment="center"

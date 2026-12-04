@@ -40,11 +40,11 @@ Pop-up versus pull-down is the common confusion: a **pop-up** shows _state_ (its
 Glass is the functional layer's material on iOS 26+. Its rules:
 
 - **Functional layer only.** Bars, toolbars, the tab island and its **+**, sheets, menus, floating controls. Never rows, cards, bubbles or backgrounds. The one content exception: a slider or toggle may look glassy only while being dragged, which the system does for us.
-- **Few custom surfaces.** System bars, sheets and menus get glass for free. Add `glassEffect` / `buttonStyle('glass')` by hand only to the few app-owned floating controls that need it (today: the tab island, the **+** button, drawer tabs and the drawer title capsule). Glass on glass muddies the hierarchy.
+- **Few custom surfaces.** System bars, sheets and menus get glass for free. Add glass by hand, through `glassShape` / `glassButton` (`src/ui/surface`), only to the few app-owned floating controls that need it (today: the tab island, the **+** button, drawer tabs and the drawer title capsule). Glass on glass muddies the hierarchy.
 - **Regular, not clear,** unless the surface floats over photos or video; clear glass over bright media may need a ~35% dark dimming layer.
 - **Colour sparingly.** Labels and symbols on glass stay monochrome; one prominent (tinted) action per view, coloured by its background, not its label. Keep the accent off most controls; selected tab, unread badge and the primary action are where it belongs. Check legibility at the resting scroll position.
 - **Separate controls from content with the scroll edge effect,** not a painted bar background. Leave it on its automatic style; use it only where content scrolls under floating controls; one per view. The chat screen uses the native transparent header with the automatic top edge effect over a top-to-bottom (not inverted) list; an inverted list under a transparent header dims on iOS 26 (see `DESIGN.md`, Chat).
-- **Fallbacks ship with the glass:** iOS < 26 → bordered/opaque `raised` surface; **Reduce Transparency** → opaque (follow `DrawerMaterial` in `src/ui/primitives/drawer-material.ios.tsx`); **Increase Contrast** → stronger edge; **Reduce Motion** → no morph; accessibility text sizes → an opaque rounded rectangle when text wraps inside a capsule.
+- **Fallbacks ship with the glass** (per-surface matrix in `DESIGN.md` → System surfaces): iOS < 26 → bordered/opaque `raised` surface; **Reduce Transparency** → opaque (follow `DrawerMaterial` in `src/ui/primitives/drawer-material.ios.tsx`); **Increase Contrast** → stronger edge; **Reduce Motion** → no morph; accessibility text sizes → an opaque rounded rectangle when text wraps inside a capsule.
 - **Hit targets** stay ≥ 44 × 44 pt however small the glass shape looks.
 
 ### Native header recipes

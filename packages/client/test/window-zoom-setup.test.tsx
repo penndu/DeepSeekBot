@@ -44,6 +44,19 @@ it('stays hidden outside the native Desktop Profile', async () => {
   expect(host.textContent).toBe('');
 });
 
+it('shows the version requirement without an enable or reopen action', async () => {
+  const setup = fake({
+    supported: false,
+    code: 'desktop-zoom-setup-version-unsupported',
+    supportedVersions: ['0.2.2-rc.5'],
+  });
+  await render(setup);
+  expect(host.textContent).toContain('需要 DeepSeek Harness 桌面版 0.2.2-rc.5 中的任一版本。');
+  expect(host.textContent).not.toContain('重新打开');
+  expect(host.querySelector('button')).toBeNull();
+  expect(setup.request).not.toHaveBeenCalled();
+});
+
 it('schedules enable, explains the quit step and can cancel it', async () => {
   const setup = fake(
     { supported: true, enabled: false },

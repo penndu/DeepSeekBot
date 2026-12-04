@@ -1,13 +1,7 @@
 import type { ReactNode } from 'react';
 import { View, type ColorValue, type LayoutChangeEvent } from 'react-native';
-import Animated from 'react-native-reanimated';
-import {
-  KeyboardAvoidingView,
-  KeyboardProvider,
-  useKeyboardState,
-} from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView, KeyboardProvider } from 'react-native-keyboard-controller';
 
-import { useComposerDrop } from './composer-drop';
 import { composerKeyboardGap, useChatBottom } from './chat-keyboard';
 
 export interface KeyboardChatFrameProps {
@@ -17,12 +11,6 @@ export interface KeyboardChatFrameProps {
   backgroundColor: ColorValue;
   onMount?(node: unknown): void;
   onComposerLayout(event: LayoutChangeEvent): void;
-}
-
-export function useListBottomSafeArea(): number {
-  const bottom = useChatBottom().safe;
-  const open = useKeyboardState((state) => state.isVisible);
-  return open ? 0 : bottom;
 }
 
 export function KeyboardRoot({ children }: { children: ReactNode }) {
@@ -38,23 +26,22 @@ export function KeyboardChatFrame({
   onComposerLayout,
 }: KeyboardChatFrameProps) {
   const { safe, island } = useChatBottom();
-  const lowered = useComposerDrop(island);
   return (
     <View ref={onMount} style={{ flex: 1, backgroundColor }}>
       {background}
       <KeyboardAvoidingView
-        style={{ flex: 1, marginBottom: island - lowered.settled }}
+        style={{ flex: 1, marginBottom: island }}
         behavior="padding"
         keyboardVerticalOffset={-composerKeyboardGap(safe)}
       >
         <View style={{ flex: 1 }}>
           {children}
-          <Animated.View
+          <View
             onLayout={onComposerLayout}
-            style={[{ position: 'absolute', left: 0, right: 0, bottom: 0 }, lowered.style]}
+            style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}
           >
             {composer}
-          </Animated.View>
+          </View>
         </View>
       </KeyboardAvoidingView>
     </View>

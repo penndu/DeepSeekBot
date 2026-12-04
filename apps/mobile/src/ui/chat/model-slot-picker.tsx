@@ -1,22 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { errorText } from '@botharness/host-client/bot-settings';
 import { Keyboard } from 'react-native';
 import type { HostCall } from '@botharness/host-client/host-answer';
 import type { SessionModelChoice } from '@botharness/host-protocol/session-model';
 import type { ModelBrand } from '@botharness/host-client/shared/model-brand';
 
 import { modelCatalogCache, sessionModelQueries } from '../../host/session-model-query';
+import { useMemberEngines } from '../../host/member-permissions';
 import { useStrings } from '../strings';
+import { modelErrorText, useMemberEngineNote } from './member-engine-text';
 import { ModelPickerSheet } from './model-picker-sheet';
 import { slotEffortOptions, withEffort } from './model-slots';
 import { filterAccessibleName } from './session-model-filter-strip';
 import { sessionModelKey } from './session-model-label';
+import { useHeldProgress } from './use-held-progress';
 import {
   filterSessionModelSections,
   sessionModelFilters,
   sessionModelSections,
-  sessionModelSkeleton,
   type SessionModelRow,
 } from './session-model-sections';
 
@@ -26,6 +27,7 @@ export type SlotPickerRequest =
       title: string;
       current: SessionModelChoice | null | undefined;
       presets?: SlotPresets | undefined;
+      apiOnly?: boolean;
       onPick(choice: SessionModelChoice | null): Promise<void>;
     }
   | {
@@ -43,6 +45,7 @@ export interface SlotPresets {
     id: string;
     name: string;
     brand?: ModelBrand | undefined;
+    external?: true | undefined;
     detail: string;
     tag?: string;
   }[];
@@ -51,11 +54,20 @@ export interface SlotPresets {
 
 const PRESET_KEY = 'preset:';
 
+function slotSection(request: SlotPickerRequest, id: string): boolean {
+  return request.kind === 'main'
+    ? request.apiOnly !== true || id === 'api'
+    : request.groups || id !== 'groups';
+}
+
 export function useSlotPicker(host: HostCall | undefined, hostId: string | undefined) {
   const t = useStrings();
   const copy = t.sessionModel;
   const slots = t.modelSlots;
+  const memberEngines = useMemberEngines(host);
+  const engineNote = useMemberEngineNote(host);
   const [request, setRequest] = useState<SlotPickerRequest>();
+  const [refreshHeld, holdRefresh] = useHeldProgress();
   const [visible, setVisible] = useState(false);
   const [filter, setFilter] = useState<string>();
   const [current, setCurrent] = useState<SessionModelChoice | null>();
@@ -95,7 +107,7 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
       mode: 'slot',
     })
       .filter((section) => section.id !== 'default')
-      .filter((section) => request.kind === 'main' || request.groups || section.id !== 'groups')
+      .filter((section) => slotSection(request, section.id))
       .map((section) =>
         request.kind === 'add'
           ? { ...section, rows: section.rows.filter((row) => !request.taken.includes(row.key)) }
@@ -114,6 +126,7 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
               name: row.name,
               source: 'preset',
               brand: row.brand,
+              external: row.external,
               detail: row.detail,
               tag: row.tag,
             })),
@@ -157,7 +170,7 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
       setCurrent(choice);
       if (!stay) setVisible(false);
     } catch (cause) {
-      setRefused(errorText(cause));
+      setRefused(modelErrorText(cause, memberEngines));
     } finally {
       setSaving(undefined);
     }
@@ -171,7 +184,7 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
       await request.onAdd(picked);
       setVisible(false);
     } catch (cause) {
-      setRefused(errorText(cause));
+      setRefused(modelErrorText(cause, memberEngines));
     } finally {
       setSaving(undefined);
     }
@@ -197,7 +210,7 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
       setCurrent(null);
       setVisible(false);
     } catch (cause) {
-      setRefused(errorText(cause));
+      setRefused(modelErrorText(cause, memberEngines));
     } finally {
       setSaving(undefined);
     }
@@ -237,16 +250,21 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
         visible={visible}
         title={request.title}
         closeLabel={t.close}
+        note={
+          all.some((section) => section.rows.some((row) => row.choice?.kind === 'engine'))
+            ? engineNote
+            : undefined
+        }
         alert={refused === undefined ? undefined : `${t.settingFailed} ${refused}`}
         failure={failed ? copy.loadFailed : undefined}
         retryLabel={t.retry}
         loading={!failed && !ready}
         refreshLabel={copy.refresh}
         refreshingLabel={copy.refreshing}
-        refreshing={catalogResult.isFetching && ready}
+        refreshing={(catalogResult.isFetching || refreshHeld) && ready}
         onRefresh={() => {
           if (host !== undefined && hostId !== undefined)
-            void modelCatalogCache.refresh(host, hostId).catch(() => {});
+            holdRefresh(modelCatalogCache.refresh(host, hostId));
         }}
         current={
           request.kind !== 'main'
@@ -274,20 +292,6 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
         }}
         saving={saving}
         savingLabel={copy.saving}
-        skeleton={[
-          ...(request.kind === 'main' && request.presets !== undefined
-            ? [
-                {
-                  id: 'presets' as const,
-                  title: request.presets.title,
-                  rows: request.presets.rows.length,
-                },
-              ]
-            : []),
-          ...sessionModelSkeleton(false, strings, 'slot').filter(
-            (section) => request.kind === 'main' || request.groups || section.id !== 'groups',
-          ),
-        ]}
         filters={filters.map((entry) => ({
           ...entry,
           accessible: filterAccessibleName(entry, copy.subscription),
@@ -304,6 +308,7 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
             key: row.key,
             name: row.name,
             brand: row.brand,
+            external: row.external,
             detail: row.detail,
             tag: row.tag,
             disabled: row.disabled,

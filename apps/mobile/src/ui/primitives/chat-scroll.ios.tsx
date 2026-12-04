@@ -7,7 +7,7 @@ function useNativeChatScrollAdapter(keyboard: ChatKeyboardCoordination, held: bo
   return useKeyboardChatScroll(keyboard, held, {
     inverted: false,
     offset: chatKeyboardOffset(bottom),
-    inset: bottom.safe,
+    inset: 0,
     floor: 0,
   });
 }

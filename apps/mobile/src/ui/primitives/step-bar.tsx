@@ -1,10 +1,11 @@
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Pressable } from './press';
 import { buttonColors } from '../design/controls';
 import { capsuleRadius } from '../design/large-text-fallback';
 import { pressTint, useDesignTheme } from '../design/theme';
-import { radius, space, stepBar } from '../design/tokens';
+import { radius, rowFill, space, stepBar } from '../design/tokens';
 import { ChevronLeftIcon } from '../shell/icons';
 import { useStrings } from '../strings';
 import { LoadingIndicator } from './loading-indicator';
@@ -74,7 +75,7 @@ export function StepBar({ primary, back, step, note, error }: StepBarProps) {
           onPress={primary.onPress}
           android_ripple={{ color: pressTint(colors.label) }}
           style={({ pressed }) => ({
-            flex: 1,
+            ...rowFill,
             minHeight: height,
             flexDirection: 'row',
             alignItems: 'center',
@@ -87,10 +88,13 @@ export function StepBar({ primary, back, step, note, error }: StepBarProps) {
             overflow: 'hidden',
           })}
         >
-          {primary.busy ? <LoadingIndicator size="control" color={colors.label} /> : null}
-          <Text strong style={{ color: colors.label, textAlign: 'center' }}>
-            {stepBarLabel(primary.label, step)}
-          </Text>
+          {primary.busy ? (
+            <LoadingIndicator size="control" color={colors.label} />
+          ) : (
+            <Text strong style={{ color: colors.label, textAlign: 'center' }}>
+              {stepBarLabel(primary.label, step)}
+            </Text>
+          )}
         </Pressable>
       </View>
     </View>

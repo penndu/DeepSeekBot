@@ -1,7 +1,7 @@
-import { act, useLayoutEffect, useState, type ReactNode } from 'react';
+import { act, useImperativeHandle, useLayoutEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, vi } from 'vitest';
-import { createHostClient, MethodRefused } from '@botharness/host-client/client';
+import { createHostClient, MethodRefused, type HostClient } from '@botharness/host-client/client';
 import { FakeHost } from '../../../packages/host-client/test/fake-host.js';
 import type { SessionTranscriptItem } from '@botharness/host-client/session-detail';
 import type { HostSessionPendingInput } from '@botharness/host-protocol/host-sessions';
@@ -9,6 +9,16 @@ import type { Composer } from '../src/ui/chat/composer';
 import type { ChatHeaderActionsProps } from '../src/ui/chat/chat-header-actions';
 
 const platform = vi.hoisted(() => ({ OS: 'ios' }));
+const transcriptList = vi.hoisted(() => ({
+  props: undefined as
+    | undefined
+    | {
+        onScrollBeginDrag?(event: unknown): void;
+        onScroll?(event: unknown): void;
+        onScrollEndDrag?(event: unknown): void;
+      },
+  focus: vi.fn(),
+}));
 const navigation = vi.hoisted(() => ({
   back: vi.fn(),
   dismissTo: vi.fn(),
@@ -24,6 +34,7 @@ const place = vi.hoisted(() => ({
   dismissTo: vi.fn(),
 }));
 
+vi.mock('../src/host/native-source-drafts', () => import('./native-source-drafts-shim'));
 vi.mock('../src/ui/primitives/preference-row', () => ({ PreferenceRow: () => null }));
 vi.mock('../src/ui/primitives/system-symbol', () => ({ SystemSymbol: () => null }));
 vi.mock('../src/host/native-model-catalog', () => ({
@@ -189,6 +200,7 @@ vi.mock('../src/host/native-send-jump', () => ({
   sendJumpPreferences: { getSnapshot: () => ({ enabled: false }) },
 }));
 vi.mock('../src/ui/chat/assignment-screen', () => ({ AssignmentDetail: () => null }));
+vi.mock('../src/ui/chat/pull-to-compose-hint', () => ({ PullToComposeHint: () => null }));
 vi.mock('../src/ui/shell/icons', () => import('./shell-icons-shim'));
 vi.mock('../src/ui/chat/model-brand-icon', () => ({ ModelBrandIcon: () => null }));
 vi.mock('../src/ui/primitives/loading-indicator', () => ({ LoadingIndicator: () => null }));
@@ -249,27 +261,39 @@ vi.mock('../src/ui/chat/message-bubble', () => ({
     <p data-author={message.author}>{message.body}</p>
   ),
 }));
+vi.mock('../src/ui/primitives/chat-list', async (original) => {
+  const real = await original<typeof import('../src/ui/primitives/chat-list')>();
+  function ChatList(props: React.ComponentProps<typeof real.ChatList>) {
+    transcriptList.props = props as typeof transcriptList.props;
+    return <real.ChatList {...props} />;
+  }
+  return { ...real, ChatList };
+});
 vi.mock('../src/ui/chat/composer', () => ({
   Composer: ({
+    inputRef,
     value,
     onChange,
     onSend,
     sessionControls,
     above,
-  }: React.ComponentProps<typeof Composer>) => (
-    <div>
-      {above}
-      <span>{value}</span>
-      <button onClick={() => onChange('Follow up')}>Draft</button>
-      {sessionControls?.model}
-      <button onClick={onSend}>Send</button>
-      {sessionControls?.onStop === undefined ? null : (
-        <button onClick={sessionControls.onStop}>Stop</button>
-      )}
-    </div>
-  ),
+  }: React.ComponentProps<typeof Composer>) => {
+    useImperativeHandle(inputRef, () => ({ focus: transcriptList.focus }) as never);
+    return (
+      <div>
+        {above}
+        <span>{value}</span>
+        <button onClick={() => onChange('Follow up')}>Draft</button>
+        {sessionControls?.model}
+        <button onClick={onSend}>Send</button>
+        {sessionControls?.onStop === undefined ? null : (
+          <button onClick={sessionControls.onStop}>Stop</button>
+        )}
+      </div>
+    );
+  },
 }));
-export { dialog, navigation, place, platform };
+export { dialog, navigation, place, platform, transcriptList };
 export const { chatTimelineListLayout } = await import('../src/ui/chat/chat-timeline-chrome');
 export const { SessionDetailBody } = await import('../src/ui/chat/session-detail-screen');
 
@@ -338,7 +362,11 @@ export async function open({
   livePendingInput,
   liveGate,
   archiveGate,
+  transcriptGate,
+  beforeRender,
 }: {
+  transcriptGate?: Promise<void>;
+  beforeRender?: (client: HostClient) => void;
   liveGate?: Promise<void>;
   archiveGate?: Promise<void>;
   pendingInput?: HostSessionPendingInput[];
@@ -369,6 +397,7 @@ export async function open({
   let pending = pendingInput;
   const call = vi.spyOn(client, 'call').mockImplementation(async (method, args) => {
     if (method === 'sessionTranscript') {
+      await transcriptGate;
       if (refused) throw new MethodRefused('forbidden', 'Restricted Session');
       return {
         role,
@@ -437,6 +466,7 @@ export async function open({
     }
     return {};
   });
+  beforeRender?.(client);
   await act(async () =>
     root!.render(
       <Body

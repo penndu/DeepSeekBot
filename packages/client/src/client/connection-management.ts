@@ -1,10 +1,13 @@
+import { createBrowserUuid } from '@botharness/host-protocol/browser-uuid';
 import type { ConnectedHost } from '../../../core/src/devices/connect-account.js';
-import type { HostClient } from '@botharness/host-client/client';
+import { deviceRefusal, type HostClient } from '@botharness/host-client/client';
 import type { RemoteHost, RemoteHosts } from './remote-hosts.js';
 import { AppearanceError, object } from './appearance.js';
 import {
   connectionMutationSchema,
+  privateRouteIdSchema,
   type ConnectionMutation,
+  type PrivateRouteId,
 } from '../../../core/src/devices/connection-operation.js';
 import { isLanRoute, isConnectRoute } from '@botharness/host-protocol/route';
 
@@ -52,6 +55,7 @@ export function observedHost(remote: RemoteHost) {
       remote.snapshot.routePreference === undefined
         ? 'automatic'
         : address(remote.snapshot.routePreference),
+    customRouteOrder: (remote.snapshot.routeOrder?.length ?? 0) > 0,
     routeChangePending: remote.snapshot.routeChangePending === true,
     ...(remote.host.connectionOwnerChanged ? { previousCredentialOutcomeUnknown: true } : {}),
     ...(remote.host.pendingConnection
@@ -69,6 +73,9 @@ export function observedHost(remote: RemoteHost) {
     ).map((route) => ({
       address: address(route.url),
       status: route.status,
+      ...(route.status === 'unreachable' && route.reason !== undefined
+        ? { reason: route.reason }
+        : {}),
       current: connection.status === 'connected' && route.url === connection.route,
     })),
   };
@@ -80,6 +87,7 @@ const managementActions = new Set([
   'forget-host',
   'test-route',
   'select-route',
+  'order-routes',
   'revoke-device',
   'stop-route',
   'plan-operation',
@@ -98,7 +106,7 @@ export interface ManagedHost {
   name: string;
   devices: { id: string; name: string; revoked: boolean; current: boolean }[];
   stops: StopKind[];
-  privateRoutes: { id: 'quick' | 'custom'; origin: string; state: string; revision?: string }[];
+  privateRoutes: { id: PrivateRouteId; origin: string; state: string; revision?: string }[];
   accountState: string;
   lanState: string;
   lanPort?: number;
@@ -112,8 +120,8 @@ async function inspect(
   let answer: Awaited<ReturnType<HostClient['api']>>;
   try {
     answer = await client.api('/api/botharness/devices', { signal });
-  } catch {
-    throw new AppearanceError('connection-management-unavailable');
+  } catch (cause) {
+    throw new AppearanceError('connection-management-unavailable', { cause });
   }
   if (answer.status !== 200) throw new AppearanceError('connection-management-refused');
   const body = object(answer.body);
@@ -149,9 +157,10 @@ async function inspect(
   if (Array.isArray(body.privateRoutes)) {
     for (const raw of body.privateRoutes) {
       const route = object(raw);
-      if ((route.id === 'quick' || route.id === 'custom') && typeof route.state === 'string')
+      const id = privateRouteIdSchema.safeParse(route.id);
+      if (id.success && typeof route.state === 'string')
         privateRoutes.push({
-          id: route.id,
+          id: id.data,
           origin: typeof route.origin === 'string' ? address(route.origin) : '',
           state: route.state,
           ...(typeof route.revision === 'string' && route.revision.length
@@ -267,6 +276,44 @@ function operationCompleted(status: ManagedHost, operation: ConnectionMutation):
       entry.revision === operation.expectedRevision &&
       entry.state === 'off',
   );
+}
+
+export function ownGrantRevoked(client: HostClient): boolean {
+  const connection = client.getSnapshot().connection;
+  return connection.status === 'refused' && connection.code === 'device-revoked';
+}
+
+async function readOwnRevocation(
+  sources: RemoteHosts,
+  remote: RemoteHost,
+  client: HostClient,
+  pending: NonNullable<RemoteHost['host']['pendingConnection']>,
+  request: { expiresAt: number; signal: AbortSignal },
+  refusal?: unknown,
+) {
+  const { hostId, deviceId, encryption } = remote.host;
+  if (pending.deviceId !== deviceId || pending.hostKey !== encryption?.hostKey)
+    throw new AppearanceError('connection-operation-owner-changed');
+  let revoked = ownGrantRevoked(client) || deviceRefusal(refusal) === 'device-revoked';
+  if (!revoked) {
+    try {
+      revoked = operationCompleted(
+        await inspect(client, remote, request.signal),
+        pending.operation,
+      );
+    } catch (error) {
+      revoked = error instanceof AppearanceError && deviceRefusal(error.cause) === 'device-revoked';
+    }
+  }
+  if (request.signal.aborted || Date.now() >= request.expiresAt)
+    throw new AppearanceError('connection-request-stale');
+  if (sources.client(hostId) !== client) throw new AppearanceError('connection-host-changed');
+  if (revoked) sources.setPendingConnection(hostId, client, undefined, pending.generation);
+  return {
+    hostId,
+    generation: pending.generation,
+    outcome: revoked ? ('revoked' as const) : ('unknown' as const),
+  };
 }
 
 function operationAcknowledged(raw: unknown, operation: ConnectionMutation): boolean {
@@ -388,6 +435,24 @@ async function executeConnections(
   const remote = sources.getSnapshot().hosts.find((entry) => entry.host.hostId === input.hostId);
   const client = remote && sources.client(remote.host.hostId);
   if (!remote || !client) throw new AppearanceError('connection-host-unknown');
+  if (input.action === 'order-routes') {
+    if (input.confirm !== true) throw new AppearanceError('connection-confirmation-required');
+    if (!client.setRouteOrder || !Array.isArray(input.routes))
+      throw new AppearanceError('connection-route-unknown');
+    const routes: string[] = [];
+    for (const value of input.routes) {
+      const route = typeof value === 'string' ? savedRoute(remote, value) : undefined;
+      if (route === undefined || routes.includes(route))
+        throw new AppearanceError('connection-route-unknown');
+      routes.push(route);
+    }
+    try {
+      await client.setRouteOrder(routes);
+    } catch {
+      throw new AppearanceError('connection-preference-not-saved');
+    }
+    return { hostId: remote.host.hostId, routeOrder: routes.map(address) };
+  }
   if (input.action === 'select-route') {
     if (input.confirm !== true) throw new AppearanceError('connection-confirmation-required');
     if (typeof input.route !== 'string' || !client.setRoutePreference)
@@ -407,7 +472,15 @@ async function executeConnections(
     const route = typeof input.route === 'string' ? savedRoute(remote, input.route) : undefined;
     if (!route || !client.testRoute) throw new AppearanceError('connection-route-unknown');
     const verified = await client.testRoute(route);
-    return { hostId: remote.host.hostId, route: address(route), verified };
+    const checked = client.getSnapshot().routes?.find((item) => item.url === route);
+    return {
+      hostId: remote.host.hostId,
+      route: address(route),
+      verified,
+      ...(!verified && checked?.status === 'unreachable' && checked.reason !== undefined
+        ? { reason: checked.reason }
+        : {}),
+    };
   }
   if (input.action === 'forget-host') {
     if (input.confirm !== true) throw new AppearanceError('connection-confirmation-required');
@@ -417,6 +490,13 @@ async function executeConnections(
       removedLocally: sources.client(remote.host.hostId) === undefined,
     };
   }
+  const savedOperation = remote.host.pendingConnection;
+  if (
+    input.action === 'read-operation' &&
+    savedOperation?.operation.action === 'revoke-device' &&
+    savedOperation.operation.deviceId === remote.host.deviceId
+  )
+    return readOwnRevocation(sources, remote, client, savedOperation, request);
   const previousOperations =
     input.action === 'read-previous-operation'
       ? sources.previousConnectionOperations(remote.host.hostId, client)
@@ -575,16 +655,12 @@ async function executeConnections(
     path = '/api/botharness/devices/connect';
     body = { action: 'sign-out', confirm: true };
   }
-  const generation = crypto.randomUUID();
+  const generation = createBrowserUuid();
+  const dispatchedOperation = { generation, hostKey, deviceId: remote.host.deviceId, operation };
   const dispatched = await sources.dispatchConnectionOperation(
     remote.host.hostId,
     client,
-    {
-      generation,
-      hostKey,
-      deviceId: remote.host.deviceId,
-      operation,
-    },
+    dispatchedOperation,
     {
       check() {
         if (request.signal.aborted || Date.now() >= request.expiresAt)
@@ -616,7 +692,9 @@ async function executeConnections(
   let result;
   try {
     result = await dispatched.response;
-  } catch {
+  } catch (error) {
+    if (operation.action === 'revoke-device' && operation.deviceId === remote.host.deviceId)
+      return readOwnRevocation(sources, remote, client, dispatchedOperation, request, error);
     throw new AppearanceError('connection-management-unconfirmed');
   }
   if (result.status < 200 || result.status >= 300) {

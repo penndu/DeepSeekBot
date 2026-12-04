@@ -207,7 +207,20 @@ describe('All Environment local row interactions', () => {
           },
           snapshot: {
             connection: { status: 'connected', route: 'http://localhost:12345' },
-            roster: { bots: [], channels: [] },
+            roster: {
+              bots: [
+                {
+                  slug: 'remote-bot',
+                  displayName: 'Remote QA Bot',
+                  roles: [],
+                  computerAccess: false,
+                  browserAccess: false,
+                  paused: false,
+                  state: 'idle',
+                },
+              ],
+              channels: [],
+            },
           },
           inbox: {
             status: 'ready',
@@ -255,6 +268,49 @@ describe('All Environment local row interactions', () => {
     }
     return { node, render, unmount, actions };
   }
+
+  it('shows the Environment picker and paired rows in the compact sidebar', async () => {
+    environmentProbe.dock = false;
+    const { node, render, unmount } = await mountMixed();
+    try {
+      expect(
+        node.querySelector(`[aria-label="${zhTranslate('environment.scope')}"]`),
+      ).not.toBeNull();
+      expect(node.textContent).toContain('Remote QA Bot');
+      expect(node.textContent).toContain(FLAT_CHANNEL.name);
+
+      environmentProbe.snapshot = { ...environmentProbe.snapshot, tab: 'remote' };
+      await render();
+      expect(node.textContent).toContain('Remote QA Bot');
+      expect(node.textContent).not.toContain(FLAT_CHANNEL.name);
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('finds remote Bots when searching the compact All Environment roster', async () => {
+    environmentProbe.dock = false;
+    const { node, unmount } = await mountMixed();
+    try {
+      const search = node.querySelector<HTMLButtonElement>(
+        `button[aria-label="${zhTranslate('roster.search.label')}"]`,
+      );
+      if (!search) throw new Error('Missing roster search button');
+      await act(() => search.click());
+      const input = node.querySelector<HTMLInputElement>('.bh-search-input');
+      if (!input) throw new Error('Missing roster search input');
+      await typeInto(input, 'remote qa');
+      expect(node.textContent).toContain('Remote QA Bot');
+      expect(node.textContent).not.toContain(FLAT_CHANNEL.name);
+      expect(node.textContent).not.toContain(zhTranslate('roster.noMatch'));
+      expect(node.textContent).not.toContain(zhTranslate('roster.empty'));
+      await typeInto(input, 'another bot');
+      expect(node.textContent).not.toContain('Remote QA Bot');
+      expect(node.textContent).toContain(zhTranslate('roster.noMatch'));
+    } finally {
+      await unmount();
+    }
+  });
 
   it('keeps pinned channels visible in All after the last remote is removed', async () => {
     const { node, render, unmount } = await mountMixed();

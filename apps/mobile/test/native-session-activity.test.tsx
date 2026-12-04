@@ -31,6 +31,7 @@ vi.mock('expo-router', () => ({
   useIsFocused: () => true,
   useNavigationContainerRef: () => channelHistory.navigation,
   useFocusEffect: (work: () => void) => useLayoutEffect(work, [work]),
+  useNavigation: () => undefined,
   Stack: { Screen: () => null },
 }));
 vi.mock('react-native-worklets', () => ({ scheduleOnRN: (callback: () => void) => callback() }));
@@ -67,6 +68,7 @@ const native = {
     input: 'approval',
     sessionTitle: 'Ship it',
     folderName: 'landing-site',
+    project: { key: 'remote:github.com/acme/shop', name: 'Shop', worktree: 'landing-site' },
   },
 };
 
@@ -131,7 +133,7 @@ it('shows a native Session request in Activity, filters it by source and opens i
     expect(row()!.textContent).toContain('Ship it');
     expect(row()!.textContent).toContain(t.nativeSessionInput.approval);
     expect(row()!.querySelector('[data-testid="activity-native-session-mark"]')?.textContent).toBe(
-      'LS',
+      'SH',
     );
     expect(row()!.getAttribute('aria-label')).toContain(t.kind['native-session-input']);
     expect(

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { FlatList, Pressable, View, type ViewInstance } from 'react-native';
+import { FlatList, View, type ViewInstance } from 'react-native';
+import { Pressable } from '../primitives/press';
 import type {
   MarketplaceEntry,
   MarketplaceSection,
@@ -8,7 +9,7 @@ import type {
 import { marketplace, useCatalogueResource } from '../../marketplace/native-catalogue';
 import { recordFeature } from '@botharness/host-client/telemetry/features';
 import { pressTint, useDesignTheme } from '../design/theme';
-import { marketplaceHome, radius, space } from '../design/tokens';
+import { marketplaceHome, radius, rowFill, space } from '../design/tokens';
 import { useMounted } from '../mounted';
 import { Button } from '../primitives/button';
 import { Text } from '../primitives/text';
@@ -131,7 +132,7 @@ export function CompactRow({ bot, onPress }: { bot: MarketplaceEntry; onPress():
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <MarketplaceAvatarImage bot={bot} size={marketplaceHome.compactAvatar} />
       </View>
-      <View style={{ flex: 1, gap: space.x1 }}>
+      <View style={{ ...rowFill, gap: space.x1 }}>
         <Text strong>{name}</Text>
         <Text variant="meta" tone="muted" numberOfLines={1}>
           {marketplaceAuthor(bot)}

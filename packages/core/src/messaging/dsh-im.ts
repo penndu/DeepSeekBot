@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { dshImInbound } from '../features/messaging/dsh-im-inbound.js';
-import type { DshImOutboundService, DshImTarget } from '../features/messaging/dsh-im-types.js';
-import { identifier, providerFailure } from '../features/messaging/dsh-im-validation.js';
+import { dshImInbound } from './dsh-im-inbound.js';
+import type { DshImOutboundService, DshImTarget } from './dsh-im-types.js';
+import { identifier, providerFailure } from './dsh-im-validation.js';
+import { createLarkPresenter } from './interactions/lark-presenter.js';
 import { MessagingError, MessagingProviderError, type MessagingProvider } from './provider.js';
 import { messagingPlatform, type MessagingPlatformId } from './platforms/index.js';
 
-export type { DshImOutboundService } from '../features/messaging/dsh-im-types.js';
+export type { DshImOutboundService } from './dsh-im-types.js';
 
 function targetDigest(target: DshImTarget): string {
   return createHash('sha256')
@@ -57,13 +58,14 @@ export function createDshImProvider(
       allOpaqueAccounts.set(ref, info.account.fingerprint);
     else allOpaqueAccounts.delete(ref);
   };
-  const describe = async (ref: string) => {
+  const describe = async (ref: string, onDisconnected?: () => void) => {
     let info;
     try {
       info = await host.describeBot(ref);
     } catch (error) {
       const code =
         error !== null && typeof error === 'object' && 'code' in error ? error.code : undefined;
+      if (code === 'bot-not-connected' || code === 'account-unverified') onDisconnected?.();
       throw new MessagingError(
         code === 'account-changed' ? 'rebind-required' : 'provider-unavailable',
       );
@@ -82,7 +84,18 @@ export function createDshImProvider(
       platform: info.channel,
       name: info.account.name ?? ref,
       fingerprint: info.account.fingerprint,
+      ...(info.channel === 'slack' &&
+      typeof info.account.teamId === 'string' &&
+      /^T[A-Z0-9]{4,30}$/u.test(info.account.teamId)
+        ? { contactWorkspaceId: info.account.teamId }
+        : {}),
       connected: info.connected,
+      ...(typeof host.consumeInbound !== 'function' ||
+      typeof host.replyChecked !== 'function' ||
+      !has('exclusive-text-consumer') ||
+      !has('reply-text-checked')
+        ? { reuseUnsupported: true as const }
+        : {}),
       ...(features.postSupportFlag
         ? {
             postSupported:
@@ -128,6 +141,22 @@ export function createDshImProvider(
         ...(receiveScope === undefined ? {} : { receiveScope }),
       };
     });
+  const inventory = async () => {
+    const bots = (await host.listBots()).filter((bot) => bot.channel === platform);
+    const reconnectOnly: string[] = [];
+    const result = await Promise.allSettled(
+      bots.map(({ botId }) =>
+        describe(botId, () => {
+          if (typeof host.consumeInbound === 'function' && typeof host.replyChecked === 'function')
+            reconnectOnly.push(botId);
+        }),
+      ),
+    );
+    return {
+      accounts: result.flatMap((item) => (item.status === 'fulfilled' ? [item.value] : [])),
+      reconnectOnly,
+    };
+  };
   return {
     id: `dsh-im/${platform}`,
     ...(host.setupVersion === 1 && typeof host.describeSetup === 'function' && profile.setup
@@ -152,10 +181,9 @@ export function createDshImProvider(
         }
       : {}),
     async accounts() {
-      const bots = (await host.listBots()).filter((bot) => bot.channel === platform);
-      const result = await Promise.allSettled(bots.map((bot) => describe(bot.botId)));
-      return result.flatMap((item) => (item.status === 'fulfilled' ? [item.value] : []));
+      return (await inventory()).accounts;
     },
+    accountInventory: inventory,
     targets,
     ...(features.reactions &&
     host.reactionVersion === 1 &&
@@ -247,120 +275,12 @@ export function createDshImProvider(
       if (target === undefined) throw new MessagingError('provider-unavailable');
       return { account: current, target };
     },
-    ...(features.cards &&
-    host.approvalCardVersion === 1 &&
-    typeof host.approvalCardChecked === 'function'
-      ? {
-          async approvalCard(input: Parameters<NonNullable<MessagingProvider['approvalCard']>>[0]) {
-            input.signal.throwIfAborted();
-            const info = await host.describeBot(input.accountRef);
-            rememberRuleCapability(input.accountRef, info);
-            if (info.account.fingerprint !== input.fingerprint)
-              throw new MessagingError('rebind-required');
-            if (
-              !info.connected ||
-              (input.card.kind !== 'pairing' &&
-                (input.card.rules || input.card.ruleConfirmation) &&
-                (![1, 2].includes(host.approvalRuleCardVersion ?? 0) ||
-                  !info.capabilities.includes('approval-rule-card-checked'))) ||
-              (input.card.kind !== 'pairing' &&
-                (input.card.rules?.some((kind) => kind === 'all-opaque') ||
-                  input.card.ruleConfirmation?.kind === 'all-opaque') &&
-                (host.approvalRuleCardVersion !== 2 ||
-                  !info.capabilities.includes('approval-rule-all-opaque-card-checked'))) ||
-              (input.card.kind === 'pairing' &&
-                (host.pairingCardVersion !== 1 ||
-                  !info.capabilities.includes('pairing-card-checked'))) ||
-              ![
-                'approval-card-checked',
-                'approval-card-update-checked',
-                'approval-action-consumer',
-              ].every((cap) => info.capabilities.includes(cap))
-            )
-              throw new MessagingProviderError('capability-unavailable', 'not-started');
-            try {
-              const result = await host.approvalCardChecked!(
-                input.accountRef,
-                input.route,
-                input.card,
-                {
-                  expectedFingerprint: input.fingerprint,
-                  signal: input.signal,
-                  beforeSend: input.beforeSend,
-                  ...(input.update ? { update: true } : {}),
-                },
-              );
-              if (input.update) {
-                if (result.updated !== true)
-                  throw new MessagingProviderError('provider-result-unknown', 'unknown');
-                return { updated: true as const };
-              }
-              if (
-                result.sent !== true ||
-                result.receipt?.version !== 1 ||
-                !result.receipt.messageId ||
-                result.receipt.conversationId !== input.route.conversationId
-              )
-                throw new MessagingProviderError('provider-result-unknown', 'unknown');
-              return { sent: true as const, receipt: result.receipt };
-            } catch (error) {
-              throw providerFailure(error);
-            }
-          },
-          approvalRuleCardSupported: [1, 2].includes(host.approvalRuleCardVersion ?? 0),
-          approvalRuleAllOpaqueCardSupported: (ref: string, fingerprint: string) =>
-            host.approvalRuleCardVersion === 2 && allOpaqueAccounts.get(ref) === fingerprint,
-        }
-      : {}),
-    ...(features.cards &&
-    host.questionCardVersion === 1 &&
-    typeof host.questionCardChecked === 'function'
-      ? {
-          async questionCard(input: Parameters<NonNullable<MessagingProvider['questionCard']>>[0]) {
-            input.signal.throwIfAborted();
-            const info = await host.describeBot(input.accountRef);
-            if (info.account.fingerprint !== input.fingerprint)
-              throw new MessagingError('rebind-required');
-            if (
-              !info.connected ||
-              ![
-                'question-card-checked',
-                'question-card-update-checked',
-                'question-action-consumer',
-              ].every((cap) => info.capabilities.includes(cap))
-            )
-              throw new MessagingProviderError('capability-unavailable', 'not-started');
-            try {
-              const result = await host.questionCardChecked!(
-                input.accountRef,
-                input.route,
-                input.card,
-                {
-                  expectedFingerprint: input.fingerprint,
-                  signal: input.signal,
-                  beforeSend: input.beforeSend,
-                  ...(input.update ? { update: true } : {}),
-                },
-              );
-              if (input.update) {
-                if (result.updated !== true)
-                  throw new MessagingProviderError('provider-result-unknown', 'unknown');
-                return { updated: true as const };
-              }
-              if (
-                result.sent !== true ||
-                result.receipt?.version !== 1 ||
-                !result.receipt.messageId ||
-                result.receipt.conversationId !== input.route.conversationId
-              )
-                throw new MessagingProviderError('provider-result-unknown', 'unknown');
-              return { sent: true as const, receipt: result.receipt };
-            } catch (error) {
-              throw providerFailure(error);
-            }
-          },
-        }
-      : {}),
+    ...createLarkPresenter({
+      host,
+      cards: features.cards,
+      rememberRuleCapability,
+      supportsAllOpaqueRule: (ref, fingerprint) => allOpaqueAccounts.get(ref) === fingerprint,
+    }),
     ...(host.replyContextVersion === 1 &&
     host.replyReceiptVersion === 1 &&
     host.replyFenceVersion === 1 &&

@@ -76,6 +76,7 @@ export interface ChannelSendStatus {
   state: string;
   progress: ChannelRequestProgress;
   replies: ChannelMessage[];
+  triagePending?: true;
   assignmentId?: string;
 }
 
@@ -145,7 +146,7 @@ export interface ChannelStore {
       joinedAt: string,
     ): (() => void) | undefined;
     requireBotJoin?(slug: string, channelId: string): void;
-    requireBotPost?(slug: string, channel: ChannelRecord): void;
+    requireBotPost?(slug: string, channel: ChannelRecord, message: ChannelMessage): void;
     requireDm?(human: HumanContext, slug: string): void;
     searchText?(human: HumanContext, channelId: string, messageId: string, text: string): string;
     canRead(human: HumanContext, id: string): boolean;
@@ -175,6 +176,7 @@ export interface ChannelStore {
   setHumanAvatar(human: HumanContext, avatar: string | null): LocalHumanIdentity;
   finishHumanProfileSetup(human: HumanContext): LocalHumanIdentity;
   humanAvatars(human: HumanContext, humanIds: readonly string[]): HumanAvatar[];
+  publishRecordChanged?(): void;
   list(): ChannelRecord[];
   get(id: string): ChannelRecord | undefined;
   hasHumanMembership?(human: HumanContext, id: string): boolean;
@@ -267,7 +269,9 @@ export interface ChannelStore {
 
   cancelGroupInvite(channelId: string, invitationId: string): ChannelRecord;
   cancelInvitationsForBot(botSlug: string): void;
-  removeBotFromGroups(botSlug: string, commit?: (database: DatabaseSync) => void): void;
+  removeBotFromGroups(botSlug: string): void;
+  acceptBotDeletion(botSlug: string, commit: (database: DatabaseSync) => void): void;
+  archiveBotDms(botSlug: string): void;
   getGroupWakePolicy(channelId: string, botSlug: string): GroupWakePolicyView;
   setGroupWakePolicy(
     channelId: string,
@@ -285,6 +289,17 @@ export interface ChannelStore {
     botSlug: string,
     departureType?: 'left' | 'removed',
   ): ChannelRecord;
+  removeGroupMemberIn(
+    database: DatabaseSync,
+    channelId: string,
+    botSlug: string,
+    departureType?: 'left' | 'removed',
+  ): { record: ChannelRecord; publish: () => void };
+  removeGroupHumanIn?(
+    database: DatabaseSync,
+    channelId: string,
+    human: { humanId: string; displayName: string },
+  ): () => void;
 
   deleteGroup(channelId: string): void;
   appendMemoryCommits(input: {
@@ -293,8 +308,11 @@ export interface ChannelStore {
     commits: ReadonlyArray<Omit<ChannelMemoryCommit, 'botSlug'>>;
   }): ChannelMessage[];
   appendSystemNotices?(
-    notices: ReadonlyArray<{ channelId: string; message: ChannelMessage }>,
-    commit: (database: DatabaseSync) => boolean,
+    prepare: (
+      database: DatabaseSync,
+      ensureHumanDm: (human: HumanContext, id: string, participants: string[]) => ChannelRecord,
+    ) => ReadonlyArray<{ channelId: string; message: ChannelMessage }> | undefined,
+    topics?: readonly string[],
   ): boolean;
   appendBotCreateAction?(input: {
     botSlug: string;

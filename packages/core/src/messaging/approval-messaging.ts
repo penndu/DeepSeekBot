@@ -1,19 +1,17 @@
 import { OWNER_HUMAN_CONTEXT } from '../humans/context.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { dmChannelId } from '../channels/channel.js';
-import type { ChannelStore } from '../channels/store.js';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
-import type {
-  ChannelToolApproval,
-  ToolApprovalActor,
-  ToolApprovalNotice,
-} from '../workspaces/tool-approval.js';
+import type { ToolApprovalActor, ToolApprovalNotice } from '../workspaces/tool-approval.js';
 import { pairedRoute, type BotPairing, type PairingRequest } from './pairing.js';
 import {
   approvalCardActions,
+  approvalGroup,
+  approvalOperation,
   approvalStatusLabels,
   savedShellPrefixDetails,
 } from './approval-card.js';
+import type { ApprovalSettlement, RequestMessages } from './interactions/settlement.js';
 import { approvalSurface } from './interactions/surface.js';
 import { createInteractionAuthority, withoutFailedGroup } from './authority.js';
 import type { InteractionContext, InteractionDestination } from './authority.js';
@@ -42,6 +40,7 @@ export interface ApprovalRoute {
 export interface ApprovalDelivery {
   id: string;
   destination?: InteractionDestination;
+  group?: { name?: string };
   botSlug: string;
   channelId?: string;
   requestMessageId?: string;
@@ -90,7 +89,7 @@ export interface ApprovalMessaging {
     paired: PairingRequest;
     provider: MessagingProvider;
   };
-  attach(owner: ChannelToolApproval, channels: ChannelStore): () => void;
+  attach(owner: ApprovalSettlement, channels: RequestMessages): () => void;
   snapshot(botSlug: string): ApprovalMessagingSnapshot;
   setRoute(botSlug: string, pairingId: string | undefined, expectedRevision: number): Promise<void>;
   test(botSlug: string): Promise<ApprovalDelivery>;
@@ -132,8 +131,8 @@ export function createApprovalMessaging(options: {
 }): ApprovalMessaging {
   const { database, pairing } = options;
   const authority = createInteractionAuthority(options);
-  let owner: ChannelToolApproval | undefined;
-  let channels: ChannelStore | undefined;
+  let owner: ApprovalSettlement | undefined;
+  let channels: RequestMessages | undefined;
   let closed = false;
   let detach: (() => void) | undefined;
   const controller = new AbortController();
@@ -232,6 +231,7 @@ export function createApprovalMessaging(options: {
         : owner?.ruleScope(value.botSlug, value.requestMessageId ?? '')?.scopeKey);
     const fullDetail = [
       approvalStatusLabels[value.status],
+      ...(value.group && !value.destination ? [approvalGroup(value.group)] : []),
       ...prefixRuleDetails(value),
       ...(value.savedRuleId
         ? [
@@ -254,9 +254,7 @@ export function createApprovalMessaging(options: {
           ]
         : []),
       ...(!value.destination && resultText.has(value.id) ? [resultText.get(value.id)!] : []),
-      ...(notice
-        ? [notice.toolName, notice.role, ...(value.destination ? [] : [notice.cwd]), notice.input]
-        : []),
+      ...(notice ? approvalOperation(notice, value.destination !== undefined) : []),
       ...(ruleScope && !value.destination
         ? [
             `Rule scope (execution role, directory, Grant IDs/write revisions) / 规则范围（执行角色、目录、Grant ID／写入版本）:\n${ruleScope}`,
@@ -578,7 +576,7 @@ export function createApprovalMessaging(options: {
     return latest;
   };
   const notify = (notice: ToolApprovalNotice, status: 'pending' | string) => {
-    if (closed) return;
+    if (closed || notice.toolName === 'connector_request') return;
     if (status === 'pending') {
       if (read(notice.messageId)) return;
       const selected = route(notice.botSlug);
@@ -591,9 +589,10 @@ export function createApprovalMessaging(options: {
       )
         return;
       if (!selected) return;
-      const destination = authority.groupDestination(selected, notice);
+      const { destination, group } = authority.placement(selected, notice, 'approval');
       write({
         ...(destination ? { destination } : {}),
+        ...(group ? { group } : {}),
         id: notice.messageId,
         botSlug: notice.botSlug,
         channelId: notice.channelId,

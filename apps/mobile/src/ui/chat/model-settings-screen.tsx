@@ -1,12 +1,11 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FlatList, Keyboard, View } from 'react-native';
+import { FlatList, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 
 import {
   applyModelPreset,
   currentModel,
-  errorText,
   sameModel,
   type ModelChoice,
   type ModelPreset,
@@ -60,11 +59,14 @@ import { subChoiceKey } from './sub-choice-text';
 import type { SubChoice } from '@botharness/host-client/preset-sub';
 import { Button } from '../primitives/button';
 import { renderKeyboardFormScroll } from '../primitives/keyboard-form';
-import { SearchField } from '../primitives/search-field';
+import { dismissSheetSearchKeyboard, SheetSearchField } from '../primitives/sheet-search-field';
 import { SettingsGroupItem, SettingsRow, SettingsSection } from '../primitives/settings-row';
 import { SheetPage } from '../primitives/sheet-page';
 import { TextField } from '../primitives/text-field';
+import { useMemberEngines, type MemberEngines } from '../../host/member-permissions';
 import { useStrings, t } from '../strings';
+import { modelErrorText } from './member-engine-text';
+import { ownerOnlyRefusal } from '../request-parts';
 import { SHEET_GROUP, SheetCallout, SheetFailed, SheetLoading, SheetNote } from './sheet';
 import { LoadingIndicator } from '../primitives/loading-indicator';
 import { RowIcon } from '../primitives/row-icon';
@@ -80,11 +82,18 @@ type PickerRow =
   | { kind: 'preset'; preset: ModelPreset };
 
 export function useModels(client: HostClient, scope: ModelScope) {
+  const memberEngines = useRef<MemberEngines>(undefined);
+  memberEngines.current = useMemberEngines(client);
   const key = modelScopeKey(scope);
   const resource = useMemo(() => modelSettingsResource(client, scope), [client, key]);
   const [value, setValue] = useState(resource.peek);
   const [error, setError] = useState<string>();
+  const [refused, setRefused] = useState(false);
   const [busy, setBusy] = useState(false);
+  const fail = useCallback((cause: unknown) => {
+    setRefused(ownerOnlyRefusal(cause));
+    setError(modelErrorText(cause, memberEngines.current));
+  }, []);
   const [changes, setChanges] = useState<readonly ModelFavoriteChange[]>([]);
   const pending = useRef(false);
   const generation = useRef(0);
@@ -98,10 +107,10 @@ export function useModels(client: HostClient, scope: ModelScope) {
         }
       },
       (cause: unknown) => {
-        if (generation.current === request) setError(errorText(cause));
+        if (generation.current === request) fail(cause);
       },
     );
-  }, [resource]);
+  }, [resource, fail]);
   useFocusEffect(
     useCallback(() => {
       refresh();
@@ -127,11 +136,11 @@ export function useModels(client: HostClient, scope: ModelScope) {
               done?.();
             }
           } catch (cause) {
-            if (generation.current === request) setError(errorText(cause));
+            if (generation.current === request) fail(cause);
           }
         },
         (cause: unknown) => {
-          if (generation.current === request) setError(errorText(cause));
+          if (generation.current === request) fail(cause);
         },
       )
       .finally(() => {
@@ -153,7 +162,7 @@ export function useModels(client: HostClient, scope: ModelScope) {
       },
       (cause: unknown) => {
         settle();
-        setError(errorText(cause));
+        fail(cause);
       },
     );
   };
@@ -163,7 +172,7 @@ export function useModels(client: HostClient, scope: ModelScope) {
     await resource.write(work);
     setValue(await resource.refresh());
   };
-  return { value, error, busy, refresh, run, write, favorites, favorite };
+  return { value, error, refused, busy, refresh, run, write, favorites, favorite };
 }
 
 export function ModelsView({
@@ -242,9 +251,11 @@ export function ModelsView({
     models.error === undefined ? null : (
       <View style={{ gap: space.x3, paddingBottom: space.x3 }}>
         <SheetCallout tone="danger">{`${t.settingFailed} ${models.error}`}</SheetCallout>
-        <View style={{ paddingHorizontal: space.x5 }}>
-          <Button label={t.retry} onPress={models.refresh} disabled={models.busy} />
-        </View>
+        {models.refused ? null : (
+          <View style={{ paddingHorizontal: space.x5 }}>
+            <Button label={t.retry} onPress={models.refresh} disabled={models.busy} />
+          </View>
+        )}
       </View>
     );
 
@@ -256,7 +267,7 @@ export function ModelsView({
         () => setModelRoute(client, scope, value, route),
         () => {
           if (stay) return;
-          Keyboard.dismiss();
+          dismissSheetSearchKeyboard();
           router.back();
         },
       );
@@ -277,7 +288,7 @@ export function ModelsView({
         () => setModelGroup(client, scope, value, group.id, effort),
         () => {
           if (stay) return;
-          Keyboard.dismiss();
+          dismissSheetSearchKeyboard();
           router.back();
         },
       );
@@ -428,7 +439,7 @@ export function ModelsView({
     };
     return frame(
       <>
-        <SearchField
+        <SheetSearchField
           value={query}
           inset={space.x5}
           placeholder={t.modelSettings.search}
@@ -548,7 +559,7 @@ export function ModelsView({
                                 await applyModelPreset(client, scope.slug, preset.id);
                               },
                               () => {
-                                Keyboard.dismiss();
+                                dismissSheetSearchKeyboard();
                                 router.back();
                               },
                             )

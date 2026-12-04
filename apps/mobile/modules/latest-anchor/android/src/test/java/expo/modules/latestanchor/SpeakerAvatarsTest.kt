@@ -33,4 +33,11 @@ class SpeakerAvatarsTest {
     )
     assertNull(SpeakerSlot.from(mapOf("key" to "item:a")))
   }
+
+  @Test fun picksTheRowBesideTheAvatar() {
+    val rows = listOf("later" to 900f..1000f, "earlier" to 700f..900f)
+    assertEquals("later", SpeakerPlacement.besideRow(rows, 984f))
+    assertEquals("earlier", SpeakerPlacement.besideRow(rows, 800f))
+    assertNull(SpeakerPlacement.besideRow(rows, 1200f))
+  }
 }

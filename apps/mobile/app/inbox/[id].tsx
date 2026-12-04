@@ -8,17 +8,17 @@ import { useHostSession, useHostSnapshot, useInbox } from '../../src/host/host-s
 import { channelDestination, navigateChannel } from '../../src/ui/shell/channel-navigation';
 import {
   answerQuestion,
-  decideApproval,
   grantRequestPort,
-  loadApproval,
+  handledHere,
   loadQuestion,
-  type ApprovalChoice,
   type RequestRef,
 } from '@botharness/host-client/requests';
-import { ApprovalView } from '../../src/ui/approval-view';
 import { ATTENTION_KINDS, AttentionItemView } from '../../src/ui/attention-item';
+import { approvalPresetPort } from '../../src/ui/chat/approval-preset-port';
+import { approvalCardPort } from '../../src/ui/chat/approval-port';
 import { GrantRequestCard } from '../../src/ui/chat/grant-request-card';
-import { QuestionView } from '../../src/ui/question-view';
+import { requestAsker } from '../../src/ui/chat/request-bot-avatar';
+import { ApprovalView, QuestionView } from '../../src/ui/request-views';
 import { Notice } from '../../src/ui/request-parts';
 import { useStrings } from '../../src/ui/strings';
 import { useTheme } from '../../src/ui/theme';
@@ -68,14 +68,7 @@ export default function InboxItemScreen() {
     () =>
       client === undefined || ref === undefined
         ? undefined
-        : {
-            load: () => loadApproval(client, ref),
-            decide: async (outcome: ApprovalChoice) => {
-              const result = await decideApproval(client, ref, outcome);
-              void inbox?.refresh();
-              return result;
-            },
-          },
+        : approvalCardPort(client, ref, { after: () => void inbox?.refresh() }),
     [client, inbox, ref],
   );
   const questionPort = useMemo(
@@ -93,6 +86,16 @@ export default function InboxItemScreen() {
     [client, inbox, ref],
   );
 
+  const asker = useMemo(
+    () => (client === undefined ? undefined : requestAsker(client, params.botSlug, botName)),
+    [client, params.botSlug, botName],
+  );
+  const preset = useMemo(
+    () => (client === undefined ? undefined : approvalPresetPort(client, params.botSlug, true)),
+    [client, params.botSlug],
+  );
+  const handled = ref !== undefined && handledHere(ref);
+
   const grantPort = useMemo(
     () =>
       client === undefined || ref === undefined
@@ -105,7 +108,11 @@ export default function InboxItemScreen() {
     () => ({ id: params.id, botSlug: params.botSlug }),
     [params.id, params.botSlug],
   );
-  const title = t.kind[params.kind] ?? t.otherKind;
+  const [asked, setAsked] = useState<string>();
+  const title =
+    params.kind === 'tool-approval' && asked !== undefined
+      ? asked
+      : (t.kind[params.kind] ?? t.otherKind);
   const fallback = (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
       <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '700' }}>{botName}</Text>
@@ -132,9 +139,18 @@ export default function InboxItemScreen() {
       />
     );
   else if (params.kind === 'tool-approval' && approvalPort !== undefined)
-    body = <ApprovalView port={approvalPort} botName={botName} listed={listed} />;
+    body = (
+      <ApprovalView
+        port={approvalPort}
+        {...(asker === undefined ? {} : { asker })}
+        {...(preset === undefined ? {} : { preset })}
+        listed={listed}
+        handled={handled}
+        onTitle={setAsked}
+      />
+    );
   else if (params.kind === 'user-question' && questionPort !== undefined)
-    body = <QuestionView port={questionPort} botName={botName} listed={listed} />;
+    body = <QuestionView port={questionPort} botName={botName} listed={listed} handled={handled} />;
   else if (params.kind === 'workspace-grant-request' && grantPort !== undefined)
     body = (
       <ScrollView contentContainerStyle={{ paddingVertical: 16 }}>

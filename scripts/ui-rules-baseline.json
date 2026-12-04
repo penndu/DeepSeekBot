@@ -12,7 +12,6 @@
       "insetInline: 8px",
       "width: 7px"
     ],
-    "packages/client/src/client/approval-mask.tsx": ["maxWidth: 420px"],
     "packages/client/src/client/approval-template-library.tsx": ["outlineOffset: -2"],
     "packages/client/src/client/bot-intro.tsx": [
       "gridTemplateColumns: 180px",
@@ -157,7 +156,6 @@
     "packages/client/src/client/ds/filter-picker.tsx": [
       "height: 28px",
       "height: 32px",
-      "maxHeight: 440px",
       "minHeight: 34px",
       "width: 168px",
       "width: 24px",
@@ -346,9 +344,7 @@
     "packages/client/src/client/features/channels/action-card-styles.ts": [
       "maxHeight: 420px",
       "maxWidth: 560px",
-      "minWidth: 340px",
-      "width: 380px",
-      "width: 520px"
+      "minWidth: 340px"
     ],
     "packages/client/src/client/features/channels/channel-sidebar-builtins.tsx": [
       "maxWidth: 160px",
@@ -560,14 +556,14 @@
       "height: 12px",
       "height: 16px",
       "height: 16px",
-      "height: 18px",
+      "height: 16px",
       "height: 18px",
       "height: 20px",
       "height: 34px",
       "height: 44px",
       "height: 8px",
       "minWidth: 16px",
-      "minWidth: 18px",
+      "minWidth: 16px",
       "padding: 14px",
       "padding: 7px",
       "right: -2px",
@@ -625,7 +621,6 @@
       "minHeight: 42px",
       "minWidth: 14px",
       "minWidth: 163px",
-      "minWidth: 340px",
       "minWidth: 96px",
       "outlineOffset: -2px",
       "outlineOffset: -2px",
@@ -855,7 +850,6 @@
       "width: 6px"
     ],
     "packages/client/src/client/host-look-settings.tsx": ["width: 200px"],
-    "packages/client/src/client/host-tabs.tsx": ["outlineOffset: -2px"],
     "packages/client/src/client/human-name-settings.tsx": ["width: 200px"],
     "packages/client/src/client/human-profile-setup.tsx": ["height: 64px", "width: 64px"],
     "packages/client/src/client/internal-tour-styles.ts": [
@@ -1481,7 +1475,7 @@
     "packages/client/src/client/paired-devices.tsx": ["Tobs Connect"]
   },
   "pressableLabel": {
-    "apps/mobile/src/ui/primitives/swipe-row.tsx": ["Pressable", "Pressable"],
+    "apps/mobile/src/ui/primitives/swipe-row.tsx": ["Pressable"],
     "apps/mobile/src/ui/shell/activity-feed.tsx": ["Pressable"]
   },
   "touchTarget": {
@@ -1489,22 +1483,27 @@
     "apps/mobile/src/ui/chat/call-audio-menu.android.tsx": ["Pressable"],
     "apps/mobile/src/ui/chat/channel-media.tsx": ["Pressable"],
     "apps/mobile/src/ui/chat/message-bubble.tsx": ["Pressable"],
-    "apps/mobile/src/ui/chat/message-selection-ui.tsx": ["Pressable"],
     "apps/mobile/src/ui/chat/reply-quote.tsx": ["Pressable"],
     "apps/mobile/src/ui/floating-exit.tsx": ["Pressable"],
     "apps/mobile/src/ui/primitives/copyable-fingerprint.tsx": ["Pressable"],
     "apps/mobile/src/ui/primitives/device-alert-banner.tsx": ["Pressable"],
     "apps/mobile/src/ui/primitives/participant-choice.tsx": ["Pressable"],
-    "apps/mobile/src/ui/primitives/plus-menu-button.android.tsx": ["Pressable"],
     "apps/mobile/src/ui/primitives/plus-menu-button.tsx": ["Pressable", "Pressable", "Pressable"],
     "apps/mobile/src/ui/primitives/swipe-row.tsx": ["Pressable", "Pressable"],
-    "apps/mobile/src/ui/question-view.tsx": ["Pressable"],
-    "apps/mobile/src/ui/request-parts.tsx": ["Pressable"],
     "apps/mobile/src/ui/shell/marketplace-daily-picks.tsx": ["Pressable"]
   },
   "fixedIconScale": {},
   "scaledActionBox": {},
   "fixedButtonHeight": {},
   "unscaledLabelIcon": {},
+  "sheetSurface": {},
+  "sheetChoice": {},
+  "sheetHeader": {},
+  "androidSheetClose": {},
+  "bubbleTone": {},
+  "surfaceBorder": {},
+  "hostTheme": {},
+  "materialRole": {},
+  "loadingIndicator": {},
   "wrappingCapsule": {}
 }

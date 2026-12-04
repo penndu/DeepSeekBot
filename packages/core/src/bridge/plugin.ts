@@ -1,3 +1,4 @@
+import type { HostPreferenceSettings } from '../features/host-preferences/methods.js';
 import { sessionModelChoices } from '../runtime/session-model-choices.js';
 import type { MarketplaceClient } from '../marketplace/client.js';
 import type { MarketplaceUploads } from '../marketplace/uploaded-bots.js';
@@ -8,7 +9,7 @@ import type * as workspacesFeature from '../features/workspaces/plugin.js';
 import { readSessionTitles } from '../runtime/session-transcript.js';
 import type { SessionLiveStreams } from '../runtime/session-live.js';
 import type { NativeSessions } from '../features/sessions/host-sessions.js';
-import { contextSources } from '../runtime/context-sources.js';
+import { contextSources } from '../telemetry/context-sources.js';
 import { contextCapacity } from '../runtime/context-window.js';
 import { messageText, systemPromptFromLog } from '../prompts/prompt-inspection.js';
 import type { VoiceCalls } from '../voice/calls.js';
@@ -163,6 +164,8 @@ export function createHostBridgeDependencies(
     team,
     skills: skills.catalog,
     hostVersion: () => release.version(),
+    hostPreferenceSettings: () =>
+      ctx.get('settings') as unknown as HostPreferenceSettings | undefined,
     callText: createCallTextHarvest({
       calls: () => deps.voiceCalls,
       attachments: core.attachments,
@@ -258,6 +261,13 @@ export function createHostBridgeDependencies(
     cloudConnections,
     cloudWork,
     approvalReviewer,
+    defaultReviewerRoute: () => {
+      try {
+        return defaultModel.currentSelection();
+      } catch {
+        return undefined;
+      }
+    },
     botModes: {
       settings: botModeSettings,
       productDefault: productBotMode,
@@ -339,9 +349,14 @@ export function createHostBridgeDependencies(
     sessionLive,
     nativeSessions: deps.nativeSessions,
     externalSessions: deps.externalSessions,
-    async registerWorkspace(path) {
+    async registerWorkspace(path, human) {
+      core.privateFolders.assertWorkspace(path, human);
       const registry = ctx.get('workspaceRegistry') as unknown as
-        | { create: NonNullable<BridgeMethodsDeps['registerWorkspace']> }
+        | {
+            create: (
+              path: string,
+            ) => Promise<Awaited<ReturnType<NonNullable<BridgeMethodsDeps['registerWorkspace']>>>>;
+          }
         | undefined;
       if (!registry) throw new Error('Workspace Registry is unavailable');
       const { id, path: registeredPath, title } = await registry.create(path);
@@ -395,6 +410,7 @@ export function createHostBridgeDependencies(
     humanAttention: core.humanAttention,
     humanAttentionDecisions: core.humanAttentionDecisions,
     grants: core.grants,
+    privateFolders: core.privateFolders,
     folders,
     externalMessaging: core.externalMessaging,
     toolApproval: mountedToolApproval,
@@ -417,6 +433,10 @@ export function createHostBridgeDependencies(
     marketplaceSkills: {
       source: marketplaceSkillSource,
       hostSkillsDir,
+      grantedConnections: (bot) =>
+        (core.connectors?.forBot(bot) ?? [])
+          .filter((connector) => connector.status === 'active')
+          .map((connector) => connector.service),
       receipt: (skillId: string, target: string) =>
         void marketplaceReceipts.sendSkill?.(skillId, target).catch(() => undefined),
     },

@@ -1,3 +1,4 @@
+import { createBrowserUuid } from '@botharness/host-protocol/browser-uuid';
 import { validMaterials, type AppearanceMaterialOverrides } from './appearance-materials.js';
 import {
   applyPanelPatch,
@@ -38,8 +39,11 @@ export interface AppearanceStorage {
   setItem(key: string, value: string): void;
 }
 export class AppearanceError extends Error {
-  constructor(readonly code: string) {
-    super(code);
+  constructor(
+    readonly code: string,
+    options?: ErrorOptions,
+  ) {
+    super(code, options);
   }
 }
 export function object(value: unknown): Record<string, unknown> {
@@ -169,7 +173,7 @@ export class Appearance {
   constructor(
     private storage: AppearanceStorage | undefined,
     private system: () => AppearanceMode,
-    private revision: () => string = () => crypto.randomUUID(),
+    private revision: () => string = () => createBrowserUuid(),
   ) {
     this.#snapshot = { config: parseAppearance(null), mode: system() };
     this.refresh();

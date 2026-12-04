@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 
 import { loadPromptLibrary, setGlobalPromptPreset } from '@botharness/host-client/prompt-presets';
 import { useHostSession } from '../../src/host/host-session';
+import { SettingsAccessGate } from '../../src/ui/settings-access-gate';
 import {
   PromptPresetSettings,
   type PromptPresetSettingsPort,
@@ -20,5 +21,9 @@ export default function PromptPresetsScreen() {
     [client],
   );
   if (port === undefined) return null;
-  return <PromptPresetSettings key={saved?.hostId} port={port} />;
+  return (
+    <SettingsAccessGate section="environment-prompts">
+      <PromptPresetSettings key={saved?.hostId} port={port} />
+    </SettingsAccessGate>
+  );
 }

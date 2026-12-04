@@ -16,22 +16,7 @@ vi.mock('expo-quick-actions', () => ({
   setItems: async () => undefined,
 }));
 
-vi.mock('../src/host/native-source-drafts', async () => {
-  const { useCallback, useSyncExternalStore } = await import('react');
-  const { createSourceDrafts } = await import('../src/host/source-drafts');
-  const sourceDrafts = createSourceDrafts({ read: async () => ({}), write() {} });
-  return {
-    sourceDrafts,
-    useSourceDraft(key: string) {
-      const value = useSyncExternalStore(sourceDrafts.subscribe, () => sourceDrafts.get(key));
-      const set = useCallback((value: string) => sourceDrafts.set(key, value), [key]);
-      const persistence = useSyncExternalStore(sourceDrafts.subscribe, sourceDrafts.getPersistence);
-      const read = useCallback(() => sourceDrafts.get(key), [key]);
-      const take = useCallback((sent?: string) => sourceDrafts.take(key, sent), [key]);
-      return [value, set, { ...persistence, retry: sourceDrafts.retrySave, read, take }] as const;
-    },
-  };
-});
+vi.mock('../src/host/native-source-drafts', () => import('./native-source-drafts-shim'));
 vi.mock('../src/host/native-cache', () => ({
   clearHostConversationCache: () => undefined,
   pruneHostConversationCache: () => undefined,

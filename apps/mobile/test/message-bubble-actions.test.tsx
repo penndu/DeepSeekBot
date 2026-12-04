@@ -9,6 +9,7 @@ const { native, mockGestureHandler, mockReactNative, mockEnrichedMarkdown, reset
   await vi.hoisted(() => import('./message-bubble-mocks'));
 
 import { MessageBubble, human, replyable, secondTap, t } from './message-bubble-fixtures';
+import { appNotices } from '../src/ui/primitives/app-notice';
 import { dateLocale } from '../src/ui/strings';
 
 const { MessageActions, dismissQueue, menuTime, messageMenuActions } =
@@ -65,7 +66,7 @@ const { MENU_REACTIONS, QUICK_REACTIONS } = await import('@botharness/host-clien
 beforeEach(resetNative);
 
 describe('reply swipe touch region', () => {
-  it('leaves the speaker and row space outside the reply gesture', () => {
+  it('lets the whole row, speaker line and space beside the bubble included, own the swipe left', () => {
     const container = document.createElement('div');
     container.innerHTML = renderToStaticMarkup(
       <MessageBubble
@@ -75,13 +76,61 @@ describe('reply swipe touch region', () => {
       />,
     );
     const region = container.querySelector('[data-nativeid="horizontal-swipe-owner"]')!;
-    expect(region).not.toBeNull();
-    expect(region.textContent).not.toContain('Ada');
-    expect(region.parentElement?.textContent).not.toContain('Ada');
-    expect(container.textContent).toContain('Ada');
+    expect(region).toBe(container.firstElementChild);
+    expect(region.textContent).toContain('Ada');
   });
 
-  it('leaves the delivery control beside a human bubble outside the reply gesture', () => {
+  it('moves the speaker avatar and name with the bubble, not only the bubble', () => {
+    const bot = human({ author: 'bot', bot: 'ada', body: 'On it' });
+    const speaker = { name: 'Ada', bot: undefined, group: 'g' };
+    for (const [first, last] of [
+      [true, true],
+      [false, true],
+      [true, false],
+      [false, false],
+    ] as const) {
+      const container = document.createElement('div');
+      container.innerHTML = renderToStaticMarkup(
+        <MessageBubble
+          message={bot}
+          speaker={{ ...speaker, first, last }}
+          onReply={() => undefined}
+        />,
+      );
+      const region = container.querySelector('[data-nativeid="horizontal-swipe-owner"]')!;
+      const [hint, moving] = Array.from(region.children);
+      expect(hint!.textContent).toBe('');
+      expect(moving!.innerHTML).toContain('data-markdown="On it"');
+      expect(moving!.innerHTML.includes('>Ada<')).toBe(first);
+      expect(moving!.innerHTML.includes('"Text">A</div>')).toBe(last);
+    }
+  });
+
+  it('keeps a bubble owning its swipe left while replying is unavailable', () => {
+    for (const message of [
+      human({ author: 'bot', bot: 'ada', body: 'On it' }),
+      human({ body: 'hello' }),
+      human({ delivery: 'pending' }),
+    ]) {
+      const container = document.createElement('div');
+      container.innerHTML = renderToStaticMarkup(<MessageBubble message={message} />);
+      expect(container.querySelector('[data-nativeid="horizontal-swipe-owner"]')).not.toBeNull();
+    }
+  });
+
+  it('leaves a notice to the profile swipe', () => {
+    const container = document.createElement('div');
+    container.innerHTML = renderToStaticMarkup(
+      <MessageBubble
+        message={human({ author: 'system', body: 'Ada joined' })}
+        onReply={() => undefined}
+      />,
+    );
+    expect(container.textContent).toContain('Ada joined');
+    expect(container.querySelector('[data-nativeid="horizontal-swipe-owner"]')).toBeNull();
+  });
+
+  it('includes the delivery control beside a human bubble in the row that owns the swipe', () => {
     const container = document.createElement('div');
     container.innerHTML = renderToStaticMarkup(
       <MessageBubble
@@ -91,9 +140,9 @@ describe('reply swipe touch region', () => {
       />,
     );
     const region = container.querySelector('[data-nativeid="horizontal-swipe-owner"]')!;
+    expect(region).toBe(container.firstElementChild);
     expect(region.textContent).toContain('hello');
-    expect(container.querySelector('[data-accessibilityrole="button"]')).not.toBeNull();
-    expect(region.querySelector('[data-accessibilityrole="button"]')).toBeNull();
+    expect(region.querySelector('[data-accessibilityrole="button"]')).not.toBeNull();
   });
 });
 
@@ -183,13 +232,18 @@ describe('copying a message', () => {
     expect(native.copied).toEqual([]);
   });
 
-  it('copies at once on Android and confirms with a toast', async () => {
+  it('copies at once on Android and confirms with a snackbar where the system shows nothing', async () => {
     native.os = 'android';
     openMessageMenu('hello');
     await flush();
     expect(native.sheets).toEqual([]);
     expect(native.copied).toEqual(['hello']);
-    expect(native.toasts).toEqual([t.copied]);
+    expect(appNotices.getSnapshot()?.message).toBe(t.copied);
+    const shown = appNotices.getSnapshot()?.id;
+    native.androidVersion = 33;
+    openMessageMenu('again');
+    await flush();
+    expect(appNotices.getSnapshot()?.id).toBe(shown);
   });
 });
 

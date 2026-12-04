@@ -83,6 +83,7 @@ const LOCAL_MEMORY_COMMANDS: ReadonlySet<string> = new Set([
 
 const LOCAL_LOG_COMMANDS = new Set([
   'doctor',
+  'database-check',
   'diagnostic-logs',
   'diagnostic-logs-export',
   'bug-report',
@@ -90,6 +91,7 @@ const LOCAL_LOG_COMMANDS = new Set([
 
 const SEARCH_INDEX: ReadonlyArray<{ command: string; description: string }> = [
   { command: 'bots', description: 'bots list|create|show|delete' },
+  { command: 'market', description: 'market skills sections reads the Marketplace Skill rankings' },
   {
     command: 'skills',
     description: 'skills publish|replace|delete|mine: Marketplace Skill uploads',
@@ -134,7 +136,7 @@ const SEARCH_INDEX: ReadonlyArray<{ command: string; description: string }> = [
   {
     command: 'channels',
     description:
-      'list channels | access <id> | add-member <id> <humanId> | member-candidates <id> [--query <text>] | policy <id> [--policy-stdin | --wake-bot allow|deny|inherit | --see-approvals allow|deny|inherit | --decide-approvals allow|deny|inherit | --use-channel-approvals] | bots <id> [<botSlug> (--audience everyone|admins|roles:<ids> | --block-human <id> | --unblock-human <id>)] | send <id> --body-stdin [--mention-bot <slug> --mention-label <name>]',
+      'list channels | workbench | access <id> | add-member <id> <humanId> | remove-member <id> <humanId> [--preview] [--operation-key <key>] | member-candidates <id> [--query <text>] | policy <id> [--policy-stdin | --wake-bot allow|deny|inherit | --see-approvals allow|deny|inherit | --decide-approvals allow|deny|inherit | --use-channel-approvals] | bots <id> [<botSlug> (--audience everyone|admins|roles:<ids> | --block-human <id> | --unblock-human <id>)] | send <id> --body-stdin [--mention-bot <slug> --mention-label <name>]',
   },
   { command: 'channel-messages', description: 'read channel messages' },
   { command: 'grants', description: 'list bot workspace grants' },
@@ -206,7 +208,9 @@ export async function runBotCreateCli(
   };
   try {
     rejectSecretArgv(argv);
-    const { values, positionals, tokens } = parseBotCliArgs(argv);
+    const scopedVersion =
+      hasAgentCliContext(io.env) && argv.length === 1 && argv[0] === '--version';
+    const { values, positionals, tokens } = parseBotCliArgs(scopedVersion ? ['--help'] : argv);
     let [command, ...rest] = positionals;
     if (values['migration-dry-run'] && command !== 'model-default')
       throw usageError('--migration-dry-run requires model-default.');
@@ -220,9 +224,16 @@ export async function runBotCreateCli(
       };
       if (
         action &&
-        ['visibility', 'visibility-set', 'switches', 'reachable', 'proactive-opt-out'].includes(
-          action,
-        )
+        [
+          'visibility',
+          'visibility-set',
+          'switches',
+          'reachable',
+          'proactive-opt-out',
+          'access-directory',
+          'access-roles',
+          'channels',
+        ].includes(action)
       ) {
         command = 'bot-access';
       } else {
@@ -230,18 +241,57 @@ export async function runBotCreateCli(
         command = aliases[action];
         rest = targets;
       }
+    } else if (command === 'market') {
+      const [category, action, ...targets] = rest;
+      if (
+        category === 'skills' &&
+        (action === 'sections' || action === 'search' || action === 'show')
+      ) {
+        command = action === 'show' ? 'marketplace-skill-detail' : `market-skills-${action}`;
+        rest = targets;
+      } else if (values.help !== true) {
+        throw usageError('market takes skills search, show or sections.');
+      }
     } else if (command === 'skills') {
       const [action, ...targets] = rest;
       if (
         action === 'publish' ||
         action === 'replace' ||
         action === 'delete' ||
-        action === 'mine'
+        action === 'mine' ||
+        action === 'added' ||
+        action === 'add' ||
+        action === 'diff' ||
+        action === 'update'
       ) {
         command = `skills-${action}`;
         rest = targets;
       } else if (values.help !== true)
-        throw usageError('skills needs publish, replace, delete or mine.');
+        throw usageError(
+          'skills takes add, added, diff, update, publish, replace, delete or mine.',
+        );
+    } else if (command === 'connector') {
+      const [action, ...targets] = rest;
+      if (action === 'list') {
+        command = 'connectors';
+        rest = targets;
+      } else if (
+        action === 'catalog' ||
+        action === 'grant' ||
+        action === 'request-decide' ||
+        action === 'revoke'
+      ) {
+        command = `connector-${action}`;
+        rest = targets;
+      } else if (
+        values.help !== true &&
+        action !== 'setup' &&
+        action !== 'add' &&
+        action !== 'login'
+      )
+        throw usageError(
+          'connector needs list, catalog, grant, revoke, request-decide, setup, add or login.',
+        );
     } else if (command === 'engine') {
       const [action, ...targets] = rest;
       if (
@@ -643,7 +693,22 @@ export async function runBotCreateCli(
           2,
         ),
       );
-      io.stderr(`tobs: ${error.message}`);
+      const clash =
+        error.code.startsWith('private-folder-') &&
+        error.details !== undefined &&
+        'path' in error.details &&
+        typeof error.details.path === 'string'
+          ? [
+              error.details.path,
+              ...('botSlug' in error.details && typeof error.details.botSlug === 'string'
+                ? [`bot ${error.details.botSlug}`]
+                : []),
+              ...('sessionId' in error.details && typeof error.details.sessionId === 'string'
+                ? [`session ${error.details.sessionId}`]
+                : []),
+            ].join(', ')
+          : undefined;
+      io.stderr(`tobs: ${error.message}${clash === undefined ? '' : ` (${clash})`}`);
       return error.code === 'usage' ? 2 : 1;
     }
     if (error instanceof CliFailure) {

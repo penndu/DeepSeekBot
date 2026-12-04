@@ -1,37 +1,24 @@
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import type { MessageVoice } from '@botharness/host-client/conversation';
+import { Pressable } from '../primitives/press';
 import { tint } from '../design/layers';
-import { radius, space, voiceRow } from '../design/tokens';
+import { radius, rowFill, space, voiceRow } from '../design/tokens';
+import { bubbleTone } from '../design/resolve-theme';
 import { useDesignTheme } from '../design/theme';
 import { LoadingIndicator } from '../primitives/loading-indicator';
 import { Text } from '../primitives/text';
 import { PauseIcon, PlayIcon } from '../shell/icons';
 import { useStrings } from '../strings';
 import { useMediaLongPress } from './media-long-press';
-
-const BARS = 28;
+import { VoiceProgress } from './voice-progress';
 
 export function voiceTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
   const total = Math.floor(seconds);
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
-}
-
-export function voiceBars(key: string): number[] {
-  let state = 2166136261;
-  for (let index = 0; index < key.length; index += 1) {
-    state ^= key.charCodeAt(index);
-    state = Math.imul(state, 16777619) >>> 0;
-  }
-  const bars: number[] = [];
-  for (let index = 0; index < BARS; index += 1) {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    bars.push(0.25 + ((state % 100) / 100) * 0.75);
-  }
-  return bars;
 }
 
 let silentModeReady: Promise<void> | undefined;
@@ -84,17 +71,12 @@ export function VoiceBar({ voice, human = false }: { voice: MessageVoice; human?
         ? undefined
         : voice.durationMs / 1000;
   const progress = duration === undefined ? 0 : Math.min(1, status.currentTime / duration);
-  const bars = voiceBars(audio.key);
   const label = status.playing ? t.pauseVoice : t.playVoice;
-  const ink = human ? theme.color.onAccent : theme.color.accent;
-  const glyph = human ? theme.color.accent : theme.color.onAccent;
-  const background = human ? theme.color.accent : theme.color.surface;
-  const played = human ? theme.color.onAccent : theme.color.accent;
-  const unplayed = tint(
-    background,
-    human ? theme.color.onAccent : theme.color.fg,
-    voiceRow.unplayed,
-  );
+  const bubble = bubbleTone(theme, human);
+  const ink = human ? bubble.ink : theme.color.accent;
+  const glyph = human ? bubble.fill : theme.color.onAccent;
+  const background = bubble.fill;
+  const unplayed = tint(background, bubble.ink, voiceRow.unplayed);
   const elapsed = voiceTime(status.currentTime);
   return (
     <Pressable
@@ -134,33 +116,18 @@ export function VoiceBar({ voice, human = false }: { voice: MessageVoice; human?
           <PlayIcon color={glyph} size={theme.type.meta.line} />
         )}
       </View>
-      <View style={{ flex: 1, gap: space.x1 }}>
-        <View
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: space.x1,
-            height: voiceRow.wave,
-          }}
-        >
-          {bars.map((height, index) => (
-            <View
-              key={index}
-              style={{
-                width: voiceRow.bar,
-                height: `${Math.round(height * 100)}%`,
-                borderRadius: radius.round,
-                backgroundColor: index / bars.length < progress ? played : unplayed,
-              }}
-            />
-          ))}
-        </View>
+      <View style={{ ...rowFill, gap: space.x1 }}>
+        <VoiceProgress
+          seed={audio.key}
+          progress={progress}
+          playing={status.playing}
+          played={ink}
+          unplayed={unplayed}
+        />
         <Text
           testID="voice-time"
           variant="meta"
-          tone={failed ? 'danger' : human ? 'onAccent' : 'muted'}
+          tone={failed ? 'danger' : human ? 'mine' : 'muted'}
           numberOfLines={1}
           style={{ fontVariant: ['tabular-nums'] }}
         >

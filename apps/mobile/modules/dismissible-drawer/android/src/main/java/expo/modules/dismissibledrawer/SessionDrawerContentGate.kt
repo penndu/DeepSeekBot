@@ -11,6 +11,7 @@ import com.facebook.react.uimanager.PointerEvents
 import com.facebook.react.uimanager.ReactPointerEventsView
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.views.ExpoView
+import java.lang.ref.WeakReference
 import kotlin.math.abs
 
 class SessionDrawerContentGate(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
@@ -27,9 +28,15 @@ class SessionDrawerContentGate(context: Context, appContext: AppContext) : ExpoV
 
   private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
   private var leadingEdgeDrag: LeadingEdgeDrag? = null
+  private var downTime = -1L
+  private var downScroller: WeakReference<View>? = null
 
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
     when (event.actionMasked) {
+      MotionEvent.ACTION_DOWN -> {
+        downTime = event.downTime
+        downScroller = horizontalScrollerAt(event.rawX, event.rawY)?.let(::WeakReference)
+      }
       MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL,
       MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> leadingEdgeDrag = null
     }
@@ -44,9 +51,31 @@ class SessionDrawerContentGate(context: Context, appContext: AppContext) : ExpoV
       super.onInterceptTouchEvent(event)
   }
 
+  /**
+   * Whether the content keeps a horizontal drag, from the gesture that went down at [downTime],
+   * that moved [dx] px while the drawer is closed. A closed drawer can't follow a drag toward its
+   * own side, so the content always keeps that one. A drag toward the opening side stays with a
+   * scroller under the down that can still scroll back; at its leading edge the drawer takes it.
+   */
+  fun keepsClosedDrawerDrag(downTime: Long, dx: Float): Boolean =
+    closedDrawerDragOwner(dx * openingDirection() > 0, scrollerCanScrollBack(downTime)) == DragOwner.Content
+
+  /** Hands the rest of the gesture to the content: its Compose host stops intercepting. */
+  fun keepGesture() {
+    parent?.requestDisallowInterceptTouchEvent(true)
+  }
+
+  private fun scrollerCanScrollBack(downTime: Long): Boolean {
+    if (downTime != this.downTime) return false
+    val scroller = downScroller?.get() ?: return false
+    return scroller.isShown && scroller.canScrollHorizontally(-openingDirection())
+  }
+
+  private fun openingDirection() = if (rtl || layoutDirection == LAYOUT_DIRECTION_RTL) -1 else 1
+
   private fun startLeadingEdgeDrag(event: MotionEvent): LeadingEdgeDrag? {
     val scroller = horizontalScrollerAt(event.rawX, event.rawY) ?: return null
-    val openingDirection = if (rtl || layoutDirection == LAYOUT_DIRECTION_RTL) -1 else 1
+    val openingDirection = openingDirection()
     if (scroller.canScrollHorizontally(-openingDirection)) return null
     return LeadingEdgeDrag(scroller, event.getPointerId(0), event.x, event.y, openingDirection)
   }

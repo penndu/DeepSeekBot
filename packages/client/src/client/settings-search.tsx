@@ -3,6 +3,7 @@ import { SearchField } from './ds/field.js';
 import { en, zh, type BotHarnessKey, type BotHarnessTranslate } from './locale.js';
 import type { BotSettingsSectionRow } from './bot-settings.js';
 import { searchTextMatches, searchTextScore } from './search-match.js';
+import { DEVICE_SETTINGS_SECTIONS } from './settings-catalog.js';
 import { SHORTCUT_HELP_GROUPS } from './shortcut-help.js';
 
 const SHORTCUT_INDEX: readonly BotHarnessKey[] = SHORTCUT_HELP_GROUPS.flatMap((group) => [
@@ -10,7 +11,16 @@ const SHORTCUT_INDEX: readonly BotHarnessKey[] = SHORTCUT_HELP_GROUPS.flatMap((g
   ...group.entries.map((entry) => entry.label),
 ]);
 
+const HOST_LOOKS_INDEX: readonly BotHarnessKey[] = [
+  'environment.settings.hostLooks',
+  'remoteHosts.look.name',
+  'remoteHosts.look.symbols',
+  'remoteHosts.look.emoji',
+  'remoteHosts.look.color',
+];
+
 export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> = {
+  'host-looks': HOST_LOOKS_INDEX,
   account: [
     'accountProfile.title',
     'profile.section.chat',
@@ -25,19 +35,17 @@ export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> 
   ],
   general: [
     'general.section.language',
-    'general.section.motion',
     'general.section.onboarding',
     'settings.language',
-    'motion.row.title',
-    'zoom.current',
-    'zoom.default',
+    'zoom.setup.title',
     'zoom.setup.enable',
     'zoom.setup.disable',
     'onboarding.settings.title',
   ],
   appearance: [
     'environment.settings.device',
-    'remoteHosts.this',
+    'general.section.icon',
+    'icon.row.title',
     'recovery.title',
     'recovery.clear',
     'recovery.reset',
@@ -61,7 +69,8 @@ export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> 
     'appearance.materialBlur',
     'appearance.body',
     'appearance.panels',
-    'icon.row.title',
+    'zoom.current',
+    'zoom.default',
     'workspace.appearance',
     'workspace.layoutMode',
     'workspace.gap',
@@ -108,12 +117,11 @@ export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> 
     'sessions.settings.level.title',
     'sessions.settings.collapse.title',
     'sessions.settings.replies.title',
-    'messaging.section.bots',
-    'groupAutoAccept.row.title',
-    'botHopLimit.title',
+    'general.section.motion',
+    'motion.row.title',
   ],
-  'im-apps': [
-    'imApps.allApps',
+  'im-apps': ['imApps.allApps', 'team.imConnections.title'],
+  'im-defaults': [
     'defaults.title',
     'identity.platform',
     'bridge.condition',
@@ -123,6 +131,7 @@ export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> 
     'identity.typing.label',
     'identity.newConversations',
   ],
+  'im-collaboration': ['messaging.section.bots', 'groupAutoAccept.row.title', 'botHopLimit.title'],
   notifications: ['desktopNotify.row.title'],
   shortcuts: ['shortcuts.title', 'workspace.shortcutSearch', ...SHORTCUT_INDEX],
   prompts: ['prompts.global', 'prompts.new'],
@@ -130,6 +139,8 @@ export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> 
     'connectors.key.section',
     'connectors.key.title',
     'connectors.composio.savedTitle',
+    'connectors.google.name',
+    'connectors.google.client',
     'connectors.accounts.section',
     'connectors.accounts.botsTitle',
   ],
@@ -201,7 +212,6 @@ export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> 
     'connections.methods',
     'connections.lan',
     'privateTunnel.title',
-    'connections.hosts.account',
     'connections.hosts.other',
     'connections.hosts.routes',
     'connections.hosts.preference',
@@ -217,6 +227,7 @@ export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> 
     'about.section.plugins',
     'plugins.row.title',
   ],
+  usage: ['overviewUsage.title'],
   'data-privacy': [
     'backup.title',
     'telemetry.row.title',
@@ -225,41 +236,13 @@ export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> 
   ],
 };
 
-export const CLIENT_SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> = {
-  appearance: [
-    'environment.settings.device',
-    'recovery.title',
-    'recovery.clear',
-    'recovery.reset',
-    'settings.theme',
-    'settings.theme.system',
-    'settings.theme.light',
-    'settings.theme.dark',
-    'appearance.style',
-    'appearance.palette',
-    'appearance.lightPreset',
-    'appearance.lightPrimary',
-    'appearance.darkPreset',
-    'appearance.darkPrimary',
-    'appearance.primary',
-    'wallpaper.title',
-    'wallpaper.interval',
-    'wallpaper.shuffle',
-    'appearance.header',
-    'appearance.materialColor',
-    'appearance.materialOpacity',
-    'appearance.materialBlur',
-    'appearance.body',
-    'appearance.panels',
-    'workspace.appearance',
-    'workspace.layoutMode',
-    'workspace.gap',
-    'dock.reset',
-  ],
-  notifications: ['desktopNotify.row.title'],
-  shortcuts: ['shortcuts.title', 'workspace.shortcutSearch', ...SHORTCUT_INDEX],
-  companions: ['companion.speechSound', 'companion.retention'],
-};
+export const CLIENT_SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> =
+  Object.fromEntries(
+    [...DEVICE_SETTINGS_SECTIONS].flatMap((id) => {
+      const keys = SETTINGS_INDEX[id];
+      return keys === undefined ? [] : [[id, keys] as const];
+    }),
+  );
 
 export const SETTINGS_INFO: Partial<Record<BotHarnessKey, BotHarnessKey>> = {
   'idleCompaction.row.title': 'idleCompaction.row.info',
@@ -273,6 +256,8 @@ export const SETTINGS_INFO: Partial<Record<BotHarnessKey, BotHarnessKey>> = {
 
 export const SETTINGS_DESCRIPTIONS: Partial<Record<BotHarnessKey, BotHarnessKey>> = {
   'connectors.composio.savedTitle': 'connectors.composio.savedBody',
+  'connectors.google.name': 'connectors.google.about',
+  'connectors.google.client': 'connectors.google.saved',
   'profile.section.chat': 'profile.section.chatHint',
   'accountProfile.tobsTitle': 'accountProfile.description',
   'routingGroups.new': 'routingGroups.empty',
@@ -287,6 +272,7 @@ export const SETTINGS_DESCRIPTIONS: Partial<Record<BotHarnessKey, BotHarnessKey>
   'team.insecureHttp.title': 'team.insecureHttp.description',
   'zoom.current': 'zoom.current.description',
   'zoom.default': 'zoom.default.description',
+  'zoom.setup.title': 'zoom.setup.versionRequired',
   'zoom.setup.enable': 'zoom.setup.enable.description',
   'zoom.setup.disable': 'zoom.setup.disable.description',
   'wallpaper.title': 'wallpaper.local',
@@ -305,6 +291,7 @@ export const SETTINGS_DESCRIPTIONS: Partial<Record<BotHarnessKey, BotHarnessKey>
   'privateTunnel.ingressLan': 'privateTunnel.ingressLanDescription',
   'onboarding.settings.title': 'onboarding.settings.description',
   'icon.row.title': 'icon.row.description',
+  'motion.row.title': 'motion.row.description',
   'onboarding.defaultTitle': 'onboarding.defaultDescription',
   'idleCompaction.row.title': 'idleCompaction.row.description',
   'compactionThreshold.ratio': 'compactionThreshold.ratio.hint',
@@ -332,6 +319,7 @@ export const SETTINGS_DESCRIPTIONS: Partial<Record<BotHarnessKey, BotHarnessKey>
   'identity.typing.label': 'defaults.enableTyping',
   'identity.newConversations': 'defaults.newConversationsHint',
   'imApps.allApps': 'imApps.description',
+  'team.imConnections.title': 'team.imConnections.fromSettings',
   'companion.speechSound': 'companion.speechSoundHint',
   'companion.retention': 'companion.capacityHint',
   'devices.pair.title': 'devices.pair.description',
@@ -357,12 +345,23 @@ const SECTION_LABELS: Readonly<Record<string, BotHarnessKey>> = {
   connectors: 'botSettings.section.connectors',
   'auto-approval': 'botSettings.section.autoApproval',
   'im-apps': 'botSettings.section.imApps',
+  'im-defaults': 'defaults.title',
+  'im-collaboration': 'messaging.section.bots',
   companions: 'botSettings.section.companions',
   team: 'botSettings.section.team',
   devices: 'botSettings.section.devices',
+  usage: 'botSettings.section.usage',
   'data-privacy': 'botSettings.section.dataPrivacy',
   advanced: 'botSettings.section.advanced',
   about: 'botSettings.section.about',
+};
+
+const FORMER_NAMES: Readonly<Record<string, readonly string[]>> = {
+  account: ['个人资料', 'Profile'],
+  messaging: ['聊天', 'Chat'],
+  appearance: ['界面设置'],
+  'im-apps': ['IM 应用', 'IM apps'],
+  'data-privacy': ['数据与隐私', 'Data & privacy'],
 };
 
 const SECTION_ALIASES: Readonly<Record<string, string>> = {
@@ -380,7 +379,7 @@ const SECTION_ALIASES: Readonly<Record<string, string>> = {
   connectors:
     '应用连接 连接器 邮件 日历 Composio Gmail Calendar Drive Notion Slack GitHub connector integration email',
   notifications: '提醒 alert',
-  'im-apps': '飞书 Lark Feishu Slack Discord',
+  'im-apps': '协作 飞书 Lark Feishu Slack Discord collaboration',
   devices: '设备 手机 配对 devices phone mobile pair',
   about: '版本 关于 插件 version about plugin plugins',
   'data-privacy': '备份 隐私 存储 空间 清理 backup privacy storage cleanup',
@@ -445,6 +444,7 @@ const SEARCH_ALIASES: Partial<Record<BotHarnessKey, string>> = {
     '引导 新手引导 新手 教程 重新开始 重看 继续 开始 导览 onboarding tutorial tour walkthrough guide restart replay',
   'zoom.current': '缩放 放大 缩小 字体 字号 zoom scale font size',
   'zoom.default': '缩放 放大 缩小 字体 字号 zoom scale font size',
+  'zoom.setup.title': '缩放 放大 缩小 窗口 zoom scale window',
   'zoom.setup.enable': '缩放 放大 缩小 zoom scale',
   'zoom.setup.disable': '缩放 卸载 zoom uninstall',
   'appearance.style': '风格 样式 默认 苹果 谷歌 style default apple material google macos ios',
@@ -530,7 +530,10 @@ export function searchSettings(
       row.label,
       ...(sectionKey === undefined ? [] : [en[sectionKey], zh[sectionKey]]),
     ];
-    const aliases = (SECTION_ALIASES[row.id] ?? '').split(' ');
+    const aliases = [
+      ...(SECTION_ALIASES[row.id] ?? '').split(' '),
+      ...(FORMER_NAMES[row.id] ?? []),
+    ];
     const page = [...names, ...aliases];
     const results: (SettingsSearchResult & { score: number })[] = matches([
       ...page,

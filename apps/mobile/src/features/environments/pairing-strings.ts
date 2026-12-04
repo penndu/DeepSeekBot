@@ -68,7 +68,8 @@ export const en = {
     deleteMessage:
       'Permanently delete your account and all its Connect links. All devices lose access through those links. This phone removes connections saved through this account; manual and older unassigned entries stay. Files, Bots and chats on your computers remain. This cannot be undone.',
     deleteConfirm: 'Delete account',
-    empty: `No Environment on this account yet. On your computer, open Settings › Connections › Add connection › Connect a device to this Host › ${productName.en} Connect and sign in.`,
+    empty:
+      'No Environment on this account yet. On the Host, open Bot settings → Connections & devices → Tobs Connect and sign in.',
     offline: 'Offline',
     pair: 'Pair',
     drawerTitle: `On your ${productName.en} account`,
@@ -78,36 +79,17 @@ export const en = {
   pairChoice: {
     private: 'Private connection',
     privateHint:
-      'Turn on Private connection on your computer first. It publishes only the encrypted phone channel, and you approve this phone there.',
-    privatePath: [
-      'Settings',
-      'Connections',
-      'Add connection',
-      'Connect a device to this Host',
-      'Private connection (recommended)',
-    ],
+      'Scan the pairing code in Connections. For Docker relay, you can also use Manage Docker relay → Show phone pairing code.',
     needs: `Your computer needs DeepSeek Harness (DSH) and the ${productName.en} plugin.`,
     account: `Sign in with a ${productName.en} account`,
     accountDetail: 'Pick a computer on your account.',
     lan: 'Use the same Wi-Fi',
     tailscale: 'Use Tailscale',
     tailscaleHint: 'Sign in to the same Tailscale account on both devices.',
-    connectPath: ['Settings', 'Connections', 'Add connection', 'Connect a device to this Host'],
-    onComputer: 'On your computer',
-    lanPath: [
-      'Settings',
-      'Connections',
-      'Add connection',
-      'Connect a device to this Host',
-      'Local network',
-    ],
-    tailscalePath: [
-      'Settings',
-      'Connections',
-      'Add connection',
-      'Connect a device to this Host',
-      'Tailscale',
-    ],
+    connectPath: ['Bot settings', 'Connections & devices'],
+    onComputer: 'On the Host',
+    lanPath: ['Bot settings', 'Connections & devices', 'Same Wi-Fi'],
+    tailscalePath: ['Bot settings', 'Connections & devices', 'Tailscale'],
     emptyTitle: 'No computer paired yet',
     emptyBody: `Pair this phone with a computer running ${productName.en} to chat with your Bots.`,
     emptyAction: 'Pair a computer',
@@ -120,9 +102,11 @@ export const en = {
     'session-unknown': 'Sign in again on this phone to manage linked computers.',
     'invalid-host-id': 'This computer link is invalid. Refresh the list.',
     'lan-unreachable':
-      'Connect this phone to your computer’s Wi-Fi, allow Local Network access and enable local access in Settings → Connections → Manage on your computer, then retry.',
+      'Connect this phone to your computer’s Wi-Fi, allow Local Network access and enable local access in Settings → Connections & devices → Manage on your computer, then retry.',
     'already-paired': 'This computer is already added.',
     'host-key-required': 'Pair again using a new code from your computer.',
+    'local-tunnel-route-required':
+      'Pair again with a code for the local tunnel to change its address.',
     'lan-permission-denied':
       'iOS is blocking Local Network access. Turn on Local Network for this app in Settings → Privacy & Security → Local Network, then retry.',
     'host-key-confirmation-required': 'Compare the fingerprint on your computer before pairing.',
@@ -137,11 +121,18 @@ export const en = {
       'Enable local access on your computer, or set up Tailscale or Connect, then get a new code.',
     'offer-invalid': 'This code was already used. Show a new code on your computer.',
     'offer-expired': 'This code has expired. Show a new code on your computer.',
+    'private-relay-computer-offline': 'Connect the computer to the private relay, then retry.',
+    'private-relay-channel-limit':
+      'The private relay is busy. Close an unused connection and retry.',
     'storage-failure':
       'Could not save the pairing on this phone. Check that it has free storage, then show a new code and try again.',
     cancelled: 'Pairing was cancelled.',
     unknown: 'Could not pair. Show a new code and try again.',
     unreachable: `Cannot reach your computer. Check that it is awake with ${productName.en} open, and that this phone is on the same Wi-Fi or tailnet, then retry.`,
+    'private-relay-unreachable':
+      'Cannot connect through the private relay. Check your internet connection, then retry. If it still fails, ask the computer’s Owner to check the relay.',
+    'private-relay-admission-refused':
+      'The private relay refused this phone. Check that the computer shows Connected, then retry or ask for a new pairing code.',
     'certificate-untrusted':
       'This phone does not trust the certificate of your computer’s address. Ask your IT admin to install the company certificate through device management, or connect on the same Wi-Fi instead, then retry.',
     'sign-in-cancelled': 'Sign-in was cancelled.',
@@ -164,6 +155,8 @@ export const en = {
     'link-expired': 'This pairing link has expired. Copy a new link on your computer.',
     'offer-invalid': 'This pairing link was already used. Copy a new link on your computer.',
     'offer-expired': 'This pairing link has expired. Copy a new link on your computer.',
+    'private-relay-admission-refused':
+      'The private relay refused this phone. Check that the computer shows Connected, then retry or ask for a new pairing link.',
     unknown: 'Could not pair. Copy a new link on your computer and try again.',
   } satisfies Partial<Record<PairingFailure, string>>,
   copyFingerprint: 'Copy fingerprint',
@@ -255,7 +248,7 @@ export const zh: typeof en = {
     deleteMessage:
       '永久删除账号及其全部 Connect 关联，所有设备将无法再通过这些关联访问电脑。此手机会移除归属该账号的连接；手动和未记录归属的旧记录会保留。电脑上的文件、Bot 和聊天不会删除。此操作无法撤销。',
     deleteConfirm: '删除账号',
-    empty: `这个账号还没有关联环境。在电脑上打开 设置 › 连接 › 添加连接 › 让设备连接本机 › ${productName.en} Connect 并登录。`,
+    empty: '这个账号还没有关联环境。在 Host 上打开 Bot 设置 → 连接与设备 → Tobs Connect 并登录。',
     offline: '离线',
     pair: '配对',
     drawerTitle: `${productName.zh} 账号里的电脑`,
@@ -264,18 +257,18 @@ export const zh: typeof en = {
   },
   pairChoice: {
     private: '私有连接',
-    privateHint: '先在电脑上开启私有连接。它只公开加密的手机通道，并需要你在电脑上批准这台手机。',
-    privatePath: ['设置', '连接', '添加连接', '让设备连接本机', '私有连接（推荐）'],
+    privateHint:
+      '扫描「连接」中的配对码。使用 Docker 中继时，也可以选择「管理 Docker 中继 → 显示手机配对码」。',
     needs: `电脑上需要安装 DSH（DeepSeek Harness）和 ${productName.zh} 插件。`,
     account: `登录 ${productName.zh} 账号`,
     accountDetail: '选择账号下的电脑。',
     lan: '使用同一 Wi-Fi',
     tailscale: '使用 Tailscale',
     tailscaleHint: '两台设备登录同一个 Tailscale 账号。',
-    connectPath: ['设置', '连接', '添加连接', '让设备连接本机'],
-    onComputer: '在电脑上',
-    lanPath: ['设置', '连接', '添加连接', '让设备连接本机', '局域网'],
-    tailscalePath: ['设置', '连接', '添加连接', '让设备连接本机', 'Tailscale'],
+    connectPath: ['Bot 设置', '连接与设备'],
+    onComputer: '在 Host 上',
+    lanPath: ['Bot 设置', '连接与设备', '同一 Wi-Fi'],
+    tailscalePath: ['Bot 设置', '连接与设备', 'Tailscale'],
     emptyTitle: '还没有配对电脑',
     emptyBody: `把这台手机和运行 ${productName.zh} 的电脑配对，就能和你的 Bot 聊天。`,
     emptyAction: '配对电脑',
@@ -287,15 +280,18 @@ export const zh: typeof en = {
     'session-unknown': '请在手机上重新登录后管理已关联电脑。',
     'invalid-host-id': '这条电脑关联无效，请刷新列表。',
     'lan-unreachable':
-      '请把手机连到电脑所在的 Wi-Fi，允许本地网络访问，并在电脑的「设置 → 连接 → 管理」中开启局域网连接，然后重试。',
+      '请把手机连到电脑所在的 Wi-Fi，允许本地网络访问，并在电脑的「设置 → 连接与设备 → 管理」中开启局域网连接，然后重试。',
     'already-paired': '这台电脑已添加。',
     'host-key-required': '使用电脑上的新二维码重新配对。',
+    'local-tunnel-route-required': '如需更改本地隧道地址，使用该隧道的配对码重新配对。',
     'lan-permission-denied':
       'iOS 阻止了本地网络访问。请在「设置 → 隐私与安全性 → 本地网络」中为本 App 开启，然后重试。',
     'host-key-confirmation-required': '先核对电脑上的指纹，再继续配对。',
     'host-key-changed':
       '这台电脑的安全密钥已更换（例如重装后）。请先在手机上移除它，再用新二维码重新配对。',
     'channel-authentication-failed': '这台电脑与二维码不匹配。请在电脑上换一个新二维码后重新配对。',
+    'private-relay-computer-offline': '让电脑连上私有中继后重试。',
+    'private-relay-channel-limit': '私有中继的连接已满。关闭一个不用的连接后重试。',
 
     'link-invalid': `这不是 ${productName.zh} 的配对二维码。`,
     'link-expired': '二维码已失效，请在电脑上换一个。',
@@ -307,6 +303,10 @@ export const zh: typeof en = {
     cancelled: '已取消配对。',
     unknown: '无法配对，换一个二维码后重试。',
     unreachable: `连不上你的电脑。请确认电脑未休眠且已打开 ${productName.zh}，手机与电脑在同一 Wi-Fi 或 tailnet 中，然后重试。`,
+    'private-relay-unreachable':
+      '无法通过私有中继连接。检查网络后重试，仍失败时让电脑的 Owner 检查中继。',
+    'private-relay-admission-refused':
+      '私有中继拒绝了这台手机。确认电脑显示已连接后重试，或索取新的配对码。',
     'certificate-untrusted':
       '这台手机不信任电脑地址的证书。请让 IT 管理员通过设备管理安装公司证书，或改用同一 Wi-Fi 连接，然后重试。',
     'sign-in-cancelled': '已取消登录。',
@@ -328,6 +328,8 @@ export const zh: typeof en = {
     'link-expired': '这个配对链接已过期，请在电脑上复制新的链接。',
     'offer-invalid': '这个配对链接已经用过了，请在电脑上复制新的链接。',
     'offer-expired': '这个配对链接已过期，请在电脑上复制新的链接。',
+    'private-relay-admission-refused':
+      '私有中继拒绝了这台手机。确认电脑显示已连接后重试，或索取新的配对链接。',
     unknown: '无法配对，请在电脑上复制新的链接后重试。',
   },
   copyFingerprint: '复制指纹',

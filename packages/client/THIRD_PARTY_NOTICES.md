@@ -955,6 +955,12 @@ PERFORMANCE OF THIS SOFTWARE.
 
 ```
 
+## Connected app logos
+
+- Source: the logo of each catalog app as served by Composio (`https://logos.composio.dev/api/<service>`), fetched by `scripts/connector-logos.mjs`
+- License: Composio states no licence for these files, and its MIT licence covers its own code. The logos are trademarks of their owners and are not covered by this project's licence.
+- Used for: app logos in `packages/host-client/src/shared/connector-logos.ts`, drawn unchanged by the desktop Client's App connections settings, the Team workbench and the request cards on desktop and Web, only to identify the app a connection is for. The phone draws the same logos; the few that use masks or blur filters, which react-native-svg does not draw, are redrawn with clip paths and gradients in `packages/host-client/src/shared/connector-logos-phone.ts`.
+
 ## LobeHub Icons
 
 - Package: `@lobehub/icons-static-svg` 1.103.0

@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { PersonaBotRegistry } from '../../bots/registry.js';
 import type { BridgeResult } from '../../bridge/methods.js';
-import { createVoiceBridgeMethods } from '../../voice/bridge.js';
+import type { createVoiceBridgeMethods } from '../voice/methods.js';
 import { asrPreset, ttsPreset } from '../../voice/presets.js';
 import type { VoiceProviders } from '../../voice/providers.js';
 import type { PreparedTobOperation } from '../../kernel/tob-cli-operations.js';
@@ -63,12 +63,13 @@ function unwrap<T>(result: BridgeResult<T>): T {
 }
 
 export function createTobVoiceOperations(deps: {
+  createVoiceBridgeMethods: typeof createVoiceBridgeMethods;
   providers: () => VoiceProviders | undefined;
   registry: PersonaBotRegistry;
   isProtectedBot(slug: string): boolean;
 }) {
   const bridge = () =>
-    createVoiceBridgeMethods({ providers: deps.providers(), registry: deps.registry });
+    deps.createVoiceBridgeMethods({ providers: deps.providers(), registry: deps.registry });
   const providers = () => {
     const owner = deps.providers();
     if (owner === undefined) throw new TobError('voice-unavailable');

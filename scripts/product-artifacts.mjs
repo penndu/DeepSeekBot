@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import semver from 'semver';
+import { DESKTOP_ZOOM_THEMES } from '../packages/core/src/window-zoom/theme-paths.mjs';
 import { readComposedReleaseLedgers } from './change-fragments.mjs';
 import {
   cloudflaredOptionalDependencies,
@@ -11,6 +12,7 @@ import {
   stageCloudflaredPackages,
 } from './cloudflared-packages.mjs';
 import { providerRuntimeDigest } from './dev-im-provider.mjs';
+import { directEdgePackages, stageDirectEdgePackages } from './direct-edge-packages.mjs';
 import { pnpmCommand } from './dev-package-manager.mjs';
 import { qqOrdinaryMediaSource } from './product-provider/qq-ordinary-media.mjs';
 
@@ -87,13 +89,12 @@ export function productManifest(manifest, version) {
     optionalDependencies: {
       ...manifest.optionalDependencies,
       ...cloudflaredOptionalDependencies(version),
+      ...Object.fromEntries(directEdgePackages.map(({ name }) => [name, version])),
     },
     dsh: { ...manifest.dsh, bundle: { patch: './cordis.im.patch.yml' } },
     files: [
       'dist',
-      'desktop-theme',
-      'desktop-theme-0.2.2-rc.1',
-      'desktop-theme-0.2.2-rc.2',
+      ...Object.values(DESKTOP_ZOOM_THEMES),
       'cordis.im.patch.yml',
       'README.md',
       'LICENSE',
@@ -324,21 +325,17 @@ export function packProduct({
   const provider = join(staging, 'im-provider');
   const providerRuntime = stageProvider(providerSource, provider, repoRoot);
   packageDirectories.push(provider);
-  const platformDirectories = stageCloudflaredPackages({
-    repoRoot,
-    assetsDirectory: cloudflaredAssets,
-    staging,
-    version,
-  });
+  const platformDirectories = [
+    ...stageCloudflaredPackages({ repoRoot, assetsDirectory: cloudflaredAssets, staging, version }),
+    ...stageDirectEdgePackages({ repoRoot, staging, version }),
+  ];
   const product = join(staging, 'deepseekbot');
   mkdirSync(product);
   const source = join(repoRoot, 'packages/deepseekbot');
   writeJson(join(product, 'package.json'), productRelease);
   copyAvailable(source, product, [
     'dist',
-    'desktop-theme',
-    'desktop-theme-0.2.2-rc.1',
-    'desktop-theme-0.2.2-rc.2',
+    ...Object.values(DESKTOP_ZOOM_THEMES),
     'cordis.im.patch.yml',
     'README.md',
   ]);
@@ -352,12 +349,7 @@ export function packProduct({
   cpSync(join(repoRoot, 'README.en.md'), join(tobs, 'README.md'));
   const launcher = join(tobs, 'src/tobs.mjs');
   writeFileSync(launcher, `#!/usr/bin/env node\n${readFileSync(launcher, 'utf8')}`);
-  copyAvailable(source, tobs, [
-    'cordis.im.patch.yml',
-    'desktop-theme',
-    'desktop-theme-0.2.2-rc.1',
-    'desktop-theme-0.2.2-rc.2',
-  ]);
+  copyAvailable(source, tobs, ['cordis.im.patch.yml', ...Object.values(DESKTOP_ZOOM_THEMES)]);
   mkdirSync(join(tobs, 'dist'), { recursive: true });
   cpSync(join(source, 'dist/theme-schema.mjs'), join(tobs, 'dist/theme-schema.mjs'));
   cpSync(join(repoRoot, 'LICENSE'), join(tobs, 'LICENSE'));
@@ -412,9 +404,7 @@ export function tobsManifest(product) {
     files: [
       'src',
       'dist/theme-schema.mjs',
-      'desktop-theme',
-      'desktop-theme-0.2.2-rc.1',
-      'desktop-theme-0.2.2-rc.2',
+      ...Object.values(DESKTOP_ZOOM_THEMES),
       'cordis.im.patch.yml',
       'README.md',
       'LICENSE',

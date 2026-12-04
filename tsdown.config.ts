@@ -228,6 +228,7 @@ export default defineConfig([
     entry: {
       index: 'packages/core/src/index.ts',
       'folder-browse-worker': 'packages/core/src/workspaces/folder-browse-worker.ts',
+      'tob-cli-file-worker': 'packages/core/src/features/tob/cli-file-worker.ts',
       'genui-diagram-worker': 'packages/core/src/runtime/genui-diagram-worker.ts',
     },
     outDir: 'packages/core/dist',
@@ -314,6 +315,10 @@ export default defineConfig([
     },
     deps: { alwaysBundle: ['@deepseek-ai/schemastery'] },
     onSuccess: () => {
+      preparePackagedDesktopZoomTheme({
+        source: join(ROOT_DIR, 'packages/client/node_modules/dsh-ui-theme-022-rc5'),
+        target: join(ROOT_DIR, 'packages/deepseekbot/desktop-theme-0.2.2-rc.5'),
+      });
       preparePackagedDesktopZoomTheme({
         source: join(ROOT_DIR, 'packages/client/vendor/dsh-ui-theme-022-rc2'),
         target: join(ROOT_DIR, 'packages/deepseekbot/desktop-theme-0.2.2-rc.2'),

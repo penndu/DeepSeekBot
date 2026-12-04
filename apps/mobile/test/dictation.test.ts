@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   composerActions,
+  composerExpanded,
   composerFieldHeight,
   composerStacked,
   voiceDrag,
@@ -57,6 +58,15 @@ describe('composer layout', () => {
     expect(composerStacked(['send'], 1, false)).toBe(true);
     expect(composerStacked(['stop'], 0, false)).toBe(false);
     expect(composerStacked(['send'], 0, true)).toBe(true);
+  });
+
+  it('keeps an empty large-text composer on one row and expands once there is a draft or hint', () => {
+    expect(composerExpanded('', '', false, true)).toBe(false);
+    expect(composerExpanded('hi', '', false, true)).toBe(true);
+    expect(composerExpanded('hi', '', false, false)).toBe(false);
+    expect(composerExpanded('long draft', '', true, false)).toBe(true);
+    expect(composerExpanded('', 'Listening', false, true)).toBe(true);
+    expect(composerExpanded('', 'Listening', false, false)).toBe(false);
   });
 });
 

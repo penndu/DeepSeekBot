@@ -4,10 +4,17 @@ import type {
   WireHumanAssignmentContext,
   WireHumanAttentionItem,
   WireHumanAttentionPage,
+  WireMemberEnginePolicy,
   WireTeamMode,
 } from '@botharness/host-protocol/wire';
 import { NATIVE_SESSION_ATTENTION_KIND } from '@botharness/host-protocol/wire';
+import {
+  TEAM_INVITATION_LIFETIME,
+  type TeamMemberSettings,
+  type TeamMemberSettingsPatch,
+} from '@botharness/host-protocol/team-member-settings';
 import { isApprovalCard } from './approval-readers';
+import { projectOf } from './host-sessions';
 import { MethodRefused } from './client-errors';
 import {
   answer,
@@ -134,6 +141,7 @@ function isNativeSessionItem(row: Record<string, unknown>): boolean {
     optional(native['folderName'], text) &&
     optional(native['folderLook'], isFolderLook) &&
     optional(native['cwd'], text) &&
+    optional(native['project'], (value) => projectOf(record(value)).project !== undefined) &&
     optional(native['request'], (value) => {
       const request = record(value);
       return (
@@ -362,6 +370,25 @@ export async function readHumanAssignmentContext(
   return { context };
 }
 
+function isTeamMemberSettings(value: unknown): value is TeamMemberSettings {
+  const settings = record(value);
+  const lifetime = settings?.['inviteLifetimeMinutes'];
+  return (
+    typeof lifetime === 'number' &&
+    Number.isInteger(lifetime) &&
+    lifetime >= TEAM_INVITATION_LIFETIME.min &&
+    lifetime <= TEAM_INVITATION_LIFETIME.max &&
+    filled(settings?.['defaultRoleId'])
+  );
+}
+
+export function isMemberEnginePolicy(value: unknown): value is WireMemberEnginePolicy {
+  const policy = record(value);
+  return (
+    policy !== undefined && ['allowed', 'applies', 'blocked'].every((key) => isBoolean(policy[key]))
+  );
+}
+
 function isTeamMode(value: unknown): value is WireTeamMode {
   const row = record(value);
   const viewer = record(row?.['viewer']);
@@ -375,6 +402,8 @@ function isTeamMode(value: unknown): value is WireTeamMode {
     optional(row['suspendedMembers'], count) &&
     optional(row['privateAccessNotice'], (value) => value === true) &&
     strings(row['memberUrls']) &&
+    optional(row['memberSettings'], isTeamMemberSettings) &&
+    optional(row['memberEnginePolicy'], isMemberEnginePolicy) &&
     optional(row['confinement'], (value) => {
       const confinement = record(value);
       const enforcement = confinement?.['enforcement'];
@@ -383,7 +412,8 @@ function isTeamMode(value: unknown): value is WireTeamMode {
         (enforcement === 'full' || enforcement === 'partial' || enforcement === 'unavailable') &&
         isBoolean(confinement['filesystem']) &&
         isBoolean(confinement['network']) &&
-        strings(confinement['missing'])
+        strings(confinement['missing']) &&
+        optional(confinement['probeFailed'], (failure) => failure === true)
       );
     }) &&
     (viewer['kind'] === 'owner' || viewer['kind'] === 'member') &&
@@ -399,4 +429,26 @@ function isTeamMode(value: unknown): value is WireTeamMode {
 
 export async function readTeamMode(host: HostCall): Promise<WireTeamMode> {
   return answer(await host.call('teamMode', {}), isTeamMode, 'teamMode');
+}
+
+export async function setMemberEnginePolicy(
+  host: HostCall,
+  allowed: boolean,
+): Promise<WireMemberEnginePolicy> {
+  return answer(
+    await host.call('teamMemberEnginePolicySet', { allowed }),
+    isMemberEnginePolicy,
+    'teamMemberEnginePolicySet',
+  );
+}
+
+export async function setTeamMemberSettings(
+  host: HostCall,
+  patch: TeamMemberSettingsPatch,
+): Promise<TeamMemberSettings> {
+  return answer(
+    await host.call('teamMemberSettingsSet', patch),
+    isTeamMemberSettings,
+    'teamMemberSettingsSet',
+  );
 }

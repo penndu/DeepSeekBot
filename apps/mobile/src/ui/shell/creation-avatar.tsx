@@ -1,7 +1,8 @@
 import { Image as CachedImage } from 'expo-image';
 import { memo, useMemo, useState, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, PlatformColor, View, type ColorValue } from 'react-native';
 
+import { Pressable } from '../primitives/press';
 import {
   avatarSvg,
   type AvatarRecipe,
@@ -16,14 +17,20 @@ import type { BotAvatarChoice } from '@botharness/host-client/bot-creation';
 import { avatarFamilyOptions } from '../../host/avatar-customization';
 import { pickAvatarImage } from '../../host/pick-avatar-image';
 import { avatarBackdrop } from '../avatar-backdrop';
-import { useDesignTheme } from '../design/theme';
-import { creationAvatar, edge, radius, space } from '../design/tokens';
+import { useDesignTheme, type DesignTheme } from '../design/theme';
+import { creationAvatar, edge, radius, rowFill, space } from '../design/tokens';
 import { Button } from '../primitives/creation-button';
 import { Segmented } from '../primitives/segmented';
+import { SettingsFormItem } from '../primitives/settings-form';
+import { useSettingsFormPlace } from '../primitives/settings-form-context';
 import { SystemSymbol } from '../primitives/system-symbol';
 import { Text } from '../primitives/text';
 import { creationCopy as copy } from './bot-creation-copy';
 import { useStrings } from '../strings';
+
+function emptyFill(theme: DesignTheme): ColorValue {
+  return Platform.OS === 'ios' ? PlatformColor('tertiarySystemFill') : theme.layer.raised.fill;
+}
 
 export function CreationAvatarPreview({
   avatar,
@@ -57,7 +64,7 @@ export function CreationAvatarPreview({
         overflow: 'hidden',
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: (svg && avatarBackdrop(svg)) ?? theme.layer.raised.fill,
+        backgroundColor: (svg && avatarBackdrop(svg)) ?? emptyFill(theme),
       }}
     >
       {avatar?.kind === 'photo' ? (
@@ -168,7 +175,7 @@ const PresetTile = memo(function PresetTile({
           flex: 1,
           borderRadius: radius.round,
           overflow: 'hidden',
-          backgroundColor: preset.backdrop ?? theme.layer.raised.fill,
+          backgroundColor: preset.backdrop ?? emptyFill(theme),
         }}
       >
         <CachedImage
@@ -212,7 +219,7 @@ function PresetGrid({
             />
           ))}
           {Array.from({ length: columns - row.length }, (_, index) => (
-            <View key={'gap-' + index} style={{ flex: 1 }} />
+            <View key={'gap-' + index} style={rowFill} />
           ))}
         </View>
       ))}
@@ -236,6 +243,7 @@ export function CreationAvatar({
   children?: ReactNode;
 }) {
   const t = useStrings();
+  const form = useSettingsFormPlace() !== false;
   const [gallery, setGallery] = useState<Gallery>(() => initialGallery(avatar));
   const choosePhoto = async () => {
     const image = await pickAvatarImage().catch(() => undefined);
@@ -272,22 +280,23 @@ export function CreationAvatar({
           }
         : { kind: 'generated', seed: randomAvatarSeed() },
     );
-  return (
-    <View style={{ gap: space.x4 }}>
-      <View style={{ alignItems: 'center', gap: space.x3 }}>
-        <CreationAvatarPreview
-          avatar={avatar}
-          name={name}
-          imported={imported}
-          testID="create-bot-avatar-preview"
-        />
-        {imported && !avatar ? (
-          <Text tone="muted" style={{ textAlign: 'center' }}>
-            {copy.sourceAvatar}
-          </Text>
-        ) : null}
-      </View>
-      {children}
+  const preview = (
+    <View style={{ alignItems: 'center', gap: space.x3 }}>
+      <CreationAvatarPreview
+        avatar={avatar}
+        name={name}
+        imported={imported}
+        testID="create-bot-avatar-preview"
+      />
+      {imported && !avatar ? (
+        <Text variant="support" tone="muted" style={{ textAlign: 'center' }}>
+          {copy.sourceAvatar}
+        </Text>
+      ) : null}
+    </View>
+  );
+  const controls = (
+    <>
       <Button
         label={copy.photoAvatar}
         testID="create-bot-avatar-photo"
@@ -321,6 +330,23 @@ export function CreationAvatar({
         disabled={disabled}
         onChoose={onChange}
       />
+    </>
+  );
+  if (form)
+    return (
+      <>
+        <SettingsFormItem>{preview}</SettingsFormItem>
+        {children}
+        <SettingsFormItem>
+          <View style={{ gap: space.x4, paddingHorizontal: space.x5 }}>{controls}</View>
+        </SettingsFormItem>
+      </>
+    );
+  return (
+    <View style={{ gap: space.x4 }}>
+      {preview}
+      {children}
+      {controls}
     </View>
   );
 }

@@ -37,6 +37,8 @@ export interface HostCarrier {
   transportFailure?(origin: string): Promise<string | undefined>;
   openDirect?(
     signal: (offer: string) => Promise<string>,
+    iceServers: readonly string[],
+    lifetime: AbortSignal,
   ): Promise<((events: HostSocketEvents) => HostSocket) | undefined>;
   custody?(options: { hostId: string; credential: string }): HostCarrier;
   close?(): void;

@@ -2,6 +2,7 @@ import Constants from 'expo-constants';
 import { useFocusEffect, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Keyboard, Platform, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { computerEnvironmentKey } from '../../src/host/conversation-environments';
 import { hostSession } from '../../src/host/host-session';
@@ -91,6 +92,7 @@ function initialStep(
 export default function TeamSignInScreen() {
   const t = useStrings();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{
     i?: string;
     host?: string;
@@ -347,10 +349,18 @@ export default function TeamSignInScreen() {
     );
 
   return (
-    <KeyboardFormScroll contentContainerStyle={{ padding: space.x5, gap: space.x4 }}>
+    <KeyboardFormScroll
+      contentContainerStyle={{
+        padding: space.x5,
+        paddingBottom: insets.bottom + space.x5,
+        gap: space.x4,
+      }}
+    >
       {step.kind === 'link' ? (
         <>
-          <Text tone="muted">{t.teamSignIn.linkHint}</Text>
+          <Text variant="support" tone="muted">
+            {t.teamSignIn.linkHint}
+          </Text>
           <TextField
             testID="team-invitation-link"
             accessibilityLabel={t.teamSignIn.link}
@@ -418,7 +428,7 @@ export default function TeamSignInScreen() {
           />
         </>
       ) : step.kind === 'connecting' ? (
-        <Text tone="muted" accessibilityLiveRegion="polite">
+        <Text variant="support" tone="muted" accessibilityLiveRegion="polite">
           {t.teamSignIn.connecting}
         </Text>
       ) : step.kind === 'choose' ? (
@@ -456,7 +466,7 @@ export default function TeamSignInScreen() {
           <Text variant="title" accessibilityRole="header">
             {t.teamSignIn.connectTo.replace('{host}', step.found.host.name)}
           </Text>
-          <Text tone="muted">
+          <Text variant="support" tone="muted">
             {step.chosen === true ? t.teamSignIn.approveHint : t.teamSignIn.needsCode}
           </Text>
           <DesktopPath steps={t.pairChoice.connectPath} />
@@ -546,7 +556,7 @@ export default function TeamSignInScreen() {
             <Text variant="title" accessibilityRole="header">
               {t.teamSignIn.switchTitle}
             </Text>
-            <Text tone="muted">
+            <Text variant="support" tone="muted">
               {t.teamSignIn.switchBody.replace('{name}', step.host.member?.displayName ?? '')}
             </Text>
           </View>
@@ -574,12 +584,16 @@ export default function TeamSignInScreen() {
             <Text variant="title" accessibilityRole="header">
               {t.teamSignIn.title.replace('{host}', step.invitation.host.name)}
             </Text>
-            <Text tone="muted">
+            <Text variant="support" tone="muted">
               {step.pick === true
                 ? t.teamSignIn.switchHint
                 : t.teamSignIn.as.replace('{username}', step.invitation.username)}
             </Text>
-            {step.again === true ? <Text tone="muted">{t.teamSignIn.againHint}</Text> : null}
+            {step.again === true ? (
+              <Text variant="support" tone="muted">
+                {t.teamSignIn.againHint}
+              </Text>
+            ) : null}
           </View>
           {step.pick === true ? (
             <Labeled label={t.teamSignIn.username}>
@@ -644,7 +658,9 @@ export default function TeamSignInScreen() {
             <Text variant="title" accessibilityRole="header">
               {t.teamSignIn.changeTitle}
             </Text>
-            <Text tone="muted">{t.teamSignIn.changeHint}</Text>
+            <Text variant="support" tone="muted">
+              {t.teamSignIn.changeHint}
+            </Text>
           </View>
           <Labeled label={t.teamSignIn.newPassword}>
             <TextField

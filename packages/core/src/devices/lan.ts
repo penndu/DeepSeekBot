@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { networkInterfaces } from 'node:os';
-import type { AddressInfo, Socket } from 'node:net';
+import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { phoneRoute, type PhoneRoute } from './routes.js';
 import { CONNECT_CHANNEL_PATH } from '@botharness/host-protocol/noise/channel';
@@ -10,11 +10,34 @@ import { BOT_LAN_PATH } from './bot-lan-bridge.js';
 export interface LanStatus {
   state: 'off' | 'listening' | 'error';
   port?: number;
-  issue?: 'lan-listen-failed' | 'lan-storage-unavailable';
+  issue?: 'lan-listen-failed' | 'lan-storage-unavailable' | 'lan-port-in-use';
 }
 export type LanResult =
   | { ok: true; status: LanStatus }
   | { ok: false; code: NonNullable<LanStatus['issue']> };
+export interface LanPreference {
+  enabled: boolean;
+  port: number;
+}
+
+function isPort(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 65535;
+}
+
+export function parseLanPreference(payload: unknown): LanPreference | undefined {
+  if (!payload || typeof payload !== 'object') return;
+  if ('port' in payload && isPort(payload.port)) return { enabled: true, port: payload.port };
+  if ('lastPort' in payload && isPort(payload.lastPort))
+    return { enabled: false, port: payload.lastPort };
+}
+
+export function lanPreferencePayload({ enabled, port }: LanPreference) {
+  return enabled ? { port } : { lastPort: port };
+}
+
+type LanListenResult =
+  | { ok: true; status: { state: 'listening'; port: number } }
+  | Extract<LanResult, { ok: false }>;
 interface Gateway {
   upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): void;
   close(): void;
@@ -26,8 +49,8 @@ interface LanBotEndpoint {
 }
 
 export function createDeviceLan(options: {
-  read(): Promise<number | undefined>;
-  write(port: number | undefined): Promise<void>;
+  read(): Promise<LanPreference | undefined>;
+  write(preference: LanPreference): Promise<void>;
   gateway(): Gateway;
   collaboration?(): LanBotEndpoint;
   addresses?: () => string[];
@@ -84,7 +107,7 @@ export function createDeviceLan(options: {
     for (const socket of previous.sockets) socket.destroy();
     await new Promise<void>((resolve) => previous.server.close(() => resolve()));
   }
-  async function listen(port: number): Promise<LanResult> {
+  async function listen(port: number): Promise<LanListenResult> {
     if (disposed) return { ok: false, code: 'lan-listen-failed' };
     const gateway = options.gateway();
     const collaboration = options.collaboration?.();
@@ -132,6 +155,7 @@ export function createDeviceLan(options: {
       gateway.upgrade(request, socket, head);
     });
     current = { server, gateway, sockets, collaboration };
+    let bound = false;
     try {
       await new Promise<void>((resolve, reject) => {
         server.once('error', reject);
@@ -140,20 +164,33 @@ export function createDeviceLan(options: {
           resolve();
         });
       });
+      bound = true;
       server.on('error', () => {
         void transition('listener', 'error', async () => {
+          if (current?.server !== server) return { ok: true, status: { ...status } };
           await stop();
           status = { state: 'error', issue: 'lan-listen-failed' };
           return { ok: false, code: 'lan-listen-failed' };
         });
       });
-      status = { state: 'listening', port: (server.address() as AddressInfo).port };
-      await collaboration?.start(status.port!);
-      return { ok: true, status: { ...status } };
-    } catch {
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('lan-address-unavailable');
+      await collaboration?.start(address.port);
+      const listening = { state: 'listening', port: address.port } as const;
+      status = listening;
+      return { ok: true, status: { ...listening } };
+    } catch (error) {
       await stop();
-      status = { state: 'error', issue: 'lan-listen-failed' };
-      return { ok: false, code: 'lan-listen-failed' };
+      const code =
+        !bound &&
+        port !== 0 &&
+        error instanceof Error &&
+        'code' in error &&
+        error.code === 'EADDRINUSE'
+          ? 'lan-port-in-use'
+          : 'lan-listen-failed';
+      status = { state: 'error', issue: code };
+      return { ok: false, code };
     }
   }
   return {
@@ -177,21 +214,29 @@ export function createDeviceLan(options: {
       transition('startup', 'restore', async () => {
         if (current || disposed) return { ok: true, status: { ...status } };
         try {
-          const port = await options.read();
-          if (Number.isInteger(port) && port! > 0 && port! <= 65535) return await listen(port!);
+          const preference = await options.read();
+          if (preference?.enabled) return await listen(preference.port);
         } catch {
           status = { state: 'error', issue: 'lan-storage-unavailable' };
           return { ok: false, code: 'lan-storage-unavailable' };
         }
         return { ok: true, status: { ...status } };
       }),
-    enable: () =>
+    enable: ({ allowNewPort = false }: { allowNewPort?: boolean } = {}) =>
       transition('operator', 'enable', async (): Promise<LanResult> => {
         if (current) return { ok: true, status: { ...status } };
-        const result = await listen(0);
+        let preference: LanPreference | undefined;
+        try {
+          preference = await options.read();
+        } catch {
+          return { ok: false, code: 'lan-storage-unavailable' };
+        }
+        let result = await listen(preference?.port ?? 0);
+        if (!result.ok && result.code === 'lan-port-in-use' && allowNewPort)
+          result = await listen(0);
         if (!result.ok) return result;
         try {
-          await options.write(status.port);
+          await options.write({ enabled: true, port: result.status.port });
         } catch {
           await stop();
           return { ok: false, code: 'lan-storage-unavailable' };
@@ -202,7 +247,8 @@ export function createDeviceLan(options: {
       transition('operator', 'disable', async (): Promise<LanResult> => {
         await stop();
         try {
-          await options.write(undefined);
+          const preference = await options.read();
+          if (preference?.enabled) await options.write({ enabled: false, port: preference.port });
         } catch {
           return { ok: false, code: 'lan-storage-unavailable' };
         }

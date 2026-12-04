@@ -1,4 +1,4 @@
-import { isHumanDmChannel } from './channel-kind.js';
+import { isRosterHumanChannel } from './channel-kind.js';
 import { ALL_HOSTS, type RemoteHostsSnapshot } from './remote-hosts.js';
 import { mixedEnvironmentChannels } from './environment-channels.js';
 import { useState, type Dispatch, type SetStateAction } from 'react';
@@ -64,12 +64,12 @@ export function sidebarRoster({
   const hasPinnableChannels = state.channels.some(
     (channel) =>
       !hiddenChannelSet.has(channel.id) &&
-      (channel.type === 'group' || channel.botSlug !== undefined || isHumanDmChannel(channel)),
+      (channel.type === 'group' || channel.botSlug !== undefined || isRosterHumanChannel(channel)),
   );
   const pinnedChannels = pinnedChannelIds.flatMap((channelId) => {
     const channel = state.channels.find((candidate) => candidate.id === channelId);
     if (channel === undefined) return [];
-    if (channel.type === 'group' || isHumanDmChannel(channel)) {
+    if (channel.type === 'group' || isRosterHumanChannel(channel)) {
       return matchesQuery(query, channel.name) ? [channel] : [];
     }
     const bot = channel.botSlug === undefined ? undefined : botBySlug.get(channel.botSlug);
@@ -78,11 +78,11 @@ export function sidebarRoster({
   const arrangedChannels = state.channels.filter(
     (channel) =>
       !allPinnedChannelSet.has(channel.id) &&
-      (channel.type === 'group' || channel.botSlug !== undefined || isHumanDmChannel(channel)),
+      (channel.type === 'group' || channel.botSlug !== undefined || isRosterHumanChannel(channel)),
   );
   const rosterChannels = arrangedChannels.filter((channel) => !hiddenChannelSet.has(channel.id));
   const channels = rosterChannels.filter((channel) => {
-    if (channel.type === 'group' || isHumanDmChannel(channel))
+    if (channel.type === 'group' || isRosterHumanChannel(channel))
       return matchesQuery(query, channel.name);
     const bot = channel.botSlug === undefined ? undefined : botBySlug.get(channel.botSlug);
     return bot !== undefined && matchesQuery(query, bot.displayName, ...bot.roles);
@@ -189,8 +189,9 @@ export function sidebarRoster({
       ...(bot === undefined ? {} : { bot, activity: personaBotActivity(state, bot) }),
     };
   });
-  const visibleCount =
-    pinnedChannels.length + flatBlocks.reduce((total, block) => total + block.channels.length, 0);
+  const visibleCount = showSource
+    ? environmentChannels.length
+    : pinnedChannels.length + flatBlocks.reduce((total, block) => total + block.channels.length, 0);
   const selectedBot =
     !remoteOpen && state.selection?.kind === 'bot' ? state.selection.slug : undefined;
   const selectedChannel =

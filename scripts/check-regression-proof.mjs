@@ -74,6 +74,16 @@ function git(args) {
   });
 }
 
+function installDependencies() {
+  const [command, args] = pnpmCommand(['install', '--frozen-lockfile']);
+  execFileSync(command, args, {
+    cwd: ROOT,
+    stdio: 'inherit',
+    shell: false,
+    windowsHide: true,
+  });
+}
+
 function vitest(files, out) {
   const [command, args] = pnpmCommand([
     'exec',
@@ -108,6 +118,7 @@ export function check({ base, title, body }) {
   if (!tests.length) return { ok: false, message: `no changed test file. ${help}` };
   const { fromBase, remove } = revertPlan(changes);
   const touched = [...fromBase, ...remove];
+  const reinstall = fromBase.includes('pnpm-lock.yaml');
   if (!touched.length)
     return {
       ok: false,
@@ -125,6 +136,7 @@ export function check({ base, title, body }) {
     try {
       if (fromBase.length) git(['checkout', base, '--', ...fromBase]);
       for (const path of remove) rmSync(join(ROOT, path), { force: true });
+      if (reinstall) installDependencies();
       const without = vitest(tests, join(dir, 'base.json'));
       const proven = proof(head, without);
       if (proven.length)
@@ -145,6 +157,7 @@ export function check({ base, title, body }) {
       if (back.length) git(['checkout', 'HEAD', '--', ...back]);
       for (const path of touched.filter((path) => !existing.has(path)))
         rmSync(join(ROOT, path), { force: true });
+      if (reinstall) installDependencies();
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

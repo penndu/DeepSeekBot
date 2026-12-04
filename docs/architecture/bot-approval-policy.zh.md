@@ -47,6 +47,8 @@ Human 确认以 [#4337](https://github.com/BotHarness/BotHarness/pull/4337) 恢�
 
 卡片 Always allow 保存的 Tool Approval Rule 是确定性授权，继续绑定具体 Bot、角色、授权范围及执行检查。Bot 权限表标注“来自卡片”、角色、作用范围及撤销入口；独立展示不会将它们变成模板编辑器中的自然语言 Always allow 行。它不写入共享模板，不授权使用同模板的其他 Bot，也不随模板复制。已经命中确定性规则时，模板中的自然语言不会覆盖它；需要重新审核时，由 Human 撤销该规则。
 
+连接器调用使用自己的规则：一个操作加一个账号。Full Access 不能答复这类调用，Reviewer 可以（[决策](../decisions/approvals.md#connector-always-allow)）。
+
 当前所有权、Workspace Grant、设备目标及授权撤销检查独立于模型判断。生效中的策略管理跳过 Reviewer 与 Full Access，须由 Human 决定，或使用 ADR-0249 独立管理范围中确实覆盖该操作的显式已保存授权。旧普通规则不因此获得管理权限。管理审批展示受影响的 Bot。
 
 ## 显式创建、编辑和删除
@@ -87,7 +89,7 @@ Human 确认以 [#4337](https://github.com/BotHarness/BotHarness/pull/4337) 恢�
 | 卡片规则   | #4203、E3 AC-3 要求保留确定性执行及来源标签                     | 延续，并保持 Bot 归属                         |
 | 引用中删除 | 本次访谈前尚未确定                                              | 二次确认后统一回退继承，删除默认时清空全局    |
 
-代码来源：[Bot 记录](../../packages/core/src/bots/persona-bot.ts)、[模板查找](../../packages/core/src/features/approvals/plugin.ts)、[Reviewer](../../packages/core/src/workspaces/approval-reviewer.ts)、[审批 owner](../../packages/core/src/workspaces/tool-approval.ts)、[自动审查](../../packages/core/src/features/approvals/tool-approval-review.ts)、[规则](../../packages/core/src/workspaces/tool-approval-rules.ts)。ADR-0205／0207／0239／0249 记录演进，不能单独把 ADR-0207 当作当前完整管线。
+代码来源：[Bot 记录](../../packages/core/src/bots/persona-bot.ts)、[模板查找](../../packages/core/src/features/approvals/plugin.ts)、[Reviewer](../../packages/core/src/workspaces/approval-reviewer.ts)、[审批 owner](../../packages/core/src/workspaces/tool-approval.ts)、[自动审查](../../packages/core/src/workspaces/tool-approval-review.ts)、[规则](../../packages/core/src/workspaces/tool-approval-rules.ts)。ADR-0205／0207／0239／0249 记录演进，不能单独把 ADR-0207 当作当前完整管线。
 
 2026-11-15 核查时，[#4203](https://github.com/BotHarness/DeepSeekBot/issues/4203)、E1、E2、[E3 #4211](https://github.com/BotHarness/DeepSeekBot/issues/4211)、E4 均 open、无 assignee、全部评论为 0。所查证据未发现认领记录或新范围的可核实实施 PR，但不能据此断言绝无实施。本机 gh 未认证，未确认 timeline 事件的完整性。旧模板 Reviewer 与卡片规则已有合并前身，例如 PR #1835、#2739。访谈未创建、认领或编辑任何 issue／评论。
 

@@ -32,7 +32,6 @@ export const zh = {
   'humanName.saved': '已保存',
   'humanName.error': '未能保存名字，请重试。',
   'humanName.loading': '正在加载名字…',
-  'account.section.hostLook': '主机名称和图标',
   'identity.title': '外部身份',
   'identity.summary': '这个 Bot 在外部平台以谁的身份行动；与信息来源分开管理。',
   'identity.bind': '绑定应用',
@@ -177,7 +176,6 @@ export const en = {
   'humanName.saved': 'Saved',
   'humanName.error': 'Could not save your name. Try again.',
   'humanName.loading': 'Loading your name…',
-  'account.section.hostLook': 'Host name and icon',
   'identity.title': 'External identities',
   'identity.summary':
     'Who this Bot acts as on external platforms; managed separately from sources.',

@@ -1,4 +1,5 @@
 import { type ComponentProps, type ReactElement } from 'react';
+import * as stylex from '@stylexjs/stylex';
 import type { PairedDevicesSettingsProps } from './paired-devices.js';
 import { Button } from './ds/button.js';
 import { Icon } from './ds/icon.js';
@@ -17,13 +18,12 @@ import {
   TailscaleStaleRoutes,
   type PhoneRouteStatus,
 } from './phone-route-steps.js';
-import {
-  hasPhoneRoute,
-  onTailnet,
-  quickReady,
-  quickRoute,
-  type usePairedDevices,
-} from './use-paired-devices.js';
+import { quickReady, quickRoute, type usePairedDevices } from './use-paired-devices.js';
+
+const styles = stylex.create({
+  appReady: { width: '100%', justifyContent: 'flex-start', textAlign: 'start' },
+  appReadyLabel: { flex: 1, minWidth: 0 },
+});
 
 export function portOf(routes: PhoneRouteStatus): string {
   const loopback = routes.routes.find((route) => route.kind === 'loopback');
@@ -51,13 +51,12 @@ export function ConnectionPanel({
 export function renderPairedDeviceSetup({
   t,
   standalone,
-  pairedDeviceId,
   state,
   setupBack,
   connectControls,
   pairingProps,
   metaProps,
-}: Pick<PairedDevicesSettingsProps, 't' | 'pairedDeviceId'> & {
+}: Pick<PairedDevicesSettingsProps, 't'> & {
   standalone: boolean;
   state: ReturnType<typeof usePairedDevices>;
   setupBack: ReactElement | undefined;
@@ -74,8 +73,8 @@ export function renderPairedDeviceSetup({
     setSetup,
     tunnelStep,
     setTunnelStep,
-    phoneAppReady,
-    preparingRelationshipRoute,
+    confirmApp,
+    leaveSetup,
     readState,
     load,
     publish,
@@ -88,6 +87,7 @@ export function renderPairedDeviceSetup({
     setError,
   } = state;
   const quick = quickRoute(snapshot);
+  const lanPortInUse = freshSnapshot && snapshot?.lan?.issue === 'lan-port-in-use';
   const configuredQuick = snapshot?.privateRoutes?.find((route) => route.id === 'quick');
   const readyQuick = snapshot !== undefined && freshSnapshot && quickReady(snapshot);
   const readyConnect =
@@ -108,7 +108,9 @@ export function renderPairedDeviceSetup({
         ? t('connections.method.domain')
         : namedMethod === 'ingress'
           ? t('connections.method.proxy')
-          : t('privateTunnel.title'),
+          : namedMethod === 'direct'
+            ? t('privateTunnel.directTitle')
+            : t('privateTunnel.title'),
     privateRelay: t('connections.method.relay'),
     lan: t('connections.lan'),
     tailscale: t('devices.tailscale.title'),
@@ -125,10 +127,7 @@ export function renderPairedDeviceSetup({
       secondary={setupBack}
       closeLabel={t('common.close')}
       size="small"
-      onClose={() => {
-        preparingRelationshipRoute.current = false;
-        setSetup('closed');
-      }}
+      onClose={leaveSetup}
     >
       <div {...pairingProps}>
         {readState === 'loading' ? <Note>{t('devices.list.loading')}</Note> : null}
@@ -173,17 +172,12 @@ export function renderPairedDeviceSetup({
               icon={<Icon name="smartphone" />}
               data-modal-autofocus
               disabled={!freshSnapshot || busy !== undefined}
-              onClick={() => {
-                phoneAppReady.current = true;
-                if (pairedDeviceId) {
-                  setSetup('closed');
-                  void load();
-                } else if (snapshot && (hasPhoneRoute(snapshot.routes) || onTailnet())) {
-                  open();
-                } else setSetup('method');
-              }}
+              onClick={confirmApp}
+              xstyle={styles.appReady}
+              data-phone-app-ready=""
             >
-              {t('connections.phoneApp.ready')}
+              <span {...stylex.props(styles.appReadyLabel)}>{t('connections.phoneApp.ready')}</span>
+              <Icon name="chevron-right" />
             </Button>
             <MobileAppDownloads t={t} />
           </div>
@@ -272,9 +266,9 @@ export function renderPairedDeviceSetup({
             />
             <StatusBlock
               icon="house"
-              tone="accent"
+              tone={lanPortInUse ? 'warning' : 'accent'}
               title={t(lanReady ? 'connections.methodStatus.ready' : 'devices.lan.panel.offTitle')}
-              body={t('devices.lan.notice')}
+              body={t(lanPortInUse ? 'devices.lan.portInUse' : 'devices.lan.notice')}
               action={
                 <>
                   {lanReady ? (
@@ -291,8 +285,20 @@ export function renderPairedDeviceSetup({
                     variant={lanReady ? 'outline' : 'primary'}
                     size="sm"
                     disabled={!freshSnapshot || busy !== undefined}
+                    title={
+                      snapshot?.lan?.state === 'listening'
+                        ? t('connections.lanStopHint')
+                        : undefined
+                    }
+                    aria-description={
+                      snapshot?.lan?.state === 'listening'
+                        ? t('connections.lanStopHint')
+                        : undefined
+                    }
                     onClick={() =>
-                      void setLan(snapshot?.lan?.state === 'listening' ? 'disable' : 'enable', true)
+                      void setLan(snapshot?.lan?.state === 'listening' ? 'disable' : 'enable', {
+                        proceed: true,
+                      })
                     }
                   >
                     {t(
@@ -306,6 +312,17 @@ export function renderPairedDeviceSetup({
               data={{ 'data-lan-setup': snapshot?.lan?.state ?? 'off' }}
             >
               <p {...metaProps}>{t('devices.lan.network')}</p>
+              {lanPortInUse ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy !== undefined}
+                  aria-description={t('devices.lan.portInUse')}
+                  onClick={() => void setLan('enable', { proceed: true, allowNewPort: true })}
+                >
+                  {t('devices.lan.useNewPort')}
+                </Button>
+              ) : null}
             </StatusBlock>
             {error ? (
               <StatusBlock
@@ -382,6 +399,8 @@ export function renderPairedDeviceSetup({
               <Button
                 variant="outline"
                 disabled={!freshSnapshot || busy !== undefined}
+                title={t('connections.tailscaleStopWarning')}
+                aria-description={t('connections.tailscaleStopWarning')}
                 onClick={() =>
                   void publish('disable').then((failure) => setError(failure !== undefined))
                 }

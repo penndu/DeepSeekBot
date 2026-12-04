@@ -401,7 +401,17 @@ it('refuses a model choice before creating when the Host cannot set models', asy
 });
 
 it('returns the native Session folder with its transcript', async () => {
+  const project = {
+    key: 'remote:github.com/acme/app',
+    name: 'App',
+    root: '/Users/me/code/app',
+    worktree: 'app-worktree',
+  };
   const f = fixture({
+    workspaceLooks: {
+      sessionFolders: async (cwds: readonly string[]) =>
+        new Map(cwds.map((cwd) => [cwd, { project }])),
+    } as never,
     nativeSessions: {
       list: async () => [],
       read: async () => ({
@@ -416,7 +426,7 @@ it('returns the native Session folder with its transcript', async () => {
   });
   expect(
     await f.bridge(OWNER_HUMAN_CONTEXT).sessionTranscript({ slug: null, sessionId: 'native' }),
-  ).toMatchObject({ ok: true, value: { cwd: '/Users/me/code/app-worktree' } });
+  ).toMatchObject({ ok: true, value: { cwd: '/Users/me/code/app-worktree', project } });
 });
 
 it('marks a native Session title as a fallback until a generated title replaces it', async () => {
@@ -661,8 +671,16 @@ it('applies one needs-you rule to native and Bot Session rows', async () => {
       send: async () => ({ requestId: 'unused' }),
     },
     describeEngineSession: (sessionId: string) =>
-      sessionId === 'bot-approve' ? { state: 'waiting-approval' } : undefined,
+      sessionId === 'bot-approve'
+        ? { engine: 'codex', account: 'ChatGPT pro', state: 'waiting-approval' }
+        : sessionId === 'bot-idle'
+          ? { engine: 'codex', account: 'ChatGPT pro', state: 'idle' }
+          : undefined,
     runtime: {
+      sessionTurnTarget: (sessionId: string) =>
+        sessionId === 'bot-approve'
+          ? { kind: 'engine', engine: 'codex', account: 'ChatGPT pro', model: 'gpt-6.2-sol' }
+          : { kind: 'dsh', provider: 'opencode-go', model: 'deepseek-v4.1-flash' },
       listAssignments: () => [
         {
           sessionId: 'bot-ask',
@@ -710,6 +728,11 @@ it('applies one needs-you rule to native and Bot Session rows', async () => {
   const rows = result.ok ? result.value.sessions : [];
   expect(
     rows
+      .filter((row) => row.currentTarget !== undefined)
+      .map((row) => [row.sessionId, row.currentTarget]),
+  ).toEqual([['bot-approve', { kind: 'engine', engine: 'codex', model: 'gpt-6.2-sol' }]]);
+  expect(
+    rows
       .filter((row) => row.sessionId === 'bot-blocked' || row.sessionId === 'bot-resumed')
       .map((row) => [row.sessionId, row.status, row.attention])
       .sort(([a], [b]) => String(a).localeCompare(String(b))),
@@ -732,4 +755,28 @@ it('applies one needs-you rule to native and Bot Session rows', async () => {
     ['bot-error', 'needs-you', 'failed'],
     ['bot-idle', 'idle', undefined],
   ]);
+});
+
+it('previews the model a new native Session starts with, for the Owner only', async () => {
+  const f = fixture({
+    nativeSessions: {
+      list: async () => [],
+      read: async () => ({ events: [], seq: 0, running: false }),
+      isRoot: async () => true,
+      send: async () => ({ requestId: 'unused' }),
+      defaultModel: () => ({
+        kind: 'model',
+        provider: 'opencode-go',
+        model: 'deepseek-v4.1-flash',
+      }),
+    },
+  });
+  expect(await f.bridge(OWNER_HUMAN_CONTEXT).sessionModel({ slug: null })).toEqual({
+    ok: true,
+    value: {
+      override: null,
+      default: { kind: 'model', provider: 'opencode-go', model: 'deepseek-v4.1-flash' },
+    },
+  });
+  expect(await f.bridge(alice).sessionModel({ slug: null })).toMatchObject({ ok: false });
 });

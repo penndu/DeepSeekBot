@@ -1,6 +1,10 @@
-import { execFileText } from '../process/exec-off-thread.js';
 import { isIP } from 'node:net';
 import { watchTailnet } from './bot-tailnet-watch.js';
+import {
+  createTailscaleCommands,
+  TAILSCALE_BINARIES,
+  type RunTailscale,
+} from './tailscale-process.js';
 
 export interface TailnetMember {
   nodeId: string;
@@ -8,6 +12,7 @@ export interface TailnetMember {
 }
 export interface BotTailnet {
   watch?: typeof watchTailnet;
+  close?(): Promise<void>;
   snapshot(): Promise<{
     self: TailnetMember;
     peers: TailnetMember[];
@@ -20,18 +25,12 @@ function record(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
 }
 
-async function command(args: string[]): Promise<unknown> {
+async function command(run: RunTailscale, args: string[]): Promise<unknown> {
   const binaries =
-    process.platform === 'darwin'
-      ? ['tailscale', '/Applications/Tailscale.app/Contents/MacOS/Tailscale']
-      : ['tailscale'];
+    process.platform === 'darwin' ? TAILSCALE_BINARIES : TAILSCALE_BINARIES.slice(0, 1);
   for (const binary of binaries) {
     try {
-      const { stdout } = await execFileText(binary, args, {
-        timeout: 3000,
-        maxBuffer: 2 * 1024 * 1024,
-        windowsHide: true,
-      });
+      const stdout = await run(binary, args);
       try {
         return JSON.parse(stdout) as unknown;
       } catch {
@@ -48,9 +47,11 @@ async function command(args: string[]): Promise<unknown> {
 export const TAILNET_REUSE_MS = 5_000;
 
 export function createBotTailnet(
-  run: (args: string[]) => Promise<unknown> = command,
+  injectedRun?: (args: string[]) => Promise<unknown>,
   now: () => number = Date.now,
 ): BotTailnet {
+  const commands = createTailscaleCommands();
+  const run = injectedRun ?? ((args) => command(commands.run, args));
   const reused = new Map<string, { at: number; value: Promise<unknown> }>();
   const reuse = <T>(key: string, load: () => Promise<T>): Promise<T> => {
     const at = now();
@@ -105,7 +106,7 @@ export function createBotTailnet(
     };
   }
   return {
-    ...(run === command ? { watch: watchTailnet } : {}),
+    ...(injectedRun === undefined ? { watch: watchTailnet, close: commands.close } : {}),
     snapshot,
     async admit(rawAddress) {
       const address = rawAddress.replace(/^::ffff:/u, '');

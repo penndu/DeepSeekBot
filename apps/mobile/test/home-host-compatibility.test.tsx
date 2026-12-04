@@ -5,6 +5,9 @@ import { expect, it, onTestFinished, vi } from 'vitest';
 
 import { secure, remotes } from './host-session-fixture';
 import { FakeHost } from '../../../packages/host-client/test/fake-host.js';
+vi.mock('../src/ui/chat/native-profile-tab-memory', () => ({
+  profileTabMemory: { remember: () => undefined },
+}));
 vi.mock('../src/host/app-version', () => ({ installedAppVersion: () => '1.7.0' }));
 vi.mock('react-native-keyboard-controller', async () => import('./keyboard-controller-shim'));
 vi.mock('react-native-tab-view', () => import('./tab-view-shim'));
@@ -29,6 +32,7 @@ vi.mock('expo-router', () => {
     useIsFocused: () => true,
     useNavigationContainerRef: () => channelHistory.navigation,
     useFocusEffect: (work: () => void) => useLayoutEffect(work, [work]),
+    useNavigation: () => undefined,
     useRouter: () => ({ push, prefetch: () => undefined }),
   };
 });

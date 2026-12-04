@@ -7,6 +7,7 @@
 | Lightweight settings during first-Tob preparation | no | `scripts/e2e-settings-loading.mjs` | [settings-loading.md](settings-loading.md) |
 | Durable timed-question answers across Host restart | yes | `verify-app` original card + `user-question-answer` | [timed-question-recovery.md](timed-question-recovery.md) |
 | Tobs channel group create, rename, delete and failure recovery | no | `verify-app` sidebar path | [channel-sections.md](channel-sections.md) |
+| Unsupported DSH version and missing Channels routes | no | `verify-app` Bot mode and online `doctor` | [dsh-host-compatibility.md](dsh-host-compatibility.md) |
 | Complete environment backup across versions | no | `verify-app` Settings + backup CLI | [profile-backup.md](profile-backup.md) |
 
 | Mobile concurrent paired Hosts, Chats and Activity | only for a reply | shared-device two-Host journey | [phone-multiple-hosts.md](phone-multiple-hosts.md) |
@@ -39,7 +40,7 @@ One file per user-facing feature. Each file has four sections: `Sub-features`, `
 | -------------------------------------------------------------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
 | Bot mode entry and the default DeepSeek Bot                                                        | no                         | `scripts/e2e-bot-mode-sidebar.mjs`, `scripts/e2e-panel-workspace.mjs`, `scripts/e2e-bot-mode-exit.mjs`                                                                   | [bot-mode.md](bot-mode.md)                           |
 | Bot mode layout (unified Sessions, Channel header, Profile, settings, files and Inbox) | no | `scripts/e2e-panel-workspace.mjs`, `scripts/e2e-windows-caption-strip.mjs`, `scripts/e2e-channel-sessions.mjs`, `scripts/e2e-bot-subpanels.mjs`, `scripts/e2e-browser-computer-subpanels.mjs`, `scripts/e2e-panel-size-persistence.mjs`, `scripts/e2e-panel-resize-stability.mjs`, `scripts/e2e-nested-channel-panels.mjs`, `scripts/e2e-channel-sessions-desktop.mjs`, `scripts/e2e-bot-mode-sidebar.mjs`, `scripts/e2e-subpanel-drag.mjs`, `scripts/e2e-avatar-scroll.mjs` | [bot-mode-dock.md](bot-mode-dock.md) |
-| Composer main/task model settings, presets and Orchestrator shortcuts | yes, for reply evidence | none | [orchestrator-model-switch.md](orchestrator-model-switch.md) |
+| Composer main/task model settings, presets and Orchestrator shortcuts | yes, for reply evidence | `scripts/e2e-model-picker-alignment.mjs` | [orchestrator-model-switch.md](orchestrator-model-switch.md) |
 | Model Presets and shared configuration | no | `scripts/e2e-team-security.mjs` (C4) | [model-presets.md](model-presets.md) |
 | Model providers and permission | yes, for reply evidence | `scripts/e2e-team-security.mjs` (C2 and C3) | [model-providers.md](model-providers.md) |
 | Subscription Engines in Routing Groups | no | `verify-app` model settings and `deepseekbot model-group-create` / `model-group-update` | [routing-group-engine-members.md](routing-group-engine-members.md) |
@@ -80,7 +81,7 @@ One file per user-facing feature. Each file has four sections: `Sub-features`, `
 | About and running product identity | no (source-only observation; packaged/restart pending) | none (manual path) | [release-identity.md](release-identity.md) |
 | Historical Overview: idle PersonaBot (retired by #2026) | no | `scripts/e2e-activity-idle.mjs` | [activity-center-idle.md](activity-center-idle.md) |
 | Temporary Workspace Grant authorization, read and revocation | no | `scripts/e2e-workspace-grant.mjs` | [workspace-grant.md](workspace-grant.md) |
-| App connections (Composio): Host key, connected apps, per-Bot access, CLI | no (yes for a live Bot turn) | `verify-app` Bot settings path + connector CLI | [app-connections.md](app-connections.md) |
+| App connections: Composio, remote MCP and Google Workspace, per-Bot access, CLI | no (yes for a live Bot turn) | `dev-connectors.mjs check`, then `verify-app launch --connectors` for saved credentials | [app-connections.md](app-connections.md) |
 | Default Bot Browser open, observe, stop and Access refusal | no | `scripts/e2e-browser-lifecycle.mjs` | [browser-lifecycle.md](browser-lifecycle.md) |
 | Skill Invocation from `/` and Bot-installed Skills in a Bot DM or Group Channel | yes for the reply | `verify-app` DM/Group; `skills-list`, `send --skill` / `channelSend` | [skill-invocation.md](skill-invocation.md) |
 | Composer footer customization and optional reply speed | yes for a speed sample | none (Web interaction path) | [composer-footer.md](composer-footer.md) |

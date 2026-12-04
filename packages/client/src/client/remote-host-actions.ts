@@ -1,6 +1,8 @@
+import { isolateTeamIdentity } from './team-state.js';
 import type { HostClient } from '@botharness/host-client/client';
 import { createActions, type BridgeActions } from './actions.js';
 import type { BridgeCall } from './bridge.js';
+import { bindHostCallClient } from './host-call-client.js';
 import { hostBridgeCall } from './host-bridge-call.js';
 import { createStore, type ClientStore } from './store.js';
 
@@ -19,6 +21,8 @@ export function remoteHostSettings(client: HostClient): RemoteHostSettings {
       client,
       () => client.getSnapshot().connection.status === 'connected',
     );
+    isolateTeamIdentity(call);
+    bindHostCallClient(call, client);
     const store = createStore();
     settings = { call, store, actions: createActions(call, store) };
     owned.set(client, settings);

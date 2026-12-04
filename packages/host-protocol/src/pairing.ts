@@ -3,6 +3,7 @@ import { checkRoute, isLanRoute, isTailscaleRoute, isLoopbackRoute } from './rou
 import { parsePrivateAdmission, type HostEncryption } from './host-encryption';
 import type { ConnectionDiagnostic } from './connection-diagnostic';
 import type { ConnectRefusal } from './connect-refusal';
+import type { PrivateRelayFailure } from './pairing-detail';
 
 export const DEVICE_PREFIX = '/botharness-device';
 
@@ -28,6 +29,7 @@ export type PairingRefusal =
   | 'lan-permission-denied'
   | 'already-paired'
   | 'host-key-required'
+  | 'local-tunnel-route-required'
   | 'host-key-changed'
   | 'host-key-confirmation-required'
   | 'channel-authentication-failed'
@@ -37,7 +39,9 @@ export type PairingRefusal =
   | 'offer-invalid'
   | 'offer-expired'
   | 'unreachable'
+  | 'private-relay-unreachable'
   | 'certificate-untrusted'
+  | PrivateRelayFailure
   | ConnectRefusal;
 
 export type ParsedLink =

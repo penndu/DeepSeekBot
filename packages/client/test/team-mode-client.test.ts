@@ -11,7 +11,7 @@ import {
   validUsername,
 } from '../src/client/team-bridge.js';
 import { en, zh } from '../src/client/locale.js';
-import { MEMBER_SETTINGS_SECTIONS } from '../src/client/member-settings.js';
+import { settingsSectionVisible, settingsSectionWritable } from '../src/client/settings-catalog.js';
 import { renderTeamSignInPage } from '@botharness/host-client/shared/team-sign-in-page';
 
 const viewer = {
@@ -154,6 +154,7 @@ describe('Team change-password page', () => {
 
 describe('member view of Bot settings', () => {
   it('shows shared model settings and keeps other Host configuration with the Owner', () => {
+    const member = { member: true, team: undefined };
     for (const id of [
       'account',
       'general',
@@ -161,12 +162,39 @@ describe('member view of Bot settings', () => {
       'notifications',
       'shortcuts',
       'team',
-      'models',
       'model-presets',
     ])
-      expect(MEMBER_SETTINGS_SECTIONS.has(id)).toBe(true);
-    for (const id of ['im-apps', 'devices', 'data-privacy', 'advanced', 'plugins', 'auto-approval'])
-      expect(MEMBER_SETTINGS_SECTIONS.has(id)).toBe(false);
+      expect(settingsSectionVisible(id, member)).toBe(true);
+    for (const id of [
+      'models',
+      'im-apps',
+      'devices',
+      'data-privacy',
+      'advanced',
+      'plugins',
+      'auto-approval',
+    ])
+      expect(settingsSectionVisible(id, member)).toBe(false);
+  });
+
+  it('opens auto approval to members who hold the reviewer permission', () => {
+    const viewer = (permissions: string[]) => ({
+      member: true,
+      team: {
+        humanId: 'ann',
+        kind: 'member' as const,
+        displayName: 'Ann',
+        mustChangePassword: false,
+        owner: false,
+        permissions,
+        roleIds: [],
+      },
+    });
+    for (const id of ['auto-approval', 'environment-approvals']) {
+      expect(settingsSectionVisible(id, viewer(['approvals.reviewer']))).toBe(true);
+      expect(settingsSectionWritable(id, viewer(['approvals.reviewer']))).toBe(true);
+      expect(settingsSectionVisible(id, viewer(['approvals.opaqueTools']))).toBe(false);
+    }
   });
 
   it('shows the isolation trial notice only while Team mode is in trial', () => {
@@ -186,6 +214,20 @@ describe('member view of Bot settings', () => {
         isolation: 'enforced',
       }),
     ).not.toContain('data-team-isolation');
+    const render = (isolation: 'trial' | 'enforced', memberEngines: 'allowed' | 'blocked') =>
+      renderTeamSignInPage({
+        language: 'zh',
+        hostName: 'Office',
+        nonce: 'x',
+        isolation,
+        memberEngines,
+      });
+    expect(render('enforced', 'allowed')).toContain(
+      '使用订阅账号（Claude Code、Codex）的 Bot 除外',
+    );
+    expect(render('enforced', 'blocked')).not.toContain('data-team-isolation');
+    expect(render('trial', 'allowed')).toContain('使用订阅账号的 Bot 还能改动这些数据');
+    expect(render('trial', 'blocked')).toBe(render('trial', 'allowed'));
   });
 
   it('reads isolation from teamMode and defaults to trial', () => {

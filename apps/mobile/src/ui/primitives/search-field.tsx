@@ -4,7 +4,7 @@ import { TextInput } from './system-text';
 
 import { capsuleRadius } from '../design/large-text-fallback';
 import { useDesignTheme } from '../design/theme';
-import { radius, space } from '../design/tokens';
+import { radius, rowFill, space } from '../design/tokens';
 import { ActivitySearchIcon } from '../shell/icons';
 import { DrawerMaterial } from './drawer-material';
 
@@ -55,7 +55,7 @@ export function SearchField({
     >
       <View
         style={{
-          flex: 1,
+          ...rowFill,
           minHeight: theme.touch,
           flexDirection: 'row',
           alignItems: 'center',
@@ -92,7 +92,7 @@ export function SearchField({
           clearButtonMode="while-editing"
           returnKeyType="search"
           style={{
-            flex: 1,
+            ...rowFill,
             minHeight: theme.touch,
             paddingRight: space.x3,
             color: theme.color.fg,

@@ -19,7 +19,10 @@ export type MessageMenuTarget = {
 };
 
 export type MessageMenuAction =
-  | { key: 'copy' | 'select-copy' | 'share' | 'open' | 'feedback' | 'select'; label: string }
+  | {
+      key: 'reply' | 'copy' | 'select-copy' | 'share' | 'open' | 'feedback' | 'select';
+      label: string;
+    }
   | { key: 'download'; label: string; attachment: MessageAttachment }
   | { key: 'attachments'; label: string; attachments: MessageAttachment[] };
 
@@ -48,6 +51,7 @@ export type MessageActionsProps = {
   onSelectCopy?: ((message: ConversationMessage) => void) | undefined;
   onShareText(text: string): void;
   onShareAttachment?: ((attachment: MessageAttachment) => unknown) | undefined;
+  onReply?: ((message: ConversationMessage) => void) | undefined;
 };
 
 export function messageMenuActions(
@@ -56,7 +60,10 @@ export function messageMenuActions(
   reporting = false,
   selectCopy = false,
   groupAttachments = false,
+  replying = false,
 ): MessageMenuAction[] {
+  const reply: MessageMenuAction[] =
+    replying && activity === undefined ? [{ key: 'reply', label: t.reply.action }] : [];
   const extra: MessageMenuAction[] =
     reporting && message.delivery === 'committed'
       ? [
@@ -81,8 +88,9 @@ export function messageMenuActions(
     selectCopy && activity === undefined && messageSource(message).trim() !== ''
       ? [{ key: 'select-copy', label: t.selectCopy }]
       : [];
-  if (message.body.trim() === '') return [...source, ...files, ...extra];
+  if (message.body.trim() === '') return [...reply, ...source, ...files, ...extra];
   return [
+    ...reply,
     ...(activity?.onOpen === undefined || activity.label === undefined
       ? []
       : [{ key: 'open' as const, label: activity.label }]),
@@ -151,9 +159,11 @@ export function runAction(
     onSelect?: (() => void) | undefined;
     onShareAttachment?: ((attachment: MessageAttachment) => void) | undefined;
     onChooseAttachments?: ((attachments: MessageAttachment[]) => void) | undefined;
+    onReply?: (() => void) | undefined;
   },
 ): void {
-  if (action.key === 'attachments') handlers.onChooseAttachments?.(action.attachments);
+  if (action.key === 'reply') handlers.onReply?.();
+  else if (action.key === 'attachments') handlers.onChooseAttachments?.(action.attachments);
   else if (action.key === 'download') handlers.onShareAttachment?.(action.attachment);
   else if (action.key === 'open') handlers.onOpen();
   else if (action.key === 'copy') handlers.onCopy(message.body);

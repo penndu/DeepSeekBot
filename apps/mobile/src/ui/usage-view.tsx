@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, SectionList, View, type ViewInstance } from 'react-native';
+import { SectionList, View, type ViewInstance } from 'react-native';
 
 import type { RosterBot } from '@botharness/host-client/client';
 import { MethodRefused } from '@botharness/host-client/client';
@@ -14,6 +14,7 @@ import {
   type UsagePeriod,
 } from '@botharness/host-client/usage';
 import type { MemoryActivityBot, UsageBot } from '@botharness/host-protocol/wire';
+import { Pressable } from './primitives/press';
 import { BotAvatar } from './bot-avatar';
 import { useDesignTheme } from './design/theme';
 import { chart } from './design/chart';
@@ -25,7 +26,7 @@ import { SettingsGroupItem, SettingsRow, SettingsSection } from './primitives/se
 import { Text } from './primitives/text';
 import { DayBars } from './primitives/day-bars';
 import { dayLabel } from '../host/usage-days';
-import { tokenAmount, UsageBars, useLoaded, type Loaded } from './shell/usage-card';
+import { tokenAmount, UsageBars, useLoaded, type Loaded, type Reread } from './shell/usage-card';
 import { dateLocale, useStrings, t } from './strings';
 import { LoadingIndicator } from './primitives/loading-indicator';
 
@@ -97,7 +98,8 @@ function UsageSummary({
   extended: boolean;
 }) {
   const t = useStrings();
-  const usage = forPeriod(state, period).value;
+  const shown = forPeriod(state, period);
+  const usage = shown.value;
   const week = usage === undefined ? undefined : usageWeek(usage);
   const [picked, setPicked] = useState<number>();
   const days = usage === undefined ? undefined : usageChartDays(usage);
@@ -137,7 +139,9 @@ function UsageSummary({
         <View style={{ gap: space.x1 }}>
           <Text variant="meta" tone="muted">
             {usage === undefined
-              ? t.usageLoading
+              ? shown.status === 'failed'
+                ? t.usageUnavailable
+                : t.usageLoading
               : day !== undefined
                 ? day.end === undefined
                   ? dayLabel(day.day, dateLocale())
@@ -152,7 +156,9 @@ function UsageSummary({
               : day !== undefined
                 ? tokenAmount(day.tokens, day.partial === true)
                 : tokenAmount(week.total, week.partial)}
-            <Text tone="muted">{t.usageUnit}</Text>
+            <Text variant="support" tone="muted">
+              {t.usageUnit}
+            </Text>
           </Text>
         </View>
         {period !== 'today' && days !== undefined ? (
@@ -228,7 +234,7 @@ function UsageRow({
             onPress={row.retry}
             style={{ minHeight: theme.touch, justifyContent: 'center', alignSelf: 'flex-start' }}
           >
-            <Text tone="accent" strong>
+            <Text variant="label" tone="accent" strong>
               {t.tryAgain}
             </Text>
           </Pressable>
@@ -291,10 +297,12 @@ function UsageRow({
 
 export function UsageView({
   sources,
+  reread,
   roster,
   onOpenBot,
 }: {
   sources: UsageSources;
+  reread?: Reread | undefined;
   roster: readonly RosterBot[];
   onOpenBot(slug: string): void;
 }) {
@@ -305,16 +313,20 @@ export function UsageView({
   const extended = extendedSource === sources;
   const capability = useMounted<SectionList<Framed>>(() => {
     let live = true;
-    void sources.loadUsage('month').then(
-      (value) => {
-        if (live && value.period === 'month') setExtendedSource(sources);
-      },
-      () => undefined,
-    );
+    const probe = () =>
+      void sources.loadUsage('month').then(
+        (value) => {
+          if (live && value.period === 'month') setExtendedSource(sources);
+        },
+        () => undefined,
+      );
+    probe();
+    const unsubscribe = reread?.(probe);
     return () => {
       live = false;
+      unsubscribe?.();
     };
-  }, [sources]);
+  }, [sources, reread]);
   const selectedPeriod = extended || period === 'today' ? period : 'week';
   const loadUsage = useMemo(
     () => async () => {
@@ -336,8 +348,8 @@ export function UsageView({
     [sources, selectedPeriod],
   );
   const loadMemory = useMemo(() => () => sources.loadMemory(), [sources]);
-  const usage = useLoaded<OverviewUsage, ViewInstance>(loadUsage);
-  const memory = useLoaded<OverviewMemory, ViewInstance>(loadMemory);
+  const usage = useLoaded<OverviewUsage, ViewInstance>(loadUsage, reread);
+  const memory = useLoaded<OverviewMemory, ViewInstance>(loadMemory, reread);
   const current = forPeriod(usage.state, selectedPeriod);
 
   const sections = [

@@ -25,10 +25,8 @@ import {
   withOperationalBackup,
 } from '../src/database/owner.js';
 import {
-  exportProfileBackup,
   inspectProfileBackup,
   profileBackupPreview,
-  restoreProfileBackup,
   type ProfileBackupSource,
 } from '../src/portability/package.js';
 import { physicalDirectory } from '../src/portability/files.js';
@@ -37,7 +35,12 @@ import type { ModelCatalog } from '../src/models/catalog.js';
 import { selectAssignmentRoute, type ModelRoute } from '../src/models/presets.js';
 import { createModelRouteReadiness } from '../src/models/readiness.js';
 import type { MessagingProvider } from '../src/messaging/provider.js';
-import { createProfileBackupHttp, PROFILE_BACKUP_PATH } from '../src/portability/http.js';
+import { PROFILE_BACKUP_PATH } from '../src/portability/http.js';
+import {
+  createProfileBackupHttp,
+  exportProfileBackup,
+  restoreProfileBackup,
+} from '../src/features/profile-storage/backup.js';
 import { requestListener } from './async-listener.js';
 
 const roots: string[] = [];

@@ -825,7 +825,7 @@ it('keeps the displayed image mounted when reply becomes unavailable and recover
     expect(image).not.toBeNull();
     act(() => root.render(<MessageBubble message={message} />));
     expect(container.querySelector('[data-native="Image"]')).toBe(image);
-    expect(container.querySelector('[data-nativeid="horizontal-swipe-owner"]')).toBeNull();
+    expect(container.querySelector('[data-nativeid="horizontal-swipe-owner"]')).not.toBeNull();
     act(() => root.render(<MessageBubble message={message} onReply={reply} />));
     expect(container.querySelector('[data-native="Image"]')).toBe(image);
     expect(container.querySelector('[data-nativeid="horizontal-swipe-owner"]')).not.toBeNull();

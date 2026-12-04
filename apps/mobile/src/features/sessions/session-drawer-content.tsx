@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { HostClient } from '@botharness/host-client/client';
 import { computerEnvironmentKey } from '../../host/conversation-environments';
 import { useHostSession, useHostSessions } from '../../host/host-session';
-import { useConversationFilter } from '../../host/native-conversation-filter';
+import { useEnvironmentScope } from '../../host/environment-scope';
 import { useHostLocalNames } from '../../host/native-host-look';
 import { space } from '../../ui/design/tokens';
 import { Text } from '../../ui/primitives/text';
@@ -30,7 +30,7 @@ function clientId(client: HostClient): number {
 export function useSessionScope() {
   const t = useStrings().hostSessions;
   const connected = useHostSessions();
-  const [scope] = useConversationFilter();
+  const [scope] = useEnvironmentScope();
   const all = scope === 'all';
   const scoped = connected.find((host) => computerEnvironmentKey(host.saved.hostId) === scope);
   const chosen =
@@ -90,7 +90,13 @@ export function SessionDrawerContent({ active }: { active: boolean }) {
           : { hostId: place.hostId ?? saved.hostId, sessionId: place.sessionId }
       }
       canCreate={scope.canCreate}
-      onOpen={(row) => openDrawerSession(row.hostId, row)}
+      onOpen={(row) =>
+        openDrawerSession(
+          row.hostId,
+          row,
+          scope.hosts.find((host) => host.hostId === row.hostId)?.client,
+        )
+      }
       onNew={() => openNewSession()}
     />
   );
@@ -111,7 +117,9 @@ export function SessionDrawerNotice({ title, message }: { title: string; message
       <Text variant="title" strong accessibilityRole="header">
         {title}
       </Text>
-      <Text tone="muted">{message}</Text>
+      <Text variant="support" tone="muted">
+        {message}
+      </Text>
     </View>
   );
 }

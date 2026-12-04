@@ -10,7 +10,8 @@ import {
   type SocialProvider,
 } from '@botharness/host-client/connect-account';
 import { useDesignTheme } from '../design/theme';
-import { edge, radius, signInBrand, space } from '../design/tokens';
+import { surfaceEdge } from '../design/surface-edge';
+import { edge, radius, rowFill, signInBrand, space } from '../design/tokens';
 import { Button } from '../primitives/button';
 import { KeyboardFormScroll } from '../primitives/keyboard-form';
 import type { RevealBand } from '../primitives/keyboard-form-native-focus';
@@ -52,8 +53,7 @@ function Heading({
             width: signInBrand.appIcon,
             height: signInBrand.appIcon,
             borderRadius: radius.lg,
-            borderWidth: edge.hairline,
-            borderColor: theme.color.border,
+            ...surfaceEdge(theme.color.border),
             marginBottom: space.x3,
           }}
         />
@@ -61,7 +61,7 @@ function Heading({
       <Text variant="display" accessibilityRole="header" style={{ textAlign: 'center' }}>
         {title}
       </Text>
-      <Text tone="muted" style={{ textAlign: 'center' }}>
+      <Text variant="support" tone="muted" style={{ textAlign: 'center' }}>
         {detail}
       </Text>
     </View>
@@ -70,7 +70,7 @@ function Heading({
 
 function OrDivider({ label }: { label: string }) {
   const theme = useDesignTheme();
-  const line = { flex: 1, height: edge.hairline, backgroundColor: theme.layer.sheet.divider };
+  const line = { ...rowFill, height: edge.hairline, backgroundColor: theme.layer.sheet.divider };
   return (
     <View
       style={{ flexDirection: 'row', alignItems: 'center', gap: space.x4 }}

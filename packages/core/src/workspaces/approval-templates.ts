@@ -327,10 +327,10 @@ const POLICY_CHANGE_PATTERNS: readonly RegExp[] = [
   /approval-rule-add\b/iu,
   /approval-template-(?:global-)?set\b/iu,
   /grant-request-approve\b|grantRequestApprove\b|grant-write-set\b/iu,
-  /approval-reviewer[\s\S]*\b(set|edit|delete|rm|remove)\b/iu,
+  /approval-reviewer[\s\S]*\b(set|reset|edit|delete|rm|remove)\b/iu,
   /approval-reviewer\.json/iu,
-  /approvalTemplateGlobalSet|botApprovalTemplateSet|approvalReviewerModelSet|approvalTemplateUpdate|approvalTemplateDelete/u,
-  /botharness\.db|persona_bots|tool_approval_rules/iu,
+  /approvalTemplateGlobalSet|botApprovalTemplateSet|approvalReviewerModelSet|botApprovalReviewerModelSet|approvalTemplateUpdate|approvalTemplateDelete/u,
+  /botharness\.db|persona_bots|tool_approval_rules|workspace_approval_reviewer_/iu,
 ];
 
 const SKILL_PUBLISH_PATTERNS: readonly RegExp[] = [

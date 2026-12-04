@@ -9,7 +9,7 @@ import type { ZoomSurface } from './window-zoom-mount.js';
 const PATH = './api/botharness/window-zoom-setup';
 type Action = 'enable' | 'disable';
 export type WindowZoomSetupStatus =
-  | { supported: false; code: string }
+  | { supported: false; code: string; supportedVersions?: string[] }
   | {
       supported: true;
       enabled: boolean;
@@ -66,6 +66,20 @@ export function WindowZoomSetup({
     };
   }, [host]);
   const probe = <span ref={mount} hidden />;
+  if (status?.supported === false && status.supportedVersions?.length)
+    return (
+      <>
+        <SettingsSection>
+          <SettingsRow
+            title={t('zoom.setup.title')}
+            description={t('zoom.setup.versionRequired', {
+              versions: status.supportedVersions.join(', '),
+            })}
+          />
+        </SettingsSection>
+        {probe}
+      </>
+    );
   if (!status?.supported) return probe;
   const act = (action: Action | 'cancel') => {
     setBusy(true);

@@ -113,6 +113,16 @@ const styles = stylex.create({
     overflowY: 'auto',
     paddingBottom: space.x4,
   },
+  navGroupControl: {
+    position: 'sticky',
+    top: 0,
+    zIndex: 1,
+    display: 'flex',
+    marginTop: space.x3,
+    paddingBlock: space.x1,
+    backgroundColor: style.surfaceNav,
+  },
+  navGroupControlCompact: { backgroundColor: style.surfaceListBackdrop },
   navGroupList: {
     flexShrink: 0,
     display: 'flex',
@@ -251,6 +261,7 @@ export interface SettingsDialogSection {
 export interface SettingsDialogGroup {
   readonly id: string;
   readonly label?: ReactNode;
+  readonly control?: ReactNode;
 }
 
 export interface SettingsDialogLabels {
@@ -466,7 +477,7 @@ function SettingsFrame({
             groups.map((group) => {
               const members = sections.filter((section) => section.group === group.id);
               if (members.length === 0) return null;
-              if (group.label === undefined)
+              if (group.label === undefined && group.control === undefined)
                 return (
                   <div key={group.id} {...groupStyle}>
                     {members.map(navCell)}
@@ -475,7 +486,20 @@ function SettingsFrame({
               const headingId = `${groupId}-${group.id}`;
               return (
                 <Fragment key={group.id}>
-                  <NavGroupHeading id={headingId} label={group.label} />
+                  {group.control === undefined ? (
+                    <NavGroupHeading id={headingId} label={group.label} />
+                  ) : (
+                    <div
+                      id={headingId}
+                      data-settings-environment=""
+                      {...stylex.props(
+                        styles.navGroupControl,
+                        list && styles.navGroupControlCompact,
+                      )}
+                    >
+                      {group.control}
+                    </div>
+                  )}
                   <div role="group" aria-labelledby={headingId} {...groupStyle}>
                     {members.map(navCell)}
                   </div>
@@ -539,7 +563,7 @@ function SettingsFrame({
           </div>
           <div {...stylex.props(styles.actions)}>
             {!list && headerAction}
-            {environmentAction}
+            {compact && !list ? environmentAction : null}
             <IconButton
               aria-label={labels.close}
               size={fullScreen ? 'row' : 'icon'}

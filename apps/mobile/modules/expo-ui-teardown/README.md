@@ -16,6 +16,6 @@ delivers `OnCreate` to every module before any `OnDestroy`, so the natives are r
 time `ExpoUIModule` uses them. `SoLoader.loadLibrary` is idempotent, and every launch loads the
 library within seconds anyway, so this only moves the load earlier.
 
-`@expo/ui` ships as a prebuilt AAR, so a pnpm patch to its Kotlin source would not be compiled.
+This was written when `@expo/ui` was used as its prebuilt AAR. The app now builds it from source for the `RNHostView` patch (see the mobile README), so the guard could move into that patch; it stays a module until then.
 Remove this module once `@expo/ui` or expo-modules-core loads the library before calling these
 natives.

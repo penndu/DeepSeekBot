@@ -3,7 +3,6 @@ import { Button, HStack, Image, ProgressView, Text } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   buttonBorderShape,
-  buttonStyle,
   controlSize,
   disabled,
   dynamicTypeSize,
@@ -16,12 +15,14 @@ import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { accessibilityTextSize, capsuleBorderShape } from '../design/large-text-fallback';
+import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { space, stepBar } from '../design/tokens';
 import { useStrings } from '../strings';
-import { useLiquidGlass } from './drawer-material';
 import { Text as BodyText } from './text';
 import { stepBarAccessibilityLabel, stepBarLabel, type StepBarProps } from './step-bar-contract';
+import { useLiquidGlass } from '../surface/liquid-glass';
+import { glassButton } from '../surface/glass-modifiers.ios';
 
 export { stepBarLabel } from './step-bar-contract';
 export type { StepBarAction, StepBarProps } from './step-bar-contract';
@@ -53,18 +54,14 @@ export function StepBar({ primary, back, step, note, error }: StepBarProps) {
           {note}
         </BodyText>
       ) : null}
-      <Host
-        matchContents={{ vertical: true }}
-        colorScheme={theme.scheme}
-        seedColor={theme.color.accent}
-      >
+      <Host matchContents={{ vertical: true }} {...hostTheme(theme)}>
         <HStack spacing={stepBar.gap}>
           {back ? (
             <Button
               testID={back.testID}
               onPress={back.onPress}
               modifiers={[
-                buttonStyle(glass ? 'glass' : 'bordered'),
+                glassButton(glass, 'regular'),
                 buttonBorderShape('circle'),
                 controlSize('large'),
                 accessibilityLabel(back.label),
@@ -85,7 +82,7 @@ export function StepBar({ primary, back, step, note, error }: StepBarProps) {
             testID={primary.testID}
             onPress={primary.onPress}
             modifiers={[
-              buttonStyle(glass ? 'glassProminent' : 'borderedProminent'),
+              glassButton(glass, 'prominent'),
               border.shape === 'capsule'
                 ? buttonBorderShape(border.shape)
                 : buttonBorderShape(border.shape, border.cornerRadius),
@@ -99,10 +96,13 @@ export function StepBar({ primary, back, step, note, error }: StepBarProps) {
               spacing={space.x3}
               modifiers={[frame({ maxWidth: Infinity, minHeight: label })]}
             >
-              {primary.busy ? <ProgressView /> : null}
-              <Text modifiers={[font({ textStyle: 'body', weight: 'semibold' })]}>
-                {stepBarLabel(primary.label, accessibilityText ? undefined : step)}
-              </Text>
+              {primary.busy ? (
+                <ProgressView />
+              ) : (
+                <Text modifiers={[font({ textStyle: 'body', weight: 'semibold' })]}>
+                  {stepBarLabel(primary.label, accessibilityText ? undefined : step)}
+                </Text>
+              )}
             </HStack>
           </Button>
         </HStack>

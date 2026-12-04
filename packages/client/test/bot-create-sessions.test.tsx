@@ -12,7 +12,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => {
   };
 });
 
-import type { ImportableSession } from '@botharness/host-client/session-bot';
+import type { ImportableSession, ImportProduct } from '@botharness/host-client/session-bot';
 import { CreateBotFromSessionsModal } from '../src/client/bot-create-sessions.js';
 import { zhTranslate as t } from '../src/client/locale.js';
 
@@ -42,205 +42,238 @@ const rows = [
   row('a3', '/work/app/api', 30),
 ];
 
-it('selects the latest Sessions, names the Workspaces to grant and submits the chosen ids', async () => {
+async function mount(
+  sessions: ImportableSession[],
+  createBotFromSessions: (...args: never[]) => Promise<never>,
+  extra: { product?: ImportProduct; sectionId?: string } = {},
+) {
   const node = document.createElement('div');
   document.body.append(node);
   const root = createRoot(node);
-  const createBotFromSessions = vi.fn(async () => ({}) as never);
   const onCreated = vi.fn();
-  try {
-    await act(() =>
-      root.render(
-        createElement(CreateBotFromSessionsModal, {
-          t,
-          actions: { importableSessions: async () => rows, createBotFromSessions },
-          onCancel: vi.fn(),
-          onCreated,
-        }),
+  await act(() =>
+    root.render(
+      createElement(CreateBotFromSessionsModal, {
+        t,
+        actions: { importableSessions: async () => sessions, createBotFromSessions },
+        onCancel: vi.fn(),
+        onCreated,
+        ...extra,
+      }),
+    ),
+  );
+  await act(async () => {});
+  const q = <E extends HTMLElement = HTMLElement>(selector: string, scope: ParentNode = document) =>
+    scope.querySelector<E>(selector)!;
+  const bots = () =>
+    [...document.body.querySelectorAll<HTMLElement>('[data-import-bot]')].map((item) => ({
+      item,
+      name: item.querySelector('input')!.value,
+      folders: [...item.querySelectorAll('[data-import-bot-folder]')].map((chip) =>
+        chip.getAttribute('data-import-bot-folder'),
       ),
-    );
-    await act(async () => {});
-    const listed = [...document.body.querySelectorAll('[data-session-row]')].map((item) =>
-      item.getAttribute('data-session-row'),
-    );
-    expect(listed).toEqual(['a1', 'b1', 'a2', 'a3']);
-    expect(document.body.textContent).toContain('未命名 Session');
-
-    const latest = document.body.querySelector<HTMLButtonElement>('[data-sessions-latest]')!;
-    expect(latest.textContent).toContain('选最近 5 个');
-    await act(() => latest.click());
-    expect(document.body.querySelector('[data-sessions-selected]')?.textContent).toBe('已选 4 个');
-    expect(document.body.querySelector('[data-sessions-grants]')?.textContent).toBe(
-      '/work/app/work/docs',
-    );
-
-    const name = document.body.querySelector<HTMLInputElement>('input:not([type="checkbox"])')!;
+    }));
+  const type = async (input: HTMLInputElement, value: string) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
     await act(() => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-      setter.call(name, 'App keeper');
-      name.dispatchEvent(new Event('input', { bubbles: true }));
+      setter.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    await act(() => latest.click());
-    expect(createBotFromSessions).not.toHaveBeenCalled();
-    const docs = document.body.querySelector<HTMLInputElement>(
-      '[data-session-row="b1"] input[type="checkbox"]',
-    )!;
-    await act(() => docs.click());
-    expect(document.body.querySelector('[data-sessions-grants]')?.textContent).toBe('/work/app');
+  };
+  const click = async (element: HTMLElement) => act(async () => element.click());
+  return {
+    q,
+    bots,
+    type,
+    click,
+    onCreated,
+    unmount: async () => {
+      await act(() => root.unmount());
+      node.remove();
+    },
+  };
+}
 
-    const submit = document.body.querySelector<HTMLButtonElement>('[data-sessions-create]')!;
-    expect(submit.textContent).toContain('创建并读取 3 个 Session');
-    await act(() => submit.click());
-    expect(createBotFromSessions).toHaveBeenCalledWith(
+it('plans one Bot per Session folder and creates them all in one submit', async () => {
+  const createBotFromSessions = vi.fn(async () => ({}) as never);
+  const view = await mount(rows, createBotFromSessions, { sectionId: 'sec-1' });
+  try {
+    expect(view.q('[data-import-source="deepseek"]').getAttribute('aria-pressed')).toBe('true');
+    expect(view.bots().map(({ name, folders }) => ({ name, folders }))).toEqual([
+      { name: 'app', folders: ['/work/app'] },
+      { name: 'docs', folders: ['/work/docs'] },
+    ]);
+    const submit = view.q<HTMLButtonElement>('[data-sessions-create]');
+    expect(submit.textContent).toBe('创建 2 个 Bot');
+
+    const docs = view.bots()[1]!.item;
+    await view.click(view.q('[data-import-bot-edit]', docs));
+    await view.type(
+      view.q<HTMLInputElement>('input[data-import-bot-about]', docs),
+      'Keeps the guides',
+    );
+    await view.type(docs.querySelector('input')!, 'Doc keeper');
+
+    await view.click(submit);
+    expect(createBotFromSessions).toHaveBeenCalledTimes(2);
+    expect(createBotFromSessions).toHaveBeenNthCalledWith(
+      1,
       expect.objectContaining({
-        displayName: 'App keeper',
+        displayName: 'app',
         sessionIds: ['a1', 'a2', 'a3'],
         language: 'zh',
         workspacePaths: ['/work/app'],
       }),
-      undefined,
+      'sec-1',
     );
-    expect(onCreated).toHaveBeenCalledOnce();
+    expect(createBotFromSessions).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        displayName: 'Doc keeper',
+        description: 'Keeps the guides',
+        sessionIds: ['b1'],
+        workspacePaths: ['/work/docs'],
+      }),
+      'sec-1',
+    );
+    expect(view.onCreated).toHaveBeenCalledOnce();
   } finally {
-    await act(() => root.unmount());
-    node.remove();
+    await view.unmount();
   }
 });
 
 it('guides to DeepSeek when the computer has no Sessions yet', async () => {
-  const node = document.createElement('div');
-  document.body.append(node);
-  const root = createRoot(node);
+  const view = await mount([], vi.fn());
   try {
-    await act(() =>
-      root.render(
-        createElement(CreateBotFromSessionsModal, {
-          t,
-          actions: { importableSessions: async () => [], createBotFromSessions: vi.fn() },
-          onCancel: vi.fn(),
-          onCreated: vi.fn(),
-        }),
-      ),
-    );
-    await act(async () => {});
     expect(document.body.textContent).toContain('这台电脑上还没有 Session');
-    expect(document.body.querySelector<HTMLButtonElement>('[data-sessions-create]')?.disabled).toBe(
-      true,
-    );
+    expect(view.q<HTMLButtonElement>('[data-sessions-create]').disabled).toBe(true);
   } finally {
-    await act(() => root.unmount());
-    node.remove();
+    await view.unmount();
   }
 });
 
-it('retries a failed creation with the same operation key', async () => {
-  const node = document.createElement('div');
-  document.body.append(node);
-  const root = createRoot(node);
+it('retries only the Bots that failed, with the same operation key', async () => {
   const createBotFromSessions = vi
     .fn()
+    .mockResolvedValueOnce({})
     .mockRejectedValueOnce(new Error('offline'))
     .mockResolvedValue({});
+  const view = await mount(rows, createBotFromSessions);
   try {
-    await act(() =>
-      root.render(
-        createElement(CreateBotFromSessionsModal, {
-          t,
-          actions: { importableSessions: async () => rows, createBotFromSessions },
-          onCancel: vi.fn(),
-          onCreated: vi.fn(),
-        }),
-      ),
-    );
-    await act(async () => {});
-    await act(() =>
-      document.body.querySelector<HTMLButtonElement>('[data-sessions-latest]')!.click(),
-    );
-    const name = document.body.querySelector<HTMLInputElement>('input:not([type="checkbox"])')!;
-    await act(() => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-      setter.call(name, 'App keeper');
-      name.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    const submit = document.body.querySelector<HTMLButtonElement>('[data-sessions-create]')!;
-    await act(async () => submit.click());
-    await act(async () => submit.click());
-    expect(createBotFromSessions).toHaveBeenCalledTimes(2);
-    const [first, second] = createBotFromSessions.mock.calls.map(
+    const submit = view.q<HTMLButtonElement>('[data-sessions-create]');
+    await view.click(submit);
+    expect(view.q('[data-intro-import-create-failed]')).not.toBeNull();
+    expect(view.bots()[0]!.item.hasAttribute('data-import-bot-created')).toBe(true);
+    expect(submit.textContent).toBe('创建 1 个 Bot');
+    expect(view.onCreated).not.toHaveBeenCalled();
+
+    await view.click(submit);
+    expect(createBotFromSessions).toHaveBeenCalledTimes(3);
+    const keys = createBotFromSessions.mock.calls.map(
       ([input]) => (input as { operationKey: string }).operationKey,
     );
-    expect(first).toMatch(/^sessions:/);
-    expect(second).toBe(first);
+    expect(keys[1]).toMatch(/^sessions:/);
+    expect(keys[2]).toBe(keys[1]);
+    expect(view.onCreated).toHaveBeenCalledOnce();
   } finally {
-    await act(() => root.unmount());
-    node.remove();
+    await view.unmount();
   }
 });
 
-it('filters to one product and says which session folders become Workspaces', async () => {
-  const node = document.createElement('div');
-  document.body.append(node);
-  const root = createRoot(node);
+it('starts from the chosen product, adds another, and marks folders that become Workspaces', async () => {
   const createBotFromSessions = vi.fn(async () => ({}) as never);
   const imported: ImportableSession[] = [
     {
       ...row('claude-code:c1', '/home/me/shop', 1, 'Checkout'),
       product: 'claude-code',
-      workspacePath: '/home/me/shop',
       addsWorkspace: true,
     },
     {
       ...row('claude-code:c2', '/home/me/shop/web', 2),
       product: 'claude-code',
-      workspacePath: '/home/me/shop/web',
       addsWorkspace: true,
     },
     { ...row('codex:x1', '/work/app', 3, 'Rate limit'), product: 'codex' },
   ];
+  const view = await mount([...rows, ...imported], createBotFromSessions, {
+    product: 'claude-code',
+  });
   try {
-    await act(() =>
-      root.render(
-        createElement(CreateBotFromSessionsModal, {
-          t,
-          product: 'claude-code',
-          actions: {
-            importableSessions: async () => [...rows, ...imported],
-            createBotFromSessions,
-          },
-          onCancel: vi.fn(),
-          onCreated: vi.fn(),
-        }),
-      ),
+    expect(view.q('[data-import-source="claude-code"]').getAttribute('aria-pressed')).toBe('true');
+    expect(view.q('[data-import-source="deepseek"]').getAttribute('aria-pressed')).toBe('false');
+    expect(view.bots().map(({ name, folders }) => ({ name, folders }))).toEqual([
+      { name: 'shop', folders: ['/home/me/shop'] },
+      { name: 'web', folders: ['/home/me/shop/web'] },
+    ]);
+    expect(view.q('[data-import-bot-folder="/home/me/shop"]').textContent).toContain('新工作区');
+
+    await view.click(view.q('[data-import-source="codex"]'));
+    expect(view.bots().map(({ name }) => name)).toEqual(['shop', 'web', 'app']);
+
+    await view.click(view.q('[data-import-bot-remove]', view.bots()[1]!.item));
+    const shop = view.bots()[0]!.item;
+    await view.click(view.q('[data-import-bot-edit]', shop));
+    await view.click(
+      view.q('[data-import-folder="/home/me/shop/web"] input[type="checkbox"]', shop),
     );
-    await act(async () => {});
-    const listed = [...document.body.querySelectorAll('[data-session-row]')].map((item) =>
-      item.getAttribute('data-session-row'),
-    );
-    expect(listed).toEqual(['claude-code:c1', 'claude-code:c2']);
-    expect(document.body.textContent).toContain('Claude Code · shop');
-    await act(() => document.body.querySelector<HTMLButtonElement>('[data-sessions-all]')!.click());
-    expect(document.body.querySelector('[data-sessions-grants]')?.textContent).toBe(
-      '/home/me/shop（将添加为工作区）',
-    );
-    const name = document.body.querySelector<HTMLInputElement>('input:not([type="checkbox"])')!;
-    await act(() => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-      setter.call(name, 'Shop keeper');
-      name.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await act(async () =>
-      document.body.querySelector<HTMLButtonElement>('[data-sessions-create]')!.click(),
-    );
+    await view.click(view.q<HTMLButtonElement>('[data-sessions-create]'));
     expect(createBotFromSessions).toHaveBeenCalledWith(
       expect.objectContaining({
+        displayName: 'shop',
         sessionIds: ['claude-code:c1', 'claude-code:c2'],
         workspacePaths: ['/home/me/shop'],
         addWorkspaces: true,
       }),
       undefined,
     );
+    expect(createBotFromSessions).toHaveBeenCalledWith(
+      expect.objectContaining({ displayName: 'app', sessionIds: ['codex:x1'] }),
+      undefined,
+    );
   } finally {
-    await act(() => root.unmount());
-    node.remove();
+    await view.unmount();
+  }
+});
+
+it('plans one Bot per repository across its worktrees, named and pictured by the project', async () => {
+  const createBotFromSessions = vi.fn(async () => ({}) as never);
+  const project = { key: 'remote:github.com/acme/shop', name: 'Shop', root: '/work/shop' };
+  const favicon = '/api/botharness/workspace-favicon?w=1&v=1';
+  const view = await mount(
+    [
+      { ...row('s1', '/work/shop', 1, 'Checkout'), project, folderLook: { favicon } },
+      {
+        ...row('s2', '/work/shop-wt-login', 2, 'Login'),
+        workspacePath: '/work/shop',
+        project: { ...project, worktree: 'shop-wt-login' },
+      },
+      row('d1', '/work/docs', 3),
+    ],
+    createBotFromSessions,
+  );
+  try {
+    expect(view.bots().map(({ name, folders }) => ({ name, folders }))).toEqual([
+      { name: 'Shop', folders: ['/work/shop'] },
+      { name: 'docs', folders: ['/work/docs'] },
+    ]);
+    const shop = view.bots()[0]!.item;
+    expect(view.q<HTMLImageElement>('[data-folder-favicon]', shop).getAttribute('src')).toBe(
+      `.${favicon}`,
+    );
+    await view.click(view.q('[data-import-bot-edit]', shop));
+    expect(view.q('[data-import-folder="/work/shop"]', shop).textContent).toContain(
+      '/work/shop · 1 个 worktree',
+    );
+    await view.click(view.q<HTMLButtonElement>('[data-sessions-create]'));
+    expect(createBotFromSessions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        displayName: 'Shop',
+        sessionIds: ['s1', 's2'],
+        workspacePaths: ['/work/shop'],
+      }),
+      undefined,
+    );
+  } finally {
+    await view.unmount();
   }
 });

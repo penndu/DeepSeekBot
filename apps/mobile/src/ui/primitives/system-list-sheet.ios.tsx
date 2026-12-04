@@ -20,7 +20,6 @@ import {
 import {
   accessibilityAddTraits,
   accessibilityLabel,
-  buttonStyle,
   disabled,
   font,
   foregroundStyle,
@@ -34,10 +33,12 @@ import {
   tint,
 } from '@expo/ui/swift-ui/modifiers';
 import { useRef, useState } from 'react';
-import { Platform, PlatformColor, View } from 'react-native';
+import { PlatformColor, View } from 'react-native';
 
 import { useDesignTheme } from '../design/theme';
 import type { SystemListRow, SystemListSheetProps } from './system-list-sheet';
+import { systemGlass } from '../surface/system-surface';
+import { glassButton } from '../surface/glass-modifiers.ios';
 
 export function SystemListSheet({
   visible,
@@ -55,7 +56,7 @@ export function SystemListSheet({
   open.current = visible;
   if (visible && !shown) setShown(true);
   if (!shown) return null;
-  const glass = Number(Platform.Version) >= 26;
+  const glass = systemGlass();
   const row = (item: SystemListRow) => {
     if (item.kind === 'toggle')
       return (
@@ -224,7 +225,7 @@ export function SystemListSheet({
               </List>
               <Toolbar.Content>
                 <ToolbarItem placement="cancellationAction">
-                  {Number(Platform.Version) >= 26 ? (
+                  {systemGlass() ? (
                     <Button
                       role="close"
                       systemImage="xmark"
@@ -250,7 +251,7 @@ export function SystemListSheet({
                         accessibilityLabel(confirm.label),
                         disabled(confirm.disabled === true),
                         ...(glass
-                          ? [buttonStyle('glassProminent')]
+                          ? [glassButton(true, 'prominent')]
                           : [font({ textStyle: 'body', weight: 'semibold' })]),
                       ]}
                     />

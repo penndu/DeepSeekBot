@@ -56,6 +56,7 @@ vi.mock('@expo/ui/jetpack-compose', () => ({
 vi.mock('../src/ui/design/theme', () => ({
   useDesignTheme: () => ({
     scheme: 'light',
+    seed: '#3466db',
     touch: 48,
     color: { accent: 'seed', fg: 'ink' },
     layer: { sheet: { fill: 'sheet-surface' } },
@@ -233,7 +234,7 @@ it('lets every scroll view inside a shell sheet hand off to sheet dragging', () 
     .filter((file) => /\.tsx$/.test(file) && !/\.(ios|android|web)\.tsx$/.test(file))
     .map((file) => join(src, file))
     .filter((file) => !existsSync(file.replace(/\.tsx$/, '.android.tsx')))
-    .filter((file) => /<Sheet\b(?![A-Za-z])/.test(readFileSync(file, 'utf8')));
+    .filter((file) => /<(Sheet|SheetFrame)\b(?![A-Za-z])/.test(readFileSync(file, 'utf8')));
   expect(files.length).toBeGreaterThanOrEqual(10);
   const missing = files.flatMap((file) => {
     const source = readFileSync(file, 'utf8');

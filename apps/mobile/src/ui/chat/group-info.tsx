@@ -7,7 +7,7 @@ import { confirmDestructive, showActionMenu, showAppDialog } from '../primitives
 import { KeyboardFormScroll } from '../primitives/keyboard-form';
 
 import type { ProfileAssignment, ProfilePart } from '../../host/bot-profile';
-import { errorText } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import {
   GROUP_NAME_MAX,
   memberName,
@@ -37,15 +37,17 @@ import { GroupMark } from './group-mark';
 import { AvatarSettings, EditableAvatar, useAvatarEditor } from './avatar-editor';
 import {
   assignmentRows,
-  profileTabOptions,
   useRememberedProfileTab,
   workingGap,
   workingRows,
   WorkListRow,
 } from './bot-profile';
+import { profileTabOptions } from './profile-tab-options';
 import type { SessionStopper } from '../../host/session-stop';
 import { useSessionStops } from './session-stops';
 import { InviteSheet } from './invite-sheet';
+import { RemovePersonSheet } from './remove-person-sheet';
+import type { RemovableHumans } from '@botharness/host-client/channel-human-removal';
 import { ProfileShell, type ProfileRow, type ProfileTabBody } from './profile-shell';
 import { GROUP_PROFILE_TABS, type ProfileTab, type ProfileTabMemory } from './profile-tabs';
 import { useGroupBotSettings } from './group-bot-settings';
@@ -126,7 +128,7 @@ function MemberAvatar({ entry }: { entry: { slug: string; bot?: RosterBot } }) {
         justifyContent: 'center',
       }}
     >
-      <Text strong tone="muted" allowFontScaling={false}>
+      <Text variant="support" strong tone="muted" allowFontScaling={false}>
         {Array.from(memberName(entry))[0] ?? ''}
       </Text>
     </View>
@@ -240,6 +242,8 @@ export interface GroupProfileProps {
   client?: HostClient | undefined;
   editDetails: boolean;
   onDetailsRefused?: (() => void) | undefined;
+  removablePeople?: RemovableHumans | undefined;
+  onPersonRemoved?: (() => void) | undefined;
 }
 
 export interface GroupNickname {
@@ -268,12 +272,15 @@ export function GroupProfilePage({
   client,
   editDetails,
   onDetailsRefused,
+  removablePeople,
+  onPersonRemoved,
 }: GroupProfileProps) {
   const t = useStrings();
   const [busy, setBusy] = useState<string | undefined>();
   const [error, setError] = useState<string | undefined>();
   const [sheet, setSheet] = useState<'invite' | 'rename' | 'nickname' | undefined>();
   const [renameOpened, setRenameOpened] = useState(0);
+  const [removing, setRemoving] = useState<RosterHuman>();
   const openRename = () => {
     setRenameOpened((count) => count + 1);
     setSheet('rename');
@@ -377,6 +384,18 @@ export function GroupProfilePage({
       })),
     );
 
+  const personActions = (person: RosterHuman): MenuAction[] =>
+    removablePeople?.has(person.humanId) === true && client !== undefined
+      ? [
+          {
+            label: t.personRemove.action,
+            icon: 'remove',
+            destructive: true,
+            run: () => setRemoving(person),
+          },
+        ]
+      : [];
+
   const confirmDisband = () =>
     showAppDialog(t.groupDisbandConfirm(channel.name), t.groupDisbandDetail, [
       { text: t.cancel, style: 'cancel' },
@@ -432,6 +451,7 @@ export function GroupProfilePage({
               onOpenBot={onOpenBot}
               onMenu={memberMenu}
               memberActions={memberActions}
+              personActions={personActions}
               onCancelInvite={(pending) =>
                 void run(`invite:${pending.id}`, () => actions.cancelInvite(pending.id))
               }
@@ -568,7 +588,11 @@ export function GroupProfilePage({
           )),
         ),
       ],
-      empty: <Text tone="muted">{t.profileEmpty.work}</Text>,
+      empty: (
+        <Text variant="support" tone="muted">
+          {t.profileEmpty.work}
+        </Text>
+      ),
     },
     settings: { rows: [...callout, ...settings] },
   };
@@ -606,7 +630,7 @@ export function GroupProfilePage({
           ? shell({
               rows: [
                 node('files:none', () => (
-                  <Text testID="profile-files-none" tone="muted">
+                  <Text variant="support" testID="profile-files-none" tone="muted">
                     {t.channelFiles.empty}
                   </Text>
                 )),
@@ -620,6 +644,19 @@ export function GroupProfilePage({
           candidates={info.candidates}
           onClose={() => setSheet(undefined)}
           onInvite={(bot) => actions.invite(bot.slug)}
+        />
+      ) : null}
+      {removing !== undefined && client !== undefined ? (
+        <RemovePersonSheet
+          host={client}
+          channelId={channel.id}
+          person={removing}
+          bots={removablePeople?.get(removing.humanId) ?? []}
+          onClose={() => setRemoving(undefined)}
+          onRemoved={() => {
+            setRemoving(undefined);
+            onPersonRemoved?.();
+          }}
         />
       ) : null}
       <RenameSheet
@@ -719,6 +756,7 @@ function GroupRow({
   onOpenBot,
   onMenu,
   memberActions,
+  personActions,
   onCancelInvite,
   onDecide,
 }: {
@@ -729,6 +767,7 @@ function GroupRow({
   onOpenBot(slug: string): void;
   onMenu(member: GroupMember): void;
   memberActions(member: GroupMember): MenuAction[];
+  personActions(person: RosterHuman): MenuAction[];
   onCancelInvite(pending: GroupPending): void;
   onDecide(pending: GroupPending, accept: boolean): void;
 }) {
@@ -737,7 +776,9 @@ function GroupRow({
   if (row.kind === 'empty')
     return (
       <View style={{ paddingHorizontal: space.x5, paddingVertical: space.x4 }}>
-        <Text tone="muted">{t.groupNoMembers}</Text>
+        <Text variant="support" tone="muted">
+          {t.groupNoMembers}
+        </Text>
       </View>
     );
   if (row.kind === 'add')
@@ -763,15 +804,39 @@ function GroupRow({
         onPress={onInvite}
       />
     );
-  if (row.kind === 'person')
+  if (row.kind === 'person') {
+    const actions = personActions(row.person);
     return (
       <SettingsRow
         on={ON}
         testID={`group-person-${row.person.humanId}`}
         title={row.person.displayName}
         leading={<PersonAvatar person={row.person} client={client} />}
+        {...(actions.length === 0
+          ? {}
+          : {
+              accessory: (
+                <ActionMenuButton
+                  testID={`group-person-menu-${row.person.humanId}`}
+                  label={t.personRemove.menu(row.person.displayName)}
+                  actions={actions}
+                  onOpen={() =>
+                    showActionMenu(
+                      row.person.displayName,
+                      actions.map((action) => ({
+                        text: action.label,
+                        icon: action.icon,
+                        onPress: action.run,
+                        style: 'destructive' as const,
+                      })),
+                    )
+                  }
+                />
+              ),
+            })}
       />
     );
+  }
   if (row.kind === 'member')
     return (
       <SettingsRow

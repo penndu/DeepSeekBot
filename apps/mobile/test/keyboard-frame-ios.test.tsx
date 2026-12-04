@@ -30,7 +30,7 @@ vi.mock('react-native-safe-area-context', () => ({
 
 import { space } from '../src/ui/design/tokens';
 import { ChatIslandInset } from '../src/ui/primitives/chat-keyboard';
-import { KeyboardChatFrame, useListBottomSafeArea } from '../src/ui/primitives/keyboard-frame.ios';
+import { KeyboardChatFrame } from '../src/ui/primitives/keyboard-frame.ios';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -58,22 +58,6 @@ describe('iOS chat keyboard frame', () => {
     act(() => root.unmount());
   });
 
-  it('keeps the home indicator inset whether or not the keyboard is open', () => {
-    const seen: number[] = [];
-    function Probe() {
-      seen.push(useListBottomSafeArea());
-      return null;
-    }
-    for (const visible of [false, true]) {
-      keyboard.visible = visible;
-      const root = createRoot(document.createElement('div'));
-      act(() => root.render(<Probe />));
-      act(() => root.unmount());
-    }
-    expect(seen.at(0)).toBe(34);
-    expect(seen.at(-1)).toBe(34);
-  });
-
   it('stands the composer on the tab island and lifts it only by the keyboard above the island', () => {
     const container = document.createElement('div');
     const root = createRoot(container);
@@ -98,23 +82,5 @@ describe('iOS chat keyboard frame', () => {
       marginBottom: 90,
     });
     act(() => root.unmount());
-  });
-
-  it('drops the home indicator inset when the tab island owns the bottom edge', () => {
-    const seen: number[] = [];
-    function Probe() {
-      seen.push(useListBottomSafeArea());
-      return null;
-    }
-    const root = createRoot(document.createElement('div'));
-    act(() =>
-      root.render(
-        <ChatIslandInset value={90}>
-          <Probe />
-        </ChatIslandInset>,
-      ),
-    );
-    act(() => root.unmount());
-    expect(seen.at(-1)).toBe(0);
   });
 });

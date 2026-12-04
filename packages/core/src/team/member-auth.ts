@@ -24,6 +24,17 @@ export const memberSchema = z.object({
   deviceCount: z.number().int().nonnegative(),
 });
 export type TeamMember = z.infer<typeof memberSchema>;
+export const credentialPasswordSchema = passwordHashSchema.extend({
+  ownerIssuerHumanId: z.string().min(1).optional(),
+});
+
+export const credentialSchema = z.object({
+  username: z.string(),
+  password_json: z.string(),
+  history_json: z.string(),
+  must_change: z.coerce.boolean(),
+});
+
 export const fields = `h.human_id AS humanId, COALESCE(c.username, 'owner') AS username,
   h.display_name AS displayName, h.status, COALESCE(c.must_change, 0) AS mustChangePassword,
   h.created_at AS createdAt, h.human_id = (SELECT owner_human_id FROM team_settings) AS owner,
@@ -801,16 +812,17 @@ export async function memberDeviceRevoke(
 }
 export async function disposePeers(
   this: MemberAuthHost,
-  humanId?: string,
+  target?: string | ReadonlySet<string>,
   keepGrant?: string,
 ): Promise<void> {
+  const humanIds = typeof target === 'string' ? new Set([target]) : target;
   const disposals: Promise<void>[] = [];
   for (const [id, peer] of this.peers) {
     if (id === keepGrant) continue;
     if (
-      humanId &&
+      humanIds &&
       peer.principal.kind === 'botharness-member' &&
-      peer.principal.humanId !== humanId
+      !humanIds.has(peer.principal.humanId)
     )
       continue;
     this.peers.delete(id);

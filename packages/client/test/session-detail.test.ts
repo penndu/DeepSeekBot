@@ -20,7 +20,6 @@ import type { BridgeActions } from '../src/client/actions.js';
 import { zhTranslate } from '../src/client/locale.js';
 import { SessionDetail, SessionDetailPrefsContext } from '../src/client/session-detail.js';
 import { SessionHeaderSlot } from '../src/client/session-header-slot.js';
-import { SessionModelSwitch } from '../src/client/session-model-switch.js';
 import {
   cachedSessionDetail,
   clearSessionDetailCache,
@@ -106,33 +105,12 @@ it('shows one localized model switch and keeps model names out of replies and th
   );
   expect(host.querySelector('[data-transcript="reply"] [data-turn-targets]')).toBeNull();
   expect(host.querySelector('[data-session-meta-chip="engine"]')).toBeNull();
-});
-
-it('renders the native Session model switch as one localized marker', async () => {
-  const from = { kind: 'dsh', provider: 'opencode-go', model: 'deepseek-v4.1-flash' } as const;
-  const to = { kind: 'dsh', provider: 'deepseek', model: 'deepseek-v4-pro' } as const;
-  const host = document.createElement('div');
-  const root = createRoot(host);
-  mounted.push(() => act(() => root.unmount()));
-  await act(async () => {
-    root.render(
-      createElement(SessionModelSwitch, {
-        native: true,
-        item: { from, to },
-        t: zhTranslate,
-        catalog: {
-          models: [
-            { ...from, providerName: 'OpenCode Go', modelName: 'DeepSeek V4.1 Flash' },
-            { ...to, providerName: 'DeepSeek', modelName: 'DeepSeek V4 Pro' },
-          ],
-        },
-      }),
-    );
-  });
-  const markers = host.querySelectorAll('[data-session-model-switch]');
-  expect(markers).toHaveLength(1);
-  expect(markers[0]?.textContent).toBe('从 V4.1 Flash 切换到 V4 Pro');
-  expect(markers[0]?.getAttribute('aria-label')).toBe('从 V4.1 Flash 切换到 V4 Pro');
+  expect(
+    host.querySelectorAll('[data-session-model-switch] [data-external-engine-badge]'),
+  ).toHaveLength(2);
+  expect(host.querySelector('[data-session-meta-chip="engine-account"]')?.textContent).toContain(
+    'Claude Code',
+  );
 });
 
 it('applies a picker change through the Host and shows the next Turn while a Turn is active', async () => {

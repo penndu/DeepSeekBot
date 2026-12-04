@@ -38,11 +38,14 @@ describe('Desktop Group member batches', () => {
       error: { code: 'operation-key-conflict' },
     });
     expect(manager.channelGroupMemberPicker({ channelId: group.id, query: 'Alice' })).toMatchObject(
-      {
-        ok: true,
-        value: { canAddPeople: true, canAddBots: false, people: [{ id: alice.member.humanId }] },
-      },
+      { ok: false, error: { code: 'channel-not-found' } },
     );
+    await expect(
+      invoke('channelGroupMemberPicker', { channelId: group.id, query: 'Alice' }),
+    ).resolves.toMatchObject({
+      canAddPeople: true,
+      people: [{ id: alice.member.humanId }],
+    });
     await expect(
       invoke('channelGroupMembersAdd', {
         channelId: group.id,

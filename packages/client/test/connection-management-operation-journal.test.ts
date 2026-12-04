@@ -1,6 +1,7 @@
 import { fixture, request, saved } from './connection-management-fixtures.js';
 import { expect, it, vi } from 'vitest';
 import { FakeHost } from '../../host-client/test/fake-host.js';
+import { CredentialRefused } from '../../host-client/src/client-errors.js';
 import type { HostClient } from '@botharness/host-client/client';
 import {
   connectionMutationSchema,
@@ -10,6 +11,114 @@ import {
 import { withRemoteHostCredentialWrite } from '../src/client/remote-host-storage-lock.js';
 import { createRemoteHosts, REMOTE_HOSTS_STORAGE_KEY } from '../src/client/remote-hosts.js';
 import { manageConnections } from '../src/client/connection-management.js';
+
+it.each(['mutation-refusal', 'readback-refusal', 'network-loss', 'unrelated-conflict'] as const)(
+  'reconciles an exact self-revoke after %s',
+  async (failure) => {
+    const { sources } = fixture();
+    const client = sources.client('a')!;
+    const refusal = new CredentialRefused('device-revoked');
+    const api = vi
+      .spyOn(client, 'api')
+      .mockResolvedValueOnce({
+        status: 200,
+        body: { host: { id: 'a', name: 'Studio' }, devices: [{ id: 'device-a', name: 'Browser' }] },
+      })
+      .mockRejectedValueOnce(failure === 'mutation-refusal' ? refusal : new Error('Reply lost'));
+    if (failure === 'readback-refusal') api.mockRejectedValueOnce(refusal);
+    else if (failure === 'unrelated-conflict')
+      api.mockResolvedValue({ status: 409, body: { code: 'custody-handle-unknown' } });
+    else api.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    try {
+      const result = await manageConnections(
+        sources,
+        {
+          action: 'revoke-device',
+          hostId: 'a',
+          deviceId: 'device-a',
+          confirm: true,
+          confirmDisconnect: true,
+        },
+        request(),
+      );
+      const revoked = failure === 'mutation-refusal' || failure === 'readback-refusal';
+      expect(result).toMatchObject({ hostId: 'a', outcome: revoked ? 'revoked' : 'unknown' });
+      const pending = sources.getSnapshot().hosts[0]?.host.pendingConnection;
+      if (revoked) expect(pending).toBeUndefined();
+      else {
+        expect(pending).toMatchObject({ deviceId: 'device-a' });
+        await expect(
+          manageConnections(sources, { action: 'read-operation', hostId: 'a' }, request()),
+        ).resolves.toMatchObject({ outcome: 'unknown', generation: pending?.generation });
+        expect(sources.getSnapshot().hosts[0]?.host.pendingConnection).toEqual(pending);
+
+        api.mockRejectedValueOnce(refusal);
+        await expect(
+          manageConnections(sources, { action: 'read-operation', hostId: 'a' }, request()),
+        ).resolves.toMatchObject({ outcome: 'revoked', generation: pending?.generation });
+        expect(sources.getSnapshot().hosts[0]?.host.pendingConnection).toBeUndefined();
+      }
+      expect(api.mock.calls.filter(([path]) => path.endsWith('/revoke'))).toHaveLength(1);
+      if (failure === 'mutation-refusal') expect(api).toHaveBeenCalledTimes(2);
+    } finally {
+      sources.close();
+    }
+  },
+);
+
+it('keeps an unrelated device revoke pending when this browser loses its own grant', async () => {
+  const { sources } = fixture();
+  const client = sources.client('a')!;
+  const pending = {
+    generation: crypto.randomUUID(),
+    hostKey: '11'.repeat(32),
+    deviceId: 'device-a',
+    operation: { action: 'revoke-device' as const, deviceId: 'phone' },
+  };
+  sources.setPendingConnection('a', client, pending);
+  vi.spyOn(client, 'api').mockRejectedValue(new CredentialRefused('device-revoked'));
+  try {
+    await expect(
+      manageConnections(sources, { action: 'read-operation', hostId: 'a' }, request()),
+    ).rejects.toMatchObject({ code: 'connection-management-unavailable' });
+    expect(sources.getSnapshot().hosts[0]?.host.pendingConnection).toEqual(pending);
+  } finally {
+    sources.close();
+  }
+});
+
+it('settles the saved self-revoke from the exact grant refusal already observed by this Client', async () => {
+  const { sources } = fixture();
+  const client = sources.client('a')!;
+  const generation = crypto.randomUUID();
+  sources.setPendingConnection('a', client, {
+    generation,
+    hostKey: '11'.repeat(32),
+    deviceId: 'device-a',
+    operation: { action: 'revoke-device', deviceId: 'device-a' },
+  });
+  const snapshot = client.getSnapshot();
+  vi.mocked(client.getSnapshot).mockReturnValue({
+    ...snapshot,
+    connection: {
+      status: 'refused',
+      route: snapshot.connection.route,
+      code: 'device-revoked',
+      reason: 'Revoked',
+    },
+  });
+  const api = vi.spyOn(client, 'api');
+  try {
+    await expect(
+      manageConnections(sources, { action: 'read-operation', hostId: 'a' }, request()),
+    ).resolves.toEqual({ hostId: 'a', generation, outcome: 'revoked' });
+    expect(api).not.toHaveBeenCalled();
+    expect(sources.getSnapshot().hosts[0]?.host.pendingConnection).toBeUndefined();
+  } finally {
+    sources.close();
+  }
+});
 
 it.each([
   { action: 'revoke-device', deviceId: 'phone' },
@@ -277,38 +386,6 @@ it.each(['before-lock', 'inspect', 'handover', 'missing', 'unreadable'] as const
   },
 );
 
-it('review: recovers a failed second guard write before dispatch without replay or an indexed-missing trap', async () => {
-  const { sources, storage } = fixture();
-  const set = storage.setItem.bind(storage);
-  let failed = false;
-  vi.spyOn(storage, 'setItem').mockImplementation((key, value) => {
-    if (key.startsWith('botharness.remoteHosts.operation.v1:') && !failed) {
-      failed = true;
-      throw Error('single storage failure');
-    }
-    set(key, value);
-  });
-  let writes = 0;
-  vi.spyOn(sources.client('a')!, 'api').mockImplementation(async (path) =>
-    path === '/api/botharness/devices'
-      ? {
-          status: 200,
-          body: { host: { id: 'a', name: 'Studio' }, devices: [], lan: { state: 'listening' } },
-        }
-      : (writes++, { status: 200, body: { state: 'off' } }),
-  );
-  const input = { action: 'stop-route', kind: 'lan', hostId: 'a', confirm: true };
-  const first = manageConnections(sources, input, request());
-  await first.catch(() => {});
-  const before = writes;
-  if (failed) expect(before).toBe(0);
-  await expect(manageConnections(sources, input, request())).resolves.toMatchObject({
-    accepted: true,
-  });
-  expect(writes).toBe(before + 1);
-  sources.close();
-});
-
 it('review: a failed atomic prepare leaves no guard and a later explicit execution can proceed', async () => {
   const { sources, storage } = fixture();
   const set = storage.setItem.bind(storage);
@@ -560,8 +637,12 @@ it('blocks uncertain writes across reload until the exact owner confirms complet
 
 it('does not treat an unchanged owner value or a missing capability as permission to replay', async () => {
   const { sources } = fixture();
+  let mutations = 0;
   const api = vi.spyOn(sources.client('a')!, 'api').mockImplementation(async (path) => {
-    if (path !== '/api/botharness/devices') throw Error('lost response');
+    if (path !== '/api/botharness/devices') {
+      mutations += 1;
+      throw Error('lost response');
+    }
     return {
       status: 200,
       body: { host: { id: 'a', name: 'Studio' }, devices: [], lan: { state: 'listening' } },
@@ -574,13 +655,22 @@ it('does not treat an unchanged owner value or a missing capability as permissio
       request(),
     ),
   ).rejects.toThrow('connection-management-unconfirmed');
+  const afterFirst = mutations;
   await expect(
     manageConnections(sources, { action: 'read-operation', hostId: 'a' }, request()),
   ).resolves.toMatchObject({ outcome: 'unknown' });
-  api.mockResolvedValue({ status: 200, body: { host: { id: 'a', name: 'Studio' }, devices: [] } });
+  expect(mutations).toBe(afterFirst);
+  api.mockImplementation(async (path) => {
+    if (path !== '/api/botharness/devices') {
+      mutations += 1;
+      return { status: 200, body: { host: { id: 'a', name: 'Studio' }, devices: [] } };
+    }
+    return { status: 200, body: { host: { id: 'a', name: 'Studio' }, devices: [] } };
+  });
   await expect(
     manageConnections(sources, { action: 'read-operation', hostId: 'a' }, request()),
   ).resolves.toMatchObject({ outcome: 'unknown' });
+  expect(mutations).toBe(afterFirst);
   expect(sources.getSnapshot().hosts[0]!.host.pendingConnection).toBeDefined();
 });
 

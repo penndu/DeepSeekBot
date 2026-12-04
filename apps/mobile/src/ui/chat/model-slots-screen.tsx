@@ -27,6 +27,7 @@ import type { SessionModelChoice } from '@botharness/host-protocol/session-model
 
 import { sessionModelQueries } from '../../host/session-model-query';
 import { useHostSession } from '../../host/host-session';
+import { useSettingsAccess } from '../../host/settings-access';
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
 import { Button } from '../primitives/button';
@@ -36,7 +37,7 @@ import { SettingsRow, SettingsSection } from '../primitives/settings-row';
 import { SheetPage } from '../primitives/sheet-page';
 import { TextField } from '../primitives/text-field';
 import { useStrings } from '../strings';
-import { ModelBrandIcon } from './model-brand-icon';
+import { ModelTargetIcon } from './model-target-icon';
 import { useSlotPicker } from './model-slot-picker';
 import {
   linkedPreset,
@@ -62,6 +63,8 @@ export function ModelSlotsView({ client, scope }: { client: HostClient; scope: S
   const theme = useDesignTheme();
   const router = useRouter();
   const { saved } = useHostSession();
+  const access = useSettingsAccess();
+  const readOnly = scope.kind === 'preset' && access('environment-models') === 'read';
   const hostId = saved?.hostId;
   const models = useModels(client, scope);
   const engines = useEngineOptions(client);
@@ -210,6 +213,7 @@ export function ModelSlotsView({ client, scope }: { client: HostClient; scope: S
                   id: entry.id,
                   name: entry.name,
                   brand: label.brand,
+                  external: label.external,
                   detail: copy.presetMain(
                     label.detail ?? entry.orchestrator.model,
                     copy.presetSubs(entry.sub?.choices.length ?? 0),
@@ -230,6 +234,7 @@ export function ModelSlotsView({ client, scope }: { client: HostClient; scope: S
   const form = (
     <View style={{ gap: space.x4 }}>
       {scope.kind === 'preset' ? <SheetNote>{t.modelSettings.presetHint}</SheetNote> : null}
+      {readOnly ? <SheetNote>{t.ownerOnly.change}</SheetNote> : null}
       {models.error === undefined ? null : (
         <SheetCallout tone="danger">{`${t.settingFailed} ${models.error}`}</SheetCallout>
       )}
@@ -273,14 +278,13 @@ export function ModelSlotsView({ client, scope }: { client: HostClient; scope: S
             title={mainLabel.detail ?? t.noModel}
             detail={mainDetail}
             leading={
-              <ModelBrandIcon
-                brand={mainLabel.brand}
+              <ModelTargetIcon
+                target={mainLabel}
                 size={theme.type.title.line * theme.fontScale}
                 color={theme.color.fg}
               />
             }
-            control={{ kind: 'chevron' }}
-            onPress={openMain}
+            {...(readOnly ? {} : { control: { kind: 'chevron' as const }, onPress: openMain })}
           />
           {own.includes('main') ? (
             <SettingsRow
@@ -298,7 +302,6 @@ export function ModelSlotsView({ client, scope }: { client: HostClient; scope: S
           value={value}
           engines={engines}
           busy={models.busy}
-          onOpen={openChoice}
           own={own.includes('sub')}
           {...(own.includes('sub')
             ? {
@@ -308,15 +311,19 @@ export function ModelSlotsView({ client, scope }: { client: HostClient; scope: S
                 },
               }
             : {})}
-          onAdd={() =>
-            picker.open({
-              kind: 'add',
-              title: t.subChoices.add,
-              taken,
-              groups: true,
-              onAdd: addSubs,
-            })
-          }
+          {...(readOnly
+            ? {}
+            : {
+                onOpen: openChoice,
+                onAdd: () =>
+                  picker.open({
+                    kind: 'add',
+                    title: t.subChoices.add,
+                    taken,
+                    groups: true,
+                    onAdd: addSubs,
+                  }),
+              })}
         />
       </View>
       {scope.kind === 'preset' ? (
@@ -330,35 +337,37 @@ export function ModelSlotsView({ client, scope }: { client: HostClient; scope: S
           </SettingsSection>
         </View>
       ) : null}
-      <View style={{ paddingHorizontal: space.x5, gap: space.x3 }}>
-        <TextField
-          value={name ?? value.preset?.name ?? ''}
-          onChangeText={(next) => {
-            setName(next);
-            setSavedName(false);
-          }}
-          accessibilityLabel={t.modelSettings.name}
-          placeholder={t.modelSettings.name}
-        />
-        <Button
-          label={scope.kind === 'preset' ? t.modelSettings.rename : t.modelSettings.create}
-          busy={models.busy}
-          disabled={(name ?? value.preset?.name ?? '').trim() === ''}
-          onPress={() =>
-            models.run(async () => {
-              await saveModelPreset(
-                client,
-                value,
-                name ?? value.preset?.name ?? '',
-                scope.kind === 'preset',
-              );
-              setSavedName(true);
-              if (scope.kind !== 'preset') setName('');
-            })
-          }
-        />
-        {savedName ? <SheetNote>{t.modelSettings.saved}</SheetNote> : null}
-      </View>
+      {readOnly ? null : (
+        <View style={{ paddingHorizontal: space.x5, gap: space.x3 }}>
+          <TextField
+            value={name ?? value.preset?.name ?? ''}
+            onChangeText={(next) => {
+              setName(next);
+              setSavedName(false);
+            }}
+            accessibilityLabel={t.modelSettings.name}
+            placeholder={t.modelSettings.name}
+          />
+          <Button
+            label={scope.kind === 'preset' ? t.modelSettings.rename : t.modelSettings.create}
+            busy={models.busy}
+            disabled={(name ?? value.preset?.name ?? '').trim() === ''}
+            onPress={() =>
+              models.run(async () => {
+                await saveModelPreset(
+                  client,
+                  value,
+                  name ?? value.preset?.name ?? '',
+                  scope.kind === 'preset',
+                );
+                setSavedName(true);
+                if (scope.kind !== 'preset') setName('');
+              })
+            }
+          />
+          {savedName ? <SheetNote>{t.modelSettings.saved}</SheetNote> : null}
+        </View>
+      )}
     </View>
   );
   return (

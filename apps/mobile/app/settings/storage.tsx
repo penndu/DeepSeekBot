@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { useMemo } from 'react';
 
 import { useHostSession } from '../../src/host/host-session';
+import { useSettingsAccess } from '../../src/host/settings-access';
 import {
   autoCleanupEnabled,
   clearHostMedia,
@@ -26,6 +27,7 @@ import { useStrings } from '../../src/ui/strings';
 export default function StorageScreen() {
   const t = useStrings();
   const { saved, client } = useHostSession();
+  const access = useSettingsAccess();
   const hostId = saved?.hostId;
   const port = useMemo<StorageSettingsPort | undefined>(
     () =>
@@ -79,5 +81,11 @@ export default function StorageScreen() {
     [t, client, hostId],
   );
   if (port === undefined) return null;
-  return <StorageSettings key={saved?.hostId} port={port} />;
+  return (
+    <StorageSettings
+      key={saved?.hostId}
+      port={port}
+      host={access('environment-storage') !== 'hidden'}
+    />
+  );
 }

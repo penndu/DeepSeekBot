@@ -1,11 +1,13 @@
-import { useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactElement, type ReactNode } from 'react';
 
-import type { BridgeCall } from './bridge.js';
-import type { DockPanel } from './dock-panels.js';
+import type { BridgeActions } from './actions.js';
+import { bridgeHost, type BridgeCall } from './bridge.js';
 import { Button } from './ds/button.js';
 import { Note } from './ds/note.js';
+import { hostCallClient } from './host-call-client.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { useMountedResource } from './mounted-resource.js';
+import { readPairingRequests } from '@botharness/host-client/messaging';
 import { STALE_HOST_ROLE } from '@botharness/host-client/team-roles';
 import {
   loadMembers,
@@ -25,14 +27,33 @@ import {
   type PermissionEntry,
   type TeamRole,
 } from './team-roles-bridge.js';
+import { RoleDialog } from './team-roles.js';
 import { teamErrorText } from './team-settings.js';
+import { BotsSection } from './team-workbench/bots-section.js';
 import { ChannelsSection } from './team-workbench/channels-section.js';
+import { ExternalContactsSection } from './team-workbench/external-contacts-section.js';
+import { ExternalRolesSection } from './team-workbench/external-roles-section.js';
+import type { PersonFocus } from './team-workbench/pairing-request-model.js';
+import { PairingRequestsSection } from './team-workbench/pairing-requests-section.js';
 import { DetailNotice, EmptyDetail, WorkbenchFrame } from './team-workbench/frame.js';
-import { MembersSection } from './team-workbench/members-section.js';
+import { ImConnectionsSection } from './team-workbench/im-connections-section.js';
+import { InternalMembersSection } from './team-workbench/internal-members-section.js';
+import { TeamNavigationContext, type TeamNavigation } from './team-workbench/next-step.js';
+import { OversightPage, type OversightPageId } from './team-workbench/oversight-pages.js';
+import { OverviewSection, type RequestCount } from './team-workbench/overview-section.js';
 import { withChoice, type PermissionChoice } from './team-workbench/permission-model.js';
+import { followAttention } from './team-workbench/roster-read.js';
+import { RoleBotScope } from './team-workbench/role-bot-scope.js';
+import { RoleChannels, type ChannelFocus } from './team-workbench/role-channels.js';
 import { RoleConflictNote, type RoleConflict } from './team-workbench/role-conflict.js';
 import { RolesSection, type Inspection } from './team-workbench/roles-section.js';
 import { SectionNav } from './team-workbench/section-nav.js';
+import {
+  imConnectionsOpener,
+  teamSectionOpener,
+  consumeTeamSectionRequests,
+  pendingTeamSection,
+} from './team-workbench/section-request.js';
 import {
   resolveSection,
   visibleSections,
@@ -48,21 +69,35 @@ export {
   type PermissionChoice,
 } from './team-workbench/permission-model.js';
 
-export const TEAM_WORKBENCH_PANEL = 'team-workbench';
+export { TEAM_WORKBENCH_PANEL } from './team-workbench/section-request.js';
+export { imConnectionsOpener, teamSectionOpener };
 
 export function TeamWorkbench({
   call,
   t,
+  actions,
+  picker,
 }: {
   call: BridgeCall;
   t: BotHarnessTranslate;
+  actions?: BridgeActions | undefined;
+  picker?: ReactNode;
 }): ReactElement {
   const [view, setView] = useState<TeamModeView>();
   const [roles, setRoles] = useState<readonly TeamRole[]>([]);
   const [catalog, setCatalog] = useState<readonly PermissionEntry[]>([]);
   const [members, setMembers] = useState<readonly TeamMember[]>([]);
-  const [requested, setRequested] = useState<TeamSectionId>();
+  const remote = hostCallClient(call) !== undefined;
+  const [requested, setRequested] = useState<TeamSectionId | undefined>(() =>
+    remote ? undefined : pendingTeamSection(),
+  );
+  const [editingRole, setEditingRole] = useState<TeamRole | 'new'>();
   const [selectedRole, setSelectedRole] = useState<string>();
+  const [channelFocus, setChannelFocus] = useState<ChannelFocus>();
+  const [personFocus, setPersonFocus] = useState<PersonFocus>();
+  const [botFocus, setBotFocus] = useState<string>();
+  const [focusToken, setFocusToken] = useState(0);
+  const [requestCount, setRequestCount] = useState<RequestCount>();
   const [inspected, setInspected] = useState<Inspection>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -87,7 +122,14 @@ export function TeamWorkbench({
               : Promise.resolve<TeamMember[]>([]),
           ])
         : [[], [], []];
+      const pending = next.viewer.owner
+        ? await readPairingRequests(bridgeHost(call, signal)).then(
+            (result) => result.count,
+            () => 'failed' as const,
+          )
+        : undefined;
       if (signal?.aborted === true) return;
+      setRequestCount(pending);
       setView(next);
       setRoles(roleList);
       setCatalog(permissions);
@@ -101,8 +143,51 @@ export function TeamWorkbench({
   const mount = useMountedResource<HTMLElement>(() => {
     const controller = new AbortController();
     void refresh(controller.signal);
-    return () => controller.abort();
+    const stop = remote
+      ? undefined
+      : consumeTeamSectionRequests((id, focus, token) => {
+          setFocusToken(token);
+          setChannelFocus(focus.channel);
+          setPersonFocus(undefined);
+          setBotFocus(focus.botSlug);
+          setRequested(id);
+        });
+    return () => {
+      stop?.();
+      controller.abort();
+    };
   }, [call]);
+
+  const owner = view?.viewer.owner === true;
+  const requestsLive = useMountedResource<HTMLElement>(() => {
+    if (!owner) return undefined;
+    let controller: AbortController | undefined;
+    const read = (): void => {
+      controller?.abort();
+      const current = new AbortController();
+      controller = current;
+      void readPairingRequests(bridgeHost(call, current.signal)).then(
+        (result) => {
+          if (!current.signal.aborted) setRequestCount(result.count);
+        },
+        () => {
+          if (!current.signal.aborted) setRequestCount((count) => count ?? 'failed');
+        },
+      );
+    };
+    const stop = followAttention(call, read);
+    return () => {
+      stop();
+      controller?.abort();
+    };
+  }, [call, owner]);
+  const navRef = useCallback(
+    (node: HTMLElement | null) => {
+      mount(node);
+      requestsLive(node);
+    },
+    [mount, requestsLive],
+  );
 
   const clearInspection = (): void => {
     inspection.current++;
@@ -182,17 +267,75 @@ export function TeamWorkbench({
     setBusy(false);
   };
 
+  const reloadRoleList = async (): Promise<void> => {
+    try {
+      setRoles(await loadRoles(call));
+    } catch (failure) {
+      setError(teamErrorText(t, failure));
+    }
+  };
+
   const retry = async (): Promise<void> => {
     setRetrying(true);
     await refresh();
     setRetrying(false);
   };
 
-  const context: TeamSectionContext = { view, roles, members };
+  const openPerson = (id: 'externalContacts' | 'requests', focus: PersonFocus): void => {
+    setPersonFocus(focus);
+    setChannelFocus(undefined);
+    setBotFocus(undefined);
+    setRequested(id);
+  };
+
+  const openChannel = (focus: ChannelFocus): void => {
+    setChannelFocus(focus);
+    setBotFocus(undefined);
+    setRequested('channels');
+    clearInspection();
+  };
+
+  const context: TeamSectionContext = {
+    view,
+    roles,
+    members,
+    imConnections: actions !== undefined,
+    requests: typeof requestCount === 'number' ? requestCount : undefined,
+    focused: botFocus !== undefined ? 'bots' : channelFocus !== undefined ? 'channels' : undefined,
+  };
   const sections = visibleSections(context);
   const section = view === undefined ? undefined : resolveSection(context, requested);
 
+  const openSection = (id: TeamSectionId): void => {
+    setRequested(id);
+    setChannelFocus(undefined);
+    setPersonFocus(undefined);
+    setBotFocus(undefined);
+    clearInspection();
+  };
+
+  const navigation: TeamNavigation = {
+    canOpen: (id) => sections.some((item) => item.id === id),
+    open: openSection,
+  };
+
+  const oversight = (id: OversightPageId): ReactNode =>
+    view === undefined ? null : (
+      <OversightPage id={id} call={call} t={t} view={view} roles={roles} members={members} />
+    );
+
   const views: Record<TeamSectionId, () => ReactNode> = {
+    overview: () =>
+      view === undefined ? null : (
+        <OverviewSection
+          call={call}
+          t={t}
+          teamMode={view.enabled}
+          requests={requestCount}
+          actions={actions}
+          onOpen={(id) => (navigation.canOpen(id) ? openSection(id) : undefined)}
+        />
+      ),
     roles: () =>
       view === undefined ? null : (
         <RolesSection
@@ -217,34 +360,123 @@ export function TeamWorkbench({
               />
             )
           }
+          {...(canManage(view.viewer, MANAGE_ROLES)
+            ? { onCreate: () => setEditingRole('new'), onEdit: setEditingRole }
+            : {})}
           onSelect={(roleId) => {
             setSelectedRole(roleId);
             setConflict(undefined);
             clearInspection();
           }}
+          resources={(role) =>
+            view.enabled && canManage(view.viewer, MANAGE_ROLES) ? (
+              <>
+                <RoleBotScope
+                  key={role.roleId}
+                  call={call}
+                  t={t}
+                  roleId={role.roleId}
+                  revision={role.revision}
+                  onChanged={() => void reloadRoleList()}
+                />
+                <RoleChannels
+                  key={`channels:${role.roleId}`}
+                  call={call}
+                  t={t}
+                  roleId={role.roleId}
+                  revision={role.revision}
+                  onOpen={openChannel}
+                />
+              </>
+            ) : null
+          }
           onChoose={(role, id, choice) => void choose(role, id, choice)}
           onInspect={(member) => void inspect(member)}
         />
       ),
-    members: () => (
-      <MembersSection
+    members: () =>
+      view === undefined ? null : (
+        <InternalMembersSection
+          call={call}
+          t={t}
+          view={view}
+          members={members}
+          roles={roles}
+          catalog={catalog}
+          inspected={inspected}
+          pending={pending}
+          inspectError={inspectError}
+          onInspect={(member) => void inspect(member)}
+          onChanged={() => refresh()}
+        />
+      ),
+    bots: () =>
+      view === undefined ? null : (
+        <BotsSection
+          key={botFocus === undefined ? 'bots' : `${botFocus}:${focusToken}`}
+          call={call}
+          t={t}
+          view={view}
+          roles={roles}
+          members={members}
+          actions={actions}
+          focus={botFocus}
+          onOpenChannel={openChannel}
+        />
+      ),
+    externalContacts: () => (
+      <ExternalContactsSection
+        key={
+          personFocus === undefined ? 'contacts' : `${personFocus.actorId}:${personFocus.botSlug}`
+        }
+        call={call}
         t={t}
-        members={members}
-        roles={roles}
-        catalog={catalog}
-        inspected={inspected}
-        pending={pending}
-        error={inspectError}
-        onInspect={(member) => void inspect(member)}
+        focus={personFocus}
+        onOpenRequest={(focus) => openPerson('requests', focus)}
       />
     ),
-    channels: () => <ChannelsSection call={call} t={t} />,
+    requests: () => (
+      <PairingRequestsSection
+        key={
+          personFocus === undefined ? 'requests' : `${personFocus.actorId}:${personFocus.botSlug}`
+        }
+        call={call}
+        t={t}
+        focus={personFocus}
+        onCount={setRequestCount}
+        onOpenContact={(focus) => openPerson('externalContacts', focus)}
+        onOpenRoles={() => {
+          setPersonFocus(undefined);
+          setRequested('externalRoles');
+        }}
+      />
+    ),
+    channels: () => (
+      <ChannelsSection
+        key={
+          channelFocus === undefined
+            ? 'channels'
+            : `${channelFocus.channelId}:${channelFocus.tab}:${focusToken}`
+        }
+        call={call}
+        t={t}
+        focus={channelFocus}
+      />
+    ),
+    spaces: () => oversight('spaces'),
+    usage: () => oversight('usage'),
+    audit: () => oversight('audit'),
+    privateContent: () => oversight('privateContent'),
+    externalRoles: () => <ExternalRolesSection call={call} t={t} />,
+    imConnections: () =>
+      actions === undefined ? null : <ImConnectionsSection call={call} t={t} actions={actions} />,
   };
 
   return (
     <WorkbenchFrame
-      navRef={mount}
+      navRef={navRef}
       label={t('team.workbench.title')}
+      top={picker}
       nav={(compact) => (
         <SectionNav
           t={t}
@@ -253,9 +485,7 @@ export function TeamWorkbench({
           current={section?.id}
           compact={compact}
           onSelect={(id) => {
-            if (id === section?.id) return;
-            setRequested(id);
-            clearInspection();
+            if (id !== section?.id) openSection(id);
           }}
         />
       )}
@@ -280,21 +510,26 @@ export function TeamWorkbench({
       ) : section === undefined ? (
         <EmptyDetail icon="users">{t('team.workbench.noAccess')}</EmptyDetail>
       ) : (
-        views[section.id]()
+        <TeamNavigationContext.Provider value={navigation}>
+          {views[section.id]()}
+          {editingRole === undefined || view === undefined ? null : (
+            <RoleDialog
+              call={call}
+              t={t}
+              role={editingRole === 'new' ? undefined : editingRole}
+              catalog={catalog}
+              viewer={view.viewer}
+              onCancel={() => setEditingRole(undefined)}
+              onSaved={() => {
+                setEditingRole(undefined);
+                clearInspection();
+                void refresh();
+              }}
+              onReloaded={() => void refresh()}
+            />
+          )}
+        </TeamNavigationContext.Provider>
       )}
     </WorkbenchFrame>
   );
-}
-
-export function createTeamWorkbenchPanel(call: BridgeCall, t: BotHarnessTranslate): DockPanel {
-  return {
-    id: TEAM_WORKBENCH_PANEL,
-    title: t('team.workbench.title'),
-    icon: 'users',
-    scope: 'global',
-    order: 400,
-    presentation: 'workbench',
-    defaultPosition: { zone: 'center' },
-    component: () => <TeamWorkbench call={call} t={t} />,
-  };
 }

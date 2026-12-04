@@ -27,6 +27,7 @@ import { createRouteRests } from '../../models/route-rest.js';
 import {
   botModelGrants,
   botModelFilter,
+  memberEngineBlockedForBot,
   requireBotEngineAccount,
   requireBotModel,
 } from '../../team/models.js';
@@ -34,6 +35,7 @@ import { TeamError } from '../../team-policy/error.js';
 import { allowsEngineAccount, allowsModel } from '../../team-policy/permissions.js';
 import { createEngineGateway } from '../../engines/engine-gateway.js';
 import { EngineHost } from '../../engines/engine-host.js';
+import { recordEngineGroups } from '../../engines/engine-process-group.js';
 import type {
   EngineSessionPersistence,
   EngineSessionStore,
@@ -188,15 +190,24 @@ export function mountEngines(
   core: () => BotHarnessCore,
   toolApproval: () => ChannelToolApproval | undefined,
   { effectivePlan }: RoutingDefaults,
+  openCli?: import('../../engines/engine-host-types.js').EngineHostOptions['openCli'],
 ) {
   const engineGateway = createEngineGateway();
   const localEngines = subscriptionEnginesAllowed(config, process.env);
+  const enginesRoot = join(dshHome, 'botharness', 'engines');
+  if (localEngines) {
+    const reaped = recordEngineGroups(join(enginesRoot, 'engine-groups.json'));
+    if (reaped.length > 0) ctx.logger.warn('engine-groups-reaped %j', { groups: reaped });
+  }
   const engineHost = new EngineHost({
-    root: join(dshHome, 'botharness', 'engines'),
+    root: enginesRoot,
     local: localEngines,
+    memberEngineBlocked: (slug) =>
+      memberEngineBlockedForBot(core().team, core().registry.get(slug)),
     requireAccountGrant: (slug, id) =>
       requireBotEngineAccount(core().team, core().registry.get(slug), id),
     gateway: engineGateway,
+    ...(openCli === undefined ? {} : { openCli }),
     accountsChanged: () => core().live.publishResourceChanged('model-providers'),
     observeDeviceLogin: (event) => {
       ctx.logger.info('codex-device-login %j', event);
@@ -304,7 +315,29 @@ export function mountEngines(
   return {
     engineHost,
     localEngines,
-    followPresetEngines: () => followPresetEngines(engineHost, core()),
+    bindEngineHost: () => {
+      followPresetEngines(engineHost, core());
+      ctx.effect(
+        () =>
+          core().operationalDatabase.subscribe(({ topics }) => {
+            if (
+              topics.some(
+                (topic) =>
+                  topic === 'member-engine-policy' ||
+                  topic === 'team-owner' ||
+                  topic === 'bot-ownership',
+              )
+            )
+              void engineHost.releaseBlockedSessions().catch((error) => {
+                ctx.logger.warn(
+                  'Could not release blocked Subscription Engine Sessions: %s',
+                  String(error),
+                );
+              });
+          }),
+        'botharness: member Subscription Engine policy',
+      );
+    },
   };
 }
 
@@ -316,17 +349,20 @@ export function createFallback(
   { defaultPreset, effectivePlan }: RoutingDefaults,
 ) {
   const routeRests = createRouteRests();
-  function allowedGroupTargets(slug: string, groupId: string) {
+  function allowedGroupTargets(slug: string, groupId: string, allowBlockedEngines = false) {
     try {
       const targets = core().routingGroups.targets(groupId);
       const bot = core().registry.get(slug);
       if (bot === undefined) return;
       const allowed = botModelGrants(core().team, bot);
+      const memberEnginesBlocked =
+        allowBlockedEngines && localEngines && engineHost.memberEngineFailure(slug) !== undefined;
       return targets.every((target) =>
         target.kind === 'route'
           ? allowsModel(allowed, target.route)
           : localEngines &&
-            allowsEngineAccount(allowed, engineAccountKey(target.engine, target.accountId)),
+            (memberEnginesBlocked ||
+              allowsEngineAccount(allowed, engineAccountKey(target.engine, target.accountId))),
       )
         ? targets
         : undefined;
@@ -341,6 +377,8 @@ export function createFallback(
     routes: (groupId) => core().routingGroups.routes(groupId),
     engines: {
       targets: (groupId) => core().routingGroups.targets(groupId),
+      memberEngineFailure: (slug) =>
+        localEngines ? engineHost.memberEngineFailure(slug) : undefined,
       allowed: (slug, target) => {
         if (!localEngines) return false;
         const id = engineAccountKey(target.engine, target.accountId);
@@ -354,7 +392,7 @@ export function createFallback(
       },
       limit: (engine, accountId) => engineHost.limit(engine, accountId),
     },
-    allowsGroup: (slug, id) => allowedGroupTargets(slug, id) !== undefined,
+    allowsGroup: (slug, id) => allowedGroupTargets(slug, id, true) !== undefined,
     rests: routeRests,
     requireAllowed: (botSlug, route) =>
       requireBotModel(core().team, core().registry.get(botSlug), route),
@@ -420,7 +458,7 @@ export function agentRouting(
       pick: async (botSlug, groupId, effort) => {
         if (
           core().routingGroups.get(groupId) !== undefined &&
-          allowedGroupTargets(botSlug, groupId) === undefined
+          allowedGroupTargets(botSlug, groupId, true) === undefined
         )
           throw new TeamError('model-not-allowed');
         const fallback = groupFallback();

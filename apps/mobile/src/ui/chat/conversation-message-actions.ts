@@ -2,6 +2,7 @@ import type { InitiatedActivityRequest } from '../../host/live-activity-routing'
 import { toggleMessageSelection } from './message-selection';
 import type { useRouter } from 'expo-router';
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { Keyboard, Platform } from 'react-native';
 import type { HostClient } from '@botharness/host-client/client';
 import { loadModelCatalog } from '@botharness/host-client/model-plans';
 import { loadRoutingGroupEngines } from '@botharness/host-client/model-catalog';
@@ -12,6 +13,8 @@ import {
 } from '@botharness/host-client/conversation';
 import { shareAttachment } from '../../host/share-attachment';
 import { retainHostActivity } from '../../host/host-session';
+import { appDialogs, type DialogAction } from '../primitives/dialog-state';
+import { t } from '../strings';
 import { type BubbleGroup } from './bubble-shape';
 import { type MessageMenuTarget } from './message-actions';
 import { useMessageSourceState } from './message-source-state';
@@ -102,8 +105,6 @@ export function useConversationMessageState({
   } = useMessageSourceState(selectionScope, focused, snapshot.messages);
   const [picked, setPicked] = useState<{ scope: string; ids: readonly string[] }>();
   const selected = picked?.scope === selectionScope ? picked.ids : undefined;
-  const [replying, setReplying] = useState<{ scope: string; message: ConversationMessage }>();
-  const replyTarget = replying?.scope === selectionScope ? replying.message : undefined;
   const [imageSelection, setImageSelection] = useState<{
     scope: string;
     messages: ConversationMessage[];
@@ -140,8 +141,6 @@ export function useConversationMessageState({
     closeSource,
     setPicked,
     selected,
-    setReplying,
-    replyTarget,
     imageSelection,
     setImageSelection,
     togglePicked,
@@ -210,6 +209,40 @@ export function useConversationMessageActions({
         togglePicked(message);
         return;
       }
+      if (
+        Platform.OS === 'android' &&
+        message.delivery === 'failed' &&
+        conversation !== undefined
+      ) {
+        if (Keyboard.isVisible()) Keyboard.dismiss();
+        const cancel: DialogAction = { text: t.cancel, style: 'cancel' };
+        appDialogs.open(
+          t.notSent,
+          undefined,
+          [
+            cancel,
+            { text: t.retryFailedSend, icon: 'retry', onPress: () => retry(message.id) },
+            {
+              text: t.deleteFailedSend,
+              icon: 'delete',
+              style: 'destructive',
+              onPress: () =>
+                appDialogs.open(t.deleteFailedSendTitle, t.deleteFailedSendDescription, [
+                  cancel,
+                  {
+                    text: t.deleteFailedSend,
+                    style: 'destructive',
+                    onPress: () => conversation.discardFailed(message.id),
+                  },
+                ]),
+            },
+          ],
+          'menu',
+          undefined,
+          { x: anchor.x + anchor.width, y: anchor.y + anchor.height },
+        );
+        return;
+      }
       const actions = reportingActions(message);
       setActionsFor({
         message,
@@ -218,7 +251,7 @@ export function useConversationMessageActions({
         ...(actions ? { actions } : {}),
       });
     },
-    [selected, togglePicked, reportingActions],
+    [selected, togglePicked, reportingActions, conversation, retry],
   );
   const selectMessage = useCallback(
     (message: ConversationMessage) => {

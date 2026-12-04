@@ -5,7 +5,7 @@ import type { ModelCatalog } from '../models/catalog.js';
 import { validateOperationalSnapshot } from '../database/owner.js';
 import { digest, ProfileBackupError } from './files.js';
 import {
-  exportProfileBackup,
+  type exportProfileBackup,
   inspectProfileBackup,
   profileBackupPreview,
   PROFILE_BACKUP_LIMITS,
@@ -38,6 +38,11 @@ async function body(request: Request, limit: number): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 export function createProfileBackupHttp(
+  exportBackup: (
+    source: ProfileBackupSource,
+    destination: string,
+    options: { signal: AbortSignal },
+  ) => ReturnType<typeof exportProfileBackup>,
   source: ProfileBackupSource,
   stagingRoot: string,
   recovery: ProfileRecovery,
@@ -122,7 +127,7 @@ export function createProfileBackupHttp(
       exporting = true;
       try {
         const destination = join(stage, 'environment.botharness-backup');
-        const result = await exportProfileBackup(source, destination, { signal: request.signal });
+        const result = await exportBackup(source, destination, { signal: request.signal });
         return new Response(new Uint8Array(readFileSync(destination)), {
           headers: {
             ...headers,

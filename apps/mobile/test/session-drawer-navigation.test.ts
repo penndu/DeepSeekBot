@@ -1,4 +1,5 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import type { HostClient } from '@botharness/host-client/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const routing = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), dismissTo: vi.fn() }));
 const stored = vi.hoisted(() => ({ last: undefined as unknown }));
@@ -6,6 +7,8 @@ vi.mock('expo-router', () => ({ router: routing }));
 vi.mock('react-native', () => import('./react-native-shim'));
 vi.mock('react-native-reanimated', () => import('./reanimated-shim'));
 vi.mock('../src/features/sessions/last-session', () => ({ lastSession: () => stored.last }));
+const prefetch = vi.hoisted(() => ({ prepare: vi.fn(() => Promise.resolve()) }));
+vi.mock('../src/features/sessions/session-prefetch', () => ({ prepareSession: prefetch.prepare }));
 
 import {
   landInSessionsTab,
@@ -16,7 +19,12 @@ import {
 import { openSessionDrawer, sessionDrawer } from '../src/features/sessions/session-drawer-state';
 import { interfacePreferences } from '../src/ui/interface-preferences';
 
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   interfacePreferences.setSessionNavigation('drawer');
   interfacePreferences.setSessionLaunch('new');
   interfacePreferences.setSessionReturn('stay');
@@ -25,11 +33,64 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+it('holds a drawer pick until the picked Session transcript is ready', async () => {
+  let ready: () => void = () => {};
+  prefetch.prepare.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        ready = resolve;
+      }),
+  );
+  openSessionDrawer();
+  const client = {} as HostClient;
+  openDrawerSession(
+    'laptop',
+    { sessionId: 'bot-1', source: { kind: 'bot', botSlug: 'ada' } },
+    client,
+  );
+  await vi.runAllTimersAsync();
+  expect(prefetch.prepare).toHaveBeenCalledWith(client, 'bot-1', 'ada');
+  expect(routing.replace).not.toHaveBeenCalled();
+  ready();
+  await vi.runAllTimersAsync();
+  expect(routing.replace).toHaveBeenCalledTimes(1);
+});
+
 it('opens New Session as the Sessions tab root and closes the drawer', () => {
   openSessionDrawer();
   openNewSession();
-  expect(routing.replace).toHaveBeenLastCalledWith('/sessions');
   expect(sessionDrawer.getSnapshot().open).toBe(false);
+  vi.runAllTimers();
+  expect(routing.replace).toHaveBeenLastCalledWith('/sessions');
+});
+
+it('closes the drawer on the tap and replaces the Session only after the close is handed off', async () => {
+  openSessionDrawer();
+  const order: string[] = [];
+  const unsubscribe = sessionDrawer.subscribe(() => {
+    if (!sessionDrawer.getSnapshot().open && !order.includes('close')) order.push('close');
+  });
+  routing.replace.mockImplementation(() => order.push('replace'));
+  openDrawerSession('studio', { sessionId: 'native-1', source: { kind: 'native' } });
+  expect(order).toEqual(['close']);
+  expect(routing.replace).not.toHaveBeenCalled();
+  await vi.runAllTimersAsync();
+  expect(order).toEqual(['close', 'replace']);
+  expect(prefetch.prepare).toHaveBeenCalledWith(undefined, 'native-1', null);
+  unsubscribe();
+  routing.replace.mockReset();
+});
+
+it('keeps only the last pick when two Sessions are tapped before the first navigates', async () => {
+  openSessionDrawer();
+  openDrawerSession('studio', { sessionId: 'a', source: { kind: 'native' } });
+  openDrawerSession('studio', { sessionId: 'b', source: { kind: 'native' } });
+  await vi.runAllTimersAsync();
+  expect(routing.replace).toHaveBeenCalledTimes(1);
+  expect(routing.replace).toHaveBeenLastCalledWith({
+    pathname: '/session/[id]',
+    params: { id: 'b', hostId: 'studio', source: 'native' },
+  });
 });
 
 it('opens a chosen Session in place of the current Sessions screen', () => {

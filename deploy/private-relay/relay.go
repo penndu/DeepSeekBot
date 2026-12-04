@@ -7,13 +7,17 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
 	protocolV1      = "botharness-private-v1"
 	protocolV2      = "botharness-private-v2"
+	protocolV3      = "botharness-private-v3"
+	protocolHeader  = "X-BotHarness-Relay-Protocol"
 	browserProtocol = "botharness-private-channel-v1"
 	channelPath     = "/botharness-device/channel"
 	maxHosts        = 16
@@ -33,10 +37,12 @@ type relay struct {
 }
 
 type liveHost struct {
-	ready         chan struct{}
-	control       *relaySocket
-	phones        map[string]*relaySocket
-	pendingPhones int
+	ready          chan struct{}
+	control        *relaySocket
+	phones         map[string]*relaySocket
+	pendingPhones  int
+	admissionReady bool
+	managedControl bool
 }
 
 func (h *liveHost) connected() bool {
@@ -44,26 +50,24 @@ func (h *liveHost) connected() bool {
 }
 
 func newRelay(directory, bootstrap, keysPath string) (*relay, error) {
-	if !secretPattern.MatchString(bootstrap) {
+	if bootstrap != "" && !secretPattern.MatchString(bootstrap) {
 		return nil, errors.New("bootstrap-secret-invalid")
 	}
 	slots, err := loadSlots(directory)
 	if err != nil {
 		return nil, err
 	}
-	return &relay{
-		directory: directory, bootstrapHash: digest(bootstrap), keysPath: keysPath,
-		slots: slots, live: make(map[string]*liveHost),
-	}, nil
+	r := &relay{directory: directory, keysPath: keysPath, slots: slots, live: make(map[string]*liveHost)}
+	if bootstrap != "" {
+		r.bootstrapHash = digest(bootstrap)
+	}
+	return r, nil
 }
 
 func (r *relay) find(hash string, phone bool) string {
 	for name, slot := range r.slots {
 		candidate := slot.Owner
-		if phone {
-			candidate = slot.Phone
-		}
-		if sameHash(hash, candidate) {
+		if phone && slot.admits(hash) || !phone && sameHash(hash, candidate) {
 			return name
 		}
 	}
@@ -109,13 +113,15 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		writeJSON(w, 200, struct {
 			Protocol  string   `json:"protocol"`
 			Protocols []string `json:"protocols"`
-		}{protocolV1, []string{protocolV1, protocolV2}})
+		}{protocolV1, []string{protocolV1, protocolV2, protocolV3}})
 	case req.Method == http.MethodGet && req.RequestURI == "/status":
 		r.status(w, req)
 	case req.Method == http.MethodDelete && req.RequestURI == "/claim":
 		r.release(w, req)
 	case req.Method == http.MethodPost && req.RequestURI == "/claim":
 		r.claim(w, req)
+	case req.Method == http.MethodGet && req.RequestURI == channelPath+"?admission=1":
+		r.phoneAdmissionStatus(w, req)
 	case req.Method == http.MethodGet && req.RequestURI == channelPath:
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		refusal(w, 404, "private-route")
@@ -129,15 +135,20 @@ func (r *relay) status(w http.ResponseWriter, req *http.Request) {
 	name := r.nameFor(bearer(req), false)
 	host := r.live[name]
 	connected := host.connected()
+	mode := "shared"
+	if r.slots[name].Managed {
+		mode = "per-device"
+	}
 	r.mu.Unlock()
 	if name == "" {
 		refusal(w, 404, "not-found")
 		return
 	}
 	writeJSON(w, 200, struct {
-		Connected bool   `json:"connected"`
-		Host      string `json:"host"`
-	}{connected, name})
+		Connected     bool   `json:"connected"`
+		Host          string `json:"host"`
+		AdmissionMode string `json:"admissionMode"`
+	}{connected, name, mode})
 }
 
 func (r *relay) release(w http.ResponseWriter, req *http.Request) {
@@ -172,31 +183,42 @@ func (r *relay) releaseSlot(token string) (int, string) {
 	return 200, ""
 }
 
-func (r *relay) claim(w http.ResponseWriter, req *http.Request) {
-	keyHash := digest(bearer(req))
-	name := ""
+func (r *relay) legacyClaimName(keyHash string) (string, error) {
 	if sameHash(keyHash, r.bootstrapHash) {
-		name = defaultHost
-	} else {
-		keys, err := readHostKeys(r.keysPath)
+		return defaultHost, nil
+	}
+	keys, err := readHostKeys(r.keysPath)
+	if err != nil {
+		return "", err
+	}
+	name := ""
+	for candidate, hash := range keys {
+		if sameHash(keyHash, hash) {
+			name = candidate
+		}
+	}
+	return name, nil
+}
+
+func (r *relay) claim(w http.ResponseWriter, req *http.Request) {
+	credential := bearer(req)
+	name, token, isCode := splitConnectCredential(credential)
+	if !isCode {
+		token = ""
+		var err error
+		name, err = r.legacyClaimName(digest(credential))
 		if err != nil {
 			refusal(w, 503, "host-keys-invalid")
 			return
 		}
-		for candidate, hash := range keys {
-			if sameHash(keyHash, hash) {
-				name = candidate
-			}
+		if name == "" {
+			refusal(w, 403, "claim-refused")
+			return
 		}
-	}
-	if name == "" {
-		refusal(w, 403, "claim-refused")
-		return
-	}
-	path := slotPath(r.directory, name)
-	if _, err := os.Stat(path); err == nil {
-		refusal(w, 409, "already-claimed")
-		return
+		if _, err := os.Stat(slotPath(r.directory, name)); err == nil {
+			refusal(w, 409, "already-claimed")
+			return
+		}
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, req.Body, 1024))
 	if err != nil {
@@ -222,7 +244,7 @@ func (r *relay) claim(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	next := ownerState{Owner: digest(owner), Phone: digest(phone)}
-	status, code := r.claimSlot(name, next)
+	status, code := r.claimSlot(name, token, next)
 	if status != http.StatusOK {
 		refusal(w, status, code)
 		return
@@ -233,12 +255,28 @@ func (r *relay) claim(w http.ResponseWriter, req *http.Request) {
 	}{true, name})
 }
 
-func (r *relay) claimSlot(name string, next ownerState) (int, string) {
+func (r *relay) claimSlot(name, token string, next ownerState) (int, string) {
 	r.claimMu.Lock()
 	defer r.claimMu.Unlock()
+	usedCode := "already-claimed"
+	var expiresAt time.Time
+	if token != "" {
+		record, err := readConnectCode(filepath.Dir(r.keysPath), name)
+		if errors.Is(err, os.ErrNotExist) || (err == nil && !sameHash(digest(token), record.Hash)) {
+			return 403, "connect-code-refused"
+		}
+		if err != nil {
+			return 503, "connect-code-unavailable"
+		}
+		usedCode = "connect-code-used"
+		expiresAt = record.ExpiresAt
+	}
 	path := slotPath(r.directory, name)
 	if _, err := os.Stat(path); err == nil {
-		return 409, "already-claimed"
+		return 409, usedCode
+	}
+	if token != "" && !time.Now().Before(expiresAt) {
+		return 410, "connect-code-expired"
 	}
 	r.mu.Lock()
 	duplicate := r.find(next.Owner, false) != "" || r.find(next.Owner, true) != "" ||
@@ -258,7 +296,7 @@ func (r *relay) claimSlot(name string, next ownerState) (int, string) {
 		r.mu.Unlock()
 	}
 	if errors.Is(err, os.ErrExist) {
-		return 409, "already-claimed"
+		return 409, usedCode
 	}
 	if err != nil {
 		log.Printf("persist relay claim: %v", err)

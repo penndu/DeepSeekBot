@@ -1,5 +1,15 @@
 import { useSyncExternalStore } from 'react';
 import { isHostSessionSort, type HostSessionSort } from '@botharness/host-protocol/host-sessions';
+import {
+  DEFAULT_ACCENT_DEPTH,
+  DEFAULT_THEME_COLOR,
+  isAccentDepth,
+  isColorStyle,
+  isThemeColor,
+  type AccentDepth,
+  type ColorStyle,
+  type ThemeColor,
+} from './design/theme-options';
 import { defaultTabOrder, parseTabOrder, type TabSlot } from './shell/tab-slots';
 
 export type LanguagePreference = 'system' | 'en' | 'zh';
@@ -11,8 +21,12 @@ export type SessionReturnLanding = 'stay' | 'new' | 'list';
 export type InterfacePreferences = {
   language: LanguagePreference;
   appearance: AppearancePreference;
+  colorStyle: ColorStyle;
+  themeColor: ThemeColor;
+  accentDepth: AccentDepth;
   sessionsTab: boolean;
   hideBarsOnScroll: boolean;
+  chatTabBar: boolean;
   tabOrder: readonly TabSlot[];
   sessionSort: HostSessionSort;
   hideBotSessions: boolean;
@@ -40,8 +54,12 @@ export function createInterfacePreferences() {
   let value: InterfacePreferences = {
     language: 'system',
     appearance: 'system',
+    colorStyle: 'vibrant',
+    themeColor: DEFAULT_THEME_COLOR,
+    accentDepth: DEFAULT_ACCENT_DEPTH,
     sessionsTab: false,
     hideBarsOnScroll: false,
+    chatTabBar: true,
     tabOrder: defaultTabOrder,
     sessionSort: 'last-human-turn',
     hideBotSessions: false,
@@ -102,6 +120,12 @@ export function createInterfacePreferences() {
             typeof saved.hideBarsOnScroll === 'boolean'
           )
             value.hideBarsOnScroll = saved.hideBarsOnScroll;
+          if (
+            !touched.has('chatTabBar') &&
+            'chatTabBar' in saved &&
+            typeof saved.chatTabBar === 'boolean'
+          )
+            value.chatTabBar = saved.chatTabBar;
           if (!touched.has('tabOrder') && 'tabOrder' in saved)
             value.tabOrder = parseTabOrder(saved.tabOrder);
           if (
@@ -164,6 +188,16 @@ export function createInterfacePreferences() {
               saved.appearance === 'dark')
           )
             value.appearance = saved.appearance;
+          if (!touched.has('colorStyle') && 'colorStyle' in saved && isColorStyle(saved.colorStyle))
+            value.colorStyle = saved.colorStyle;
+          if (!touched.has('themeColor') && 'themeColor' in saved && isThemeColor(saved.themeColor))
+            value.themeColor = saved.themeColor;
+          if (
+            !touched.has('accentDepth') &&
+            'accentDepth' in saved &&
+            isAccentDepth(saved.accentDepth)
+          )
+            value.accentDepth = saved.accentDepth;
         }
       } catch {
         snapshot = { ...snapshot, storageError: true };
@@ -179,11 +213,23 @@ export function createInterfacePreferences() {
     setAppearance(appearance: AppearancePreference) {
       change('appearance', appearance);
     },
+    setColorStyle(colorStyle: ColorStyle) {
+      change('colorStyle', colorStyle);
+    },
+    setAccentDepth(accentDepth: AccentDepth) {
+      change('accentDepth', accentDepth);
+    },
+    setThemeColor(themeColor: ThemeColor) {
+      change('themeColor', themeColor);
+    },
     setSessionsTab(sessionsTab: boolean) {
       change('sessionsTab', sessionsTab);
     },
     setHideBarsOnScroll(hideBarsOnScroll: boolean) {
       change('hideBarsOnScroll', hideBarsOnScroll);
+    },
+    setChatTabBar(chatTabBar: boolean) {
+      change('chatTabBar', chatTabBar);
     },
     setTabOrder(tabOrder: readonly TabSlot[]) {
       change('tabOrder', parseTabOrder(tabOrder));
@@ -226,6 +272,7 @@ export const interfacePreferences = createInterfacePreferences();
 
 const sessionsTabSnapshot = () => interfacePreferences.getSnapshot().sessionsTab;
 const hideBarsOnScrollSnapshot = () => interfacePreferences.getSnapshot().hideBarsOnScroll;
+const chatTabBarSnapshot = () => interfacePreferences.getSnapshot().chatTabBar;
 const tabOrderSnapshot = () => interfacePreferences.getSnapshot().tabOrder;
 const sessionSortSnapshot = () => interfacePreferences.getSnapshot().sessionSort;
 
@@ -260,6 +307,14 @@ export function useHideBarsOnScroll() {
     interfacePreferences.subscribe,
     hideBarsOnScrollSnapshot,
     hideBarsOnScrollSnapshot,
+  );
+}
+
+export function useChatTabBar() {
+  return useSyncExternalStore(
+    interfacePreferences.subscribe,
+    chatTabBarSnapshot,
+    chatTabBarSnapshot,
   );
 }
 

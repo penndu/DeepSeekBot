@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Keyboard, Platform, View, type ViewInstance } from 'react-native';
 
-import { errorText } from '@botharness/host-client/bot-settings';
+import { errorText } from '../refusal-text';
 import {
   checkTemplate,
   draftFromTemplate,

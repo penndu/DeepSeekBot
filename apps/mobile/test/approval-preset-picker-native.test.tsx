@@ -65,7 +65,7 @@ vi.mock('@expo/ui/jetpack-compose', async () => {
   return {
     ...base,
     Box: pass,
-    DropdownMenu: Object.assign(pass, { Trigger: pass, Items: pass }),
+    DropdownMenuPopup: pass,
     useMaterialColors: () => ({ ...base.useMaterialColors(), surfaceContainer: '#f3edf7' }),
   };
 });
@@ -127,6 +127,16 @@ describe('Native Auto approval preset pickers', () => {
     const trigger = view.querySelector<HTMLElement>('[data-testid="approval-preset-trigger"]')!;
     expect(trigger.textContent).toBe('No auto approval');
     expect(trigger.getAttribute('aria-label')).toBe('Auto approval · Off');
+  });
+
+  it('Android keeps the note inside the preset menu group', () => {
+    const { view } = render(AndroidPicker);
+    const groups = [...view.querySelectorAll('[data-testid="action-menu-group"]')];
+    const presets = groups.find((group) =>
+      group.querySelector('[data-testid="approval-preset-option-@off"]'),
+    );
+    expect(presets?.textContent).toContain('Applies next time');
+    expect(view.textContent?.split('Applies next time')).toHaveLength(2);
   });
 
   it('Android sends a pick of the shown preset', () => {

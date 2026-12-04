@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDesignTheme } from '../design/theme';
-import { glassPress, space } from '../design/tokens';
+import { glassPress, rowFill, space } from '../design/tokens';
 import {
   ChatHeaderActions,
   type ChatHeaderAction,
@@ -39,7 +39,7 @@ export function ChatHeaderRow({
       ) : back === undefined ? null : (
         <ChatHeaderActions kind="back" back={back} />
       )}
-      <View style={{ flex: 1, minWidth: 0 }}>{title}</View>
+      <View style={{ ...rowFill, minWidth: 0 }}>{title}</View>
       {controls !== undefined && (controls.kind === 'menu' || controls.actions.length > 0) ? (
         <ChatHeaderActions {...controls} />
       ) : null}

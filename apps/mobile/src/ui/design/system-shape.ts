@@ -1,7 +1,5 @@
-import { Platform } from 'react-native';
-
-const iosMajor = Platform.OS === 'ios' ? Number.parseInt(String(Platform.Version), 10) : 0;
+import { systemGlass } from '../surface/system-surface';
 
 export const systemSegmented = {
-  radius: iosMajor >= 26 ? 9999 : 9,
+  radius: systemGlass() ? 9999 : 9,
 } as const;
