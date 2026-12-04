@@ -8,13 +8,13 @@
 
 开发中的变化。
 
-## [1.8.0] - 2026-12-04
+## [1.8.0] - 2026-12-05
 
 Tobs 1.8.0 修复了 QQ 热修 Profile 的升级和重启后的限时问题恢复，并新增订阅引擎和团队管理。
 
 #### 发布安排
 
-候选版本说明，日期以正式发布为准。
+以下是冻结的 Tobs 1.8.0 桌面候选版本所包含的变更。
 
 #### Team + Settings（团队与设置）
 
@@ -45,7 +45,7 @@ Tobs 1.8.0 修复了 QQ 热修 Profile 的升级和重启后的限时问题恢�
 
 #### 手机端（iOS 和 Android，稍后发布）
 
-手机版稍后单独发布（iOS 先通过 TestFlight）。以下是截至桌面候选版本已合入的手机端变更。
+手机版稍后单独发布（iOS 先通过 TestFlight）。iOS 的 TestFlight 构建与桌面版使用同一个冻结提交。
 
 - 手机上的会话列表和顶部会显示该会话正在使用的引擎和订阅账号（[#5620](https://github.com/BotHarness/BotHarness/pull/5620)）。
 - 修复 Android 从活动打开会话后的返回和点击操作，会话也会遵循标签栏设置（[#5631](https://github.com/BotHarness/BotHarness/pull/5631)）。
@@ -366,6 +366,15 @@ Tobs 1.8.0 修复了 QQ 热修 Profile 的升级和重启后的限时问题恢�
 - 手机端：侧边栏里 Team Host 的菜单新增「切换账号」，可用另一个用户名和密码登录；「取消配对」改为「退出登录」，并说明之后如何重新登录（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）。
 - 手机端：什么都不能创建的 Team 成员不再看到点了没反应的「+」按钮；Team Host 的「退出登录」改为说明之后需要 Host 所有者重新发邀请（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）。
 - 手机端「以成员身份加入」新增用 Host 地址和用户名登录（先核对 Host 指纹），已有账号的成员不再需要新邀请。Team Host 的「退出登录」也改为说明可以这样重新登录（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）。
+- Android 环境面板打开时更流畅，每一行的 ⋯ 按钮也重新显示图标。电脑上的计数角标会随系统字号缩放，TalkBack 会把菜单项读作按钮（[#6145](https://github.com/BotHarness/DeepSeekBot/issues/6145)）。
+- 在 Android 设置中切换「显示标签栏」后，已打开的对话会立即更新输入框上方的间距（[#6170](https://github.com/BotHarness/DeepSeekBot/issues/6170)）。
+- 手机上未发送草稿中的图片和文件，在重启或覆盖安装应用后仍会保留。发送或清空草稿后，应用会清理保存的副本（[#6195](https://github.com/BotHarness/DeepSeekBot/issues/6195)）。
+- 在手机上重新打开群聊草稿时，只有输入 @ 提及时才会显示候选名单（[#6185](https://github.com/BotHarness/DeepSeekBot/issues/6185)）。
+- 手机的聊天列表和会话侧栏会用「[草稿] …」显示未发送的内容，直到发送或清空草稿（[#6186](https://github.com/BotHarness/DeepSeekBot/issues/6186)）。
+- 手机原生会话中，最新消息与输入框之间的间距现在和聊天对话一致（[#6170](https://github.com/BotHarness/DeepSeekBot/issues/6170)、[#6178](https://github.com/BotHarness/BotHarness/pull/6178)）。
+- 在手机会话侧栏切换会话时，当前会话的标题和消息会保留到新会话就绪。等待超过 1.5 秒才会显示加载提示（[#6183](https://github.com/BotHarness/DeepSeekBot/issues/6183)）。
+- Android 聊天和会话里的键盘开合更流畅（[#6144](https://github.com/BotHarness/DeepSeekBot/issues/6144)）。
+- Android 会话侧栏的「筛选与排序」现在和动态页的筛选操作一致。Android 和 iOS 的会话筛选都提供「全部重置」（[#6192](https://github.com/BotHarness/DeepSeekBot/issues/6192)）。
 
 #### Host 和 AX 发布说明
 
@@ -375,6 +384,12 @@ Tobs 1.8.0 修复了 QQ 热修 Profile 的升级和重启后的限时问题恢�
 - 提交 PR 后，CI 根据改动文件和依赖选择测试。界面改动需要设计评审，以及浅色和深色的前后对照图。相关界面改动或运行完整 CI 时，组件图库会检查布局、键盘操作、无障碍、缩放和像素差异（[#4547](https://github.com/BotHarness/BotHarness/pull/4547), [#4557](https://github.com/BotHarness/BotHarness/pull/4557), [#4569](https://github.com/BotHarness/BotHarness/pull/4569)）。
 - 功能地图和验证清单列出要运行的 Host 流程、以及需要记录的结果。Lint 检查其中的引用。CI 用 TLA+ 模型检查重复发送、收件重试后重复或漏处理，以及实时消息尚未保存便送出、重复送出或漏送的问题（[#1967](https://github.com/BotHarness/BotHarness/issues/1967), [#1971](https://github.com/BotHarness/BotHarness/issues/1971), [#4590](https://github.com/BotHarness/BotHarness/pull/4590), [#4599](https://github.com/BotHarness/BotHarness/pull/4599), [#4601](https://github.com/BotHarness/BotHarness/pull/4601)）。
 - 本地 lint 和 CI 会检查 iOS 界面是否使用了当前版本不支持的外观，例如在旧版 iOS 上使用透明标签栏（[#5992](https://github.com/BotHarness/BotHarness/pull/5992)）。
+- 预览或导出环境备份失败时，Tobs 会显示原因、出错步骤和错误代码。你可以点击「复制错误详情」、打开诊断日志或报告问题。备份 CLI 会返回相同的错误详情（[#6189](https://github.com/BotHarness/DeepSeekBot/issues/6189)、[#6190](https://github.com/BotHarness/BotHarness/pull/6190)）。
+- 包含许多 Bot 的 Profile 启动更快了。Host 在启动后才在后台扫描 Bot 的记忆变更（[#6193](https://github.com/BotHarness/BotHarness/issues/6193)、[#6198](https://github.com/BotHarness/BotHarness/pull/6198)）。
+- 同一份源码在不同平台构建出的浏览器和电脑查看器文件，现在逐字节一致（[#6182](https://github.com/BotHarness/BotHarness/pull/6182)）。
+- 验证工具在 10 GiB 内存上限下逐个运行跟踪任务，给每个任务留够内存（[#6111](https://github.com/BotHarness/BotHarness/issues/6111)、[#6122](https://github.com/BotHarness/BotHarness/pull/6122)）。
+- 文档构建生成页面时，现在能正确加载原生 Markdown 解析库（[#6120](https://github.com/BotHarness/BotHarness/issues/6120)、[#6124](https://github.com/BotHarness/BotHarness/pull/6124)）。
+- Android QA 只在 Windows 上要求较短的检出路径，以避免构建时的路径错误（[#6121](https://github.com/BotHarness/BotHarness/issues/6121)、[#6123](https://github.com/BotHarness/BotHarness/pull/6123)）。
 
 ### Added
 

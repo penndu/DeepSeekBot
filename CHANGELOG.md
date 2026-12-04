@@ -8,13 +8,13 @@ Unreleased entries arrive as [change fragments](changes/README.md) and are folde
 
 Changes under development.
 
-## [1.8.0] - 2026-12-04
+## [1.8.0] - 2026-12-05
 
 Tobs 1.8.0 fixes upgrades from the QQ hotfix and restores timed questions after restart, and adds Team controls and subscription engines.
 
 #### Release scope
 
-Candidate notes. The date is provisional until release approval.
+These notes cover the frozen Tobs 1.8.0 desktop candidate.
 
 #### Team + Settings
 
@@ -45,7 +45,7 @@ Pages and rows that depend on a permission appear or leave as soon as the Owner 
 
 #### Phone app (iOS and Android, coming later)
 
-The phone apps ship separately later (iOS via TestFlight first). These phone changes are the ones included in the desktop candidate source.
+The phone apps ship separately later (iOS via TestFlight first). The iOS TestFlight build uses the same frozen source commit as the desktop release.
 
 - See which engine and subscription account are running a session in the phone’s session list and header ([#5620](https://github.com/BotHarness/BotHarness/pull/5620)).
 - On Android, Back and tap targets work correctly when you open a session from Activity, and the session follows your tab bar setting ([#5631](https://github.com/BotHarness/BotHarness/pull/5631)).
@@ -366,6 +366,15 @@ The phone apps ship separately later (iOS via TestFlight first). These phone cha
 - On the phone, a Team Host's menu in the drawer now has "Switch account", which signs in with another username and password, and "Sign out" instead of "Unpair", which says how to come back ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)).
 - On the phone, a Team member who can create nothing no longer sees a "+" button that opens no menu, and "Sign out" on a Team Host now says a new invitation from the Host owner is needed to come back ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)).
 - On the phone, "Join as a member" now also signs in with a Host address and username, after comparing the Host fingerprint, so an existing member does not need a new invitation. "Sign out" on a Team Host says to come back this way ([#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)).
+- On Android, the environment panel opens more smoothly. Each row shows its ⋯ button again, computer count badges scale with the system font size, and TalkBack reads the menu items as buttons ([#6145](https://github.com/BotHarness/DeepSeekBot/issues/6145)).
+- On Android, an open conversation now updates the space above the composer as soon as you change “Show tab bar” in Settings ([#6170](https://github.com/BotHarness/DeepSeekBot/issues/6170)).
+- Images and files attached to unsent phone drafts survive app relaunches and updates installed over the existing app. The app clears its saved copies when you send or clear the draft ([#6195](https://github.com/BotHarness/DeepSeekBot/issues/6195)).
+- When you reopen a group draft on your phone, mention suggestions stay closed until you type an @ mention ([#6185](https://github.com/BotHarness/DeepSeekBot/issues/6185)).
+- Phone chat lists and the Session sidebar show “[Draft] …” before your unsent text until you send or clear it ([#6186](https://github.com/BotHarness/DeepSeekBot/issues/6186)).
+- On phones, native Sessions now use the same gap between the newest message and the composer as conversations ([#6170](https://github.com/BotHarness/DeepSeekBot/issues/6170), [#6178](https://github.com/BotHarness/BotHarness/pull/6178)).
+- When you switch Sessions using the phone’s Session sidebar, the current title and messages stay visible until the next Session is ready. A loading indicator appears after 1.5 seconds ([#6183](https://github.com/BotHarness/DeepSeekBot/issues/6183)).
+- The keyboard opens and closes more smoothly in Android conversations and Sessions ([#6144](https://github.com/BotHarness/DeepSeekBot/issues/6144)).
+- On Android, “Filter and sort” in the Session sidebar now matches the Activity filters. The Session filters on both Android and iOS offer “Reset all” ([#6192](https://github.com/BotHarness/DeepSeekBot/issues/6192)).
 
 #### Host and AX release notes
 
@@ -375,6 +384,12 @@ The phone apps ship separately later (iOS via TestFlight first). These phone cha
 - Pull request CI selects tests from the changed files and their dependencies. UI checks require design review and light and dark before-and-after evidence. The gallery runs on affected UI changes and full CI runs to catch layout, keyboard access, accessibility, zoom, and pixel differences ([#4547](https://github.com/BotHarness/BotHarness/pull/4547), [#4557](https://github.com/BotHarness/BotHarness/pull/4557), [#4569](https://github.com/BotHarness/BotHarness/pull/4569)).
 - Feature maps and the verification inventory show which Host journeys to run and what results to record. Lint checks their links. CI runs TLA+ models to catch duplicate outgoing sends, repeated or missed work after an Inbox retry, and live delivery of uncommitted, duplicate, or skipped messages ([#1967](https://github.com/BotHarness/BotHarness/issues/1967), [#1971](https://github.com/BotHarness/BotHarness/issues/1971), [#4590](https://github.com/BotHarness/BotHarness/pull/4590), [#4599](https://github.com/BotHarness/BotHarness/pull/4599), [#4601](https://github.com/BotHarness/BotHarness/pull/4601)).
 - Local lint and CI catch unsupported iOS surface choices, such as a transparent tab bar on an older iOS version ([#5992](https://github.com/BotHarness/BotHarness/pull/5992)).
+- When an environment backup preview or export fails, Tobs shows the reason, the step that failed, and the error code. You can use “Copy error details,” open diagnostic logs, or report the issue. The backup CLI returns the same details ([#6189](https://github.com/BotHarness/DeepSeekBot/issues/6189), [#6190](https://github.com/BotHarness/BotHarness/pull/6190)).
+- The Host starts faster when a Profile has many Bots. It now scans for Bot Memory changes in the background after startup ([#6193](https://github.com/BotHarness/BotHarness/issues/6193), [#6198](https://github.com/BotHarness/BotHarness/pull/6198)).
+- Browser and Computer viewer bundles built from the same source are now byte-identical across platforms ([#6182](https://github.com/BotHarness/BotHarness/pull/6182)).
+- Verification runs one trace at a time under the 10 GiB memory cap so traces have enough memory to finish ([#6111](https://github.com/BotHarness/BotHarness/issues/6111), [#6122](https://github.com/BotHarness/BotHarness/pull/6122)).
+- The docs build now loads the native Markdown parser correctly when generating pages ([#6120](https://github.com/BotHarness/BotHarness/issues/6120), [#6124](https://github.com/BotHarness/BotHarness/pull/6124)).
+- Android QA applies the short checkout path requirement only on Windows, where it avoids build path errors ([#6121](https://github.com/BotHarness/BotHarness/issues/6121), [#6123](https://github.com/BotHarness/BotHarness/pull/6123)).
 
 ### Added
 
