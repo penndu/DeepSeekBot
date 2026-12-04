@@ -152,6 +152,7 @@ export function createMemoryService(options: MemoryServiceOptions): MemoryServic
     reconcileTurn: (input) => requireAcceptance().reconcileTurn(input),
     abortTurn: (botSlug, sessionId, preserveObservation) =>
       requireAcceptance().abortTurn(botSlug, sessionId, preserveObservation),
+    assertWorktreeReadable: (botSlug) => requireAcceptance().assertWorktreeReadable(botSlug),
     snapshot: (botSlug) => requireAcceptance().snapshot(botSlug),
     readAccepted: (botSlug, path) => requireAcceptance().readAccepted(botSlug, path),
     markdownImageFile: (botSlug, path, source, revision, reference) =>

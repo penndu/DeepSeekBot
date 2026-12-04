@@ -17,12 +17,14 @@ import { currentWorkingChanges } from './accepted-observation.js';
 
 export function createMemoryReads({
   assertIdle,
+  assertWorktreeReadable,
   graphRepository,
   readRepository,
   pendingRepair,
   database,
 }: {
   assertIdle: (botSlug: string) => void;
+  assertWorktreeReadable: (botSlug: string) => void;
   graphRepository: (botSlug: string) => string;
   readRepository: (botSlug: string) => { root: string; repairing: boolean };
   pendingRepair: (botSlug: string) => RepairRow | undefined;
@@ -72,7 +74,7 @@ export function createMemoryReads({
       return bytes;
     },
     readAccepted(botSlug, path) {
-      assertIdle(botSlug);
+      assertWorktreeReadable(botSlug);
       const { root } = readRepository(botSlug);
       const relative = toMemoryRelativePath(path);
       const target = resolveMemoryPath(root, relative);

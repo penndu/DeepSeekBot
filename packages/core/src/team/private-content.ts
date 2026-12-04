@@ -37,7 +37,7 @@ const MAX_VIEWS = 128;
 const PAGE_SIZE = 50;
 type ContentProvider = {
   registry: PersonaBotRegistry;
-  memory: Pick<MemoryAcceptance, 'snapshot' | 'readAccepted'>;
+  memory: Pick<MemoryAcceptance, 'assertWorktreeReadable' | 'snapshot' | 'readAccepted'>;
 };
 type View = { humanId: string; expires: number; object: PrivateObject };
 
@@ -420,6 +420,7 @@ export class TeamPrivateContent {
     for (const [id, view] of this.views) if (view.expires <= this.now()) this.views.delete(id);
     if (this.views.size >= MAX_VIEWS) throw new TeamError('private-views-full');
     const viewId = randomUUID();
+    if (object.kind === 'bot') this.provider?.memory.assertWorktreeReadable(object.objectId);
     this.recordOpen(human, object, input.reason);
     const content = this.load(object);
     this.views.set(viewId, { humanId: human.humanId, expires: this.now() + VIEW_TTL, object });

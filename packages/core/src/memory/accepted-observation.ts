@@ -435,7 +435,7 @@ export function createMemoryObservation(wiring: {
   ) => GitSteps<void>;
   pendingRepair: (botSlug: string) => RepairRow | undefined;
   assertIdle: (botSlug: string) => void;
-  runAsync: <T>(botSlug: string, steps: GitSteps<T>) => Promise<T>;
+  runAsync: <T>(botSlug: string, steps: GitSteps<T>, mode: 'scan') => Promise<T>;
 }) {
   const { database, now, registry, recovery, options, assertIdle, runAsync } = wiring;
 
@@ -581,7 +581,7 @@ export function createMemoryObservation(wiring: {
   };
 
   const methods: Pick<MemoryAcceptance, 'scanChangesAsync'> = {
-    scanChangesAsync: (botSlug) => runAsync(botSlug, scanChangesSteps(botSlug)),
+    scanChangesAsync: (botSlug) => runAsync(botSlug, scanChangesSteps(botSlug), 'scan'),
   };
 
   return {
