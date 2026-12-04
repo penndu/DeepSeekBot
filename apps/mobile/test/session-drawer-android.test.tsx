@@ -43,6 +43,7 @@ vi.mock('../src/ui/design/theme', () => ({
   }),
 }));
 vi.mock('../src/features/sessions/session-drawer-chrome', () => ({
+  useCloseSessionDrawerOnBlur: () => {},
   useSessionDrawerChrome: () => () => {},
 }));
 vi.mock('../src/features/sessions/session-drawer-content', () => ({
@@ -63,8 +64,9 @@ beforeEach(() => {
 });
 
 it('enables the native touch gate only on closed drawer content with gestures enabled', async () => {
-  const { SessionDrawer } = await import('../src/features/sessions/session-drawer.android');
-  const render = () => renderToStaticMarkup(<SessionDrawer>Session page</SessionDrawer>);
+  const { SessionDrawerOverlay } = await import('../src/features/sessions/session-drawer.android');
+  const render = () =>
+    renderToStaticMarkup(<SessionDrawerOverlay>Session page</SessionDrawerOverlay>);
 
   expect(render()).toContain(
     '<section data-slot="content"><div data-drawer-swipe="true">Session page',
@@ -82,9 +84,22 @@ it('enables the native touch gate only on closed drawer content with gestures en
 
 it('keeps Session content on dev builds that only have the native drawer', async () => {
   drawer.gateAvailable = false;
-  const { SessionDrawer } = await import('../src/features/sessions/session-drawer.android');
-  const view = renderToStaticMarkup(<SessionDrawer>Session page</SessionDrawer>);
+  const { SessionDrawerOverlay } = await import('../src/features/sessions/session-drawer.android');
+  const view = renderToStaticMarkup(<SessionDrawerOverlay>Session page</SessionDrawerOverlay>);
 
   expect(view).toContain('<section data-slot="content"><div>Session page');
   expect(view).not.toContain('data-drawer-swipe');
+});
+
+it('draws the Compose drawer once, around the tabs, and not again around the Sessions stack', async () => {
+  const { SessionDrawer, SessionDrawerOverlay } =
+    await import('../src/features/sessions/session-drawer.android');
+  const view = renderToStaticMarkup(
+    <SessionDrawerOverlay>
+      tab bar
+      <SessionDrawer>Session page</SessionDrawer>
+    </SessionDrawerOverlay>,
+  );
+  expect(view.match(/data-slot="panel"/g)).toHaveLength(1);
+  expect(view).toMatch(/<section data-slot="content">.*tab bar.*Session page/);
 });

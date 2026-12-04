@@ -42,7 +42,7 @@ vi.mock('../src/features/sessions/session-drawer-content', () => ({
   ),
 }));
 
-import { SessionDrawer } from '../src/features/sessions/session-drawer.ios';
+import { SessionDrawer, SessionDrawerOverlay } from '../src/features/sessions/session-drawer.ios';
 import {
   closeSessionDrawer,
   enterDrawerRoot,
@@ -65,9 +65,12 @@ async function render() {
   root = createRoot(view);
   await act(async () =>
     root!.render(
-      <SessionDrawer>
-        <span data-testid="sessions-stack" />
-      </SessionDrawer>,
+      <SessionDrawerOverlay>
+        <span data-testid="tab-bar" />
+        <SessionDrawer>
+          <span data-testid="sessions-stack" />
+        </SessionDrawer>
+      </SessionDrawerOverlay>,
     ),
   );
   return view;
@@ -78,6 +81,8 @@ it('hands the UIKit drawer the page, the scrim and the panel as its three childr
   const children = [...view.querySelector('[data-testid="uikit-drawer"]')!.children];
   expect(children).toHaveLength(3);
   expect(children[0]!.querySelector('[data-testid="sessions-stack"]')).not.toBeNull();
+  expect(children[0]!.querySelector('[data-testid="tab-bar"]')).not.toBeNull();
+  expect(view.querySelectorAll('[data-testid="uikit-drawer"]')).toHaveLength(1);
   expect(children[1]!.getAttribute('data-testid')).toBe('session-drawer-scrim');
   expect(children[2]!.querySelector('[data-testid="drawer-panel"]')).not.toBeNull();
   expect(native.props).toMatchObject({

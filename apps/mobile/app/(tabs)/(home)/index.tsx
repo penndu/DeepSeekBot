@@ -70,7 +70,7 @@ import { openConversation } from '../../../src/ui/shell/open-conversation';
 import { useConnectionPresence } from '../../../src/ui/primitives/connection-progress';
 import { useFloatingTabInset } from '../../../src/ui/shell/floating-tab-inset';
 import { useStrings } from '../../../src/ui/strings';
-import { ListSkeleton } from '../../../src/ui/primitives/list-skeleton';
+import { LoadingIndicator } from '../../../src/ui/primitives/loading-indicator';
 import { PullToRefresh } from '../../../src/ui/primitives/pull-to-refresh';
 import { closeSwipeRow } from '../../../src/ui/primitives/swipe-row';
 import { useHideChromeOnScroll } from '../../../src/ui/shell/tab-chrome';
@@ -506,7 +506,7 @@ const HomeContent = memo(function HomeContent({
     return (
       <>
         {screen}
-        <ListSkeleton />
+        <ChatsLoading />
       </>
     );
   if (saved === null && cloud.rows.length === 0)
@@ -824,7 +824,7 @@ const HomeContent = memo(function HomeContent({
               }
               ListEmptyComponent={
                 coldLoading ? (
-                  <ListSkeleton />
+                  <ChatsLoading />
                 ) : hostFailed || cloudFailed || refusedHost !== undefined ? undefined : (
                   <Text variant="support" tone="muted" style={{ padding: space.x6 }}>
                     {query
@@ -927,3 +927,11 @@ const HomeContent = memo(function HomeContent({
     </>
   );
 });
+
+function ChatsLoading() {
+  return (
+    <View testID="chats-loading" style={{ padding: space.x6, alignItems: 'center' }}>
+      <LoadingIndicator />
+    </View>
+  );
+}

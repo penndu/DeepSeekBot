@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 const fixture = vi.hoisted(() => ({
   replace: vi.fn(),
+  seed: vi.fn(),
   call: vi.fn(),
   scope: 'all',
   member: false,
@@ -12,6 +13,7 @@ const fixture = vi.hoisted(() => ({
 }));
 
 vi.mock('react-native', () => import('./react-native-shim'));
+vi.mock('../src/ui/chat/use-session-transcript', () => ({ seedCreatedSession: fixture.seed }));
 vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null }));
 vi.mock('react-native-reanimated', () => import('./reanimated-shim'));
 vi.mock('react-native-safe-area-context', () => ({
@@ -186,6 +188,7 @@ afterEach(() => {
   act(() => root?.unmount());
   root = undefined;
   fixture.replace.mockReset();
+  fixture.seed.mockReset();
   fixture.call.mockReset();
   fixture.scope = 'all';
   fixture.member = false;
@@ -220,6 +223,13 @@ it('creates a native Session by folder path even for a Team space Workspace row'
     cwd: '/work/app',
     text: 'Map the repository',
   });
+  expect(fixture.seed).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'created', {
+    text: 'Map the repository',
+    cwd: '/work/app',
+  });
+  expect(fixture.seed.mock.invocationCallOrder[0]).toBeLessThan(
+    fixture.replace.mock.invocationCallOrder[0]!,
+  );
   expect(fixture.replace).toHaveBeenCalledWith({
     pathname: '/session/[id]',
     params: {

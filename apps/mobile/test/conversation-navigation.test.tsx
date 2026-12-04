@@ -63,7 +63,8 @@ vi.mock('../src/ui/shell/recent-chats', () => ({
   useRecentChat: () => visibility.recent,
 }));
 
-vi.mock('../src/host/native-source-drafts', () => ({
+vi.mock('../src/host/native-source-drafts', async () => ({
+  ...(await import('./composer-extras-shim')),
   useSourceDraft: () => ['', () => {}, { loaded: true, failed: false, retry: async () => true }],
 }));
 
@@ -353,17 +354,17 @@ it('shows delivery receipts on bubbles only after the setting turns them on', as
   expect(receipt()).toBe('on');
 });
 
-it('shows a message-shaped skeleton only while an empty history is opening', async () => {
+it('shows the standard loading indicator, not skeleton rows, only while an empty history is opening', async () => {
   state.host.roster.channels = [
     { id: 'group-a', name: 'Review group', members: [], memberCount: 0 },
   ];
   state.conversation.status = 'opening';
   const place: ChatPlace = { kind: 'channel', channelId: 'group-a' };
   const view = await render(place);
-  expect(view.querySelector('[data-testid="message-skeleton"]')).not.toBeNull();
+  expect(view.querySelector('[data-testid="history-loading"]')).not.toBeNull();
   state.conversation.status = 'live';
   await act(async () => root!.render(<ConversationScreen place={place} focus={undefined} />));
-  expect(view.querySelector('[data-testid="message-skeleton"]')).toBeNull();
+  expect(view.querySelector('[data-testid="history-loading"]')).toBeNull();
 });
 
 it('retries a failed earlier page through the Conversation owner without replacing loaded history', async () => {

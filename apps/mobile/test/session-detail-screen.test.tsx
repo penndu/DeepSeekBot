@@ -17,6 +17,8 @@ import {
   chatTimelineListLayout,
 } from './session-detail-fixture';
 
+const { seedCreatedSession } = await import('../src/ui/chat/use-session-transcript');
+
 interfacePreferences.setSystemLocales(['en']);
 afterEach(unmount);
 
@@ -37,6 +39,37 @@ it('continues a native Session in the shared detail without offering Bot managem
   });
   expect(call.mock.calls.some(([method]) => method === 'assignmentTimeline')).toBe(false);
   expect(call.mock.calls.some(([method]) => method === 'sessionStop')).toBe(false);
+});
+
+it('keeps an unsent native Session draft when the Session is left and opened again', async () => {
+  const first = await open({ role: 'native' });
+  await press(first.view, 'Draft');
+  await unmount();
+  const { view, call } = await open({ role: 'native' });
+  expect(view.textContent).toContain('Follow up');
+  await press(view, 'Send');
+  expect(call).toHaveBeenCalledWith('sessionMessageSend', {
+    botSlug: null,
+    sessionId: 'chosen',
+    text: 'Follow up',
+  });
+  expect(view.textContent).not.toContain('Follow up');
+});
+
+it('opens a just-created native Session on its first message without an empty or loading state', async () => {
+  const { view } = await open({
+    role: 'native',
+    fresh: true,
+    transcriptGate: new Promise(() => {}),
+    liveGate: new Promise(() => {}),
+    beforeRender: (client) =>
+      seedCreatedSession(client, 'chosen', { text: 'Map the repository', cwd: '/work/app' }),
+  });
+  expect(view.querySelector('[data-testid="session-transcript"]')).not.toBeNull();
+  expect(view.querySelector('[data-author="human"]')?.textContent).toBe('Map the repository');
+  expect(view.textContent).not.toContain('No messages');
+  expect(view.querySelector('[data-testid="list-skeleton"]')).toBeNull();
+  expect(view.querySelector('[data-testid="message-skeleton"]')).toBeNull();
 });
 
 it('renders user input, saved and live replies, compact activity and the model switch', async () => {

@@ -5,6 +5,7 @@ vi.mock('react-native', () => import('./react-native-shim'));
 
 import {
   preselectedComputer,
+  sessionDrawerRefreshOffset,
   sessionDrawerSections,
   sessionDrawerWidth,
   settleSessionDrawer,
@@ -62,4 +63,9 @@ it('preselects the scope’s Computer, then the most recent one', () => {
   expect(preselectedComputer('all', computers, 'laptop')).toBe('laptop');
   expect(preselectedComputer('all', computers, 'gone')).toBe('studio');
   expect(preselectedComputer('all', [], 'studio')).toBeUndefined();
+});
+
+it('rests the pull-to-refresh spinner under the drawer header', () => {
+  expect(sessionDrawerRefreshOffset(true, 96)).toBe(96);
+  expect(sessionDrawerRefreshOffset(false, 96)).toBe(0);
 });

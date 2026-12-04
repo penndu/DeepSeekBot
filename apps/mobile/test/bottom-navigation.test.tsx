@@ -81,6 +81,11 @@ vi.mock('expo-router/js-tabs', async () => {
     ),
   };
 });
+vi.mock('../src/features/sessions/session-drawer', () => ({
+  SessionDrawerOverlay: ({ children }: { children: ReactNode }) => (
+    <div data-testid="session-drawer-overlay">{children}</div>
+  ),
+}));
 vi.mock('../src/features/pinned-tab/pinned-avatar', () => ({ PinnedAvatar: () => null }));
 vi.mock('../src/features/pinned-tab/use-pinned-tab', () => ({
   usePinnedTab: () => fixture.pinned,
@@ -250,6 +255,19 @@ it.each(['ios', 'android'])(
     }
   },
 );
+
+it('puts the tab island inside the Session drawer overlay, so the drawer and its scrim cover it', async () => {
+  fixture.platform = 'android';
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<BottomNavigation />));
+    const tab = host.querySelector('[role="tab"]')!;
+    expect(tab.closest('[data-testid="session-drawer-overlay"]')).not.toBeNull();
+  } finally {
+    act(() => root.unmount());
+  }
+});
 
 it('draws no strip behind the Android tab bar', async () => {
   fixture.platform = 'android';

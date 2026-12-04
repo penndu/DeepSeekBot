@@ -105,8 +105,6 @@ export function useConversationMessageState({
   } = useMessageSourceState(selectionScope, focused, snapshot.messages);
   const [picked, setPicked] = useState<{ scope: string; ids: readonly string[] }>();
   const selected = picked?.scope === selectionScope ? picked.ids : undefined;
-  const [replying, setReplying] = useState<{ scope: string; message: ConversationMessage }>();
-  const replyTarget = replying?.scope === selectionScope ? replying.message : undefined;
   const [imageSelection, setImageSelection] = useState<{
     scope: string;
     messages: ConversationMessage[];
@@ -143,8 +141,6 @@ export function useConversationMessageState({
     closeSource,
     setPicked,
     selected,
-    setReplying,
-    replyTarget,
     imageSelection,
     setImageSelection,
     togglePicked,

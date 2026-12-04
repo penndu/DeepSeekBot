@@ -165,7 +165,7 @@ export function createComposerMessageActions({
           )
         : undefined;
     if (member !== undefined) {
-      const next = quoteMention(draft, mentionTokens, member.slug, member.displayName);
+      const next = quoteMention(draft, mentionTokens, member.slug, member.displayName, message.id);
       recovery.update({
         text: next.value,
         mentions: next.mentions,

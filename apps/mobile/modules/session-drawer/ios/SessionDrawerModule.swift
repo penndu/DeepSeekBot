@@ -25,8 +25,8 @@ public final class SessionDrawerModule: Module {
 
 /// Modal Session drawer over its React Native children, which arrive in order: the page content,
 /// the scrim and the panel. React Native lays them out; this view moves only the panel's
-/// transform, the alpha of its own dimming view inside the scrim and the tab bar's alpha, so the
-/// content never moves.
+/// transform and the alpha of its own dimming view inside the scrim, so the content never moves.
+/// It wraps the whole tab bar controller, so the panel and the scrim cover the tab bar.
 final class SessionDrawerView: ExpoView, UIGestureRecognizerDelegate {
   let onOpenChange = EventDispatcher()
   let onDragStart = EventDispatcher()
@@ -55,10 +55,6 @@ final class SessionDrawerView: ExpoView, UIGestureRecognizerDelegate {
   private var target = false
   private var reported = false
   private var animator: UIViewPropertyAnimator?
-  private var tabAlpha: CGFloat?
-  /// Kept while attached: after the view leaves its superview the responder chain no longer
-  /// reaches the tab bar controller, and the bar must still get its alpha back.
-  private weak var attachedTabBar: UITabBar?
   private lazy var pan: UIPanGestureRecognizer = {
     let recognizer = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
     recognizer.delegate = self
@@ -102,23 +98,6 @@ final class SessionDrawerView: ExpoView, UIGestureRecognizerDelegate {
   /// real split-view sidebar in #5263, so the swipe stays off there.
   private var compact: Bool { traitCollection.horizontalSizeClass != .regular }
 
-  override func didMoveToWindow() {
-    super.didMoveToWindow()
-    if window == nil, tabAlpha != nil {
-      attachedTabBar?.alpha = 1
-      tabAlpha = nil
-    }
-  }
-
-  private var tabBar: UITabBar? {
-    var responder: UIResponder? = self
-    while let current = responder {
-      if let controller = current as? UIViewController { return controller.tabBarController?.tabBar }
-      responder = current.next
-    }
-    return nil
-  }
-
   private func apply(_ value: CGFloat) {
     if value > 0 { shadow(true) }
     panel?.transform = CGAffineTransform(translationX: (value - 1) * width * leading, y: 0)
@@ -128,12 +107,6 @@ final class SessionDrawerView: ExpoView, UIGestureRecognizerDelegate {
       scrim.insertSubview(dim, at: 0)
     }
     dim.alpha = value
-    let alpha = 1 - value
-    if tabAlpha != alpha {
-      tabAlpha = alpha
-      if let bar = tabBar { attachedTabBar = bar }
-      attachedTabBar?.alpha = alpha
-    }
   }
 
   /// The overlay sidebar's trailing-edge shadow. It stays on while the drawer moves or is open and
@@ -256,7 +229,10 @@ final class SessionDrawerView: ExpoView, UIGestureRecognizerDelegate {
     // swipe it can still scroll back (`scrollsBack` fails the drawer), but at its leading edge
     // the drawer wins: left to race, a scroller that had been scrolled once took every later
     // swipe and only bounced (#5463).
-    guard gestureRecognizer === pan, let scroller = other.view as? UIScrollView,
+    // Off a Drawer-style Session root (another tab, a pushed screen) the drawer never takes a
+    // swipe, so scrollers there do not wait for it.
+    guard gestureRecognizer === pan, enabled || target || progress > 0,
+      let scroller = other.view as? UIScrollView,
       other === scroller.panGestureRecognizer, scroller.isDescendant(of: self)
     else { return false }
     return true

@@ -16,6 +16,8 @@ import {
 } from '@botharness/host-client/session-detail';
 import { Pressable } from '../primitives/press';
 import { useHostSession, useHostSnapshot } from '../../host/host-session';
+import { useSourceDraft } from '../../host/native-source-drafts';
+import { hostDraftKey } from '../../host/source-drafts';
 import { useHostLook } from '../../host/native-host-look';
 import { shownHostName } from '@botharness/host-client/ui/design/host-look';
 import { sessionReadHost } from '../../host/session-detail';
@@ -34,6 +36,7 @@ import {
   useSessionsStackFit,
   useSessionDrawerRoot,
 } from '../../features/sessions/drawer-root';
+import { useDrawerSessionScreen } from '../../features/sessions/drawer-session-screen';
 import { forgetLastSession, rememberLastSession } from '../../features/sessions/last-session';
 import { NativeSessionInputCards } from '../../features/sessions/native-session-input-cards';
 import {
@@ -233,6 +236,7 @@ export function SessionDetailScreen() {
   const drawer = useSessionDrawerRoot();
   const inSessions = useInSessionsTab();
   useSessionsStackFit();
+  useDrawerSessionScreen(drawer);
   useFocusEffect(
     useCallback(
       () => (drawer ? enterDrawerRoot(sessionId, hostId ?? openedOn) : undefined),
@@ -692,6 +696,7 @@ export function SessionDetailBody({
         backgroundColor={theme.color.base}
         composer={
           <SessionComposer
+            draftKey={hostDraftKey(hostId, 'session', id)}
             online={online}
             busy={busy}
             error={error}
@@ -774,6 +779,7 @@ export function SessionDetailBody({
 }
 
 function SessionComposer({
+  draftKey,
   online,
   busy,
   error,
@@ -781,6 +787,7 @@ function SessionComposer({
   onSend,
   model,
 }: {
+  draftKey: string;
   busy: SessionCommand['kind'] | undefined;
   error: string | undefined;
   online: boolean;
@@ -788,11 +795,11 @@ function SessionComposer({
   onSend(text: string): Promise<boolean>;
   model: ReturnType<typeof useSessionModelControl>;
 }) {
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft, persistence] = useSourceDraft(draftKey);
   async function send() {
     const text = draft.trim();
     if (text === '' || model.saving !== undefined || model.visible) return;
-    if (await onSend(text)) setDraft((current) => (current === draft ? '' : current));
+    if ((await onSend(text)) && persistence.read() === draft) persistence.take(draft);
   }
 
   return (

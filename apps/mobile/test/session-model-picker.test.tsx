@@ -7,6 +7,7 @@ import type { HostCall } from '@botharness/host-client/host-answer';
 import type { SessionModelState } from '@botharness/host-protocol/session-model';
 import type { SettingsRowProps } from '../src/ui/primitives/settings-row-model';
 import type { SheetFrameProps } from '../src/ui/chat/sheet-frame';
+import { progressFeedback } from '../src/ui/design/tokens';
 
 vi.mock('../src/ui/primitives/preference-row', async () => {
   const { useState } = await import('react');
@@ -131,7 +132,9 @@ vi.mock('../src/ui/primitives/button', () => ({
   ),
 }));
 vi.mock('../src/ui/primitives/loading-indicator', () => ({
-  LoadingIndicator: () => <span role="progressbar" />,
+  LoadingIndicator: ({ accessibilityLabel }: { accessibilityLabel?: string }) => (
+    <span role="progressbar" aria-label={accessibilityLabel} />
+  ),
 }));
 
 const { SessionModelLogo, SessionModelPicker, useSessionModelControl, useSessionModelMenuLabel } =
@@ -197,6 +200,12 @@ function ComposerModel({ host, fresh = false }: { host: HostCall; fresh?: boolea
       <SessionModelLogo control={control} disabled={false} />
       <SessionModelPicker control={control} />
     </>
+  );
+}
+
+async function held() {
+  await act(
+    async () => new Promise((resolve) => setTimeout(resolve, progressFeedback.minimum + 50)),
   );
 }
 
@@ -327,7 +336,7 @@ it('shows the pending model as a logo, names it in the title menu and explains t
   );
 });
 
-it('opens on a half-height sheet with skeleton rows while the first catalog load is pending', async () => {
+it('opens on a half-height sheet with the loading indicator while the first catalog load is pending', async () => {
   let finish: (value: typeof catalog) => void = () => {};
   const call = vi.fn(async (method: string) =>
     method === 'modelCatalog'
@@ -338,10 +347,10 @@ it('opens on a half-height sheet with skeleton rows while the first catalog load
   await openSheet();
   const dialog = container.querySelector('[role="dialog"]');
   expect(dialog?.getAttribute('data-resizable')).toBe('true');
-  expect(dialog?.querySelector('[data-testid="sheet-skeleton"]')).not.toBeNull();
+  expect(dialog?.querySelector('[data-testid="sheet-loading"]')).not.toBeNull();
   expect(dialog?.querySelector('[role="progressbar"]')?.getAttribute('aria-label')).toBeTruthy();
   await act(async () => finish(catalog));
-  expect(container.querySelector('[data-testid="sheet-skeleton"]')).toBeNull();
+  expect(container.querySelector('[data-testid="sheet-loading"]')).toBeNull();
   expect(button('session-model-option-default')).toBeDefined();
 });
 
@@ -359,7 +368,7 @@ it('shows the cached models at once on the next open without reloading a fresh c
 
   const before = call.mock.calls.filter(([method]) => method === 'modelCatalog').length;
   await openSheet();
-  expect(container.querySelector('[data-testid="sheet-skeleton"]')).toBeNull();
+  expect(container.querySelector('[data-testid="sheet-loading"]')).toBeNull();
   expect(button('session-model-option-model-0').textContent).toContain('API');
   expect(call.mock.calls.filter(([method]) => method === 'modelCatalog').length).toBe(before);
 });
@@ -378,10 +387,29 @@ it('reloads the catalog from the refresh button and keeps the rows while it load
   pending = new Promise((resolve) => (release = () => resolve(catalog)));
   await act(async () => button('session-model-refresh').click());
   expect(call.mock.calls.filter(([method]) => method === 'modelCatalog').length).toBe(before + 1);
-  expect(container.querySelector('[data-testid="sheet-skeleton"]')).toBeNull();
+  expect(container.querySelector('[data-testid="sheet-loading"]')).toBeNull();
   expect(container.querySelector('[data-testid="session-model-refresh"]')).toBeNull();
   expect(button('session-model-option-model-0').textContent).toContain('API');
   await act(async () => release());
+  await held();
+  expect(button('session-model-refresh')).toBeDefined();
+});
+
+it('asks the Host for the catalog and holds the refresh progress when the answer is instant', async () => {
+  const call = vi.fn(async (method: string, _payload?: unknown) =>
+    method === 'modelCatalog' ? catalog : defaultState,
+  );
+  await act(async () => root.render(<ComposerModel host={{ call }} />));
+  await openSheet();
+  const catalogCalls = () => call.mock.calls.filter(([method]) => method === 'modelCatalog');
+  const before = catalogCalls().length;
+
+  await act(async () => button('session-model-refresh').click());
+  expect(catalogCalls()).toHaveLength(before + 1);
+  expect(catalogCalls().at(-1)?.[1]).toEqual({ includeRoutingGroupEngines: true });
+  await settle();
+  expect(container.querySelector('[data-testid="session-model-refresh"]')).toBeNull();
+  await held();
   expect(button('session-model-refresh')).toBeDefined();
 });
 
@@ -529,7 +557,7 @@ it('marks a subscription provider chip with a plug badge', async () => {
   ).toBeNull();
 });
 
-it('presents the sheet with skeleton rows before it mounts the cached model rows', async () => {
+it('presents the sheet with the loading indicator before it mounts the cached model rows', async () => {
   const call = vi.fn(async (method: string) =>
     method === 'modelCatalog' ? catalog : defaultState,
   );
@@ -537,10 +565,10 @@ it('presents the sheet with skeleton rows before it mounts the cached model rows
   await act(async () => button('composer-session-model').click());
   const dialog = container.querySelector('[role="dialog"]');
   expect(dialog).not.toBeNull();
-  expect(dialog?.querySelector('[data-testid="sheet-skeleton"]')).not.toBeNull();
+  expect(dialog?.querySelector('[data-testid="sheet-loading"]')).not.toBeNull();
   expect(container.querySelector('[data-testid="session-model-option-default"]')).toBeNull();
   await settle();
-  expect(container.querySelector('[data-testid="sheet-skeleton"]')).toBeNull();
+  expect(container.querySelector('[data-testid="sheet-loading"]')).toBeNull();
   expect(button('session-model-option-model-0').textContent).toContain('API');
 });
 
@@ -551,7 +579,7 @@ it('presents the sheet on tap while the model list request is still pending', as
   await act(async () => root.render(<ComposerModel host={{ call }} />));
   await act(async () => button('composer-session-model').click());
   expect(container.querySelector('[role="dialog"]')).not.toBeNull();
-  expect(container.querySelector('[data-testid="sheet-skeleton"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="sheet-loading"]')).not.toBeNull();
 });
 
 const haiku = { kind: 'model', provider: 'opencode-go', model: 'claude-haiku-5-5' } as const;

@@ -13,6 +13,7 @@ import { capsuleRadius } from '../../ui/design/large-text-fallback';
 import { pressTint, useDesignTheme } from '../../ui/design/theme';
 import { glassPress, radius, rowFill, space } from '../../ui/design/tokens';
 import { KeyboardFormFooter } from '../../ui/primitives/keyboard-form-footer';
+import { PullToRefresh } from '../../ui/primitives/pull-to-refresh';
 import { ReadFailure } from '../../ui/primitives/read-failure';
 import { SearchField } from '../../ui/primitives/search-field';
 import { Text } from '../../ui/primitives/text';
@@ -28,7 +29,11 @@ import { SessionDrawerFooterActions } from './session-drawer-footer-actions';
 import { EdgeBar, edgeBars } from './session-drawer-edge';
 import { ActivitySearchIcon, PencilIcon } from '../../ui/shell/icons';
 import { useStrings } from '../../ui/strings';
-import { sessionDrawerSections, type SessionDrawerGroup } from './session-drawer-model';
+import {
+  sessionDrawerRefreshOffset,
+  sessionDrawerSections,
+  type SessionDrawerGroup,
+} from './session-drawer-model';
 import { SessionOptionsMenu } from './session-options-menu';
 import { HeaderCircleButton } from '../../ui/chat/header-chrome';
 import { useFloatingTabInset } from '../../ui/shell/floating-tab-inset';
@@ -190,92 +195,111 @@ export function SessionDrawerPanel({
       {page ? (
         <View style={{ paddingHorizontal: space.x4, paddingBottom: space.x2 }}>{searchBlock}</View>
       ) : null}
-      <EdgeEffects floating={floating}>
-        <AnimatedSectionList
-          testID="session-drawer-list"
-          onScroll={hideChrome}
-          scrollEventThrottle={1}
-          style={{ flex: 1 }}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          stickySectionHeadersEnabled={false}
-          contentContainerStyle={{
-            paddingHorizontal: space.x3,
-            paddingTop: floating ? headerHeight : 0,
-            paddingBottom: page ? tabInset : floating ? footerHeight + space.x3 : space.x3,
-          }}
-          scrollIndicatorInsets={floating ? { top: headerHeight, bottom: footerHeight } : undefined}
-          sections={sections}
-          keyExtractor={(row) => `${row.hostId}:${row.sessionId}`}
-          onEndReached={query.loadMore}
-          onEndReachedThreshold={0.5}
-          refreshing={query.online && query.pullRefreshing}
-          onRefresh={query.online ? () => query.refresh('pull') : undefined}
-          renderSectionHeader={({ section }) => (
-            <Text
-              variant="meta"
-              tone="muted"
-              accessibilityRole="header"
-              style={{ paddingHorizontal: space.x3, paddingTop: space.x4, paddingBottom: space.x2 }}
-            >
-              {t.groups[section.group]}
-            </Text>
-          )}
-          ListHeaderComponent={
-            query.failed && query.rows !== undefined ? (
-              <ReadFailure
-                title={t.loadFailed}
-                onRetry={query.refresh}
-                busy={query.busy}
-                disabled={!query.online}
-              />
-            ) : undefined
-          }
-          ListEmptyComponent={
-            !query.online ? (
-              <Text variant="support" tone="muted" style={{ padding: space.x3 }}>
-                {t.offline}
-              </Text>
-            ) : query.failed && query.searchReady ? (
-              <ReadFailure title={t.loadFailed} onRetry={query.refresh} busy={query.busy} />
-            ) : query.rows === undefined ? (
-              <SheetLoading />
-            ) : (
-              <Text variant="support" tone="muted" style={{ padding: space.x3 }}>
-                {query.search || query.source !== 'all' ? t.noMatches : t.empty}
-              </Text>
-            )
-          }
-          renderItem={({ item }) => (
-            <SessionDrawerRow
-              row={item}
-              client={hosts.find((host) => host.hostId === item.hostId)?.client}
-              folderColor={folderColors.get(folderColorKey(item.hostId, sessionPlaceName(item)))}
-              onFolderLook={
-                sessionLookPath(item) === undefined
-                  ? undefined
-                  : () => {
-                      const name = sessionPlaceName(item);
-                      router.push({
-                        pathname: '/folder-look',
-                        params: {
-                          hostId: item.hostId,
-                          path: sessionLookPath(item)!,
-                          ...(name === undefined ? {} : { folderName: name }),
-                          autoColor:
-                            folderColors.get(folderColorKey(item.hostId, name)) ??
-                            folderColor(name),
-                        },
-                      });
-                    }
+      <PullToRefresh
+        refreshing={query.online && query.pullRefreshing}
+        onRefresh={() => {
+          if (query.online) query.refresh('pull');
+        }}
+        offset={sessionDrawerRefreshOffset(floating, headerHeight)}
+      >
+        {(pull) => (
+          <EdgeEffects floating={floating}>
+            <AnimatedSectionList
+              {...pull}
+              testID="session-drawer-list"
+              onScroll={hideChrome}
+              scrollEventThrottle={1}
+              style={{ flex: 1 }}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              stickySectionHeadersEnabled={false}
+              contentContainerStyle={{
+                paddingHorizontal: space.x3,
+                paddingTop: floating ? headerHeight : 0,
+                paddingBottom: page ? tabInset : floating ? footerHeight + space.x3 : space.x3,
+              }}
+              scrollIndicatorInsets={
+                floating ? { top: headerHeight, bottom: footerHeight } : undefined
               }
-              showHost={showHost}
-              selected={item.hostId === selected?.hostId && item.sessionId === selected.sessionId}
-              onPress={() => onOpen(item)}
+              sections={sections}
+              keyExtractor={(row) => `${row.hostId}:${row.sessionId}`}
+              onEndReached={query.loadMore}
+              onEndReachedThreshold={0.5}
+              renderSectionHeader={({ section }) => (
+                <Text
+                  variant="meta"
+                  tone="muted"
+                  accessibilityRole="header"
+                  style={{
+                    paddingHorizontal: space.x3,
+                    paddingTop: space.x4,
+                    paddingBottom: space.x2,
+                  }}
+                >
+                  {t.groups[section.group]}
+                </Text>
+              )}
+              ListHeaderComponent={
+                query.failed && query.rows !== undefined ? (
+                  <ReadFailure
+                    title={t.loadFailed}
+                    onRetry={query.refresh}
+                    busy={query.busy}
+                    disabled={!query.online}
+                  />
+                ) : undefined
+              }
+              ListEmptyComponent={
+                !query.online ? (
+                  <Text variant="support" tone="muted" style={{ padding: space.x3 }}>
+                    {t.offline}
+                  </Text>
+                ) : query.failed && query.searchReady ? (
+                  <ReadFailure title={t.loadFailed} onRetry={query.refresh} busy={query.busy} />
+                ) : query.rows === undefined ? (
+                  <SheetLoading />
+                ) : (
+                  <Text variant="support" tone="muted" style={{ padding: space.x3 }}>
+                    {query.search || query.source !== 'all' ? t.noMatches : t.empty}
+                  </Text>
+                )
+              }
+              renderItem={({ item }) => (
+                <SessionDrawerRow
+                  row={item}
+                  client={hosts.find((host) => host.hostId === item.hostId)?.client}
+                  folderColor={folderColors.get(
+                    folderColorKey(item.hostId, sessionPlaceName(item)),
+                  )}
+                  onFolderLook={
+                    sessionLookPath(item) === undefined
+                      ? undefined
+                      : () => {
+                          const name = sessionPlaceName(item);
+                          router.push({
+                            pathname: '/folder-look',
+                            params: {
+                              hostId: item.hostId,
+                              path: sessionLookPath(item)!,
+                              ...(name === undefined ? {} : { folderName: name }),
+                              autoColor:
+                                folderColors.get(folderColorKey(item.hostId, name)) ??
+                                folderColor(name),
+                            },
+                          });
+                        }
+                  }
+                  showHost={showHost}
+                  selected={
+                    item.hostId === selected?.hostId && item.sessionId === selected.sessionId
+                  }
+                  onPress={() => onOpen(item)}
+                />
+              )}
             />
-          )}
-        />
-      </EdgeEffects>
+          </EdgeEffects>
+        )}
+      </PullToRefresh>
       {page ? null : (
         <View
           onLayout={

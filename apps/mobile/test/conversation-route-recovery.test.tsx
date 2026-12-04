@@ -68,7 +68,8 @@ vi.mock('../src/ui/shell/recent-chats', () => ({
   useRecentChat: () => visibility.recent,
 }));
 
-vi.mock('../src/host/native-source-drafts', () => ({
+vi.mock('../src/host/native-source-drafts', async () => ({
+  ...(await import('./composer-extras-shim')),
   useSourceDraft: () => ['', () => {}, { loaded: true, failed: false, retry: async () => true }],
 }));
 
@@ -512,7 +513,7 @@ describe('disbanded group presentation', () => {
     expect(view.textContent).toContain(t.groupUnavailableTitle);
     expect(view.querySelector('[data-testid="group-unavailable"]')).not.toBeNull();
     expect(view.querySelector('[data-testid="composer-input"]')).toBeNull();
-    expect(view.querySelector('[data-testid="message-skeleton"]')).toBeNull();
+    expect(view.querySelector('[data-testid="history-loading"]')).toBeNull();
     expect(view.querySelector('[data-testid="channel-title"]')?.textContent).toBe(t.groupInfo);
   });
   it('says access was removed when the Host reports a revoke, and drops the member count', async () => {
@@ -618,7 +619,7 @@ describe('disbanded group presentation', () => {
     state.conversation.status = 'opening';
     await act(async () => root!.render(<ConversationScreen place={place} focus={undefined} />));
     expect(view.querySelector('[data-testid="channel-title"]')?.textContent).toBe('Review group');
-    expect(view.querySelector('[data-testid="message-skeleton"]')).toBeNull();
+    expect(view.querySelector('[data-testid="history-loading"]')).toBeNull();
     state.hostId = 'computer_b';
     await act(async () => root!.render(<ConversationScreen place={place} focus={undefined} />));
     expect(view.textContent).toContain(t.sourceChanged);
@@ -630,6 +631,6 @@ describe('disbanded group presentation', () => {
     ];
     state.conversation.status = 'opening';
     const view = await render({ kind: 'channel', channelId: 'group-a' });
-    expect(view.querySelector('[data-testid="message-skeleton"]')).not.toBeNull();
+    expect(view.querySelector('[data-testid="history-loading"]')).not.toBeNull();
   });
 });

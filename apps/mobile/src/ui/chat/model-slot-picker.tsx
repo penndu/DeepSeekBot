@@ -13,11 +13,11 @@ import { ModelPickerSheet } from './model-picker-sheet';
 import { slotEffortOptions, withEffort } from './model-slots';
 import { filterAccessibleName } from './session-model-filter-strip';
 import { sessionModelKey } from './session-model-label';
+import { useHeldProgress } from './use-held-progress';
 import {
   filterSessionModelSections,
   sessionModelFilters,
   sessionModelSections,
-  sessionModelSkeleton,
   type SessionModelRow,
 } from './session-model-sections';
 
@@ -67,6 +67,7 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
   const memberEngines = useMemberEngines(host);
   const engineNote = useMemberEngineNote(host);
   const [request, setRequest] = useState<SlotPickerRequest>();
+  const [refreshHeld, holdRefresh] = useHeldProgress();
   const [visible, setVisible] = useState(false);
   const [filter, setFilter] = useState<string>();
   const [current, setCurrent] = useState<SessionModelChoice | null>();
@@ -260,10 +261,10 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
         loading={!failed && !ready}
         refreshLabel={copy.refresh}
         refreshingLabel={copy.refreshing}
-        refreshing={catalogResult.isFetching && ready}
+        refreshing={(catalogResult.isFetching || refreshHeld) && ready}
         onRefresh={() => {
           if (host !== undefined && hostId !== undefined)
-            void modelCatalogCache.refresh(host, hostId).catch(() => {});
+            holdRefresh(modelCatalogCache.refresh(host, hostId));
         }}
         current={
           request.kind !== 'main'
@@ -291,20 +292,6 @@ export function useSlotPicker(host: HostCall | undefined, hostId: string | undef
         }}
         saving={saving}
         savingLabel={copy.saving}
-        skeleton={[
-          ...(request.kind === 'main' && request.presets !== undefined
-            ? [
-                {
-                  id: 'presets' as const,
-                  title: request.presets.title,
-                  rows: request.presets.rows.length,
-                },
-              ]
-            : []),
-          ...sessionModelSkeleton(false, strings, 'slot').filter((section) =>
-            slotSection(request, section.id),
-          ),
-        ]}
         filters={filters.map((entry) => ({
           ...entry,
           accessible: filterAccessibleName(entry, copy.subscription),

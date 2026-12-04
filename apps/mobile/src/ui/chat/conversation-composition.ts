@@ -1,8 +1,16 @@
 import { readAllBotPreview } from '@botharness/host-client/channel-management';
 import type { ChatPlace } from './chat-place';
-import { useSourceDraft } from '../../host/native-source-drafts';
+import { useComposerExtras, useSourceDraft } from '../../host/native-source-drafts';
 import { hostDraftKey } from '../../host/source-drafts';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { replyTargetLost, withoutReply } from '../../host/composer-drafts';
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type SetStateAction,
+} from 'react';
 import { Platform } from 'react-native';
 import { type ConversationMessage } from '@botharness/host-client/conversation';
 import type { WireAllBotPreview } from '@botharness/host-protocol/wire';
@@ -50,9 +58,9 @@ export function useConversationDraft({
   source,
 }: {
   place: ChatPlace;
-  source: Pick<ReturnType<typeof useConversationSource>, 'client' | 'saved' | 'slug'>;
+  source: Pick<ReturnType<typeof useConversationSource>, 'client' | 'saved' | 'slug' | 'snapshot'>;
 }) {
-  const { client, saved, slug } = source;
+  const { client, saved, slug, snapshot } = source;
   const draftKey = hostDraftKey(
     saved?.hostId ?? '',
     place.kind,
@@ -72,12 +80,47 @@ export function useConversationDraft({
       setRetryingDraft(false);
     }
   };
-  const [mentions, setMentions] = useState<SelectedMention[]>([]);
-  const [skills, setSkills] = useState<SelectedSkill[]>([]);
+  const [extras, updateExtras] = useComposerExtras(draftKey);
+  const { mentions, skills, files, reply: replyTarget } = extras;
+  const setMentions = useCallback(
+    (next: SetStateAction<SelectedMention[]>) =>
+      updateExtras((current) => ({
+        ...current,
+        mentions: typeof next === 'function' ? next(current.mentions) : next,
+      })),
+    [updateExtras],
+  );
+  const setSkills = useCallback(
+    (next: SetStateAction<SelectedSkill[]>) =>
+      updateExtras((current) => ({
+        ...current,
+        skills: typeof next === 'function' ? next(current.skills) : next,
+      })),
+    [updateExtras],
+  );
+  const setFiles = useCallback(
+    (next: SetStateAction<PickedFile[]>) =>
+      updateExtras((current) => ({
+        ...current,
+        files: typeof next === 'function' ? next(current.files) : next,
+      })),
+    [updateExtras],
+  );
+  const setReplying = useCallback(
+    (reply: ConversationMessage | undefined) => updateExtras((current) => ({ ...current, reply })),
+    [updateExtras],
+  );
+  const { read: readDraft } = draftPersistence;
+  useLayoutEffect(() => {
+    if (replyTarget === undefined || !replyTargetLost(replyTarget, snapshot)) return;
+    const current = readDraft();
+    const next = withoutReply(current, extras);
+    if (next.draft !== current) setDraft(next.draft);
+    updateExtras(() => next.extras);
+  }, [replyTarget, snapshot, extras, readDraft, setDraft, updateExtras]);
   const [caret, setCaret] = useState(0);
   const [selection, setSelection] = useState<{ start: number; end: number }>();
   const [allPreview, setAllPreview] = useState<{ key: string; preview: WireAllBotPreview }>();
-  const [files, setFiles] = useState<PickedFile[]>([]);
   const sentFiles = useRef<readonly PickedFile[] | undefined>(undefined);
   const [attachError, setAttachError] = useState(false);
   const dictation = useDictation(
@@ -109,6 +152,8 @@ export function useConversationDraft({
     setAllPreview,
     files,
     setFiles,
+    replyTarget,
+    setReplying,
     sentFiles,
     attachError,
     setAttachError,
@@ -139,15 +184,13 @@ export function useConversationComposer({
     'host' | 'dm' | 'botDm' | 'conversation' | 'members'
   >;
   draftState: ReturnType<typeof useConversationDraft>;
-  messageState: Pick<
-    ReturnType<typeof useConversationMessageState>,
-    'selectionScope' | 'setReplying'
-  >;
+  messageState: Pick<ReturnType<typeof useConversationMessageState>, 'selectionScope'>;
   timeline: ReturnType<typeof useConversationTimeline>;
 }) {
   const { host, dm, botDm, conversation, members } = source;
-  const { draft, setDraft, mentions, setMentions, setCaret, setSelection, files } = draftState;
-  const { selectionScope, setReplying } = messageState;
+  const { draft, setDraft, mentions, setMentions, setCaret, setSelection, files, setReplying } =
+    draftState;
+  const { selectionScope } = messageState;
   const { speakers, scroll, viewport, content, frame, latest } = timeline;
   const sendGenuiReply = useCallback(
     (body: string, reply: GenuiDocumentReply) => {
@@ -210,14 +253,20 @@ export function useConversationComposer({
   }, [draft, mentions, members, dm]);
   const startReply = useCallback(
     (message: ConversationMessage) => {
-      setReplying({ scope: selectionScope, message });
+      setReplying(message);
       const current = quoteDraft.current;
       const member =
         current.dm || message.author !== 'bot'
           ? undefined
           : current.members.find((entry) => entry.slug === message.bot && !entry.paused);
       if (member !== undefined) {
-        const next = quoteMention(current.draft, current.mentions, member.slug, member.displayName);
+        const next = quoteMention(
+          current.draft,
+          current.mentions,
+          member.slug,
+          member.displayName,
+          message.id,
+        );
         if (next.value !== current.draft) setDraft(next.value);
         setMentions(next.mentions);
         setCaret(next.caret);
@@ -225,7 +274,7 @@ export function useConversationComposer({
       }
       composerInput.current?.focus();
     },
-    [selectionScope, setDraft],
+    [setReplying, setDraft, setMentions, setCaret, setSelection],
   );
   return {
     composerHeight,
@@ -259,10 +308,7 @@ export function useConversationDraftActions({
   asking: ConversationMessage | undefined;
   source: ReturnType<typeof useConversationSource>;
   draftState: ReturnType<typeof useConversationDraft>;
-  messageState: Pick<
-    ReturnType<typeof useConversationMessageState>,
-    'setInitiatedRequest' | 'setReplying' | 'replyTarget'
-  >;
+  messageState: Pick<ReturnType<typeof useConversationMessageState>, 'setInitiatedRequest'>;
   timeline: Pick<ReturnType<typeof useConversationTimeline>, 'setAnswered' | 'latest'>;
   composer: Pick<ReturnType<typeof useConversationComposer>, 'flights' | 'launchFly'>;
 }) {
@@ -294,11 +340,13 @@ export function useConversationDraftActions({
     setAllPreview,
     files,
     setFiles,
+    replyTarget,
+    setReplying,
     sentFiles,
     setAttachError,
     dictation,
   } = draftState;
-  const { setInitiatedRequest, setReplying, replyTarget } = messageState;
+  const { setInitiatedRequest } = messageState;
   const { setAnswered, latest } = timeline;
   const { flights, launchFly } = composer;
   const membersKey = channel === undefined ? undefined : `${channel.id}:${channel.members.join()}`;

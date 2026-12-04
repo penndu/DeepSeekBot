@@ -48,7 +48,7 @@ export function ProfileHero({
         ...(banner.headers === undefined ? {} : { headers: banner.headers }),
       }}
       recyclingKey={banner.source}
-      contentFit="contain"
+      contentFit="cover"
       cachePolicy="memory-disk"
       style={StyleSheet.absoluteFill}
     />

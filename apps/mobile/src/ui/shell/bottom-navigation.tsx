@@ -15,6 +15,7 @@ import {
   useSessionDrawer,
 } from '../../features/sessions/session-drawer-state';
 import { landInSessionsTab } from '../../features/sessions/session-drawer-navigation';
+import { SessionDrawerOverlay } from '../../features/sessions/session-drawer';
 import { usePinnedTab, type PinnedTab } from '../../features/pinned-tab/use-pinned-tab';
 import { FloatingTabInset } from './floating-tab-inset';
 import { TabChromeContext, useChromeHidden, useTabChrome } from './tab-chrome';
@@ -78,33 +79,35 @@ function NavigationLayout() {
         <View ref={profileSetup.load} collapsable={false} />
         <View ref={profileSetup.prompt} collapsable={false} />
         <View ref={quickActions} collapsable={false} style={{ flex: 1 }}>
-          <Tabs
-            safeAreaInsets={{ bottom: 0 }}
-            tabBar={(props) => (
-              <NavigationBar
-                {...props}
-                size={size}
-                bottom={bottom}
-                onNativeHeight={setNativeHeight}
-                pinned={pinned}
-                shown={shown}
-                sessionsTab={sessionsTab}
-              />
-            )}
-            screenOptions={{
-              headerShown: false,
-              sceneStyle: { backgroundColor: theme.color.base },
-              animation: 'none',
-            }}
-          >
-            {order.map((slot) => (
-              <Tabs.Screen
-                key={slot}
-                name={tabRoute(slot)}
-                options={shown.includes(slot) ? { title: titles[slot] } : { href: null }}
-              />
-            ))}
-          </Tabs>
+          <SessionDrawerOverlay>
+            <Tabs
+              safeAreaInsets={{ bottom: 0 }}
+              tabBar={(props) => (
+                <NavigationBar
+                  {...props}
+                  size={size}
+                  bottom={bottom}
+                  onNativeHeight={setNativeHeight}
+                  pinned={pinned}
+                  shown={shown}
+                  sessionsTab={sessionsTab}
+                />
+              )}
+              screenOptions={{
+                headerShown: false,
+                sceneStyle: { backgroundColor: theme.color.base },
+                animation: 'none',
+              }}
+            >
+              {order.map((slot) => (
+                <Tabs.Screen
+                  key={slot}
+                  name={tabRoute(slot)}
+                  options={shown.includes(slot) ? { title: titles[slot] } : { href: null }}
+                />
+              ))}
+            </Tabs>
+          </SessionDrawerOverlay>
         </View>
       </TabChromeContext>
     </FloatingTabInset.Provider>

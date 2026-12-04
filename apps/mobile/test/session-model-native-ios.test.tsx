@@ -76,7 +76,6 @@ vi.mock('@expo/ui/swift-ui/modifiers', () => {
   };
 });
 vi.mock('../src/ui/chat/session-model-filter-strip', () => ({
-  FILTER_SKELETON_CHIPS: 5,
   ModelFilterGlyph: ({ brand, sub }: { brand?: string; sub: boolean }) =>
     createElement('b', { 'data-filter-brand': brand, 'data-sub': String(sub) }),
 }));
@@ -216,11 +215,6 @@ const props = {
   ],
   onClose: vi.fn(),
   onRetry: vi.fn(),
-  skeleton: [
-    { id: 'default' as const, title: '', rows: 1 },
-    { id: 'subs' as const, title: 'Subscriptions', rows: 3 },
-    { id: 'api' as const, title: 'API models', rows: 6 },
-  ],
   filters: [
     {
       key: 'sub:claude',
@@ -290,30 +284,18 @@ it('keeps the opening detent when the catalog arrives and keeps a detent the use
   expect(detent()).toBe('large');
 });
 
-it('draws the skeleton with the loaded sections, headers and filter strip so rows do not shift', () => {
+it('shows the standard loading indicator instead of placeholder rows while the list loads', () => {
   act(() => root.render(createElement(NativeSessionModelSheet, { ...props, loading: true })));
   expect(container.querySelector('[aria-label="V4.1 Flash, API"]')).toBeNull();
-  const fieldsets = () => [...container.querySelectorAll('fieldset')];
-  expect(fieldsets().map((set) => set.getAttribute('data-heading'))).toEqual([
-    null,
-    null,
-    'Subscriptions',
-    'API models',
-  ]);
-  expect(
-    fieldsets().map((set) => set.querySelectorAll('button[data-redacted="true"]').length),
-  ).toEqual([1, 0, 3, 6]);
-  expect(
-    fieldsets()[1]!.querySelector('menu[data-redacted="true"]')?.children[0]?.children,
-  ).toHaveLength(5);
+  expect(container.querySelector('[data-redacted="true"]')).toBeNull();
+  expect(container.querySelector('[aria-label="Claude subscription"]')).toBeNull();
+  const sets = [...container.querySelectorAll('ul fieldset')];
+  expect(sets).toHaveLength(1);
+  expect(sets[0]!.querySelector('progress')?.getAttribute('aria-label')).toBe('Refreshing models');
   act(() => root.render(createElement(NativeSessionModelSheet, props)));
-  expect(fieldsets().map((set) => set.getAttribute('data-heading'))).toEqual([
-    null,
-    null,
-    'API models',
-  ]);
+  expect(container.querySelector('ul progress')).toBeNull();
+  expect(container.querySelector('[aria-label="V4.1 Flash, API"]')).not.toBeNull();
 });
-
 it('shows a refresh button that becomes progress', () => {
   act(() => root.render(createElement(NativeSessionModelSheet, props)));
   const refresh = container.querySelector<HTMLButtonElement>(

@@ -11,6 +11,8 @@ import type { ClientState } from './store.js';
 import type { BridgeActions } from './actions.js';
 import type { ChannelComposerUpload } from './channel-composer.js';
 import { useMountedResource } from './mounted-resource.js';
+import { dropQuotedMentions } from './mentions.js';
+import { rebaseChannelRefs } from './channel-refs.js';
 
 let persistent: ComposerDraftStore | undefined;
 const unavailable: DraftSnapshot = {
@@ -111,7 +113,21 @@ export function useComposerRecovery(
             const state = getState();
             if (conversationDraftKey(state) !== scope) return;
             const channel = state.channels.find((item) => item.id === channelId);
-            const mentions = restored.mentions.filter(
+            const quotes =
+              checked.quotes === undefined
+                ? restored.quotes
+                : restored.quotes.flatMap((quote, index) => {
+                    const target = checked.quotes?.[index];
+                    return target == null ? [] : [{ ...quote, target }];
+                  });
+            const sources = new Set([
+              ...(checked.reply === undefined ? [] : [checked.reply.id]),
+              ...quotes.map((quote) => quote.messageId),
+            ]);
+            const unquoted = dropQuotedMentions(restored.text, restored.mentions, (id) =>
+              sources.has(id),
+            );
+            const mentions = unquoted.mentions.filter(
               (mention) =>
                 mention.kind !== 'all-bots' &&
                 state.bots.some(
@@ -119,7 +135,11 @@ export function useComposerRecovery(
                 ) &&
                 (channel?.type !== 'group' || channel.members.includes(mention.botSlug)),
             );
-            const channelRefs = restored.channelRefs.filter((ref) =>
+            const channelRefs = rebaseChannelRefs(
+              restored.text,
+              unquoted.value,
+              restored.channelRefs,
+            ).filter((ref) =>
               state.channels.some((item) => item.id === ref.channelId && item.type === 'group'),
             );
             let attachmentIndex = 0;
@@ -128,16 +148,16 @@ export function useComposerRecovery(
                 item.ref === undefined ? undefined : checked.attachments[attachmentIndex++];
               return ref == null ? { ...item, status: 'error' } : { ...item, ref, status: 'ready' };
             });
-            const quotes =
-              checked.quotes === undefined
-                ? restored.quotes
-                : restored.quotes.flatMap((quote, index) => {
-                    const target = checked.quotes?.[index];
-                    return target == null ? [] : [{ ...quote, target }];
-                  });
             manager.validated(
               scope,
-              { mentions, channelRefs, uploads, reply: checked.reply, quotes },
+              {
+                ...(unquoted.value === restored.text ? {} : { text: unquoted.value }),
+                mentions,
+                channelRefs,
+                uploads,
+                reply: checked.reply,
+                quotes,
+              },
               snapshot.notice ||
                 mentions.length !== restored.mentions.length ||
                 channelRefs.length !== restored.channelRefs.length ||
