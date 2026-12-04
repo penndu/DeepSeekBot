@@ -2582,6 +2582,8 @@ When Local Computer has no driver for the Host, `computer-status` reports `probe
 
 The `profile-backup-*` commands use the same Profile Backup owner as Settings. Online commands use `--host` / `DEEPSEEKBOT_HOST` and the existing private token-file or environment authority. They print one JSON document; credential stores are excluded, but chats and Memory can contain secrets.
 
+Preview and export refusals include `error.code` and `error.details.step` (`collect`, `write`, or `verify`) when the backup operation reports a failure. Filesystem failures include the available `errno`, `syscall`, and redacted `path`. The details also identify the Tobs version and operating system that reported the failure. A local CLI destination can fail independently of Host staging.
+
 ```bash
 tobs profile-backup-preview --host http://127.0.0.1:31967 --out confirmation.json
 tobs profile-backup-export --host http://127.0.0.1:31967 --confirmation-file confirmation.json --out environment.botharness-backup

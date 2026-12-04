@@ -13,7 +13,11 @@ import {
 import { createTempRoot } from './helpers.js';
 import { damageIndexEntries, databasePath } from './support/operational-database.js';
 
-function exportCore(core: ReturnType<typeof createCore>, packagePath: string) {
+function exportCore(
+  core: ReturnType<typeof createCore>,
+  packagePath: string,
+  options?: Parameters<typeof exportProfileBackup>[2],
+) {
   return exportProfileBackup(
     {
       database: core.operationalDatabase,
@@ -26,6 +30,7 @@ function exportCore(core: ReturnType<typeof createCore>, packagePath: string) {
       sessionCount: () => 0,
     },
     packagePath,
+    options,
   );
 }
 
@@ -77,6 +82,33 @@ it('rejects a correctly hashed backup with an index that disagrees with its tabl
       message: expect.stringContaining('missing from index test_records_value'),
     });
     expect(existsSync(destination)).toBe(false);
+  } finally {
+    await closeCore(core);
+  }
+});
+
+it('leaves the existing backup and Profile bytes alone when collecting a new backup fails', async () => {
+  const core = createCore({ dshHome: createTempRoot('profile-backup-untouched-') });
+  try {
+    const parent = createTempRoot('profile-backup-existing-');
+    const existing = join(parent, 'existing.backup');
+    await exportCore(core, existing);
+    const before = readFileSync(existing);
+    const database = readFileSync(core.operationalDatabase.databasePath);
+    const failed = join(parent, 'new.backup');
+    await expect(
+      exportCore(core, failed, {
+        captured: () => {
+          throw Object.assign(new Error('fixture file locked'), { code: 'EBUSY', syscall: 'open' });
+        },
+      }),
+    ).rejects.toMatchObject({
+      code: 'backup-file-locked',
+      details: { step: 'collect', errno: 'EBUSY' },
+    });
+    expect(existsSync(failed)).toBe(false);
+    expect(readFileSync(existing)).toEqual(before);
+    expect(readFileSync(core.operationalDatabase.databasePath)).toEqual(database);
   } finally {
     await closeCore(core);
   }

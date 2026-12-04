@@ -16,6 +16,7 @@ export class ProfileBackupError extends Error {
     readonly code: string,
     message: string,
     options?: ErrorOptions,
+    readonly path?: string,
   ) {
     super(message, options);
     this.name = 'ProfileBackupError';
@@ -47,7 +48,12 @@ export function physicalDirectory(path: string): string {
   while (true) {
     const info = lstatSync(current);
     if (!info.isDirectory() || info.isSymbolicLink())
-      throw new ProfileBackupError('snapshot-changed', 'Managed directory contains a link');
+      throw new ProfileBackupError(
+        'backup-unsupported-path',
+        'Managed directory contains a link or is not a directory',
+        undefined,
+        current,
+      );
     const parent = dirname(current);
     if (parent === current) break;
     current = parent;
@@ -64,11 +70,39 @@ export function treeFiles(root: string): { path: string; local: string }[] {
     )) {
       const path = join(dir, entry.name);
       if (entry.isSymbolicLink())
-        throw new ProfileBackupError('snapshot-changed', 'Managed files contain a link');
+        throw new ProfileBackupError(
+          'backup-unsupported-path',
+          'Managed files contain a link',
+          undefined,
+          path,
+        );
       if (entry.isDirectory()) walk(path);
-      else if (entry.isFile())
-        result.push({ path, local: portablePath(relative(canonical, path).split(sep).join('/')) });
-      else throw new ProfileBackupError('snapshot-changed', 'Unsupported managed file');
+      else if (entry.isFile()) {
+        const local = relative(canonical, path).split(sep).join('/');
+        if (local.length > 1000)
+          throw new ProfileBackupError(
+            'backup-path-too-long',
+            'Managed file path exceeds the archive limit',
+            undefined,
+            path,
+          );
+        try {
+          result.push({ path, local: portablePath(local) });
+        } catch (cause) {
+          throw new ProfileBackupError(
+            'backup-unsupported-path',
+            'Unsupported managed filename',
+            { cause },
+            path,
+          );
+        }
+      } else
+        throw new ProfileBackupError(
+          'backup-unsupported-path',
+          'Unsupported managed file',
+          undefined,
+          path,
+        );
     }
   };
   walk(canonical);

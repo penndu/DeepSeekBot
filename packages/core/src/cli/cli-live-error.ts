@@ -1,9 +1,11 @@
 import type { FeedbackFailure } from '@botharness/host-protocol/feedback-failure';
+import type { BackupFailureDetails } from '@botharness/host-protocol/profile-backup-error';
 import type { BotCreateStep } from './bot-create-cli.js';
 
 export class CliLiveError extends Error {
   details?:
     | FeedbackFailure
+    | BackupFailureDetails
     | {
         permission?: string;
         path?: string;

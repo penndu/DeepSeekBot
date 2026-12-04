@@ -157,7 +157,12 @@ it('runs online preview, download and inspection through the CLI and the same Pr
       readFileSync(confirmation, 'utf8'),
     );
     expect(unwritable.code).not.toBe(0);
-    expect(unwritable.value).toMatchObject({ error: { code: 'backup-io-failed' } });
+    expect(unwritable.value).toMatchObject({
+      error: {
+        code: 'backup-destination-not-writable',
+        details: { step: 'write', errno: 'ENOENT', syscall: 'mkdtemp' },
+      },
+    });
     const downloaded = await invoke([
       'profile-backup-export',
       '--out',
@@ -439,7 +444,7 @@ it('refuses a managed path reached through a symlink while canonical roots expor
   }
   expect(physicalDirectory(child)).toBe(realpathSync(child));
   expect(() => physicalDirectory(join(link, 'child'))).toThrowError(
-    expect.objectContaining({ code: 'snapshot-changed' }),
+    expect.objectContaining({ code: 'backup-unsupported-path' }),
   );
 });
 

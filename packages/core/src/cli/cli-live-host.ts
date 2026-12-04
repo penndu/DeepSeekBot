@@ -1,6 +1,7 @@
 import { WORKSPACE_CLI_TICKET } from '../kernel/workspace-cli.js';
 import { isLanAddress } from '@botharness/host-protocol/lan-address';
 import { parseFeedbackFailure } from '@botharness/host-protocol/feedback-failure';
+import { backupFailureDetailsSchema } from '@botharness/host-protocol/profile-backup-error';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { BotCreateCliIo } from './bot-create-cli.js';
@@ -286,6 +287,17 @@ export async function connectLiveHost(values: LiveValues, io: BotCreateCliIo, si
           (packages.length === 0 ? '' : ` Packages: ${packages.join(' ')}.`),
       ),
     );
+    if (
+      path === '/api/botharness/profile-backup' ||
+      path.startsWith('/api/botharness/profile-backup/')
+    ) {
+      const details = backupFailureDetailsSchema.safeParse(nested['details']).data;
+      if (details)
+        error.details = {
+          ...details,
+          ...(details.path === undefined ? {} : { path: scrub(details.path) }),
+        };
+    }
     error.status = status;
     throw error;
   };
