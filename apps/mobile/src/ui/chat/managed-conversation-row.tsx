@@ -21,6 +21,7 @@ import { conversationMenu } from './conversation-menu';
 import { profileTabMemory } from './native-profile-tab-memory';
 import { conversationMenuEntries } from './conversation-menu-entries';
 import { ConversationRow } from './conversation-row';
+import { conversationDraftKey } from './draft-preview';
 import { conversationSettingsHref, conversationSwipeActions } from './conversation-swipe';
 import { titleOf, type Conversation } from './conversations';
 
@@ -105,6 +106,7 @@ export function ManagedConversationRow({
     : [];
   const common = {
     row,
+    draftKey: hostId === undefined ? undefined : conversationDraftKey(row, hostId),
     now: new Date(),
     look,
     sourceLabel,

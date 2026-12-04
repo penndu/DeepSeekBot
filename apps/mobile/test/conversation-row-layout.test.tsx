@@ -9,6 +9,7 @@ vi.mock('expo-router', () => ({
     throw new Error('Navigation is outside the conversation row layout fixture');
   },
 }));
+vi.mock('../src/host/native-source-drafts', () => import('./native-source-drafts-shim'));
 vi.mock('react-native', async () => {
   const shim = await import('./react-native-shim');
   type Props = Record<string, unknown> & { children?: ReactNode };

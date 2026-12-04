@@ -70,6 +70,7 @@ vi.mock('react-native-keyboard-controller', async () => import('./keyboard-contr
 
 vi.mock('react-native-tab-view', () => import('./tab-view-shim'));
 
+vi.mock('../src/host/native-source-drafts', () => import('./native-source-drafts-shim'));
 vi.mock('react-native', mockReactNative);
 
 vi.mock('../src/ui/shell/message-person-sheet', () => ({ MessagePersonSheet: () => null }));

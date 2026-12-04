@@ -44,6 +44,7 @@ import {
   type ConversationActionKey,
 } from './conversation-actions';
 import { ConversationPeek, type ConversationPeekAction } from '../shell/conversation-peek';
+import { DraftMarker, spokenDraft, useDraftPreview } from './draft-preview';
 import { showActionMenu } from '../primitives/app-dialog';
 
 export const AVATAR_EDGE = chatList.gutter;
@@ -60,7 +61,9 @@ export function ConversationRow({
   menuActions: suppliedMenuActions,
   onLongPress,
   onMenu,
+  draftKey,
 }: {
+  draftKey?: string | undefined;
   row: Conversation;
   now: Date;
   look?: HostLook | undefined;
@@ -80,9 +83,15 @@ export function ConversationRow({
   const call = row.kind === 'bot' ? row.bot.previewCall : row.channel.previewCall;
   const preview =
     call === undefined ? previewText(latest, copy) : callRecordPreview(call, copy.call);
+  const draft = useDraftPreview(draftKey);
   const badge = countBadge(row);
   const time = shortTime(row.at ?? row.createdAt, now);
-  const summary = rowLabel(row, title, status, preview);
+  const summary = rowLabel(
+    row,
+    title,
+    status,
+    draft === undefined ? preview : spokenDraft(draft, copy.draftPreview),
+  );
   const description = time === '' ? summary : `${summary}, ${time}`;
   const label = sourceLabel ? `${description}, ${sourceLabel}` : description;
   const act = onAction ?? (() => undefined);
@@ -107,6 +116,7 @@ export function ConversationRow({
       look={look}
       label={label}
       preview={preview}
+      draft={draft}
       time={time}
       status={status}
       unread={row.unread > 0 && !row.muted}
@@ -185,6 +195,7 @@ export function ConversationRowFrame({
   source,
   label,
   preview,
+  draft,
   time = '',
   status = 'none',
   unread = false,
@@ -212,6 +223,7 @@ export function ConversationRowFrame({
   source: 'computer' | 'cloud';
   label: string;
   preview: string;
+  draft?: string | undefined;
   time?: string;
   status?: RowStatus;
   unread?: boolean;
@@ -352,7 +364,14 @@ export function ConversationRowFrame({
             ellipsizeMode="tail"
             style={[conversationType.preview, rowFill]}
           >
-            {preview}
+            {draft === undefined ? (
+              preview
+            ) : (
+              <>
+                <DraftMarker />
+                {draft}
+              </>
+            )}
           </Text>
           <RowStatusGlyph status={status} />
         </View>
