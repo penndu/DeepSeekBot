@@ -44,13 +44,8 @@ import {
   HostFormRow,
   WorkspaceFormRow,
 } from './environment-sheet-rows';
-import {
-  hostDrawerRows,
-  hostSections,
-  settleHostPlaces,
-  unpairedAccountHosts,
-  type HostPlaces,
-} from './host-drawer-model';
+import { hostDrawerRows, unpairedAccountHosts } from './host-drawer-model';
+import { useHostSections } from './host-sections';
 import { bindEnvironmentSheet, closeThen, hostDrawer } from './host-drawer-state';
 import { chooseCloudWorkspace } from './native-workspace-navigation';
 
@@ -98,11 +93,7 @@ export function EnvironmentSheetScreen() {
     () => hostDrawerRows(hosts, saved?.hostId, glances, liveGlance(connection, list)),
     [hosts, saved?.hostId, glances, connection, list],
   );
-  const [places, setPlaces] = useState<HostPlaces>({});
-  const settled = settleHostPlaces(places, rows);
-  if (settled !== places) setPlaces(settled);
-  const { online, offline } = hostSections(rows, settled);
-  const split = offline.length > 0;
+  const { online, offline, split } = useHostSections(rows);
   const hostRows = (list: typeof rows) =>
     list.map((row) => (
       <HostFormRow
