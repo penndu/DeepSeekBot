@@ -48,6 +48,7 @@ export function MessageAttachmentPicker({
           ref={mount}
           testID="message-attachment-list"
           accessibilityLabel={t.attachmentDownloads}
+          nestedScrollEnabled
           style={{ flexShrink: 1 }}
           contentContainerStyle={{ paddingHorizontal: space.x5 }}
         >
