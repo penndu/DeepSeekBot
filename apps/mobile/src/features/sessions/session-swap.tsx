@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useLayoutEffect,
   useMemo,
@@ -30,18 +31,24 @@ export function useReportSessionReady(ready: boolean): void {
 
 const fill = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const;
 
+const idle = () => {};
+
 function LayerFrame({
   layer,
+  shown,
   onReady,
 }: {
   layer: SessionLayer;
+  shown: boolean;
   onReady?: (layer: SessionLayer) => void;
 }) {
-  const shown = onReady === undefined;
-  const state = useMemo(() => ({ shown, ready: () => onReady?.(layer) }), [shown, onReady, layer]);
+  const state = useMemo(
+    () => ({ shown, ready: onReady === undefined ? idle : () => onReady(layer) }),
+    [shown, onReady, layer],
+  );
   return (
     <View
-      testID={shown ? 'session-layer-shown' : 'session-layer-incoming'}
+      testID={shown ? 'session-layer-shown' : 'session-layer-hidden'}
       style={[fill, { opacity: shown ? 1 : 0 }]}
       pointerEvents={shown ? 'auto' : 'none'}
       accessibilityElementsHidden={!shown}
@@ -52,23 +59,41 @@ function LayerFrame({
   );
 }
 
+type Swap = { shown: SessionLayer; leaving?: SessionLayer | undefined };
+
 export function SessionSwap({ layer }: { layer: SessionLayer }) {
-  const [shown, setShown] = useState(layer);
+  const [swap, setSwap] = useState<Swap>({ shown: layer });
+  const { shown } = swap;
   const incoming = layer.key === shown.key ? undefined : layer;
+  const leaving = swap.leaving?.key === layer.key ? undefined : swap.leaving;
   const incomingKey = incoming?.key;
+  const leavingKey = leaving?.key;
   const latest = useRef(layer);
   latest.current = layer;
+  const promote = useCallback((next: SessionLayer) => {
+    setSwap((now) => (now.shown.key === next.key ? now : { shown: next, leaving: now.shown }));
+  }, []);
   useLayoutEffect(() => {
     if (incomingKey === undefined) return;
-    const timer = setTimeout(() => setShown(latest.current), SESSION_SWAP_CAP_MS);
+    const timer = setTimeout(() => promote(latest.current), SESSION_SWAP_CAP_MS);
     return () => clearTimeout(timer);
-  }, [incomingKey]);
+  }, [incomingKey, promote]);
+  useLayoutEffect(() => {
+    if (leavingKey === undefined) return;
+    const frame = requestAnimationFrame(() =>
+      setSwap((now) => (now.leaving === undefined ? now : { shown: now.shown })),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [leavingKey]);
   return (
     <View style={{ flex: 1 }}>
-      {incoming === undefined ? null : (
-        <LayerFrame key={incoming.key} layer={incoming} onReady={setShown} />
+      {leaving === undefined ? null : (
+        <LayerFrame key={leaving.key} layer={leaving} shown={false} />
       )}
-      <LayerFrame key={shown.key} layer={incoming === undefined ? layer : shown} />
+      {incoming === undefined ? null : (
+        <LayerFrame key={incoming.key} layer={incoming} shown={false} onReady={promote} />
+      )}
+      <LayerFrame key={shown.key} layer={incoming === undefined ? layer : shown} shown />
     </View>
   );
 }

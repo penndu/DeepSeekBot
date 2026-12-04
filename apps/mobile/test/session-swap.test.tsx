@@ -68,14 +68,18 @@ it('keeps the old Session drawn until the picked one is ready, then swaps header
   render('a', true);
   render('b');
   expect(shownFrame()).toBe('header a / rows a');
-  expect(host.querySelector('[data-testid="session-layer-incoming"]')).not.toBeNull();
+  expect(host.querySelector('[data-testid="session-layer-hidden"]')).not.toBeNull();
   act(() => {
     vi.advanceTimersByTime(SESSION_SWAP_CAP_MS - 1);
   });
   expect(shownFrame()).toBe('header a / rows a');
   act(() => loads.get('b')!());
   expect(shownFrame()).toBe('header b / rows b');
-  expect(host.querySelector('[data-testid="session-layer-incoming"]')).toBeNull();
+  expect(host.querySelector('[data-testid="session-layer-hidden"]')?.textContent).toBe('rows a');
+  act(() => {
+    vi.advanceTimersByTime(16);
+  });
+  expect(host.querySelector('[data-testid="session-layer-hidden"]')).toBeNull();
   expect(
     frames.filter((frame) => frame.startsWith('header b') && !frame.endsWith('rows b')),
   ).toEqual([]);
@@ -85,7 +89,6 @@ it('swaps on the first frame when the picked Session is already cached', () => {
   render('a', true);
   render('b', true);
   expect(shownFrame()).toBe('header b / rows b');
-  expect(host.querySelector('[data-testid="session-layer-incoming"]')).toBeNull();
   expect(frames).not.toContain('header b / ');
 });
 
@@ -102,11 +105,11 @@ it('keeps only the last pick and drops a pick that returns to the shown Session'
   render('a', true);
   render('b');
   render('c');
-  expect(host.querySelectorAll('[data-testid="session-layer-incoming"]')).toHaveLength(1);
+  expect(host.querySelectorAll('[data-testid="session-layer-hidden"]')).toHaveLength(1);
   act(() => loads.get('b')!());
   expect(shownFrame()).toBe('header a / rows a');
   render('a', true);
-  expect(host.querySelector('[data-testid="session-layer-incoming"]')).toBeNull();
+  expect(host.querySelector('[data-testid="session-layer-hidden"]')).toBeNull();
   act(() => {
     vi.advanceTimersByTime(SESSION_SWAP_CAP_MS);
   });
