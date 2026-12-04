@@ -12,18 +12,20 @@ import {
   hostColorInk,
   hostTileFill,
   shownHostName,
+  type HostLook,
 } from '@botharness/host-client/ui/design/host-look';
 import { clampScaledIconSize } from '../design/scaled-icon-size';
 import { useDesignTheme, type DesignTheme } from '../design/theme';
-import { radius, space, workspaceStack } from '../design/tokens';
+import { edge, radius, space, workspaceStack } from '../design/tokens';
 import { showActionMenu, showAppDialog } from '../primitives/app-dialog';
 import { useStrings, t } from '../strings';
 import { HostTile } from './host-tile';
 import { AccountComputerRow, ComputerTile, computerStatusDot } from './computer-row';
 import { EnvironmentRow } from './environment-sheet-list';
+import type { EnvironmentTile } from './environment-sheet-list-model';
 import type { MenuAction } from '../primitives/action-menu-button';
 import type { HostDrawerRow } from './host-drawer-model';
-import { CloudIcon } from './icons';
+import { ChatsIcon, CloudIcon } from './icons';
 import { noticeHostKept } from '../unpair-notice';
 import { closeEnvironmentSheet, closeThen, hostDrawer } from './host-drawer-state';
 
@@ -184,6 +186,79 @@ function tileSize(theme: DesignTheme): number {
   );
 }
 
+function hostTile(
+  theme: DesignTheme,
+  look: HostLook,
+  key: string,
+  name: string,
+  frame: Pick<EnvironmentTile, 'inset' | 'corner' | 'ring'>,
+): EnvironmentTile {
+  return {
+    key,
+    name,
+    icon: look.icon,
+    fill: hostTileFill(theme.scheme, theme.color, look.color, theme.layer.sheet.inset),
+    ink:
+      look.color === undefined
+        ? theme.color.fg
+        : hostColorInk(theme.scheme, theme.color, look.color),
+    size: tileSize(theme),
+    ...frame,
+  };
+}
+
+export function AllEnvironmentsRow({
+  rows,
+  selected,
+  onPress,
+}: {
+  rows: readonly HostDrawerRow[];
+  selected: boolean;
+  onPress(): void;
+}) {
+  const t = useStrings();
+  const theme = useDesignTheme();
+  const shown = rows.slice(0, workspaceStack.max);
+  const looks = [
+    useHostLook(shown[0]?.hostId),
+    useHostLook(shown[1]?.hostId),
+    useHostLook(shown[2]?.hostId),
+  ];
+  return (
+    <EnvironmentRow
+      testID="environment-all"
+      title={t.allEnvironmentsRow}
+      {...(shown.length === 0
+        ? {}
+        : {
+            tiles: shown.map((row, index) =>
+              hostTile(
+                theme,
+                looks[index]!,
+                row.hostId,
+                shownHostName(looks[index]!, row.hostName),
+                {
+                  inset: workspaceStack.ring,
+                  corner: radius.md,
+                  ring: theme.layer.sheet.fill,
+                },
+              ),
+            ),
+          })}
+      tile={
+        shown.length > 0 ? (
+          <StackedHostTiles rows={rows} />
+        ) : (
+          <ChatsIcon color={theme.color.accent} size={workspaceStack.tile} />
+        )
+      }
+      check={selected}
+      selected={selected}
+      onPress={onPress}
+    />
+  );
+}
+
 export const loadAccountName = () => connectAccount.email().then((email) => email ?? undefined);
 
 function StackedHostTile({ row, first }: { row: HostDrawerRow; first: boolean }) {
@@ -236,6 +311,12 @@ export function HostFormRow({ row, selected }: { row: HostDrawerRow; selected: b
       detailDot={computerStatusDot(theme, row.glance.status)}
       singleLine
       glance={row.glance}
+      tiles={[
+        hostTile(theme, look, row.hostId, name, {
+          inset: space.x1 + edge.focus,
+          corner: radius.lg,
+        }),
+      ]}
       tile={
         <ComputerTile
           look={look}
@@ -303,6 +384,17 @@ export function WorkspaceFormRow({
       title={workspace.name}
       detail={[role, host].join(' · ')}
       singleLine
+      tiles={[
+        {
+          key: workspace.organizationId,
+          name: workspace.name,
+          fill: theme.layer.sheet.inset,
+          ink: theme.color.fg,
+          size: tileSize(theme),
+          inset: 0,
+          corner: radius.md,
+        },
+      ]}
       tile={
         <HostTile
           hostName={workspace.name}

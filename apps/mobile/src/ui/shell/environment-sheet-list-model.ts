@@ -1,3 +1,4 @@
+import type { HostIcon } from '@botharness/host-client/ui/design/host-look';
 import type { ReactElement, ReactNode } from 'react';
 
 import type { HostGlance } from '../../host/host-glance';
@@ -21,12 +22,25 @@ export type EnvironmentRowMenu = {
   onOpen(): void;
 };
 
+export type EnvironmentTile = {
+  key: string;
+  name: string;
+  icon?: HostIcon | undefined;
+  fill: string;
+  ink: string;
+  size: number;
+  inset: number;
+  corner: number;
+  ring?: string;
+};
+
 export type EnvironmentRowProps = {
   title: string;
   detail?: string;
   detailDot?: string;
   singleLine?: boolean;
   tile?: ReactNode;
+  tiles?: readonly EnvironmentTile[];
   glance?: HostGlance;
   icon?: 'add' | 'open';
   check?: boolean;

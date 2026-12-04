@@ -25,6 +25,7 @@ vi.mock('../src/ui/design/theme', () => ({
       raised: { fill: 'raised', pressed: 'pressed', divider: 'divider', chosen: 'chosen' },
       sheet: { divider: 'divider' },
     },
+    fontScale: 1,
     type: { title: { size: 20 } },
   }),
 }));
@@ -58,6 +59,13 @@ vi.mock('../src/ui/primitives/sheet-content', async () => {
   };
 });
 vi.mock('../src/ui/chat/sheet', () => ({ SHEET_GROUP: 'raised' }));
+vi.mock('../src/ui/shell/host-tile', () => ({
+  hostInitial: (name: string) => name.slice(0, 1).toUpperCase(),
+}));
+vi.mock('../src/ui/primitives/system-symbol', () => ({
+  SystemSymbol: ({ name }: { name: { android: string } }) =>
+    createElement('i', { 'data-symbol': name.android }),
+}));
 vi.mock('../src/ui/primitives/row-icon-source.android', () => ({
   ROW_ICON_SOURCES: { check: 'check', chevron: 'chevron', add: 'add', open: 'open', more: 'more' },
 }));
@@ -201,7 +209,26 @@ function sheet() {
             detail="Online"
             detailDot="green"
             singleLine
-            tile={<i data-tile={id} />}
+            {...(index === 0
+              ? { tile: <i data-tile={id} /> }
+              : {
+                  tiles: [
+                    {
+                      key: id,
+                      name: id,
+                      ...(index === 2
+                        ? { icon: { kind: 'emoji' as const, emoji: '🏠' } }
+                        : index === 3
+                          ? { icon: { kind: 'symbol' as const, id: 'laptop' as const } }
+                          : {}),
+                      fill: 'fill',
+                      ink: 'ink',
+                      size: 28,
+                      inset: 6,
+                      corner: 16,
+                    },
+                  ],
+                })}
             glance={{ status: 'online', ...(index === 0 ? { pending: 2 } : {}) }}
             selected={false}
             menu={{
@@ -242,26 +269,29 @@ it('presents the header and the loading indicator until the open transition ends
   openTransitionEnds();
   expect(container.querySelector('[data-testid="environment-sheet-loading"]')).toBeNull();
   expect(container.querySelectorAll('[data-host]')).toHaveLength(1);
+  expect(container.querySelector('ul')).toBeNull();
+  frame();
+  expect(container.querySelector('ul')).not.toBeNull();
   expect(rows()).toBe(0);
 });
 
-it('mounts at most three rows per frame after the sheet is up, then every row', () => {
+it('mounts one row per frame after the empty list, then every row', () => {
   act(() => root.render(sheet()));
   openTransitionEnds();
   const counts = [rows()];
-  while (counts.at(-1)! < total && counts.length < 20) {
+  while (counts.at(-1)! < total && counts.length < 40) {
     frame();
     counts.push(rows());
   }
   expect(counts.at(-1)).toBe(total);
-  counts.slice(1).forEach((count, index) => expect(count - counts[index]!).toBeLessThanOrEqual(3));
-  expect(counts.length).toBeGreaterThan(total / 3);
+  counts.slice(1).forEach((count, index) => expect(count - counts[index]!).toBeLessThanOrEqual(1));
+  expect(counts.length).toBeGreaterThan(total);
 });
 
 const settle = () => {
   act(() => root.render(sheet()));
   openTransitionEnds();
-  for (let index = 0; index < 20; index++) frame();
+  for (let index = 0; index < 40; index++) frame();
 };
 
 it('lays out every row, tile, badge and row menu in one Compose Host, not a Host per row', () => {
@@ -291,4 +321,15 @@ it('draws no badge on a Host with nothing pending or unread', () => {
   expect(quiet.querySelector('[data-testid="drawer-host-badge"]')).toBeNull();
   expect(quiet.querySelector('[data-badged]')).toBeNull();
   expect(container.querySelectorAll('[data-badged]')).toHaveLength(1);
+});
+
+it('draws Host tiles in Compose, with an RN view only for a symbol glyph', () => {
+  settle();
+  const tileOf = (id: string) => container.querySelector(`[data-testid="drawer-host-${id}"]`)!;
+  expect(tileOf('host-1').querySelector('[data-rn-host]')).toBeNull();
+  expect(tileOf('host-1').querySelector('[data-slot="leading"]')?.textContent).toBe('H');
+  expect(tileOf('host-2').querySelector('[data-rn-host]')).toBeNull();
+  expect(tileOf('host-2').querySelector('[data-slot="leading"]')?.textContent).toBe('🏠');
+  expect(tileOf('host-3').querySelectorAll('[data-rn-host]')).toHaveLength(1);
+  expect(tileOf('host-3').querySelector('[data-rn-host] [data-symbol="laptop"]')).not.toBeNull();
 });

@@ -156,6 +156,21 @@ export function AccountComputerRow({
         detailDot={dot}
         singleLine
         tile={tile}
+        tiles={[
+          {
+            key: host.id,
+            name,
+            icon: look.icon,
+            fill: hostTileFill(theme.scheme, theme.color, look.color, theme.layer.sheet.inset),
+            ink:
+              look.color === undefined
+                ? theme.color.fg
+                : hostColorInk(theme.scheme, theme.color, look.color),
+            size: workspaceStack.tile,
+            inset: space.x1 + edge.focus,
+            corner: radius.lg,
+          },
+        ]}
         menu={{ label: t.hostMore(name), actions, onOpen: openMenu }}
         accessibilityLabel={label}
         onPress={onPress}

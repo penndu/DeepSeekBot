@@ -22,8 +22,7 @@ import {
 import { connectAccount } from '../../host/native-connect-account';
 import { useEnvironmentScope, useOnlyEnvironment } from '../../host/environment-scope';
 import { watchAccountHosts } from '../../host/watch-account-hosts';
-import { useDesignTheme } from '../design/theme';
-import { space, workspaceStack } from '../design/tokens';
+import { space } from '../design/tokens';
 import { useMounted } from '../mounted';
 import { ReadFailure } from '../primitives/read-failure';
 import type { MenuAction } from '../primitives/action-menu-button';
@@ -40,9 +39,9 @@ import {
 } from './environment-sheet-list';
 import {
   AccountHostRow,
+  AllEnvironmentsRow,
   CloudServiceFormRow,
   HostFormRow,
-  StackedHostTiles,
   WorkspaceFormRow,
 } from './environment-sheet-rows';
 import {
@@ -53,14 +52,12 @@ import {
   type HostPlaces,
 } from './host-drawer-model';
 import { bindEnvironmentSheet, closeThen, hostDrawer } from './host-drawer-state';
-import { ChatsIcon } from './icons';
 import { chooseCloudWorkspace } from './native-workspace-navigation';
 
 const workspaceDirectory = createWorkspaceDirectory(cloudClient);
 
 export function EnvironmentSheetScreen() {
   const t = useStrings();
-  const theme = useDesignTheme();
   const router = useRouter();
   const { saved, hosts, client, inbox } = useHostSession();
   const [filter] = useEnvironmentScope();
@@ -196,17 +193,8 @@ export function EnvironmentSheetScreen() {
                 footer={rows.length === 0 ? t.workspaceAdd.noComputers : undefined}
               >
                 {only === undefined ? (
-                  <EnvironmentRow
-                    testID="environment-all"
-                    title={t.allEnvironmentsRow}
-                    tile={
-                      rows.length > 0 ? (
-                        <StackedHostTiles rows={[...online, ...offline]} />
-                      ) : (
-                        <ChatsIcon color={theme.color.accent} size={workspaceStack.tile} />
-                      )
-                    }
-                    check={allSelected}
+                  <AllEnvironmentsRow
+                    rows={[...online, ...offline]}
                     selected={allSelected}
                     onPress={() => closeThen(() => hostDrawer.selectAll())}
                   />

@@ -1,3 +1,4 @@
+import { HOST_SYMBOLS } from '@botharness/host-client/ui/design/host-look';
 import {
   BadgedBox,
   Box,
@@ -41,7 +42,7 @@ import { SHEET_GROUP } from '../chat/sheet';
 import { settingsColors } from '../design/controls';
 import { hostTheme, materialType } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
-import { androidSettings, space } from '../design/tokens';
+import { androidSettings, radius, space, workspaceStack } from '../design/tokens';
 import { ActionMenuColumn } from '../primitives/action-menu-button.android';
 import { ComposeTreeContext } from '../primitives/compose-tree';
 import { MaterialCountBadge } from '../primitives/count-badge.android';
@@ -50,25 +51,35 @@ import { LoadingIndicator } from '../primitives/loading-indicator';
 import { MaterialMenu } from '../primitives/material-menu.android';
 import { ROW_ICON_SOURCES } from '../primitives/row-icon-source.android';
 import { useSheetContent } from '../primitives/sheet-content';
+import { SystemSymbol } from '../primitives/system-symbol';
 import { useSheetGroupFill } from '../primitives/sheet-group-fill';
 import { useMounted } from '../mounted';
 import { useFloatingTabInset } from './floating-tab-inset';
 import { hostRowBadge } from './host-drawer-model';
+import { hostInitial } from './host-tile';
 import type {
   EnvironmentListProps,
   EnvironmentNoteProps,
   EnvironmentRowMenu,
   EnvironmentRowProps,
   EnvironmentSectionProps,
+  EnvironmentTile,
 } from './environment-sheet-list-model';
 
 const ICON = space.x6;
 const INSET = space.x5;
 const TEXT_INSET = space.x5 * 2;
 
-const BATCH = 3;
+const BATCH = 1;
 
-const Segment = createContext({ first: true, last: true });
+const SEGMENTS = [
+  { first: false, last: false },
+  { first: true, last: false },
+  { first: false, last: true },
+  { first: true, last: true },
+] as const;
+
+const Segment = createContext<{ first: boolean; last: boolean }>(SEGMENTS[3]);
 
 type Reveal = { frame: number; sizes: Map<string, number> };
 
@@ -76,13 +87,13 @@ const RevealContext = createContext<Reveal>({ frame: Number.POSITIVE_INFINITY, s
 
 function useReveal() {
   const sizes = useRef(new Map<string, number>()).current;
-  const [frame, setFrame] = useState(0);
+  const [frame, setFrame] = useState(-1);
   const mount = useMounted<ViewInstance>(() => {
-    let current = 0;
+    let current = -1;
     let request = requestAnimationFrame(function tick() {
       const rows = [...sizes.values()].reduce((sum, size) => sum + size, 0);
       current++;
-      if (current * BATCH >= rows) {
+      if (current > 0 && current * BATCH >= rows) {
         setFrame(Number.POSITIVE_INFINITY);
         return;
       }
@@ -103,12 +114,16 @@ function RevealedRows({ children }: { children: ReactNode }) {
       <Host {...hostTheme(theme)} style={{ flex: 1 }}>
         <ComposeTreeContext value={{ fill: false }}>
           <RevealContext value={reveal}>
-            <LazyColumn
-              contentPadding={{ bottom: space.x5 + tabInset }}
-              modifiers={[fillMaxSize()]}
-            >
-              {children}
-            </LazyColumn>
+            {reveal.frame < 0 ? (
+              <Box modifiers={[fillMaxSize()]} />
+            ) : (
+              <LazyColumn
+                contentPadding={{ bottom: space.x5 + tabInset }}
+                modifiers={[fillMaxSize()]}
+              >
+                {children}
+              </LazyColumn>
+            )}
           </RevealContext>
         </ComposeTreeContext>
       </Host>
@@ -170,7 +185,7 @@ export function EnvironmentSection({ title, footer, children }: EnvironmentSecti
       {rows.map((child, index) => (
         <Segment
           key={isValidElement(child) && child.key !== null ? child.key : index}
-          value={{ first: index === 0, last: index === all.length - 1 }}
+          value={SEGMENTS[(index === 0 ? 1 : 0) + (index === all.length - 1 ? 2 : 0)]!}
         >
           {child}
         </Segment>
@@ -222,12 +237,67 @@ function RowMenu({ menu }: { menu: EnvironmentRowMenu }) {
   );
 }
 
+function TileGlyph({ tile }: { tile: EnvironmentTile }) {
+  const theme = useDesignTheme();
+  const icon = tile.icon;
+  if (icon?.kind === 'symbol') {
+    const glyph = Math.round(tile.size * 0.58);
+    return (
+      <RNHostView matchContents>
+        <View importantForAccessibility="no-hide-descendants">
+          <SystemSymbol name={HOST_SYMBOLS[icon.id]} size={glyph} color={tile.ink} />
+        </View>
+      </RNHostView>
+    );
+  }
+  return (
+    <Text
+      color={tile.ink}
+      style={{
+        fontSize: (icon === undefined ? theme.type.title.size : tile.size * 0.86) / theme.fontScale,
+        textAlign: 'center',
+      }}
+    >
+      {icon === undefined ? hostInitial(tile.name) : icon.emoji}
+    </Text>
+  );
+}
+
+function TileStack({ tiles }: { tiles: readonly EnvironmentTile[] }) {
+  return (
+    <Row horizontalArrangement={{ spacedBy: -workspaceStack.overlap }}>
+      {tiles.map((tile) => (
+        <Box
+          key={tile.key}
+          modifiers={[
+            clip(Shapes.RoundedCorner(tile.corner)),
+            ...(tile.ring === undefined ? [] : [background(tile.ring)]),
+            padding(tile.inset, tile.inset, tile.inset, tile.inset),
+          ]}
+        >
+          <Box
+            contentAlignment="center"
+            modifiers={[
+              size(tile.size, tile.size),
+              clip(Shapes.RoundedCorner(radius.md)),
+              background(tile.fill),
+            ]}
+          >
+            <TileGlyph tile={tile} />
+          </Box>
+        </Box>
+      ))}
+    </Row>
+  );
+}
+
 export function EnvironmentRow({
   title,
   detail,
   detailDot,
   singleLine = false,
   tile,
+  tiles,
   glance,
   icon,
   check = false,
@@ -257,7 +327,9 @@ export function EnvironmentRow({
         ? [clickable(onPress)]
         : [selectable(selected, onPress)];
   const face =
-    tile === undefined ? null : (
+    tiles !== undefined ? (
+      <TileStack tiles={tiles} />
+    ) : tile === undefined ? null : (
       <RNHostView matchContents>
         <View importantForAccessibility="no-hide-descendants">{tile}</View>
       </RNHostView>
