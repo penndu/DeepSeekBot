@@ -56,9 +56,11 @@ export function SessionOptionsMenu({ active, groups, onReset }: SessionOptionsMe
             ))}
           </Section>
         ))}
-        <Section>
-          <Button label={strings.activityReset} onPress={onReset} />
-        </Section>
+        {active ? (
+          <Section>
+            <Button label={strings.activityReset} onPress={onReset} />
+          </Section>
+        ) : null}
       </Menu>
     </Host>
   );
