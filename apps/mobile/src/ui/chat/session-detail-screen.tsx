@@ -65,7 +65,7 @@ import {
   useChatInitialScroll,
   useChatTimelineChrome,
 } from './chat-timeline-chrome';
-import { ChatKeyboardTimeline } from './chat-keyboard-timeline';
+import { ChatKeyboardTimeline, timelineRowSpacing } from './chat-keyboard-timeline';
 import { Composer, type ComposerInput } from './composer';
 import { ConversationTopBar } from './conversation-top-bar';
 import {
@@ -74,7 +74,7 @@ import {
   useSessionModelControl,
   useSessionModelMenuLabel,
 } from './session-model-composer';
-import { SessionTranscriptRow } from './session-transcript-row';
+import { SessionTranscriptRow, sessionRowShows } from './session-transcript-row';
 import { SheetFailed, SheetLoading, SheetNote } from './sheet';
 import { useSessionTranscript } from './use-session-transcript';
 
@@ -429,12 +429,14 @@ export function SessionDetailBody({
   const android = Platform.OS === 'android';
   const rows = useMemo(
     () =>
-      view.items.map((item, index) => ({
-        item,
-        index,
-        id: item.kind === 'tool' ? `tool:${item.id}` : `${item.kind}:${index}`,
-        ...(item.kind === 'reply' ? { author: 'bot' as const } : {}),
-      })),
+      view.items
+        .map((item, index) => ({
+          item,
+          index,
+          id: item.kind === 'tool' ? `tool:${item.id}` : `${item.kind}:${index}`,
+          ...(item.kind === 'reply' ? { author: 'bot' as const } : {}),
+        }))
+        .filter((row) => sessionRowShows(row.item)),
     [view.items],
   );
   const list = useRef<ChatListHandle<(typeof rows)[number]>>(null);
@@ -790,7 +792,7 @@ export function SessionDetailBody({
               ListHeaderComponent={android ? newest : oldest}
               ListFooterComponent={android ? oldest : newest}
               renderItem={({ item: row }) => (
-                <View style={{ paddingBottom: space.x3 }}>
+                <View style={timelineRowSpacing()}>
                   <SessionTranscriptRow
                     item={row.item}
                     id={`${id}:${row.index}`}

@@ -31,6 +31,12 @@ export type ChatKeyboardListLayout = ReturnType<typeof chatTimelineListLayout> &
   renderScrollComponent: ((props: ScrollViewProps) => ReactElement) | undefined;
 };
 
+export const timelineRowGap = space.x3;
+
+export function timelineRowSpacing() {
+  return { paddingTop: timelineRowGap } as const;
+}
+
 export type ChatKeyboardCompose = { enabled: boolean; hint?: boolean; onCompose(): void };
 
 const noCompose: ChatKeyboardCompose = { enabled: false, onCompose: () => {} };

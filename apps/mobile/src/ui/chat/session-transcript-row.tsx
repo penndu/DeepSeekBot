@@ -15,6 +15,10 @@ import { StepMark } from './assignment-marks';
 import { MessageBubble } from './message-bubble';
 import { TurnModelSwitchMarker } from './turn-model-switch';
 
+export function sessionRowShows(item: SessionTranscriptItem): boolean {
+  return !(item.kind === 'turn-end' && item.state === 'done');
+}
+
 export const SessionTranscriptRow = memo(function SessionTranscriptRow({
   item,
   id,
@@ -71,7 +75,7 @@ export const SessionTranscriptRow = memo(function SessionTranscriptRow({
     case 'reasoning':
       return <TranscriptNote text={item.text} label={t.sessionDetail.thinking} />;
     case 'turn-end':
-      return item.state === 'done' ? null : (
+      return !sessionRowShows(item) ? null : (
         <TranscriptNote
           label={t.assignmentDetail.stepState[item.state]}
           text={item.message ?? ''}
