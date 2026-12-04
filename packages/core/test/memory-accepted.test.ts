@@ -115,6 +115,29 @@ describe('current Git working tree is Memory', () => {
     }
   });
 
+  it('records the seed as accepted before the first direct Human edit', () => {
+    const { database, memory, root } = fixture();
+    try {
+      const seed = git(root, 'rev-parse', 'HEAD');
+      const saved = memory.saveHuman(OWNER_HUMAN_CONTEXT, {
+        botSlug: 'atlas',
+        path: 'first-edit.md',
+        body: 'A direct Human edit\n',
+        expectedHead: seed,
+        editId: 'first-edit',
+      });
+      expect(saved.parentSha).toBe(seed);
+      expect(memory.history('atlas')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ sha: seed, causeKind: 'repository-init' }),
+          expect.objectContaining({ sha: saved.sha, parentSha: seed, causeKind: 'human-edit' }),
+        ]),
+      );
+    } finally {
+      database.close();
+    }
+  });
+
   it('migrates an older recorded main checkpoint to branch-scoped storage', () => {
     const home = createTempRoot('botharness-memory-migration-');
     const previousPlan = defineSchemaPlan(

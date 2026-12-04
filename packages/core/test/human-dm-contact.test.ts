@@ -1,10 +1,11 @@
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { describe, expect, it, vi } from 'vitest';
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { createBridgeMethods } from '../src/bridge/methods.js';
 import { attachOperationalModule } from '../src/database/owner.js';
+import { memoryServiceRpc } from '../src/features/memory/rpc.js';
 import * as gitSteps from '../src/memory/git-steps.js';
 import { createCore } from '../src/plugin.js';
 import type { BotAgentAdapter, OrchestratorAgentRun } from '../src/runtime/bot-runtime.js';
@@ -58,6 +59,41 @@ describe('Host startup Memory budget', () => {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('bot=startup-1'));
     } finally {
       syncGit.mockRestore();
+      await core.runtime.close();
+      core.operationalDatabase.close();
+    }
+  });
+
+  it('waits for a same-Bot startup scan before saving through the Host RPC', async () => {
+    const core = createCore({ dshHome: createTempRoot('botharness-startup-save-') });
+    let releaseScan = () => {};
+    const scan = new Promise<void>((resolve) => {
+      releaseScan = resolve;
+    });
+    try {
+      expect(core.registry.create({ slug: 'ada', displayName: 'Ada' }).ok).toBe(true);
+      const root = core.registry.memoryDirFor('ada');
+      const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada');
+      if (!root || !dm) throw new Error('Bot Memory or DM missing');
+      const head = core.memory.snapshot('ada').head;
+      if (head === null) throw new Error('Memory HEAD missing');
+      vi.spyOn(core.runtime, 'startupMemoryScanFor').mockReturnValue(scan);
+      const methods = createBridgeMethods(OWNER_HUMAN_CONTEXT, core);
+      const target = join(root, 'first.md');
+      const save = memoryServiceRpc.memorySave.call(
+        { methods },
+        dm.id,
+        'first.md',
+        'First edit\n',
+        head,
+        'startup-save',
+      );
+      expect(existsSync(target)).toBe(false);
+      releaseScan();
+      await expect(save).resolves.toMatchObject({ commit: { parentSha: head } });
+      expect(existsSync(target)).toBe(true);
+    } finally {
+      releaseScan();
       await core.runtime.close();
       core.operationalDatabase.close();
     }

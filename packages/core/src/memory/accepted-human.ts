@@ -44,6 +44,7 @@ export function createAcceptedHumanEdits({
   database,
   accept,
   acceptedHead,
+  bootstrap,
 }: {
   assertIdle: (botSlug: string) => void;
   requireOwned: (botSlug: string, sessionId: string) => void;
@@ -78,6 +79,7 @@ export function createAcceptedHumanEdits({
     expectedHead: string | null,
   ) => MemoryAcceptedCommit[];
   acceptedHead: (botSlug: string, branch: string) => string | null;
+  bootstrap: (botSlug: string, root: string, observed?: { branch: string; head: string }) => void;
 }): Pick<MemoryAcceptance, 'restoreHuman' | 'saveHuman' | 'restoreCommitHuman'> {
   return {
     restoreHuman(human: HumanContext, input) {
@@ -86,6 +88,7 @@ export function createAcceptedHumanEdits({
         throw new MemoryAcceptError('memory-conflict', 'Memory is busy');
       const root = repository(registry, input.botSlug);
       try {
+        bootstrap(input.botSlug, root);
         const result = recovery.restore(
           human,
           input.botSlug,
@@ -143,6 +146,7 @@ export function createAcceptedHumanEdits({
         throw new MemoryAcceptError('memory-invalid', 'Memory edit is too large or contains NUL');
       }
       const target = resolveMemoryPath(root, path);
+      bootstrap(input.botSlug, root, { branch: branchOf(root), head: baseline });
       mkdirSync(dirname(target), { recursive: true });
       atomicWriteFile(target, input.body);
       run(root, ['add', '--', path]);
@@ -207,6 +211,7 @@ export function createAcceptedHumanEdits({
       } catch {
         throw new MemoryAcceptError('memory-invalid', 'Memory commit is not in this repository');
       }
+      bootstrap(input.botSlug, root, { branch, head: baseline });
       const saved = recovery.capture(
         input.botSlug,
         root,

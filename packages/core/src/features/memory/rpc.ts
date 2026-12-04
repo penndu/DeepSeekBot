@@ -233,6 +233,16 @@ export const memoryRpcMethods = {
   },
 } satisfies ThisType<{ readonly methods: MemoryBridgeMethods }>;
 
+async function afterStartupScan<T>(
+  methods: MemoryBridgeMethods,
+  channelId: string,
+  operation: () => T,
+): Promise<T> {
+  const scan = methods.startupMemoryScanFor({ channelId });
+  if (scan.ok && scan.value !== undefined) await scan.value;
+  return operation();
+}
+
 export const memoryServiceRpc = {
   memoryFileTarget(slug: string, path: string): { target: MemoryFileTarget } {
     return memoryFileTarget(this.methods, slug, path);
@@ -252,40 +262,34 @@ export const memoryServiceRpc = {
     return memorySnapshot(this.methods, channelId);
   },
 
-  memoryFile(
-    channelId: string,
-    path: string,
-  ): {
-    file?: {
-      path: string;
-      body: string;
-      head: string;
-      binary?: boolean;
-      image?: import('../../memory/image.js').MemoryImage;
-      markdown?: import('../../memory/markdown.js').MemoryMarkdown;
-    };
-  } {
-    return memoryFile(this.methods, channelId, path);
+  memoryFile(channelId: string, path: string): Promise<ReturnType<typeof memoryFile>> {
+    return afterStartupScan(this.methods, channelId, () =>
+      memoryFile(this.methods, channelId, path),
+    );
   },
 
-  memoryHistory(channelId: string): { commits: MemoryAcceptedCommit[] } {
-    return memoryHistory(this.methods, channelId);
+  memoryHistory(channelId: string): Promise<{ commits: MemoryAcceptedCommit[] }> {
+    return afterStartupScan(this.methods, channelId, () => memoryHistory(this.methods, channelId));
   },
 
   memoryDiff(channelId: string, sha: string): { sha: string; diff: string } {
     return memoryDiff(this.methods, channelId, sha);
   },
 
-  memoryGitGraph(channelId: string, offset: number): MemoryGitGraph {
-    return memoryGitGraph(this.methods, channelId, offset);
+  memoryGitGraph(channelId: string, offset: number): Promise<MemoryGitGraph> {
+    return afterStartupScan(this.methods, channelId, () =>
+      memoryGitGraph(this.methods, channelId, offset),
+    );
   },
 
   memoryGitCommitDiff(channelId: string, sha: string): MemoryGitCommitDiff {
     return memoryGitCommitDiff(this.methods, channelId, sha);
   },
 
-  memoryWorkingChanges(channelId: string): { changes: MemoryWorkingChange[] } {
-    return memoryWorkingChanges(this.methods, channelId);
+  memoryWorkingChanges(channelId: string): Promise<{ changes: MemoryWorkingChange[] }> {
+    return afterStartupScan(this.methods, channelId, () =>
+      memoryWorkingChanges(this.methods, channelId),
+    );
   },
 
   memoryWorkingDiff(channelId: string, path: string, kind: MemoryWorkingKind): MemoryWorkingDiff {
@@ -302,11 +306,10 @@ export const memoryServiceRpc = {
     channelId: string,
     checkpointId: string,
     expectedCurrentId: string,
-  ): {
-    checkpoint: MemoryRecoveryCheckpoint;
-    archivePath: string;
-  } {
-    return memoryRestore(this.methods, channelId, checkpointId, expectedCurrentId);
+  ): Promise<ReturnType<typeof memoryRestore>> {
+    return afterStartupScan(this.methods, channelId, () =>
+      memoryRestore(this.methods, channelId, checkpointId, expectedCurrentId),
+    );
   },
 
   memoryRestoreCommit(
@@ -315,13 +318,10 @@ export const memoryServiceRpc = {
     expectedHead: string,
     restoreId: string,
     name?: string,
-  ): {
-    head: string;
-    backup: string | null;
-    version: MemoryVersionName | null;
-    saved: MemoryRecoveryCheckpoint;
-  } {
-    return memoryRestoreCommit(this.methods, channelId, sha, expectedHead, restoreId, name);
+  ): Promise<ReturnType<typeof memoryRestoreCommit>> {
+    return afterStartupScan(this.methods, channelId, () =>
+      memoryRestoreCommit(this.methods, channelId, sha, expectedHead, restoreId, name),
+    );
   },
 
   memoryNameVersion(channelId: string, sha: string, name: string): { version: MemoryVersionName } {
@@ -342,16 +342,20 @@ export const memoryServiceRpc = {
     body: string,
     expectedHead: string,
     editId: string,
-  ): { commit: MemoryAcceptedCommit } {
-    return memorySave(this.methods, channelId, path, body, expectedHead, editId);
+  ): Promise<{ commit: MemoryAcceptedCommit }> {
+    return afterStartupScan(this.methods, channelId, () =>
+      memorySave(this.methods, channelId, path, body, expectedHead, editId),
+    );
   },
 
   memoryRepair(
     channelId: string,
     expectedHead: string,
     repairId: string,
-  ): { repair: MemoryRepairEvent } {
-    return memoryRepair(this.methods, channelId, expectedHead, repairId);
+  ): Promise<{ repair: MemoryRepairEvent }> {
+    return afterStartupScan(this.methods, channelId, () =>
+      memoryRepair(this.methods, channelId, expectedHead, repairId),
+    );
   },
 
   overviewMemory(after?: string): Promise<OverviewMemory> {

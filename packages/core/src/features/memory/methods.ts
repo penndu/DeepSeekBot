@@ -49,6 +49,7 @@ export interface MemoryBridgeDeps {
 }
 
 export interface MemoryBridgeMethods {
+  startupMemoryScanFor(payload: unknown): BridgeResult<Promise<void> | undefined>;
   memoryMove(
     payload: unknown,
   ): Promise<BridgeResult<{ memoryDir: string; moved: boolean; leftover?: string }>>;
@@ -126,12 +127,19 @@ export function createMemoryBridgeMethods(
     }
   };
   return {
+    startupMemoryScanFor(payload) {
+      const scope = dmMemory(payload);
+      if (!('botSlug' in scope)) return scope;
+      return { ok: true, value: deps.runtime?.startupMemoryScanFor?.(scope.botSlug) };
+    },
     async memoryMove(payload) {
       const input = asObject(payload);
       const slug = asSlug(payload);
       const location = input?.['location'];
       if (slug === undefined || (location !== null && typeof location !== 'string'))
         return invalidInput('slug and location (a folder, or null for the default) are required');
+      const scan = deps.runtime?.startupMemoryScanFor?.(slug);
+      if (scan !== undefined) await scan;
       if (deps.registry.get(slug) === undefined) return unknownBot(slug);
       if (deps.runtime?.replaceOrchestrator === undefined)
         return invalidInput('Moving Memory is unavailable on this Host');

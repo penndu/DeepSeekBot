@@ -177,9 +177,13 @@ export function createAcceptedLedger({
     );
   }
 
-  const bootstrap = (botSlug: string, root: string): void => {
+  const bootstrap = (
+    botSlug: string,
+    root: string,
+    observed?: { branch: string; head: string },
+  ) => {
     assertIdle(botSlug);
-    syncGitSteps(bootstrapSteps(botSlug, root));
+    syncGitSteps(bootstrapSteps(botSlug, root, observed));
   };
 
   const methods: Pick<MemoryAcceptance, 'snapshot' | 'sourceReferences' | 'history' | 'diff'> = {
@@ -253,5 +257,5 @@ export function createAcceptedLedger({
     },
   };
 
-  return { acceptedHead, accept, bootstrapSteps, methods };
+  return { acceptedHead, accept, bootstrap, bootstrapSteps, methods };
 }
