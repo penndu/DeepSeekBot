@@ -15,6 +15,10 @@
     "count": 1,
     "reason": "Waits 5 s to reconnect when the live snapshot stream fails."
   },
+  "packages/client/src/client/profile-backup.tsx": {
+    "count": 1,
+    "reason": "Reads progress for the current export using its private confirmation. Collection has no shared resource event and the timer stops when the download response arrives or the dialog closes."
+  },
   "packages/client/src/client/remote-viewer/index.tsx": {
     "count": 1,
     "reason": "Samples the remote viewer iframe DOM to detect a frozen stream; local page state, no Host read."

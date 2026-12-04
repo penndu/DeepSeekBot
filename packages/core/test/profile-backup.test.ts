@@ -22,7 +22,7 @@ import {
   attachOperationalModule,
   mountOperationalDatabase,
   validateOperationalSnapshot,
-  withOperationalBackup,
+  copyOperationalSnapshot,
 } from '../src/database/owner.js';
 import {
   inspectProfileBackup,
@@ -874,20 +874,19 @@ it('rejects damaged/hash-missing/unsafe/newer packages and cancelled or racing r
   expect(existsSync(join(destination, 'botharness'))).toBe(false);
 });
 
-it('uses the real Writer Lease and refuses reentrant mutations at the owner cutoff', () => {
+it('uses the real Writer Lease and invalidates the snapshot revision after a write', async () => {
   const core = mount();
   const parent = root();
   const second = mountOperationalDatabase({ dshHome: join(core.rootDir, '..', '..') });
   expect(second.recovery?.code).toBe('lease-unavailable');
   second.close();
   const port = attachOperationalModule(core.operationalDatabase, 'test');
-  withOperationalBackup(core.operationalDatabase, join(parent, 'snapshot.sqlite'), () => {
-    expect(() => port.transaction(() => undefined)).toThrow('Backup Barrier');
-    expect(validateOperationalSnapshot(join(parent, 'snapshot.sqlite'))).toBe(
-      core.operationalDatabase.generation,
-    );
-  });
-  expect(() => port.transaction(() => undefined)).not.toThrow();
+  const snapshot = join(parent, 'snapshot.sqlite');
+  const unchanged = await copyOperationalSnapshot(core.operationalDatabase, snapshot, () => {});
+  expect(validateOperationalSnapshot(snapshot)).toBe(core.operationalDatabase.generation);
+  expect(unchanged()).toBe(true);
+  port.transaction(() => undefined);
+  expect(unchanged()).toBe(false);
 });
 
 it('exports through the Settings transport only after a current preview, inspects the resulting file and gates activation on authorization', async () => {

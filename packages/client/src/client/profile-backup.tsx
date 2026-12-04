@@ -113,7 +113,41 @@ interface Preview {
   files: number;
   estimatedBytes: number;
   token: string;
+  collectProgress?: true;
   sessions: { count: number };
+}
+type CollectProgress = { filesDone: number; filesTotal: number; bytes: number };
+
+function formatBackupBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+}
+
+function BackupCollectStatus({
+  progress,
+  t,
+}: {
+  progress: CollectProgress;
+  t: BotHarnessTranslate;
+}) {
+  const label = t('backup.collectProgress', {
+    done: progress.filesDone.toLocaleString(),
+    total: progress.filesTotal.toLocaleString(),
+    bytes: formatBackupBytes(progress.bytes),
+  });
+  return (
+    <p
+      role="progressbar"
+      aria-label={t('backup.step.collect')}
+      aria-valuenow={progress.filesDone}
+      aria-valuemax={progress.filesTotal}
+      aria-valuetext={label}
+      {...stylex.props(styles.text, styles.muted)}
+    >
+      {label}
+    </p>
+  );
 }
 interface Recovery {
   restored: boolean;
@@ -153,14 +187,7 @@ function BackupCounts({
       {[
         [t('backup.countBots'), bots.toLocaleString()],
         [t('backup.countFiles'), files.toLocaleString()],
-        [
-          t(estimated ? 'backup.estimatedSize' : 'backup.size'),
-          bytes < 1024
-            ? `${bytes} B`
-            : bytes < 1024 * 1024
-              ? `${(bytes / 1024).toFixed(1)} KiB`
-              : `${(bytes / (1024 * 1024)).toFixed(1)} MiB`,
-        ],
+        [t(estimated ? 'backup.estimatedSize' : 'backup.size'), formatBackupBytes(bytes)],
       ].map(([label, value]) => (
         <div key={label} {...stylex.props(styles.fact)}>
           <dt {...stylex.props(styles.muted)}>{label}</dt>
@@ -177,6 +204,7 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
   const [recovery, setRecovery] = useState<Recovery>();
   const [inspection, setInspection] = useState<Inspection>();
   const [bytes, setBytes] = useState<number>();
+  const [collectProgress, setCollectProgress] = useState<CollectProgress>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{
     area: BackupArea;
@@ -236,6 +264,7 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
     active.current?.abort();
     setOpen(false);
     setPreview(undefined);
+    setCollectProgress(undefined);
     setInspection(undefined);
     setAcknowledged(false);
   };
@@ -257,12 +286,41 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
       'export',
       async (signal) => {
         if (!preview) return;
-        const response = await fetch(PATH, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ token: preview.token }),
-          signal,
-        });
+        const progressController = new AbortController();
+        const polling = AbortSignal.any([signal, progressController.signal]);
+        let nextPoll: ReturnType<typeof setTimeout> | undefined;
+        const pollProgress = async () => {
+          try {
+            const progress = await result<CollectProgress | null>(
+              await fetch(PATH, {
+                headers: { 'x-backup-progress': preview.token },
+                signal: AbortSignal.any([polling, AbortSignal.timeout(2500)]),
+              }),
+            );
+            if (!polling.aborted) setCollectProgress(progress ?? undefined);
+          } catch {
+            return;
+          } finally {
+            if (!polling.aborted) nextPoll = setTimeout(() => void pollProgress(), 350);
+          }
+        };
+        if (preview.collectProgress) {
+          setCollectProgress({ filesDone: 0, filesTotal: preview.files, bytes: 0 });
+          nextPoll = setTimeout(() => void pollProgress(), 350);
+        }
+        let response: Response;
+        try {
+          response = await fetch(PATH, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ token: preview.token }),
+            signal,
+          });
+        } finally {
+          clearTimeout(nextPoll);
+          progressController.abort();
+          if (!signal.aborted) setCollectProgress(undefined);
+        }
         if (!response.ok) {
           await result(response);
           return;
@@ -378,7 +436,9 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
                 ]}
                 step={bytes !== undefined ? 2 : preview ? 1 : 0}
               />
-              {preview ? (
+              {collectProgress ? (
+                <BackupCollectStatus progress={collectProgress} t={t} />
+              ) : preview ? (
                 <div data-backup-preview {...stylex.props(styles.stack)}>
                   <BackupCounts
                     bots={preview.bots}

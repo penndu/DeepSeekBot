@@ -8,6 +8,7 @@ import { digest, ProfileBackupError } from './files.js';
 import { backupCauseStack, classifyBackupFailure } from './failure.js';
 import {
   type exportProfileBackup,
+  type BackupCollectProgress,
   inspectProfileBackup,
   profileBackupPreview,
   PROFILE_BACKUP_LIMITS,
@@ -17,6 +18,7 @@ import type { ProfileRecovery } from './recovery.js';
 
 export const PROFILE_BACKUP_PATH = '/api/botharness/profile-backup';
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
+type ActiveExport = { token: string; progress: BackupCollectProgress | null };
 
 async function body(request: Request, limit: number): Promise<Buffer> {
   const chunks: Uint8Array[] = [];
@@ -54,14 +56,17 @@ export function createProfileBackupHttp(
   exportBackup: (
     source: ProfileBackupSource,
     destination: string,
-    options: { signal: AbortSignal },
+    options: {
+      signal: AbortSignal;
+      onProgress: (progress: BackupCollectProgress | null) => void;
+    },
   ) => ReturnType<typeof exportProfileBackup>,
   source: ProfileBackupSource,
   stagingRoot: string,
   recovery: ProfileRecovery,
   catalog: ModelCatalog,
 ) {
-  let exporting = false;
+  let exporting: ActiveExport | undefined;
   const plans = new Map<string, { signature: string; expires: number }>();
   const preview = () => profileBackupPreview(source);
   return async (request: Request): Promise<Response> => {
@@ -89,12 +94,17 @@ export function createProfileBackupHttp(
       if (request.method === 'GET' && action === '/recovery')
         return Response.json(await recovery.status(catalog), { headers });
       if (request.method === 'GET' && action === '') {
+        const progressToken = request.headers.get('x-backup-progress');
+        if (progressToken !== null)
+          return Response.json(exporting?.token === progressToken ? exporting.progress : null, {
+            headers,
+          });
         const value = preview();
         const token = randomUUID();
         for (const [id, plan] of plans) if (plan.expires < Date.now()) plans.delete(id);
         if (plans.size >= 32) plans.delete(plans.keys().next().value!);
         plans.set(token, { signature: JSON.stringify(value), expires: Date.now() + 5 * 60_000 });
-        return Response.json({ ...value, token }, { headers });
+        return Response.json({ ...value, token, collectProgress: true }, { headers });
       }
       if (request.method !== 'POST') return new Response(null, { status: 405, headers });
       if (action === '/authorize' || action === '/activate') {
@@ -148,10 +158,16 @@ export function createProfileBackupHttp(
       if (exporting)
         throw new ProfileBackupError('operation-busy', 'A Profile export is already running');
       plans.delete(token);
-      exporting = true;
+      const operation: ActiveExport = { token, progress: null };
+      exporting = operation;
       try {
         const destination = join(makeStage(), 'environment.botharness-backup');
-        const result = await exportBackup(source, destination, { signal: request.signal });
+        const result = await exportBackup(source, destination, {
+          signal: request.signal,
+          onProgress: (progress) => {
+            operation.progress = progress;
+          },
+        });
         step = 'verify';
         target = 'archive';
         return new Response(new Uint8Array(readFileSync(destination)), {
@@ -164,7 +180,7 @@ export function createProfileBackupHttp(
           },
         });
       } finally {
-        exporting = false;
+        exporting = undefined;
       }
     } catch (error) {
       const failure = classifyBackupFailure(error, {

@@ -128,7 +128,13 @@ it('keeps the export confirmation out of Tob results, approval cards and Host lo
     '--out',
     archive,
   ]);
-  expect(exported).toMatchObject({ ok: true, value: { file: archive } });
+  expect(exported).toMatchObject({
+    ok: true,
+    value: {
+      file: archive,
+      counts: { bots: 1, files: expect.any(Number), bytes: expect.any(Number) },
+    },
+  });
   expect(
     await f.invoke([
       'profile-backup-export',

@@ -214,6 +214,7 @@ export async function runProfileBackupCommand(
           id: manifest.id,
           file: destination,
           bytes: bytes.length,
+          counts: manifest.counts,
           sha256,
           producer: manifest.producer,
         };

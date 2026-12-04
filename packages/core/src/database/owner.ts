@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { backup, DatabaseSync } from 'node:sqlite';
 
 import { atomicWriteFile } from '../fs/atomic-write.js';
 import {
@@ -176,7 +176,6 @@ interface InternalOwner {
   startup: OperationalDatabaseStartup;
   startedAt: number;
   onDiagnostic?: (snapshot: OperationalDatabaseDiagnostics) => void;
-  backupBarrier?: boolean;
   closeEffects: Set<() => void>;
   owner: OwnerImplementation;
   database: DatabaseSync | undefined;
@@ -386,8 +385,6 @@ export function attachOperationalModule(
       command: (database: DatabaseSync) => T,
       notificationTopics: readonly string[] = [],
     ): T {
-      if (internal.backupBarrier)
-        throw new OperationalDatabaseError('transaction-failed', 'Profile Backup Barrier is held');
       const database = readyDatabase(internal);
       if (database.isTransaction) {
         throw new OperationalDatabaseError(
@@ -493,24 +490,49 @@ export function failOperationalDatabase(owner: OperationalDatabaseOwner, message
     new OperationalDatabaseError('recovery-mode', message),
   );
 }
-export function withOperationalBackup<T>(
+export async function copyOperationalSnapshot(
   owner: OperationalDatabaseOwner,
   snapshotPath: string,
-  capture: () => T,
-): T {
+  onBytes: (bytes: number) => void,
+): Promise<() => boolean> {
   const internal = requireInternal(owner);
   const database = readyDatabase(internal);
-  if (internal.backupBarrier || database.isTransaction || existsSync(snapshotPath))
+  if (database.isTransaction || existsSync(snapshotPath))
     throw new OperationalDatabaseError('transaction-failed', 'Profile snapshot is busy');
-  internal.backupBarrier = true;
+  const identity = lstatSync(owner.databasePath);
+  const ownerRevision = internal.metrics.transactionsCommitted;
+  const externalDataVersion = database.prepare('PRAGMA data_version');
+  const version = externalDataVersion.get()?.data_version;
+  const source = new DatabaseSync(owner.databasePath, { readOnly: true });
   try {
-    database.prepare('VACUUM INTO ?').run(snapshotPath);
-    const result = capture();
-    if (isThenable(result)) throw new TypeError('Backup Barrier capture must be synchronous');
-    return result;
+    source.exec('BEGIN; SELECT count(*) FROM sqlite_schema');
+    const pageSize = Number(source.prepare('PRAGMA page_size').get()?.page_size);
+    const pages = await backup(source, snapshotPath, {
+      rate: Math.max(1, Math.floor((1024 * 1024) / pageSize)),
+      progress: ({ totalPages, remainingPages }) =>
+        onBytes((totalPages - remainingPages) * pageSize),
+    });
+    onBytes(pages * pageSize);
   } finally {
-    internal.backupBarrier = false;
+    source.close();
   }
+  const privateCopy = new DatabaseSync(snapshotPath);
+  try {
+    privateCopy.exec('PRAGMA journal_mode = DELETE; VACUUM');
+  } finally {
+    privateCopy.close();
+  }
+  return () => {
+    const current = lstatSync(owner.databasePath, { throwIfNoEntry: false });
+    return (
+      current?.isFile() === true &&
+      current.ino === identity.ino &&
+      current.dev === identity.dev &&
+      readyDatabase(internal) === database &&
+      internal.metrics.transactionsCommitted === ownerRevision &&
+      externalDataVersion.get()?.data_version === version
+    );
+  };
 }
 
 export function validateOperationalSnapshot(

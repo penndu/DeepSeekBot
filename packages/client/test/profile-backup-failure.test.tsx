@@ -41,6 +41,44 @@ async function openAndPrepare(): Promise<void> {
   await act(async () => buttonNamed(t('backup.prepare')).click());
 }
 
+it('shows the collected file count and bytes while the download is pending', async () => {
+  vi.useFakeTimers();
+  try {
+    fetcher.mockResolvedValueOnce(
+      Response.json({
+        bots: 24,
+        files: 100,
+        estimatedBytes: 125 * 1024 * 1024,
+        sessions: { count: 4 },
+        token: 'fixture-token',
+        collectProgress: true,
+      }),
+    );
+    let resolveDownload: (response: Response) => void = () => {};
+    const download = new Promise<Response>((resolve) => {
+      resolveDownload = resolve;
+    });
+    fetcher.mockReturnValueOnce(download);
+    fetcher.mockResolvedValueOnce(
+      Response.json({ filesDone: 17, filesTotal: 100, bytes: 32 * 1024 * 1024 }),
+    );
+    await openAndPrepare();
+    await act(async () => buttonNamed(t('backup.download')).click());
+    await act(async () => vi.advanceTimersByTimeAsync(350));
+    expect(dialog().querySelector('[role="progressbar"]')?.textContent).toBe(
+      '收集文件 · 17/100 个文件 · 32.0 MiB',
+    );
+    expect(fetcher).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.objectContaining({ headers: { 'x-backup-progress': 'fixture-token' } }),
+    );
+    await act(async () => resolveDownload(new Response(null, { status: 504 })));
+    expect(dialog().querySelector('[role="progressbar"]')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('shows a preview diagnosis and copies only the public fields', async () => {
   fetcher.mockResolvedValueOnce(
     Response.json(

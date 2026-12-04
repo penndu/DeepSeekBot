@@ -5,11 +5,15 @@ import {
   fstatSync,
   lstatSync,
   openSync,
+  read,
   readFileSync,
+  readSync,
   readdirSync,
   realpathSync,
+  type Stats,
 } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
+import { promisify } from 'node:util';
 
 export class ProfileBackupError extends Error {
   constructor(
@@ -150,6 +154,58 @@ export function fixedFile(
           );
       },
     };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export function sameManagedFile(before: Stats, after: Stats | undefined): boolean {
+  return (
+    after?.isFile() === true &&
+    after.dev === before.dev &&
+    after.ino === before.ino &&
+    after.size === before.size &&
+    after.mtimeMs === before.mtimeMs &&
+    after.ctimeMs === before.ctimeMs
+  );
+}
+
+const readChunk = promisify(read);
+const chunkBytes = 1024 * 1024;
+
+export async function collectManagedFile(
+  path: string,
+  expected: Stats,
+  buffer: Buffer,
+  onBytes: (bytes: number) => void,
+): Promise<string> {
+  const changed = () =>
+    new ProfileBackupError('snapshot-changed', 'Managed file changed during capture; retry');
+  physicalDirectory(dirname(path));
+  if (!sameManagedFile(expected, lstatSync(path, { throwIfNoEntry: false }))) throw changed();
+  const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  try {
+    if (!sameManagedFile(expected, fstatSync(fd))) throw changed();
+    const hash = createHash('sha256');
+    let offset = 0;
+    while (offset < expected.size) {
+      const writeAt = buffer.length === expected.size ? offset : 0;
+      const length = Math.min(chunkBytes, expected.size - offset);
+      const bytes =
+        expected.size <= chunkBytes
+          ? readSync(fd, buffer, writeAt, length, offset)
+          : (await readChunk(fd, buffer, writeAt, length, offset)).bytesRead;
+      if (bytes === 0) throw changed();
+      hash.update(buffer.subarray(writeAt, writeAt + bytes));
+      offset += bytes;
+      onBytes(bytes);
+    }
+    if (
+      !sameManagedFile(expected, fstatSync(fd)) ||
+      !sameManagedFile(expected, lstatSync(path, { throwIfNoEntry: false }))
+    )
+      throw changed();
+    return hash.digest('hex');
   } finally {
     closeSync(fd);
   }
