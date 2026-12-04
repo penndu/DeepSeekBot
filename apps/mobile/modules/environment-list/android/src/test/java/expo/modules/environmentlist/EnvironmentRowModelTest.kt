@@ -46,6 +46,22 @@ class EnvironmentRowModelTest {
   }
 
   @Test
+  fun revealsAFewItemsPerFrameUpToTheTotal() {
+    assertEquals(2, nextShown(0, 17, 2))
+    assertEquals(17, nextShown(16, 17, 2))
+    assertEquals(3, nextShown(5, 3, 2))
+  }
+
+  @Test
+  fun preloadsOnlyClassesThatExist() {
+    preloadEnvironmentList()
+    val missing = PRELOADED_CLASSES.filter { name ->
+      runCatching { Class.forName(name, false, EnvironmentListModule::class.java.classLoader) }.isFailure
+    }
+    assertEquals(emptyList<String>(), missing)
+  }
+
+  @Test
   fun groupsDestructiveMenuItemsLast() {
     val items = listOf(
       MenuItemRecord("Unpair", destructive = true),

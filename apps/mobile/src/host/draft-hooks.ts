@@ -1,6 +1,10 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import type { createSourceDrafts } from './source-drafts';
-import type { ComposerExtras, createComposerDrafts } from './composer-drafts';
+import {
+  emptyComposerExtras,
+  type ComposerExtras,
+  type createComposerDrafts,
+} from './composer-drafts';
 
 export function createDraftHooks(
   sourceDrafts: ReturnType<typeof createSourceDrafts>,
@@ -33,5 +37,16 @@ export function createDraftHooks(
     );
     return [value, update] as const;
   }
-  return { useSourceDraft, useComposerExtras };
+  function useSavedDraft(key: string | undefined) {
+    const text = useSyncExternalStore(
+      sourceDrafts.subscribe,
+      useCallback(() => (key === undefined ? '' : sourceDrafts.get(key)), [key]),
+    );
+    const extras = useSyncExternalStore(
+      sourceDrafts.subscribe,
+      useCallback(() => (key === undefined ? emptyComposerExtras : composerDrafts.get(key)), [key]),
+    );
+    return { text, extras };
+  }
+  return { useSourceDraft, useComposerExtras, useSavedDraft };
 }

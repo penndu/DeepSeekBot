@@ -1,26 +1,11 @@
 // @vitest-environment jsdom
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const sheetContent = vi.hoisted(() => ({ ready: false, listeners: new Set<() => void>() }));
 vi.mock('react-native', async () => import('./react-native-shim'));
-vi.mock('../src/ui/primitives/sheet-content', async () => {
-  const { useSyncExternalStore } = await import('react');
-  return {
-    useSheetContent: () => ({
-      ready: useSyncExternalStore(
-        (listener) => {
-          sheetContent.listeners.add(listener);
-          return () => sheetContent.listeners.delete(listener);
-        },
-        () => sheetContent.ready,
-      ),
-      mount: () => {},
-    }),
-  };
-});
 vi.mock('../src/ui/design/theme', () => ({
+  pressTint: (ink: string) => ink,
   useDesignTheme: () => ({
     touch: 48,
     color: { accent: 'blue', onAccent: 'white', fg: 'ink' },
@@ -28,6 +13,7 @@ vi.mock('../src/ui/design/theme', () => ({
   }),
 }));
 vi.mock('../src/ui/design/material-tokens', () => ({ hostTheme: () => ({}) }));
+vi.mock('../src/ui/shell/icons', () => ({ PlusIcon: () => null }));
 vi.mock('../src/ui/primitives/menu-icon', () => ({ MenuIcon: () => null }));
 vi.mock('../src/ui/primitives/material-menu.android', () => ({
   MaterialMenu: ({ children }: { children: ReactNode }) => createElement('menu', null, children),
@@ -54,12 +40,14 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const container = document.createElement('div');
 const root = createRoot(container);
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+});
 afterEach(() => {
   act(() => root.render(null));
-  sheetContent.ready = false;
+  vi.useRealTimers();
 });
-
-it('creates the Compose add button only after the sheet has opened', () => {
+it('draws the add button without a Compose host and mounts its menu Host only when opened', () => {
   act(() =>
     root.render(
       <SheetAddButton
@@ -73,11 +61,12 @@ it('creates the Compose add button only after the sheet has opened', () => {
     ),
   );
   expect(container.querySelector('[data-host]')).toBeNull();
-  expect(container.querySelector('[data-filled-icon-button]')).toBeNull();
-
-  sheetContent.ready = true;
-  act(() => sheetContent.listeners.forEach((listener) => listener()));
-  expect(container.querySelectorAll('[data-host]')).toHaveLength(1);
-  expect(container.querySelector('[data-filled-icon-button]')).not.toBeNull();
+  const button = container.querySelector<HTMLElement>('[data-testid="environment-add"]')!;
+  expect(button).not.toBeNull();
+  expect(button.getAttribute('aria-label')).toBe('Add');
   expect(container.querySelector('menu')).toBeNull();
+
+  act(() => button.click());
+  expect(container.querySelectorAll('[data-host]')).toHaveLength(1);
+  expect(container.querySelector('menu')).not.toBeNull();
 });

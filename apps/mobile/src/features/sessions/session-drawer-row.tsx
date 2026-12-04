@@ -16,6 +16,12 @@ import { showActionMenu } from '../../ui/primitives/app-dialog';
 import { Text } from '../../ui/primitives/text';
 import { useStrings } from '../../ui/strings';
 import { SessionFolderAvatar } from './session-folder-avatar';
+import {
+  DraftMarker,
+  sessionDraftKey,
+  spokenDraft,
+  useDraftPreview,
+} from '../../ui/chat/draft-preview';
 import type { SessionQueryRow } from './session-query-model';
 
 export type SessionRowStatus = 'working' | 'needs-you' | 'done';
@@ -55,6 +61,7 @@ export function SessionDrawerRow({
   const look = useHostLook(row.hostId);
   const title = row.title ?? (row.source.kind === 'bot' ? row.source.displayName : t.untitled);
   const status = sessionRowStatus(row);
+  const draft = useDraftPreview(sessionDraftKey(row.hostId, row.sessionId));
   const statusText = { working: t.running, 'needs-you': t.waiting, done: t.done }[status];
   const placeName = sessionPlaceName(row);
   const place = [showHost ? row.hostName : undefined, placeName, row.project?.worktree].filter(
@@ -96,6 +103,7 @@ export function SessionDrawerRow({
         title,
         ...place,
         row.source.kind === 'bot' ? row.source.displayName : undefined,
+        draft === undefined ? undefined : spokenDraft(draft, strings.draftPreview),
         statusText,
         when,
         model?.short,
@@ -203,6 +211,18 @@ export function SessionDrawerRow({
           </View>
           {theme.largeText ? null : modelIcon}
         </View>
+        {draft === undefined ? null : (
+          <Text
+            testID={`session-draft-${row.sessionId}`}
+            variant="meta"
+            tone="muted"
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
+            <DraftMarker />
+            {draft}
+          </Text>
+        )}
         {theme.largeText ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.x3 }}>
             {statusLine}

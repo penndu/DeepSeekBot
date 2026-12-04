@@ -5,6 +5,7 @@ import type { HostClient } from '@botharness/host-client/client';
 import { afterEach, expect, it, vi } from 'vitest';
 
 vi.mock('../src/ui/primitives/resource-image', () => ({ ResourceImage: () => null }));
+vi.mock('../src/host/native-source-drafts', () => import('./native-source-drafts-shim'));
 vi.mock('react-native', () => import('./react-native-shim'));
 vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null, Circle: () => null }));
 vi.mock('react-native-safe-area-context', () => ({

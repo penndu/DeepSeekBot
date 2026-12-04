@@ -59,6 +59,9 @@ fun listEntries(sections: List<SectionRecord>): List<ListEntry> =
     }
   }
 
+/** How many list items to show next frame while the list fills in: [step] more, never more than [total]. */
+fun nextShown(shown: Int, total: Int, step: Int): Int = minOf(total, maxOf(shown, 0) + step)
+
 /** Menu item indices, ordinary actions first and destructive ones in their own group, as in the app's other menus. */
 fun menuGroups(items: List<MenuItemRecord>): List<List<Int>> =
   listOf(false, true)
