@@ -156,7 +156,7 @@ export function createProfileBackupHttp(
             );
           }
           const review = profileBackupReview(source);
-          plan.review = { ...review, ...watchBackupDatabase(source.database.databasePath) };
+          plan.review = { ...review, ...watchBackupDatabase(source.database) };
           clearTimeout(plan.expired);
           plan.expired = setTimeout(() => release(token), 5 * 60_000).unref();
           return Response.json(

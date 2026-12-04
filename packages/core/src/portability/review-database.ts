@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { lstatSync } from 'node:fs';
-import { DatabaseSync, type SQLOutputValue } from 'node:sqlite';
+import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
+import { watchOperationalRevision, type OperationalDatabaseOwner } from '../database/owner.js';
 
 function logicalRevision(database: DatabaseSync): string {
   const hash = createHash('sha256');
@@ -34,27 +34,6 @@ function logicalRevision(database: DatabaseSync): string {
   return hash.digest('hex');
 }
 
-export function watchBackupDatabase(path: string) {
-  const database = new DatabaseSync(path, { readOnly: true });
-  try {
-    const version = database.prepare('PRAGMA data_version');
-    const initialVersion = version.get()?.data_version;
-    const initialRevision = logicalRevision(database);
-    const identity = lstatSync(path);
-    return {
-      unchanged: () => {
-        const current = lstatSync(path, { throwIfNoEntry: false });
-        return (
-          current?.ino === identity.ino &&
-          current.dev === identity.dev &&
-          (version.get()?.data_version === initialVersion ||
-            logicalRevision(database) === initialRevision)
-        );
-      },
-      close: () => database.close(),
-    };
-  } catch (error) {
-    database.close();
-    throw error;
-  }
+export function watchBackupDatabase(owner: OperationalDatabaseOwner) {
+  return watchOperationalRevision(owner, logicalRevision);
 }

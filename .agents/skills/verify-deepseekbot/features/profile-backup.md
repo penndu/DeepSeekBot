@@ -3,6 +3,7 @@
 ## Sources
 
 - `packages/core/src/features/profile-storage/plugin.ts`
+- `packages/core/src/database/owner.ts`
 - `packages/core/src/portability/**`
 - `packages/core/src/cli/cli-profile-backup.ts`
 - `packages/core/test/tob-cli-profile-backup.test.ts`
@@ -32,6 +33,8 @@ Bot mode → Bot settings → Data and privacy → Environment backup → Manage
 Choose Preview export, review the counts and old-backup warning, then Download backup. During a large export, Collecting files shows the collected and total file counts and the bytes collected. Wait for Done and verify the downloaded archive with the CLI. Choose backup file in the Import area to inspect it. Export errors belong to the Export area and inspection errors to the Import area.
 
 On a fresh Host with multiple Bots, start Preview export while Memory startup checks are active. Startup checks shows how many in-flight checks have finished. When the preview appears, confirm once and inspect the archive. Repeat on a separate fresh Profile with the CLI and compare the startup progress on stderr. On a disposable copy, change a Bot record after collection advances and check for `snapshot-changed`.
+
+On a warmed, disposable Profile, run a WAL checkpoint after preview and before confirmation. The original confirmation should export successfully when the checkpoint leaves the logical database contents unchanged.
 
 Export and Import each group their action with a heading. Contents and limits and Recovery details are collapsed initially and keyboard-operable. Sensitive-data handling stays visible; the old-backup purge warning appears before download. Restored Bots show their state beside their name. External-authority limits and the duplicate-running acknowledgement stay visible before activation.
 
