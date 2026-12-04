@@ -38,7 +38,7 @@ const PLATFORM_MODULES = [
   '@deepseek-ai/dsh-api-gateway/client',
 ];
 
-function clientBundle(id: string, entry: string[], outDir: string): UserConfig {
+function clientBundle(id: string, entry: string[], outDir: string) {
   return {
     entry,
     outDir,
@@ -78,6 +78,38 @@ function clientBundle(id: string, entry: string[], outDir: string): UserConfig {
   },
 });`,
     },
+  } satisfies UserConfig;
+}
+
+function viewerDependencyPath(path: string): string {
+  return path
+    .replaceAll('\\', '/')
+    .replace(/node_modules\/\.pnpm\/[^/]+\/node_modules\//u, 'node_modules/');
+}
+
+function viewerClientBundle(id: string, entry: string[], outDir: string): UserConfig {
+  const config = clientBundle(id, entry, outDir);
+  return {
+    ...config,
+    plugins: [
+      ...config.plugins,
+      {
+        name: 'botharness:viewer-region-paths',
+        generateBundle(_options, bundle) {
+          for (const chunk of Object.values(bundle)) {
+            if (chunk.type !== 'chunk') continue;
+            chunk.code = chunk.code.replace(
+              /^([\t ]*\/\/#region )(node_modules\/\.pnpm\/[^\r\n]+)$/gmu,
+              (_line, prefix: string, path: string) => prefix + viewerDependencyPath(path),
+            );
+          }
+        },
+      },
+    ],
+    outputOptions: {
+      ...config.outputOptions,
+      sourcemapPathTransform: viewerDependencyPath,
+    },
   };
 }
 
@@ -116,13 +148,13 @@ export const clientBundleOptions: UserConfig = {
   define: { ...clientBase.define, __BOTHARNESS_BUILD__: JSON.stringify(buildStamp()) },
 };
 
-export const computerClientBundleOptions: UserConfig = clientBundle(
+export const computerClientBundleOptions = viewerClientBundle(
   '@botharness/computer',
   ['packages/computer/src/client/index.tsx'],
   'packages/computer/lib',
 );
 
-export const browserClientBundleOptions: UserConfig = clientBundle(
+export const browserClientBundleOptions = viewerClientBundle(
   '@botharness/browser',
   ['packages/browser/src/client/index.tsx'],
   'packages/browser/lib',

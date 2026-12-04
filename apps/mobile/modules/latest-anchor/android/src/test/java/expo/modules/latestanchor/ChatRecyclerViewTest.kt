@@ -115,6 +115,42 @@ class ChatRecyclerViewTest {
     assertEquals(before + 1, scrolls())
     controller.pause().stop().destroy()
   }
+  @Test fun paddingChangedWhileDetachedIsLaidOutOnReturn() {
+    val controller = Robolectric.buildActivity(Activity::class.java).setup().visible()
+    val activity = controller.get()
+    val react = BridgeReactContext(activity)
+    val modules = object : ModulesProvider { override fun getModulesMap(): Map<Class<out Module>, String?> = emptyMap() }
+    val app = AppContext(modules, ModuleRegistry(emptyList(), emptyList()), WeakReference(react))
+    val host = FrameLayout(activity)
+    activity.setContentView(host)
+    // Like a React view group under Fabric: children keep their frame and are never laid out again.
+    val screen = object : FrameLayout(activity) {
+      override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), MeasureSpec.getSize(h))
+      override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = Unit
+    }
+    host.addView(screen)
+    val list = ChatRecyclerView(react, app)
+    screen.addView(list)
+    list.register(ChatRecyclerCell(react, app).apply { rowKey = "message" }, 0)
+    list.setRows(listOf("message"))
+    list.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY))
+    list.layout(0, 0, 300, 500)
+    shadowOf(Looper.getMainLooper()).idle()
+    val recycler = list.getChildAt(0) as RecyclerView
+    val box = recycler.getChildAt(0)
+    val rested = box.top
+
+    host.removeView(screen)
+    list.setTop(60.0)
+    shadowOf(Looper.getMainLooper()).idle()
+    host.addView(screen)
+    shadowOf(Looper.getMainLooper()).idle()
+
+    val lifted = (60 * activity.resources.displayMetrics.density).toInt()
+    assertEquals(lifted, recycler.paddingTop)
+    assertEquals(rested + lifted, box.top)
+    controller.pause().stop().destroy()
+  }
   @Test fun cellsRemovedByReactStayDrawnUntilTheScreenTransitionEnds() {
     val controller = Robolectric.buildActivity(Activity::class.java).setup().visible()
     val activity = controller.get()
