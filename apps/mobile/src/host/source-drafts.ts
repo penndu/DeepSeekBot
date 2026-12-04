@@ -75,6 +75,7 @@ export function createSourceDrafts(
   return {
     ready,
     get: (key: string) => values[key] ?? '',
+    keys: () => Object.keys(values),
     getPersistence: () => persistence,
     async retrySave() {
       if (!persistence.loaded) await hydrate();

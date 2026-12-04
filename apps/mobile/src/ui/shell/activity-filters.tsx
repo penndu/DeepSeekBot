@@ -1,23 +1,14 @@
 import type { ReactNode } from 'react';
-import { FlatList, View } from 'react-native';
 
 import {
   INBOX_SECTIONS,
   type InboxSection,
   type InboxSetAside,
 } from '@botharness/host-client/inbox';
-import { Pressable } from '../primitives/press';
-import { SHEET_GROUP, Sheet } from '../chat/sheet';
-import { useDesignTheme } from '../design/theme';
-import { androidSettings, rowFill, space } from '../design/tokens';
-import { SheetHeader } from '../primitives/sheet-header';
-import { RadioMark } from '../primitives/radio-mark';
-import { segmentCorners } from '../design/segment-corners';
-import { Text } from '../primitives/text';
-import { Toggle } from '../primitives/toggle';
+import { Sheet } from '../chat/sheet';
 import { useStrings, t } from '../strings';
-import { useSheetGroupFill } from '../primitives/sheet-group-fill';
 import { SystemListSheet, type SystemListSection } from '../primitives/system-list-sheet';
+import { FilterOptionsContent, type FilterChoiceGroup, type FilterSection } from './filter-options';
 
 export type ActivitySection = 'all' | InboxSection | InboxSetAside;
 export type ActivityFilter = {
@@ -92,13 +83,6 @@ type Props = {
   onClose(): void;
 };
 
-type ActivityChoice = { key: string; label: string; selected: boolean; choose(): void };
-type ActivityChoiceGroup = { key: string; label: string; choices: ActivityChoice[] };
-type Row =
-  | { kind: 'heading'; key: string; label: string }
-  | { kind: 'choice'; first: boolean; last: boolean; choice: ActivityChoice; key: string }
-  | { kind: 'unread'; key: string };
-
 type Strings = ReturnType<typeof useStrings>;
 
 export function activityChoiceGroups(
@@ -111,7 +95,7 @@ export function activityChoiceGroups(
     onSort,
   }: Pick<Props, 'bots' | 'channels' | 'filter' | 'sort' | 'onFilter' | 'onSort'>,
   t: Strings,
-): ActivityChoiceGroup[] {
+): FilterChoiceGroup[] {
   return [
     {
       key: 'sort',
@@ -210,161 +194,45 @@ export function activityChoiceGroups(
   ];
 }
 
-function TextAction({
-  label,
-  testID,
-  onPress,
-}: {
-  label: string;
-  testID: string;
-  onPress(): void;
-}) {
-  const theme = useDesignTheme();
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        minHeight: theme.touch,
-        justifyContent: 'center',
-        paddingHorizontal: space.x3,
-        opacity: pressed ? 0.6 : 1,
-      })}
-    >
-      <Text variant="label" tone="accent" strong>
-        {label}
-      </Text>
-    </Pressable>
+export function activityFilterSections(
+  props: Pick<Props, 'bots' | 'channels' | 'filter' | 'sort' | 'onFilter' | 'onSort'>,
+  t: Strings,
+): FilterSection[] {
+  const [sortGroup, categoryGroup, ...restGroups] = activityChoiceGroups(props, t).map(
+    (group): FilterSection => ({ kind: 'choices', ...group }),
   );
+  return [
+    ...(sortGroup === undefined ? [] : [sortGroup]),
+    ...(categoryGroup === undefined ? [] : [categoryGroup]),
+    {
+      kind: 'switch',
+      key: 'unread',
+      label: t.activityUnreadOnly,
+      value: props.filter.unreadOnly === true,
+      onChange: (unreadOnly) => props.onFilter({ ...props.filter, unreadOnly }),
+    },
+    ...restGroups,
+  ];
 }
 
-export function ActivityFilterContent({
-  bots,
-  channels,
-  filter,
-  sort,
-  onFilter,
-  onSort,
-  onClose,
-}: Omit<Props, 'visible'>) {
+export function ActivityFilterContent({ onClose, ...props }: Omit<Props, 'visible'>) {
   const t = useStrings();
-  const theme = useDesignTheme();
-  const group = useSheetGroupFill(SHEET_GROUP);
-  const rowsOf = ({ key, label, choices }: ActivityChoiceGroup): Row[] => [
-    { kind: 'heading', key, label },
-    ...choices.map((choice, index) => ({
-      kind: 'choice' as const,
-      key: choice.key,
-      choice,
-      first: index === 0,
-      last: index === choices.length - 1,
-    })),
-  ];
-  const [sortGroup, categoryGroup, ...restGroups] = activityChoiceGroups(
-    { bots, channels, filter, sort, onFilter, onSort },
-    t,
+  return (
+    <FilterOptionsContent
+      fill
+      title={t.activityOptions}
+      sections={activityFilterSections(props, t)}
+      reset={{
+        label: t.activityReset,
+        testID: 'activity-filter-reset',
+        onPress: () => {
+          props.onFilter(DEFAULT_ACTIVITY);
+          props.onSort('default');
+        },
+      }}
+      onClose={onClose}
+    />
   );
-  const rows: Row[] = [
-    ...(sortGroup === undefined ? [] : rowsOf(sortGroup)),
-    ...(categoryGroup === undefined ? [] : rowsOf(categoryGroup)),
-    { kind: 'unread', key: 'unread' },
-    ...restGroups.flatMap(rowsOf),
-  ];
-  const content = (
-    <>
-      <SheetHeader title={t.activityOptions} onClose={onClose} />
-      <FlatList
-        nestedScrollEnabled
-        data={rows}
-        keyExtractor={(row) => row.key}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: space.x6 }}
-        renderItem={({ item }) => {
-          if (item.kind === 'heading')
-            return (
-              <Text
-                variant="meta"
-                tone="muted"
-                accessibilityRole="header"
-                style={{
-                  paddingHorizontal: space.x6,
-                  paddingTop: space.x6,
-                  paddingBottom: space.x3,
-                }}
-              >
-                {item.label}
-              </Text>
-            );
-          if (item.kind === 'unread')
-            return (
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: space.x4,
-                  marginTop: space.x6,
-                  marginHorizontal: space.x5,
-                  paddingHorizontal: space.x5,
-                  paddingVertical: space.x3,
-                  borderRadius: androidSettings.listRadius,
-                  backgroundColor: group.fill,
-                }}
-              >
-                <Text style={rowFill}>{t.activityUnreadOnly}</Text>
-                <Toggle
-                  label={t.activityUnreadOnly}
-                  value={filter.unreadOnly === true}
-                  on={SHEET_GROUP}
-                  onChange={(unreadOnly) => onFilter({ ...filter, unreadOnly })}
-                />
-              </View>
-            );
-          const { choice, first, last } = item;
-          return (
-            <Pressable
-              accessibilityRole="radio"
-              accessibilityLabel={choice.label}
-              accessibilityState={{ checked: choice.selected }}
-              onPress={choice.choose}
-              style={({ pressed }) => ({
-                minHeight: theme.touch,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: space.x4,
-                marginHorizontal: space.x5,
-                paddingHorizontal: space.x5,
-                paddingVertical: space.x3,
-                ...segmentCorners(first, last),
-                marginTop: first ? 0 : androidSettings.segmentGap,
-                overflow: 'hidden',
-                backgroundColor: pressed ? group.pressed : group.fill,
-              })}
-            >
-              <RadioMark selected={choice.selected} />
-              <Text style={rowFill}>{choice.label}</Text>
-            </Pressable>
-          );
-        }}
-        ListFooterComponent={
-          <View
-            style={{ alignItems: 'flex-start', paddingHorizontal: space.x5, paddingTop: space.x5 }}
-          >
-            <TextAction
-              label={t.activityReset}
-              testID="activity-filter-reset"
-              onPress={() => {
-                onFilter(DEFAULT_ACTIVITY);
-                onSort('default');
-              }}
-            />
-          </View>
-        }
-      />
-    </>
-  );
-  return <View style={{ flex: 1, flexShrink: 1 }}>{content}</View>;
 }
 
 function OptionsSurface({ children, onClose }: { children: ReactNode; onClose(): void }) {
@@ -377,34 +245,22 @@ function OptionsSurface({ children, onClose }: { children: ReactNode; onClose():
 }
 
 function systemSections(props: Props, t: Strings): SystemListSection[] {
-  const section = ({ key, label, choices }: ActivityChoiceGroup): SystemListSection => ({
-    key,
-    title: label,
-    rows: choices.map((choice) => ({
-      kind: 'choice',
-      key: choice.key,
-      label: choice.label,
-      selected: choice.selected,
-      onPress: choice.choose,
-    })),
-  });
-  const [sortGroup, categoryGroup, ...restGroups] = activityChoiceGroups(props, t).map(section);
   return [
-    ...(sortGroup === undefined ? [] : [sortGroup]),
-    ...(categoryGroup === undefined ? [] : [categoryGroup]),
-    {
-      key: 'unread',
-      rows: [
-        {
-          kind: 'toggle',
-          key: 'unread',
-          label: t.activityUnreadOnly,
-          value: props.filter.unreadOnly === true,
-          onChange: (unreadOnly) => props.onFilter({ ...props.filter, unreadOnly }),
-        },
-      ],
-    },
-    ...restGroups,
+    ...activityFilterSections(props, t).map((section): SystemListSection =>
+      section.kind === 'switch'
+        ? { key: section.key, rows: [{ ...section, kind: 'toggle' }] }
+        : {
+            key: section.key,
+            title: section.label,
+            rows: section.choices.map((choice) => ({
+              kind: 'choice',
+              key: choice.key,
+              label: choice.label,
+              selected: choice.selected,
+              onPress: choice.choose,
+            })),
+          },
+    ),
     {
       key: 'reset',
       rows: [

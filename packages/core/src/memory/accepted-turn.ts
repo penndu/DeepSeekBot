@@ -58,7 +58,6 @@ export function createAcceptedTurn({
   assertIdle,
   pendingRepair,
   inFlight,
-  bootstrapSteps,
   scanChangesSteps,
   repositoryIdentity,
   warn,
@@ -77,7 +76,6 @@ export function createAcceptedTurn({
     string,
     { sessionId: string; branch: string; preservePending?: boolean; observation?: MemoryChangeScan }
   >;
-  bootstrapSteps: (botSlug: string, root: string) => GitSteps<string>;
   scanChangesSteps: (botSlug: string) => GitSteps<MemoryChangeScan>;
   repositoryIdentity: (root: string) => string;
   warn: ((message: string) => void) | undefined;
@@ -169,10 +167,9 @@ export function createAcceptedTurn({
     if (inFlight.has(botSlug)) {
       throw new MemoryAcceptError('memory-conflict', 'Another Memory turn is active');
     }
-    const root = yield* repositorySteps(registry, botSlug);
-    yield* bootstrapSteps(botSlug, root);
     void options;
     const observation = yield* scanChangesSteps(botSlug);
+    const root = observation.repositoryRoot;
     const observed: TurnWorktreeObservation = JSON.parse(observation.observationJson);
     const branch = yield* branchOfSteps(root);
     const current = yield* headSteps(root);

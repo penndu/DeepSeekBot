@@ -33,6 +33,8 @@ data class BadgeRecord(
   @Field val label: String = "",
   @Field val container: Color? = null,
   @Field val content: Color? = null,
+  @Field val fontSize: Float = 0f,
+  @Field val minSize: Float = 0f,
 ) : Record
 
 @OptimizedRecord
@@ -128,11 +130,13 @@ fun FunctionalComposableScope.EnvironmentListContent(
   props: EnvironmentListProps,
   onRowPress: (String) -> Unit,
   onMenuAction: (String, Int) -> Unit,
+  onRevealed: () -> Unit,
 ) {
   EnvironmentList(
     list = props,
     onRowPress = onRowPress,
     onMenuAction = onMenuAction,
+    onRevealed = onRevealed,
     modifier = ModifierRegistry.applyModifiers(props.modifiers, appContext, composableScope, globalEventDispatcher),
   )
 }
@@ -140,16 +144,54 @@ fun FunctionalComposableScope.EnvironmentListContent(
 class EnvironmentListModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("EnvironmentList")
+    OnCreate { Thread(::preloadEnvironmentList, "environment-list-preload").start() }
     ExpoUIView<EnvironmentListProps>("EnvironmentListView") {
       val onRowPress by Event<RowEvent>()
       val onMenuAction by Event<RowEvent>()
+      val onRevealed by Event<RowEvent>()
       Content { props ->
         EnvironmentListContent(
           props,
           onRowPress = { key -> onRowPress(RowEvent(key)) },
           onMenuAction = { key, index -> onMenuAction(RowEvent(key, index)) },
+          onRevealed = { onRevealed(RowEvent()) },
         )
       }
     }
   }
 }
+
+/**
+ * Loads the list view's classes (ours and the Compose components it draws) on a background thread
+ * when the module is created, so opening the environment sheet for the first time does not pay
+ * for class loading in its first frame.
+ */
+internal fun preloadEnvironmentList() {
+  val loader = EnvironmentListModule::class.java.classLoader ?: return
+  PRELOADED_CLASSES.forEach { name ->
+    try {
+      Class.forName(name, true, loader)
+    } catch (_: Throwable) {
+    }
+  }
+}
+
+internal val PRELOADED_CLASSES = listOf(
+  "expo.modules.environmentlist.EnvironmentListProps",
+  "expo.modules.environmentlist.SectionRecord",
+  "expo.modules.environmentlist.RowRecord",
+  "expo.modules.environmentlist.TileRecord",
+  "expo.modules.environmentlist.BadgeRecord",
+  "expo.modules.environmentlist.MenuItemRecord",
+  "expo.modules.environmentlist.ListColors",
+  "expo.modules.environmentlist.ListMetrics",
+  "expo.modules.environmentlist.EnvironmentRowKt",
+  "expo.modules.environmentlist.EnvironmentRowModelKt",
+  "expo.modules.environmentlist.ListEntry",
+  "androidx.compose.foundation.lazy.LazyDslKt",
+  "androidx.compose.foundation.lazy.LazyListStateKt",
+  "androidx.compose.material3.ListItemKt",
+  "androidx.compose.material3.BadgeKt",
+  "androidx.compose.material3.AndroidMenu_androidKt",
+  "androidx.compose.material3.LoadingIndicatorKt",
+)

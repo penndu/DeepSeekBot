@@ -24,10 +24,13 @@ one props object, so React Native creates one view and Compose composes the list
   JavaScript loads it with `expo-font`; the font's ligatures turn the symbol's name into its glyph.
   Without the font the symbols are left out.
 - **Menu.** The ⋯ `IconButton` opens a Material `DropdownMenu` anchored to it, entirely in Compose:
-  ordinary actions first, destructive ones after a divider in the error colour. Opening it sends
-  nothing to JavaScript.
+  ordinary actions first, destructive ones after a divider in the error colour; each item is a
+  TalkBack button. Opening it sends nothing to JavaScript.
+- **Reveal.** JavaScript creates this view with no sections once the sheet has finished opening (nothing is created during the slide) and sends every section in the next frame. Compose composes every list item from the start but shows them one per frame (`nextShown`), each item flipping only its own visibility, so a step never re-measures the items above it; later updates keep what is shown. `onRevealed` fires once the first items have drawn, and JavaScript keeps its loader over the view until then.
+- **Badge.** `badge.fontSize` and `badge.minSize` (dp, not scaled again) are the label size and the circle's minimum size, both grown by JavaScript with the system font size.
+- **Preload.** The module loads the view's classes and the Compose components it draws on a background thread when it is created (`preloadEnvironmentList`), so the first open does not pay for class loading.
 - **Events.** `onRowPress` (`rowKey`) for an enabled row, `onMenuAction` (`rowKey`, `index`) for a
-  chosen menu item.
+  chosen menu item, `onRevealed` once the first items have drawn.
 - **Accessibility.** Each row is one TalkBack element with its label, a button, or a selectable
   choice with its state; texts and tiles inside are cleared. The ⋯ button is its own element.
   Section titles are headings. Test tags become resource ids.

@@ -364,7 +364,7 @@ export const recentChats = { limit: 3 } as const;
 export const tabMenu = { recent: 4 } as const;
 
 export const workspaceStack = { max: 3, tile: 28, tileMaxScale: 2, overlap: 10, ring: 2 } as const;
-export const cornerBadge = { maxTextScale: 1.2, materialLabel: 11 } as const;
+export const cornerBadge = { maxTextScale: 1.2, materialLabel: 11, materialSize: 16 } as const;
 export const environmentBadge = { size: 20, glyphRatio: 0.62 } as const;
 
 export const swipeOpen = {

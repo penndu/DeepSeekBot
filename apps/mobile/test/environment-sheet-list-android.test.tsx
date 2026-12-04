@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import type { HostIcon } from '@botharness/host-client/ui/design/host-look';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -28,7 +30,7 @@ vi.mock('../src/ui/design/theme', () => ({
       field: 'field',
     },
     layer: { raised: { fill: 'raised', pressed: 'pressed', divider: 'divider', chosen: 'chosen' } },
-    fontScale: 1,
+    fontScale: control.fontScale,
     type: { title: { size: 20 } },
   }),
 }));
@@ -46,6 +48,8 @@ vi.mock('../src/ui/primitives/loading-indicator', () => ({
 }));
 
 const control = vi.hoisted(() => ({
+  fontScale: 1,
+  renders: [] as number[],
   ready: false,
   listeners: new Set<() => void>(),
   fontLoaded: false,
@@ -84,6 +88,7 @@ vi.mock('@expo/ui/jetpack-compose', () => ({
 vi.mock('expo', () => ({
   requireNativeView: () => (props: Record<string, unknown>) => {
     control.list = props;
+    control.renders.push((props['sections'] as unknown[]).length);
     return createElement('div', { 'data-native-list': 'true' });
   },
 }));
@@ -109,13 +114,19 @@ const tile = (name: string, icon?: HostIcon) => ({
 });
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+  control.fontScale = 1;
+  control.renders = [];
   control.ready = false;
   control.fontLoaded = false;
   control.font = undefined;
   control.list = undefined;
   vi.clearAllMocks();
 });
-afterEach(() => act(() => root.render(null)));
+afterEach(() => {
+  act(() => root.render(null));
+  vi.useRealTimers();
+});
 
 const blocks: EnvironmentBlock[] = [
   {
@@ -186,6 +197,8 @@ function render() {
     ),
   );
 }
+const frame = () => act(() => void vi.advanceTimersToNextFrame());
+
 function openTransitionEnds() {
   control.ready = true;
   act(() => control.listeners.forEach((listener) => listener()));
@@ -206,7 +219,7 @@ it('shows only the header and the loading indicator until the sheet is open and 
   openTransitionEnds();
   expect(container.querySelector('[data-host]')).toBeNull();
   await act(async () => control.font?.resolve());
-  expect(container.querySelector('[data-testid="environment-sheet-loading"]')).toBeNull();
+  expect(container.querySelectorAll('[data-native-list]')).toHaveLength(1);
   expect(control.list?.['symbolFont']).toBe('MaterialSymbols_400Regular');
 });
 
@@ -214,6 +227,7 @@ it('mounts the whole list as one native Compose view inside one Host', () => {
   control.fontLoaded = true;
   render();
   openTransitionEnds();
+  frame();
   expect(container.querySelectorAll('[data-host]')).toHaveLength(1);
   expect(container.querySelectorAll('[data-native-list]')).toHaveLength(1);
   expect(sections().map((section) => [section.key, section.rows.length])).toEqual([
@@ -227,7 +241,14 @@ it('describes tiles, badges, menus and controls as data the native list draws', 
   control.fontLoaded = true;
   render();
   openTransitionEnds();
-  expect(row('host-0')['badge']).toEqual({ label: '2', container: 'amber', content: 'black' });
+  frame();
+  expect(row('host-0')['badge']).toEqual({
+    label: '2',
+    container: 'amber',
+    content: 'black',
+    fontSize: 11,
+    minSize: 16,
+  });
   expect(row('host-1')['badge']).toBeUndefined();
   expect(row('host-1').tiles[0]).toMatchObject({ text: 'H', symbol: false });
   expect(row('host-2').tiles[0]).toMatchObject({ text: '🏠', symbol: false });
@@ -245,11 +266,12 @@ it('opens a row menu without a JavaScript event and runs only the chosen action'
   control.fontLoaded = true;
   render();
   openTransitionEnds();
+  frame();
   expect(
     Object.keys(control.list!)
       .filter((name) => name.startsWith('on'))
       .sort(),
-  ).toEqual(['onMenuAction', 'onRowPress']);
+  ).toEqual(['onMenuAction', 'onRevealed', 'onRowPress']);
   const onMenuAction = control.list!['onMenuAction'] as (event: unknown) => void;
   act(() => onMenuAction({ nativeEvent: { rowKey: 'host-4', index: 1 } }));
   expect(customize).toHaveBeenCalledOnce();
@@ -267,4 +289,51 @@ it('still shows the list, without symbols, when the symbol font fails to load', 
   await act(async () => control.font?.reject());
   expect(container.querySelectorAll('[data-native-list]')).toHaveLength(1);
   expect(control.list?.['symbolFont']).toBeUndefined();
+});
+
+it('creates nothing native during the slide-up, then the list with every row, and keeps the loader until its first rows draw', async () => {
+  render();
+  for (let index = 0; index < 5; index++) frame();
+  expect(container.querySelector('[data-host]')).toBeNull();
+  expect(container.querySelector('[data-native-list]')).toBeNull();
+
+  openTransitionEnds();
+  await act(async () => control.font?.resolve());
+  expect(control.renders.length).toBeGreaterThan(0);
+  expect(control.renders.every((count) => count === 0)).toBe(true);
+  frame();
+  expect([...new Set(control.renders)]).toEqual([0, 2]);
+  expect(
+    container.querySelector('[data-testid="environment-sheet-loading"] progress'),
+  ).not.toBeNull();
+
+  const onRevealed = control.list!['onRevealed'] as () => void;
+  act(() => onRevealed());
+  expect(container.querySelector('[data-testid="environment-sheet-loading"]')).toBeNull();
+});
+
+it('grows the count badge, label and circle, with the system font size', () => {
+  control.fontLoaded = true;
+  control.fontScale = 2;
+  render();
+  openTransitionEnds();
+  frame();
+  expect(row('host-0')['badge']).toMatchObject({ label: '2', fontSize: 22, minSize: 32 });
+});
+
+it('shows the loading indicator at the top of the list area, where a half-height sheet shows it', () => {
+  render();
+  const loader = container.querySelector('[data-testid="environment-sheet-loading"]')!;
+  expect(loader.getAttribute('data-style')).toContain('"justifyContent":"flex-start"');
+});
+
+it('exposes each native menu item as a button', () => {
+  const kotlin = readFileSync(
+    join(
+      __dirname,
+      '../modules/environment-list/android/src/main/java/expo/modules/environmentlist/EnvironmentRow.kt',
+    ),
+    'utf8',
+  );
+  expect(kotlin).toMatch(/DropdownMenuItem\((?:(?!DropdownMenuItem)[\s\S])*role = Role\.Button/);
 });

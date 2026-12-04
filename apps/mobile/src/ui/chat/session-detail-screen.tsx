@@ -35,6 +35,11 @@ import {
   useSessionDrawerRoot,
 } from '../../features/sessions/drawer-root';
 import { useDrawerSessionScreen } from '../../features/sessions/drawer-session-screen';
+import {
+  SessionSwap,
+  useReportSessionReady,
+  useSessionLayerShown,
+} from '../../features/sessions/session-swap';
 import { forgetLastSession, rememberLastSession } from '../../features/sessions/last-session';
 import { NativeSessionInputCards } from '../../features/sessions/native-session-input-cards';
 import {
@@ -60,7 +65,7 @@ import {
   useChatInitialScroll,
   useChatTimelineChrome,
 } from './chat-timeline-chrome';
-import { ChatKeyboardTimeline } from './chat-keyboard-timeline';
+import { ChatKeyboardTimeline, timelineRowSpacing } from './chat-keyboard-timeline';
 import { Composer, type ComposerInput } from './composer';
 import { ConversationTopBar } from './conversation-top-bar';
 import {
@@ -69,11 +74,12 @@ import {
   useSessionModelControl,
   useSessionModelMenuLabel,
 } from './session-model-composer';
-import { SessionTranscriptRow } from './session-transcript-row';
+import { SessionTranscriptRow, sessionRowShows } from './session-transcript-row';
 import { SheetFailed, SheetLoading, SheetNote } from './sheet';
 import { useSessionTranscript } from './use-session-transcript';
 
 function SessionHeader({
+  hostId,
   title,
   pending = false,
   cwd,
@@ -88,6 +94,7 @@ function SessionHeader({
   cwd?: string | undefined;
   project?: HostSessionProject | undefined;
   menu?: ChatHeaderMenu | undefined;
+  hostId: string | undefined;
   onHeight(height: number): void;
 }) {
   const theme = useDesignTheme();
@@ -95,7 +102,7 @@ function SessionHeader({
   const router = useRouter();
   const drawer = useSessionDrawerRoot();
   const inSessions = useInSessionsTab();
-  const { hostId } = useLocalSearchParams<{ hostId?: string }>();
+  const shown = useSessionLayerShown();
   const { saved } = useHostSession(hostId);
   const stacked = useSessionNavigationStyle() === 'stacked';
   const look = useHostLook(saved?.hostId);
@@ -124,51 +131,53 @@ function SessionHeader({
   };
   return (
     <>
-      <Stack.Screen
-        options={{
-          ...chatStackOptions(theme.color.base),
-          title,
-          headerBackVisible: false,
-          headerTitle: () => (
-            <ChatHeaderRow
-              back={{ label: t.back, testID: 'session-back-button', onPress: back }}
-              {...(drawer
-                ? {
-                    leading: {
-                      icon: 'menu',
-                      label: t.hostSessions.openDrawer,
-                      testID: 'session-drawer-button',
-                      onPress: openSessionDrawer,
-                    },
-                  }
-                : {})}
-              controls={{
-                kind: 'actions',
-                actions:
-                  compose === undefined
-                    ? []
-                    : [
-                        {
-                          icon: 'edit',
-                          label: t.hostSessions.create,
-                          testID: 'session-new',
-                          onPress: compose,
-                        },
-                      ],
-              }}
-              title={
-                <SessionTitleMenu
-                  title={title}
-                  pending={pending}
-                  place={place}
-                  hint={t.sessionDetail.options}
-                  menu={menu}
-                />
-              }
-            />
-          ),
-        }}
-      />
+      {shown ? (
+        <Stack.Screen
+          options={{
+            ...chatStackOptions(theme.color.base),
+            title,
+            headerBackVisible: false,
+            headerTitle: () => (
+              <ChatHeaderRow
+                back={{ label: t.back, testID: 'session-back-button', onPress: back }}
+                {...(drawer
+                  ? {
+                      leading: {
+                        icon: 'menu',
+                        label: t.hostSessions.openDrawer,
+                        testID: 'session-drawer-button',
+                        onPress: openSessionDrawer,
+                      },
+                    }
+                  : {})}
+                controls={{
+                  kind: 'actions',
+                  actions:
+                    compose === undefined
+                      ? []
+                      : [
+                          {
+                            icon: 'edit',
+                            label: t.hostSessions.create,
+                            testID: 'session-new',
+                            onPress: compose,
+                          },
+                        ],
+                }}
+                title={
+                  <SessionTitleMenu
+                    title={title}
+                    pending={pending}
+                    place={place}
+                    hint={t.sessionDetail.options}
+                    menu={menu}
+                  />
+                }
+              />
+            ),
+          }}
+        />
+      ) : null}
       {Platform.OS === 'android' ? (
         <ConversationTopBar
           variant="session"
@@ -187,18 +196,23 @@ function SessionHeader({
 }
 
 function SessionNotice({
+  hostId,
   title,
   pending = false,
   cwd,
+  ready = true,
   children,
 }: {
+  hostId: string | undefined;
   title: string;
   pending?: boolean;
   cwd?: string | undefined;
+  ready?: boolean;
   children: ReactNode;
 }) {
   const theme = useDesignTheme();
   const { headerOverlap, headerPadding, setMeasuredHeaderHeight } = useChatTimelineChrome();
+  useReportSessionReady(ready);
   return (
     <View
       style={{
@@ -208,7 +222,13 @@ function SessionNotice({
       }}
     >
       {children}
-      <SessionHeader title={title} pending={pending} cwd={cwd} onHeight={setMeasuredHeaderHeight} />
+      <SessionHeader
+        hostId={hostId}
+        title={title}
+        pending={pending}
+        cwd={cwd}
+        onHeight={setMeasuredHeaderHeight}
+      />
     </View>
   );
 }
@@ -251,19 +271,32 @@ export function SessionDetailScreen() {
       });
     }, [inSessions, sessionId, hostId, openedOn, source, slug, title]),
   );
-  return client === undefined || saved == null || !matchingHost || sessionId === undefined ? (
-    <SessionNotice title={title ?? t.title}>
-      <SheetNote>{t.unavailable}</SheetNote>
-    </SessionNotice>
-  ) : (
-    <SessionTarget
-      key={`${saved.hostId}:${saved.deviceId}:${source}:${slug}:${sessionId}`}
-      client={client}
-      hostId={saved.hostId}
-      slug={source === 'native' ? null : slug}
-      id={sessionId}
-      title={title}
-      fresh={fresh === '1'}
+  return (
+    <SessionSwap
+      layer={
+        client === undefined || saved == null || !matchingHost || sessionId === undefined
+          ? {
+              key: `unavailable:${hostId}:${sessionId}`,
+              node: (
+                <SessionNotice hostId={hostId} title={title ?? t.title}>
+                  <SheetNote>{t.unavailable}</SheetNote>
+                </SessionNotice>
+              ),
+            }
+          : {
+              key: `${saved.hostId}:${saved.deviceId}:${source}:${slug}:${sessionId}`,
+              node: (
+                <SessionTarget
+                  client={client}
+                  hostId={saved.hostId}
+                  slug={source === 'native' ? null : slug}
+                  id={sessionId}
+                  title={title}
+                  fresh={fresh === '1'}
+                />
+              ),
+            }
+      }
     />
   );
 }
@@ -306,7 +339,12 @@ function SessionTarget({
   const resolved = slug === undefined ? owner : slug;
   if (slug === undefined && resolved == null)
     return (
-      <SessionNotice title={title || t.title} pending={fresh}>
+      <SessionNotice
+        hostId={hostId}
+        title={title || t.title}
+        pending={fresh}
+        ready={resolved === null || !online}
+      >
         {resolved === null ? (
           <SheetFailed message={t.unavailable} onRetry={() => setAttempt((value) => value + 1)} />
         ) : online ? (
@@ -391,12 +429,14 @@ export function SessionDetailBody({
   const android = Platform.OS === 'android';
   const rows = useMemo(
     () =>
-      view.items.map((item, index) => ({
-        item,
-        index,
-        id: item.kind === 'tool' ? `tool:${item.id}` : `${item.kind}:${index}`,
-        ...(item.kind === 'reply' ? { author: 'bot' as const } : {}),
-      })),
+      view.items
+        .map((item, index) => ({
+          item,
+          index,
+          id: item.kind === 'tool' ? `tool:${item.id}` : `${item.kind}:${index}`,
+          ...(item.kind === 'reply' ? { author: 'bot' as const } : {}),
+        }))
+        .filter((row) => sessionRowShows(row.item)),
     [view.items],
   );
   const list = useRef<ChatListHandle<(typeof rows)[number]>>(null);
@@ -419,6 +459,7 @@ export function SessionDetailBody({
     transcript !== undefined,
   );
   const { composerHeight, viewportHeight, jumpToLatest } = latest;
+  useReportSessionReady(transcript !== undefined && (latest.ready || rows.length === 0));
   const composerInput = useRef<ComposerInput>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [assignmentRead, setAssignmentRead] = useState<{
@@ -593,7 +634,12 @@ export function SessionDetailBody({
 
   if (transcript === undefined)
     return (
-      <SessionNotice title={sessionTitle} pending={header.pending}>
+      <SessionNotice
+        hostId={hostId}
+        title={sessionTitle}
+        pending={header.pending}
+        ready={view.error !== undefined || !online}
+      >
         {view.error !== undefined ? (
           <SheetFailed
             message={
@@ -746,7 +792,7 @@ export function SessionDetailBody({
               ListHeaderComponent={android ? newest : oldest}
               ListFooterComponent={android ? oldest : newest}
               renderItem={({ item: row }) => (
-                <View style={{ paddingBottom: space.x3 }}>
+                <View style={timelineRowSpacing()}>
                   <SessionTranscriptRow
                     item={row.item}
                     id={`${id}:${row.index}`}
@@ -760,6 +806,7 @@ export function SessionDetailBody({
         />
       </ChatTimelineFrame>
       <SessionHeader
+        hostId={hostId}
         title={sessionTitle}
         pending={header.pending}
         cwd={transcript?.cwd}

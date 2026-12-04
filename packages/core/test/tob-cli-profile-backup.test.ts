@@ -1,5 +1,6 @@
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -11,9 +12,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { createCore, type BotHarnessCore } from '../src/plugin.js';
+import { runBotCreateCli } from '../src/cli/bot-create-cli.js';
 import type { ModelCatalog } from '../src/models/catalog.js';
 import { createProfileBackupHttp } from '../src/features/profile-storage/backup.js';
 import type { ProfileBackupSource } from '../src/portability/package.js';
+import { PROFILE_BACKUP_PATH } from '../src/portability/http.js';
 import { LAUNCH_TOKEN, serveHost, tobCli as tob } from './tob-cli-live-host.js';
 
 const LAUNCH = LAUNCH_TOKEN;
@@ -229,4 +232,37 @@ it('refuses a preview the Host returned without an export confirmation and saves
       });
     expect(existsSync(out)).toBe(false);
   }
+});
+
+it('returns the same collect details from the preview endpoint and the CLI and logs the cause', async () => {
+  const core = mount();
+  const quarantine = join(core.registry.rootDir, '..', 'recovery-git');
+  mkdirSync(quarantine);
+  writeFileSync(join(quarantine, 'e\u0301.txt'), 'synthetic private contents');
+  const logged: string[] = [];
+  const origin = await serve(core, logged);
+  const refused = await fetch(origin + PROFILE_BACKUP_PATH, {
+    headers: { cookie: 'authority=synthetic' },
+  });
+  expect(refused.status).toBe(400);
+  const payload = await refused.json();
+  expect(payload).toMatchObject({
+    error: {
+      code: 'backup-unsupported-path',
+      details: { step: 'collect', path: '<profile>/botharness/recovery-git/e\u0301.txt' },
+    },
+  });
+  const stdout: string[] = [];
+  expect(
+    await runBotCreateCli(['profile-backup-preview'], {
+      env: { DEEPSEEKBOT_HOST: origin, DEEPSEEKBOT_HOST_TOKEN: LAUNCH },
+      stdout: (value) => stdout.push(value),
+      stderr: () => {},
+    }),
+  ).not.toBe(0);
+  expect(stdout).toHaveLength(1);
+  expect(JSON.parse(stdout.join(''))).toEqual(payload);
+  expect(stdout[0]).not.toContain('synthetic private contents');
+  expect(logged.join('\n')).toContain('Caused by:');
+  expect(logged.join('\n')).toContain('at walk');
 });

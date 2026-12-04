@@ -26,6 +26,110 @@ index 48a0fd7c9d3741b600a400373462809aac731b8c..39a7235d29bd9dbb2bd64ea540b3b260
      }
  
      View(SlotView::class) {
+diff --git a/android/src/main/java/expo/modules/ui/HostView.kt b/android/src/main/java/expo/modules/ui/HostView.kt
+index 2a4ce000d3ac0d08d57eab9a8bd1490758b68e27..98418c41b0ce1ee0165bb68d161349c54c274dcc 100644
+--- a/android/src/main/java/expo/modules/ui/HostView.kt
++++ b/android/src/main/java/expo/modules/ui/HostView.kt
+@@ -54,6 +54,9 @@ import expo.modules.kotlin.views.OptimizedComposeProps
+ import expo.modules.ui.colors.isDynamicColorSupported
+ import expo.modules.ui.colors.seedColorScheme
+ import expo.modules.ui.colors.withOverrides
++import androidx.core.view.ViewCompat
++import androidx.core.view.WindowInsetsAnimationCompat
++import androidx.core.view.WindowInsetsCompat
+ 
+ internal enum class ExpoLayoutDirection(val value: String) : Enumerable {
+   LeftToRight("leftToRight"),
+@@ -129,6 +132,13 @@ internal class HostView(context: Context, appContext: AppContext) :
+   private var percentageBaseWidthDp: Double? = null
+   private var percentageBaseHeightDp: Double? = null
+ 
++  init {
++    // Compose installs an inset-animation listener on every hosted view; on each keyboard frame it
++    // writes inset state and applies a global snapshot. No host animates with the keyboard, so stop
++    // the per-frame dispatch here; the hosted view still receives the settled insets.
++    ViewCompat.setWindowInsetsAnimationCallback(this, StopInsetsAnimation)
++  }
++
+   /**
+    * True while this view passes down an `ACTION_CANCEL` that came from its React Native parent,
+    * not from a Compose gesture detector. React Native already owns that gesture: the usual cause is
+@@ -223,10 +233,16 @@ internal class HostView(context: Context, appContext: AppContext) :
+       baseInsets.union(WindowInsets.ime)
+     }
+ 
+-    val safeWidthPx = (screenWidthPx - baseInsets.getLeft(density, layoutDirection) - baseInsets.getRight(density, layoutDirection))
+-      .coerceAtLeast(0)
+-    val safeHeightPx = (screenHeightPx - viewportInsets.getTop(density) - viewportInsets.getBottom(density))
+-      .coerceAtLeast(0)
++    // Read the insets only while measuring a viewport-sized host. Reading them here would
++    // subscribe every host to the keyboard inset and recompose it on each IME frame.
++    val safeWidthPx = {
++      (screenWidthPx - baseInsets.getLeft(density, layoutDirection) - baseInsets.getRight(density, layoutDirection))
++        .coerceAtLeast(0)
++    }
++    val safeHeightPx = {
++      (screenHeightPx - viewportInsets.getTop(density) - viewportInsets.getBottom(density))
++        .coerceAtLeast(0)
++    }
+ 
+     Layout(
+       modifier = Modifier
+@@ -255,21 +271,9 @@ internal class HostView(context: Context, appContext: AppContext) :
+       // at intrinsic size (the unbounded constraint comes from onMeasure's UNSPECIFIED).
+       val boundedConstraints = Constraints(
+         minWidth = constraints.minWidth,
+-        maxWidth = if (useViewportSizeMeasurement &&
+-          (constraints.maxWidth == Constraints.Infinity || constraints.maxWidth == 0)
+-        ) {
+-          safeWidthPx
+-        } else {
+-          constraints.maxWidth
+-        },
++        maxWidth = viewportBound(useViewportSizeMeasurement, constraints.maxWidth, safeWidthPx),
+         minHeight = constraints.minHeight,
+-        maxHeight = if (useViewportSizeMeasurement &&
+-          (constraints.maxHeight == Constraints.Infinity || constraints.maxHeight == 0)
+-        ) {
+-          safeHeightPx
+-        } else {
+-          constraints.maxHeight
+-        }
++        maxHeight = viewportBound(useViewportSizeMeasurement, constraints.maxHeight, safeHeightPx)
+       )
+       // `measure` does not read a child percentage, so apply it here when this host
+       // has a size on that axis. A child with no percentage keeps these constraints.
+@@ -310,12 +314,12 @@ internal class HostView(context: Context, appContext: AppContext) :
+       if (useViewportSizeMeasurement && (constraints.maxWidth == 0 || constraints.maxHeight == 0)) {
+         with(density) {
+           val widthDp = if (widthFromPercentage) {
+-            safeWidthPx.toDp().value.toDouble()
++            safeWidthPx().toDp().value.toDouble()
+           } else {
+             contentWidthPx.toDp().value.toDouble()
+           }
+           val heightDp = if (heightFromPercentage) {
+-            safeHeightPx.toDp().value.toDouble()
++            safeHeightPx().toDp().value.toDouble()
+           } else {
+             contentHeightPx.toDp().value.toDouble()
+           }
+@@ -439,3 +443,15 @@ internal data class LayoutContentEvent(
+   @Field
+   val height: Double?
+ ) : Record
++
++/** A viewport-sized host clamps an unbounded axis to the safe area; [safe] is read only then. */
++internal inline fun viewportBound(useViewport: Boolean, max: Int, safe: () -> Int): Int =
++  if (useViewport && (max == Constraints.Infinity || max == 0)) safe() else max
++
++/** Keeps per-frame window-inset animation out of a host's Compose view; settled insets still apply. */
++internal object StopInsetsAnimation : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_STOP) {
++  override fun onProgress(
++    insets: WindowInsetsCompat,
++    runningAnimations: MutableList<WindowInsetsAnimationCompat>
++  ): WindowInsetsCompat = insets
++}
 diff --git a/android/src/main/java/expo/modules/ui/RNHostView.kt b/android/src/main/java/expo/modules/ui/RNHostView.kt
 index d1fe94a23ebcbbde6ed629bb7e566d0b6a0f6714..eaed057a29160ac96067a7182a3bf09b0133de42 100644
 --- a/android/src/main/java/expo/modules/ui/RNHostView.kt
@@ -63,6 +167,97 @@ index d1fe94a23ebcbbde6ed629bb7e566d0b6a0f6714..eaed057a29160ac96067a7182a3bf09b
      childViewState.value = null
      wrapperState.value = null
    }
+diff --git a/android/src/test/java/expo/modules/ui/HostInsetsAnimationTest.kt b/android/src/test/java/expo/modules/ui/HostInsetsAnimationTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..62051e030f366cbfe6ae393c51873b73fed04ec8
+--- /dev/null
++++ b/android/src/test/java/expo/modules/ui/HostInsetsAnimationTest.kt
+@@ -0,0 +1,53 @@
++package expo.modules.ui
++
++import android.view.View
++import android.widget.FrameLayout
++import androidx.core.view.WindowInsetsAnimationCompat
++import androidx.core.view.WindowInsetsCompat
++import androidx.test.core.app.ApplicationProvider
++import com.google.common.truth.Truth.assertThat
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [35])
++internal class HostInsetsAnimationTest {
++  @Test
++  fun aHostStopsInsetAnimationBeforeItsComposeView() {
++    assertThat(StopInsetsAnimation.dispatchMode)
++      .isEqualTo(WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_STOP)
++  }
++
++  @Test
++  fun aHostPassesTheInsetsThroughUnchanged() {
++    val insets = WindowInsetsCompat.Builder().build()
++    assertThat(StopInsetsAnimation.onProgress(insets, mutableListOf())).isSameInstanceAs(insets)
++  }
++
++  @Test
++  fun aStoppedParentKeepsFrameProgressFromItsChildren() {
++    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
++    val host = FrameLayout(context)
++    val compose = View(context)
++    host.addView(compose)
++    var childFrames = 0
++    androidx.core.view.ViewCompat.setWindowInsetsAnimationCallback(host, StopInsetsAnimation)
++    androidx.core.view.ViewCompat.setWindowInsetsAnimationCallback(
++      compose,
++      object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
++        override fun onProgress(
++          insets: WindowInsetsCompat,
++          runningAnimations: MutableList<WindowInsetsAnimationCompat>
++        ): WindowInsetsCompat {
++          childFrames += 1
++          return insets
++        }
++      }
++    )
++    val animation = android.view.WindowInsetsAnimation(android.view.WindowInsets.Type.ime(), null, 100)
++    host.dispatchWindowInsetsAnimationProgress(android.view.WindowInsets.Builder().build(), listOf(animation))
++    assertThat(childFrames).isEqualTo(0)
++  }
++}
+diff --git a/android/src/test/java/expo/modules/ui/HostViewportBoundTest.kt b/android/src/test/java/expo/modules/ui/HostViewportBoundTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..36bf43cedf4a892635c461dbcfcee34b97060f04
+--- /dev/null
++++ b/android/src/test/java/expo/modules/ui/HostViewportBoundTest.kt
+@@ -0,0 +1,26 @@
++package expo.modules.ui
++
++import androidx.compose.ui.unit.Constraints
++import com.google.common.truth.Truth.assertThat
++import org.junit.Test
++
++internal class HostViewportBoundTest {
++  @Test
++  fun aHostThatIsNotViewportSizedNeverReadsTheSafeArea() {
++    var reads = 0
++    val safe = { reads += 1; 900 }
++    assertThat(viewportBound(false, Constraints.Infinity, safe)).isEqualTo(Constraints.Infinity)
++    assertThat(viewportBound(false, 0, safe)).isEqualTo(0)
++    assertThat(viewportBound(true, 640, safe)).isEqualTo(640)
++    assertThat(reads).isEqualTo(0)
++  }
++
++  @Test
++  fun aViewportSizedHostClampsAnUnboundedAxisToTheSafeArea() {
++    var reads = 0
++    val safe = { reads += 1; 900 }
++    assertThat(viewportBound(true, Constraints.Infinity, safe)).isEqualTo(900)
++    assertThat(viewportBound(true, 0, safe)).isEqualTo(900)
++    assertThat(reads).isEqualTo(2)
++  }
++}
 diff --git a/android/src/test/java/expo/modules/ui/RNHostViewChildrenTest.kt b/android/src/test/java/expo/modules/ui/RNHostViewChildrenTest.kt
 new file mode 100644
 index 0000000000000000000000000000000000000000..a50b4d667c36f4d081e14e040b18c16e2a441a60

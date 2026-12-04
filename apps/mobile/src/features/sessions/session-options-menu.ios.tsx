@@ -16,8 +16,9 @@ import type { SessionOptionsMenuProps } from './session-options-menu';
 import { systemGlass } from '../../ui/surface/system-surface';
 import { glassShape } from '../../ui/surface/glass-modifiers.ios';
 
-export function SessionOptionsMenu({ active, groups }: SessionOptionsMenuProps) {
-  const t = useStrings().hostSessions;
+export function SessionOptionsMenu({ active, groups, onReset }: SessionOptionsMenuProps) {
+  const strings = useStrings();
+  const t = strings.hostSessions;
   const theme = useDesignTheme();
   const glass = systemGlass();
   return (
@@ -55,6 +56,11 @@ export function SessionOptionsMenu({ active, groups }: SessionOptionsMenuProps) 
             ))}
           </Section>
         ))}
+        {active ? (
+          <Section>
+            <Button label={strings.activityReset} onPress={onReset} />
+          </Section>
+        ) : null}
       </Menu>
     </Host>
   );
