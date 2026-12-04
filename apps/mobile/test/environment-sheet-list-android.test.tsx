@@ -265,35 +265,21 @@ it('presents the header and the loading indicator until the open transition ends
   for (let index = 0; index < 5; index++) frame();
   expect(container.querySelector('[data-host]')).toBeNull();
   expect(rows()).toBe(0);
+});
 
+it('mounts every row in one batch once the sheet is up, then nothing more', () => {
+  act(() => root.render(sheet()));
   openTransitionEnds();
   expect(container.querySelector('[data-testid="environment-sheet-loading"]')).toBeNull();
   expect(container.querySelectorAll('[data-host]')).toHaveLength(1);
-  expect(container.querySelector('ul')).toBeNull();
-  frame();
-  expect(container.querySelector('ul')).not.toBeNull();
-  expect(rows()).toBe(0);
-});
-
-it('mounts one row per frame after the empty list, then every row', () => {
-  act(() => root.render(sheet()));
-  openTransitionEnds();
-  const counts = [rows()];
-  const footer = () => container.querySelector('ul')?.textContent?.includes('Pair more') ?? false;
-  while (counts.at(-1)! < total && counts.length < 40) {
-    frame();
-    counts.push(rows());
-    expect(footer()).toBe(counts.at(-1)! >= hosts.length + 1);
-  }
-  expect(counts.at(-1)).toBe(total);
-  counts.slice(1).forEach((count, index) => expect(count - counts[index]!).toBeLessThanOrEqual(1));
-  expect(counts.length).toBeGreaterThan(total);
+  expect(rows()).toBe(total);
+  expect(container.querySelector('ul')?.textContent).toContain('Pair more');
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 const settle = () => {
   act(() => root.render(sheet()));
   openTransitionEnds();
-  for (let index = 0; index < 40; index++) frame();
 };
 
 it('lays out every row, tile, badge and row menu in one Compose Host, not a Host per row', () => {

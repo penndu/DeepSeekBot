@@ -31,12 +31,10 @@ import {
   createContext,
   isValidElement,
   useContext,
-  useId,
-  useRef,
   useState,
   type ReactNode,
 } from 'react';
-import { View, type ViewInstance } from 'react-native';
+import { View } from 'react-native';
 
 import { SHEET_GROUP } from '../chat/sheet';
 import { settingsColors } from '../design/controls';
@@ -53,7 +51,6 @@ import { ROW_ICON_SOURCES } from '../primitives/row-icon-source.android';
 import { useSheetContent } from '../primitives/sheet-content';
 import { SystemSymbol } from '../primitives/system-symbol';
 import { useSheetGroupFill } from '../primitives/sheet-group-fill';
-import { useMounted } from '../mounted';
 import { useFloatingTabInset } from './floating-tab-inset';
 import { hostRowBadge } from './host-drawer-model';
 import { hostInitial } from './host-tile';
@@ -70,8 +67,6 @@ const ICON = space.x6;
 const INSET = space.x5;
 const TEXT_INSET = space.x5 * 2;
 
-const BATCH = 1;
-
 const SEGMENTS = [
   { first: false, last: false },
   { first: true, last: false },
@@ -81,53 +76,17 @@ const SEGMENTS = [
 
 const Segment = createContext<{ first: boolean; last: boolean }>(SEGMENTS[3]);
 
-type Reveal = { frame: number; sizes: Map<string, number> };
-
-const RevealContext = createContext<Reveal>({ frame: Number.POSITIVE_INFINITY, sizes: new Map() });
-
-function useReveal() {
-  const sizes = useRef(new Map<string, number>()).current;
-  const [frame, setFrame] = useState(-1);
-  const mount = useMounted<ViewInstance>(() => {
-    let current = -1;
-    let request = requestAnimationFrame(function tick() {
-      const rows = [...sizes.values()].reduce((sum, size) => sum + size, 0);
-      current++;
-      if (current > 0 && current * BATCH >= rows) {
-        setFrame(Number.POSITIVE_INFINITY);
-        return;
-      }
-      setFrame(current);
-      request = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(request);
-  }, []);
-  return { reveal: { frame, sizes }, mount };
-}
-
-function RevealedRows({ children }: { children: ReactNode }) {
+function Rows({ children }: { children: ReactNode }) {
   const theme = useDesignTheme();
   const tabInset = useFloatingTabInset();
-  const { reveal, mount } = useReveal();
   return (
-    <View ref={mount} collapsable={false} style={{ flex: 1 }}>
-      <Host {...hostTheme(theme)} style={{ flex: 1 }}>
-        <ComposeTreeContext value={{ fill: false }}>
-          <RevealContext value={reveal}>
-            {reveal.frame < 0 ? (
-              <Box modifiers={[fillMaxSize()]} />
-            ) : (
-              <LazyColumn
-                contentPadding={{ bottom: space.x5 + tabInset }}
-                modifiers={[fillMaxSize()]}
-              >
-                {children}
-              </LazyColumn>
-            )}
-          </RevealContext>
-        </ComposeTreeContext>
-      </Host>
-    </View>
+    <Host {...hostTheme(theme)} style={{ flex: 1 }}>
+      <ComposeTreeContext value={{ fill: false }}>
+        <LazyColumn contentPadding={{ bottom: space.x5 + tabInset }} modifiers={[fillMaxSize()]}>
+          {children}
+        </LazyColumn>
+      </ComposeTreeContext>
+    </Host>
   );
 }
 
@@ -143,7 +102,7 @@ export function EnvironmentList({ header, testID, children }: EnvironmentListPro
     >
       {header}
       {ready ? (
-        <RevealedRows>{children}</RevealedRows>
+        <Rows>{children}</Rows>
       ) : (
         <View
           testID="environment-sheet-loading"
@@ -158,17 +117,7 @@ export function EnvironmentList({ header, testID, children }: EnvironmentListPro
 
 export function EnvironmentSection({ title, footer, children }: EnvironmentSectionProps) {
   const theme = useDesignTheme();
-  const id = useId();
-  const reveal = useContext(RevealContext);
-  const all = Children.toArray(children);
-  reveal.sizes.set(id, all.length);
-  let before = 0;
-  for (const [key, size] of reveal.sizes) {
-    if (key === id) break;
-    before += size;
-  }
-  const rows = all.slice(0, Math.max(0, reveal.frame * BATCH - before));
-  if (all.length > 0 && rows.length === 0) return null;
+  const rows = Children.toArray(children);
   return (
     <>
       {title === undefined ? (
@@ -185,12 +134,12 @@ export function EnvironmentSection({ title, footer, children }: EnvironmentSecti
       {rows.map((child, index) => (
         <Segment
           key={isValidElement(child) && child.key !== null ? child.key : index}
-          value={SEGMENTS[(index === 0 ? 1 : 0) + (index === all.length - 1 ? 2 : 0)]!}
+          value={SEGMENTS[(index === 0 ? 1 : 0) + (index === rows.length - 1 ? 2 : 0)]!}
         >
           {child}
         </Segment>
       ))}
-      {footer === undefined || rows.length < all.length ? null : (
+      {footer === undefined ? null : (
         <Text
           color={theme.color.muted}
           style={{ typography: materialType.meta }}

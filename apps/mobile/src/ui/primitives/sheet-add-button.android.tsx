@@ -21,7 +21,7 @@ export function SheetAddButton({ label, actions, testID }: SheetAddButtonProps) 
   const press = () => (actions.length === 1 ? actions[0]!.run() : setOpen(true));
   return (
     <View style={{ minWidth: theme.touch, minHeight: theme.touch }}>
-      {actions.length === 1 ? null : (
+      {actions.length === 1 || !open ? null : (
         <Host
           {...hostTheme(theme)}
           ignoreSafeAreaKeyboardInsets
@@ -29,7 +29,7 @@ export function SheetAddButton({ label, actions, testID }: SheetAddButtonProps) 
           style={StyleSheet.absoluteFill}
         >
           <MaterialMenu
-            expanded={open}
+            expanded
             onDismissRequest={() => setOpen(false)}
             trigger={
               <>
