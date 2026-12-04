@@ -1,10 +1,6 @@
 import type { ReactNode } from 'react';
 import { View, type ColorValue, type LayoutChangeEvent } from 'react-native';
-import {
-  KeyboardAvoidingView,
-  KeyboardProvider,
-  useKeyboardState,
-} from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView, KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { composerKeyboardGap, useChatBottom } from './chat-keyboard';
 
@@ -15,12 +11,6 @@ export interface KeyboardChatFrameProps {
   backgroundColor: ColorValue;
   onMount?(node: unknown): void;
   onComposerLayout(event: LayoutChangeEvent): void;
-}
-
-export function useListBottomSafeArea(): number {
-  const bottom = useChatBottom().safe;
-  const open = useKeyboardState((state) => state.isVisible);
-  return open ? 0 : bottom;
 }
 
 export function KeyboardRoot({ children }: { children: ReactNode }) {

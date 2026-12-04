@@ -290,7 +290,6 @@ it('leaves room for the overlay composer and top app bar in Android list order',
     const layout = chatTimelineListLayout({
       headerOverlap: 0,
       headerPadding: 90,
-      listSafeArea: 0,
       nativeSpacer: false,
       viewportHeight: 874,
       composerHeight: 76,
@@ -362,11 +361,10 @@ it('renders the Android Session header with Back, title, and options', async () 
   }
 });
 
-it('accounts for the iOS safe areas while the native composer spacer reserves the bottom', () => {
+it('keeps the header inside the iOS list content so a short history rests at offset 0 before and after the keyboard', () => {
   const layout = chatTimelineListLayout({
     headerOverlap: 108,
     headerPadding: 0,
-    listSafeArea: 34,
     nativeSpacer: true,
     viewportHeight: 874,
     composerHeight: 76,
@@ -374,10 +372,11 @@ it('accounts for the iOS safe areas while the native composer spacer reserves th
   });
   expect(layout).toMatchObject({
     inverted: false,
-    contentInset: { bottom: -34 },
+    contentInsetAdjustmentBehavior: 'never',
+    contentInset: { bottom: 0 },
     contentContainerStyle: {
-      minHeight: 874 - 108,
-      paddingTop: space.x3,
+      minHeight: 874,
+      paddingTop: space.x3 + 108,
       paddingBottom: 0,
     },
   });

@@ -24,7 +24,6 @@ type ChatViewport = ReturnType<typeof useChannelViewport>;
 export type ChatKeyboardChrome = {
   headerOverlap: number;
   headerPadding: number;
-  listSafeArea: number;
   nativeSpacer: boolean;
 };
 

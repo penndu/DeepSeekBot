@@ -408,7 +408,7 @@ export function SessionDetailBody({
     list,
     rows,
     undefined,
-    headerOverlap,
+    0,
     transcript !== undefined && rows.length === 0,
     0,
     android,

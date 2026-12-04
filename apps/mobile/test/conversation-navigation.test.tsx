@@ -599,12 +599,12 @@ async function render(place: ChatPlace, focus?: string) {
 }
 
 describe('chat list chrome', () => {
-  it('keeps the list first under the header and cancels the automatic bottom safe area', async () => {
+  it('keeps the list first under the header without an automatic inset to cancel', async () => {
     state.history = ['/dm/gone'];
     const view = await render({ kind: 'dm', slug: 'gone' });
     expect(view.querySelector('[data-testid="chat-background"]')!.textContent).toBe('none');
     const list = view.querySelector<HTMLElement>('[data-testid="chat-list"]')!;
-    expect(list.dataset['insetBottom']).toBe('-34');
+    expect(list.dataset['insetBottom']).toBe('0');
     expect(list.dataset['dismiss']).toBe('on-drag');
     expect(list.dataset['persistTaps']).toBe('never');
   });

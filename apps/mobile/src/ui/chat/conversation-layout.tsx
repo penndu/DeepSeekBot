@@ -90,7 +90,6 @@ export function renderConversation({
   setProfileOpening,
   prepareProfile,
   windowWidth,
-  listSafeArea,
   tabRoot,
   leave,
   pullToCompose,
@@ -134,7 +133,6 @@ export function renderConversation({
   setProfileOpening: Dispatch<SetStateAction<boolean>>;
   prepareProfile: () => void;
   windowWidth: number;
-  listSafeArea: number;
   tabRoot: boolean;
   leave: () => void;
   pullToCompose: ChatKeyboardCompose;
@@ -537,7 +535,6 @@ export function renderConversation({
                       android,
                       nativeSpacer,
                       headerPadding,
-                      listSafeArea,
                       pullToCompose,
                       markdownViewport,
                       initialScroll,

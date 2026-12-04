@@ -717,7 +717,7 @@ it('keeps a first DM visible through send, working, streaming and commit, then r
     });
     flushFrames();
     visible();
-    expect(native.scrollToOffset).toHaveBeenLastCalledWith({ offset: -80, animated: false });
+    expect(native.scrollToOffset).toHaveBeenLastCalledWith({ offset: 0, animated: false });
     expect(native.list?.maintainVisibleContentPosition).toEqual({ minIndexForVisible: 0 });
 
     const press = (label: string) =>
