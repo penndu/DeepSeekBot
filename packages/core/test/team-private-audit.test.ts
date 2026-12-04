@@ -5,6 +5,7 @@ import { createTeamBridge } from '../src/features/team/bridge.js';
 import type { PrivateObject } from '../src/team/private-contract.js';
 import type { ChannelMessageAuthor } from '../src/channels/message-author.js';
 import { createTobHostCliOperations } from '../src/features/tob/cli-host-commands.js';
+import * as gitSteps from '../src/memory/git-steps.js';
 import { describe, expect, it, vi } from 'vitest';
 import {
   OWNER_HUMAN_CONTEXT as owner,
@@ -22,6 +23,34 @@ import {
 } from './team-private-audit-fixture.js';
 
 describe('M11 private-content audit', () => {
+  it('opens and audits a private Bot while its startup Memory scan is still running', async () => {
+    const f = await fixture();
+    const bot = f.targets[0];
+    if (!bot) throw new Error('Missing private Bot fixture');
+    let releaseScan = () => {};
+    const held = new Promise<void>((resolve) => (releaseScan = resolve));
+    const runGit = gitSteps.asyncGitSteps;
+    const git = vi.spyOn(gitSteps, 'asyncGitSteps').mockImplementation(async (steps) => {
+      await held;
+      return runGit(steps);
+    });
+    const scan = f.core.runtime.reconcileMemoryChangesOnStartup?.();
+    try {
+      await vi.waitFor(() =>
+        expect(f.core.runtime.startupMemoryScanFor?.(bot.objectId)).toBeDefined(),
+      );
+      await expect(createTeamBridge(owner, f.team).privateContentOpen(bot)).resolves.toMatchObject({
+        ok: true,
+        value: { object: { objectId: bot.objectId }, memoryFiles: expect.any(Array) },
+      });
+      expect(f.log().records).toHaveLength(1);
+    } finally {
+      releaseScan();
+      await scan;
+      git.mockRestore();
+    }
+  }, 45_000);
+
   it('lists ordered current owner display names without member-management permission, content or audit records', async () => {
     const f = await fixture();
     const viewer = f.team.roles.create(owner, 'Picker viewer', ['privateContent.view']).role;

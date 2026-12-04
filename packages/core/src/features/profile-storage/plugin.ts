@@ -135,6 +135,7 @@ export function mountFetch(
     | 'contentPurge'
     | 'ownership'
     | 'profileRecovery'
+    | 'runtime'
   >,
   {
     dshHome,
@@ -164,6 +165,7 @@ export function mountFetch(
     join(dshHome, 'botharness', 'backup-staging'),
     core.profileRecovery,
     modelCatalog,
+    () => core.runtime.settleStartupMemoryScans?.(),
   );
   for (const suffix of ['', '/inspect', '/recovery', '/authorize', '/activate'])
     connectionCtx.effect(

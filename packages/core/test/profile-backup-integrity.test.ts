@@ -5,33 +5,35 @@ import { expect, it } from 'vitest';
 import { writeZip } from '../src/bots/zip-archive.js';
 import { attachOperationalModule, validateOperationalSnapshot } from '../src/database/owner.js';
 import { createCore } from '../src/plugin.js';
-import { inspectProfileBackup } from '../src/portability/package.js';
+import { PROFILE_BACKUP_PATH } from '../src/portability/http.js';
+import { inspectProfileBackup, type ProfileBackupSource } from '../src/portability/package.js';
 import {
+  createProfileBackupHttp,
   exportProfileBackup,
   restoreProfileBackup,
 } from '../src/features/profile-storage/backup.js';
 import { createTempRoot } from './helpers.js';
 import { damageIndexEntries, databasePath } from './support/operational-database.js';
 
+function backupSource(core: ReturnType<typeof createCore>): ProfileBackupSource {
+  return {
+    database: core.operationalDatabase,
+    registry: core.registry,
+    deletions: core.deletions,
+    attachments: core.attachments,
+    purge: core.contentPurge,
+    version: 'test',
+    runtimeVersions: async () => ({ host: '0.2.0-rc.1', tools: '0.2.0-rc.1' }),
+    sessionCount: () => 0,
+  };
+}
+
 function exportCore(
   core: ReturnType<typeof createCore>,
   packagePath: string,
   options?: Parameters<typeof exportProfileBackup>[2],
 ) {
-  return exportProfileBackup(
-    {
-      database: core.operationalDatabase,
-      registry: core.registry,
-      deletions: core.deletions,
-      attachments: core.attachments,
-      purge: core.contentPurge,
-      version: 'test',
-      runtimeVersions: async () => ({ host: '0.2.0-rc.1', tools: '0.2.0-rc.1' }),
-      sessionCount: () => 0,
-    },
-    packagePath,
-    options,
-  );
+  return exportProfileBackup(backupSource(core), packagePath, options);
 }
 
 async function closeCore(core: ReturnType<typeof createCore>) {
@@ -40,6 +42,39 @@ async function closeCore(core: ReturnType<typeof createCore>) {
   core.externalMessaging.close();
   core.operationalDatabase.close();
 }
+
+it('keeps an unchanged Memory rescan from expiring the reviewed export', async () => {
+  const dshHome = createTempRoot('profile-backup-memory-preview-');
+  const seed = createCore({ dshHome });
+  try {
+    expect(seed.registry.create({ slug: 'keeper', displayName: 'Keeper' }).ok).toBe(true);
+    await seed.runtime.reconcileMemoryChangesOnStartup?.();
+  } finally {
+    await closeCore(seed);
+  }
+
+  let start: (() => void) | undefined;
+  const core = createCore({ dshHome, scheduleMemoryObservation: (callback) => (start = callback) });
+  try {
+    const handler = createProfileBackupHttp(backupSource(core), dshHome, core.profileRecovery, {
+      list: async () => [],
+      validate: async () => undefined,
+    });
+    const url = 'http://dsh.internal' + PROFILE_BACKUP_PATH;
+    const preview = await (await handler(new Request(url))).json();
+    if (!start) throw new Error('Startup Memory observation was not scheduled');
+    start();
+    await core.runtime.whenIdle();
+    const response = await handler(
+      new Request(url, { method: 'POST', body: JSON.stringify({ token: preview.token }) }),
+    );
+    expect(response.headers.get('content-type')).toBe('application/octet-stream');
+    const { manifest } = inspectProfileBackup(Buffer.from(await response.arrayBuffer()));
+    expect(manifest.counts.bots).toBe(1);
+  } finally {
+    await closeCore(core);
+  }
+}, 45_000);
 
 it('rejects a correctly hashed backup with an index that disagrees with its table', async () => {
   const core = createCore({ dshHome: createTempRoot('profile-backup-index-source-') });
