@@ -197,6 +197,8 @@ function render() {
     ),
   );
 }
+const frame = () => act(() => void vi.advanceTimersToNextFrame());
+
 function openTransitionEnds() {
   control.ready = true;
   act(() => control.listeners.forEach((listener) => listener()));
@@ -225,6 +227,7 @@ it('mounts the whole list as one native Compose view inside one Host', () => {
   control.fontLoaded = true;
   render();
   openTransitionEnds();
+  frame();
   expect(container.querySelectorAll('[data-host]')).toHaveLength(1);
   expect(container.querySelectorAll('[data-native-list]')).toHaveLength(1);
   expect(sections().map((section) => [section.key, section.rows.length])).toEqual([
@@ -238,6 +241,7 @@ it('describes tiles, badges, menus and controls as data the native list draws', 
   control.fontLoaded = true;
   render();
   openTransitionEnds();
+  frame();
   expect(row('host-0')['badge']).toEqual({
     label: '2',
     container: 'amber',
@@ -262,6 +266,7 @@ it('opens a row menu without a JavaScript event and runs only the chosen action'
   control.fontLoaded = true;
   render();
   openTransitionEnds();
+  frame();
   expect(
     Object.keys(control.list!)
       .filter((name) => name.startsWith('on'))
@@ -286,8 +291,6 @@ it('still shows the list, without symbols, when the symbol font fails to load', 
   expect(control.list?.['symbolFont']).toBeUndefined();
 });
 
-const frame = () => act(() => void vi.advanceTimersToNextFrame());
-
 it('creates nothing native during the slide-up, then the list with every row, and keeps the loader until its first rows draw', async () => {
   render();
   for (let index = 0; index < 5; index++) frame();
@@ -297,7 +300,9 @@ it('creates nothing native during the slide-up, then the list with every row, an
   openTransitionEnds();
   await act(async () => control.font?.resolve());
   expect(control.renders.length).toBeGreaterThan(0);
-  expect(control.renders.every((count) => count === 2)).toBe(true);
+  expect(control.renders.every((count) => count === 0)).toBe(true);
+  frame();
+  expect([...new Set(control.renders)]).toEqual([0, 2]);
   expect(
     container.querySelector('[data-testid="environment-sheet-loading"] progress'),
   ).not.toBeNull();
@@ -312,6 +317,7 @@ it('grows the count badge, label and circle, with the system font size', () => {
   control.fontScale = 2;
   render();
   openTransitionEnds();
+  frame();
   expect(row('host-0')['badge']).toMatchObject({ label: '2', fontSize: 22, minSize: 32 });
 });
 

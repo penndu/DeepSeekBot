@@ -63,15 +63,12 @@ export function SheetAddButton({ label, actions, testID }: SheetAddButtonProps) 
         accessibilityLabel={label}
         accessibilityState={actions.length === 1 ? undefined : { expanded: open }}
         onPress={press}
-        android_ripple={{
-          borderless: true,
-          radius: theme.touch / 2,
-          color: pressTint(theme.color.onAccent),
-        }}
+        android_ripple={{ foreground: true, color: pressTint(theme.color.onAccent) }}
         style={{
           width: theme.touch,
           height: theme.touch,
           borderRadius: radius.round,
+          overflow: 'hidden',
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: theme.color.accent,

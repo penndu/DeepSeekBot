@@ -53,6 +53,15 @@ class EnvironmentRowModelTest {
   }
 
   @Test
+  fun preloadsOnlyClassesThatExist() {
+    preloadEnvironmentList()
+    val missing = PRELOADED_CLASSES.filter { name ->
+      runCatching { Class.forName(name, false, EnvironmentListModule::class.java.classLoader) }.isFailure
+    }
+    assertEquals(emptyList<String>(), missing)
+  }
+
+  @Test
   fun groupsDestructiveMenuItemsLast() {
     val items = listOf(
       MenuItemRecord("Unpair", destructive = true),

@@ -144,6 +144,7 @@ fun FunctionalComposableScope.EnvironmentListContent(
 class EnvironmentListModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("EnvironmentList")
+    OnCreate { Thread(::preloadEnvironmentList, "environment-list-preload").start() }
     ExpoUIView<EnvironmentListProps>("EnvironmentListView") {
       val onRowPress by Event<RowEvent>()
       val onMenuAction by Event<RowEvent>()
@@ -159,3 +160,38 @@ class EnvironmentListModule : Module() {
     }
   }
 }
+
+/**
+ * Loads the list view's classes (ours and the Compose components it draws) on a background thread
+ * when the module is created, so opening the environment sheet for the first time does not pay
+ * for class loading in its first frame.
+ */
+internal fun preloadEnvironmentList() {
+  val loader = EnvironmentListModule::class.java.classLoader ?: return
+  PRELOADED_CLASSES.forEach { name ->
+    try {
+      Class.forName(name, true, loader)
+    } catch (_: Throwable) {
+    }
+  }
+}
+
+internal val PRELOADED_CLASSES = listOf(
+  "expo.modules.environmentlist.EnvironmentListProps",
+  "expo.modules.environmentlist.SectionRecord",
+  "expo.modules.environmentlist.RowRecord",
+  "expo.modules.environmentlist.TileRecord",
+  "expo.modules.environmentlist.BadgeRecord",
+  "expo.modules.environmentlist.MenuItemRecord",
+  "expo.modules.environmentlist.ListColors",
+  "expo.modules.environmentlist.ListMetrics",
+  "expo.modules.environmentlist.EnvironmentRowKt",
+  "expo.modules.environmentlist.EnvironmentRowModelKt",
+  "expo.modules.environmentlist.ListEntry",
+  "androidx.compose.foundation.lazy.LazyDslKt",
+  "androidx.compose.foundation.lazy.LazyListStateKt",
+  "androidx.compose.material3.ListItemKt",
+  "androidx.compose.material3.BadgeKt",
+  "androidx.compose.material3.AndroidMenu_androidKt",
+  "androidx.compose.material3.LoadingIndicatorKt",
+)

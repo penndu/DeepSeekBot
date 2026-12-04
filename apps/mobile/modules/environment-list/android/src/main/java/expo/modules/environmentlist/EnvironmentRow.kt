@@ -76,7 +76,7 @@ import androidx.compose.ui.text.font.Typeface as ComposeTypeface
  * chevron and an anchored ⋯ menu, and section footers. React Native mounts this one view instead
  * of a view per row element, so the list mounts and lays out in one short frame.
  */
-private const val REVEAL_PER_FRAME = 2
+private const val REVEAL_PER_FRAME = 1
 
 @Composable
 fun EnvironmentList(
@@ -100,11 +100,6 @@ fun EnvironmentList(
         announced = true
         revealed()
       }
-    }
-    if (!announced) {
-      withFrameNanos {}
-      announced = true
-      revealed()
     }
   }
   val metrics = list.metrics

@@ -3,7 +3,7 @@ import { Host } from '@expo/ui/jetpack-compose';
 import { requireNativeView } from 'expo';
 import { isLoaded, loadAsync } from 'expo-font';
 import regular from 'expo-symbols/androidWeights/regular';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { SHEET_GROUP } from '../chat/sheet';
@@ -119,6 +119,27 @@ function useSymbolFont() {
   return { state, mount };
 }
 
+function useNextFrame() {
+  const [done, setDone] = useState(false);
+  const mount = useMounted<ViewInstance>(() => {
+    const frame = requestAnimationFrame(() => setDone(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return { done, mount };
+}
+
+function ListHost({ children }: { children(rows: boolean): ReactNode }) {
+  const theme = useDesignTheme();
+  const next = useNextFrame();
+  return (
+    <View ref={next.mount} collapsable={false} style={{ flex: 1 }}>
+      <Host {...hostTheme(theme)} style={{ flex: 1 }}>
+        {children(next.done)}
+      </Host>
+    </View>
+  );
+}
+
 function badgeColors(theme: DesignTheme, tone: CountBadgeTone) {
   return tone === 'needs-you'
     ? { container: theme.color.warning, content: theme.color.onWarning }
@@ -231,55 +252,61 @@ export function EnvironmentList({ header, testID, blocks }: EnvironmentListProps
       <View ref={font.mount} collapsable={false} style={{ flex: 1 }}>
         <View style={{ flex: 1 }}>
           {shown ? (
-            <Host {...hostTheme(theme)} style={{ flex: 1 }}>
-              <NativeList
-                listTestID={`${testID}-list`}
-                sections={sections.map((section) => ({
-                  key: section.key,
-                  ...(section.title === undefined ? {} : { title: section.title }),
-                  ...(section.footer === undefined ? {} : { footer: section.footer }),
-                  rows: section.rows.map((row) => nativeRow(theme, row)),
-                }))}
-                {...(font.state === 'ready' ? { symbolFont: regular.name } : {})}
-                busyLabel={t.loading}
-                colors={{
-                  fill: group.fill,
-                  selectedFill: colors.selected,
-                  selectedText: colors.selectedText,
-                  muted: theme.color.muted,
-                  accent: theme.color.accent,
-                  busy: theme.color.accentText,
-                  heading: sheetColors.heading,
-                  danger: theme.color.danger,
-                  menuIcon: theme.color.fg,
-                }}
-                metrics={{
-                  outerRadius: androidSettings.listRadius,
-                  innerRadius: androidSettings.innerRadius,
-                  gap: androidSettings.segmentGap,
-                  inset: INSET,
-                  textInset: INSET * 2,
-                  sectionTop: space.x6,
-                  sectionGap: androidSettings.sectionGap,
-                  footerTop: space.x2,
-                  bottom: space.x5 + tabInset,
-                  icon: ICON,
-                  touch: theme.touch,
-                  dot: space.x3,
-                  dotGap: space.x3,
-                  badgeRoom: space.x2,
-                  overlap: workspaceStack.overlap,
-                  busy: loadingIndicator.control,
-                  menuWidth: materialMenu.width,
-                  menuIcon: materialMenu.iconSize,
-                }}
-                onRowPress={({ nativeEvent }) => rowOf(nativeEvent.rowKey)?.onPress?.()}
-                onMenuAction={({ nativeEvent }) =>
-                  rowOf(nativeEvent.rowKey)?.menu?.actions[nativeEvent.index]?.run()
-                }
-                onRevealed={() => setRevealed(true)}
-              />
-            </Host>
+            <ListHost>
+              {(rows) => (
+                <NativeList
+                  listTestID={`${testID}-list`}
+                  sections={
+                    rows
+                      ? sections.map((section) => ({
+                          key: section.key,
+                          ...(section.title === undefined ? {} : { title: section.title }),
+                          ...(section.footer === undefined ? {} : { footer: section.footer }),
+                          rows: section.rows.map((row) => nativeRow(theme, row)),
+                        }))
+                      : []
+                  }
+                  {...(font.state === 'ready' ? { symbolFont: regular.name } : {})}
+                  busyLabel={t.loading}
+                  colors={{
+                    fill: group.fill,
+                    selectedFill: colors.selected,
+                    selectedText: colors.selectedText,
+                    muted: theme.color.muted,
+                    accent: theme.color.accent,
+                    busy: theme.color.accentText,
+                    heading: sheetColors.heading,
+                    danger: theme.color.danger,
+                    menuIcon: theme.color.fg,
+                  }}
+                  metrics={{
+                    outerRadius: androidSettings.listRadius,
+                    innerRadius: androidSettings.innerRadius,
+                    gap: androidSettings.segmentGap,
+                    inset: INSET,
+                    textInset: INSET * 2,
+                    sectionTop: space.x6,
+                    sectionGap: androidSettings.sectionGap,
+                    footerTop: space.x2,
+                    bottom: space.x5 + tabInset,
+                    icon: ICON,
+                    touch: theme.touch,
+                    dot: space.x3,
+                    dotGap: space.x3,
+                    badgeRoom: space.x2,
+                    overlap: workspaceStack.overlap,
+                    busy: loadingIndicator.control,
+                    menuWidth: materialMenu.width,
+                    menuIcon: materialMenu.iconSize,
+                  }}
+                  onRowPress={({ nativeEvent }) => rowOf(nativeEvent.rowKey)?.onPress?.()}
+                  onMenuAction={({ nativeEvent }) =>
+                    rowOf(nativeEvent.rowKey)?.menu?.actions[nativeEvent.index]?.run()
+                  }
+                  onRevealed={() => setRevealed(true)}
+                />
+              )}
+            </ListHost>
           ) : null}
           {shown && revealed ? null : (
             <View
@@ -294,7 +321,7 @@ export function EnvironmentList({ header, testID, blocks }: EnvironmentListProps
                 },
               ]}
             >
-              <LoadingIndicator />
+              <LoadingIndicator presenting />
             </View>
           )}
         </View>
