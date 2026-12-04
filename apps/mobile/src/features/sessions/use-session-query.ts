@@ -189,6 +189,12 @@ export function useSessionQuery(hosts: readonly SessionQueryHost[], active = tru
     },
   ];
 
+  const reset = () => {
+    interfacePreferences.setSessionSort('last-human-turn');
+    interfacePreferences.setHideBotSessions(false);
+    setSource('all');
+  };
+
   return {
     sort,
     source,
@@ -204,6 +210,7 @@ export function useSessionQuery(hosts: readonly SessionQueryHost[], active = tru
     loadingMore: !local && list.isFetchingNextPage,
     loadMore,
     groups,
+    reset,
     canQuery: online && sources !== undefined,
     optionsActive: sort !== 'last-human-turn' || source !== 'all' || hideBots,
     changeSearch,
