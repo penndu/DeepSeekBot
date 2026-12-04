@@ -8,45 +8,1170 @@
 
 开发中的变化。
 
-## [1.7.1] - 2026-11-13
+## [1.8.0] - 2026-12-05
 
-Tobs 1.7.1 修复 QQ 热修复版本的升级和重启后的限时提问回答，补齐 QQ 平台默认设置，并强化故障定位信息。
+Tobs 1.8.0 修复了 QQ 热修 Profile 的升级和重启后的限时问题恢复，并新增订阅引擎和团队管理。
 
-移动端条目描述独立版本手机应用的改动，不代表已发布 App Store 或 Play 版本。
+#### 发布安排
+
+以下是冻结的 Tobs 1.8.0 桌面候选版本所包含的变更。
+
+#### Team + Settings（团队与设置）
+
+<!-- prettier-ignore-start -->
+
+**团队模式。** 一台 Host 现在可以像工作区一样多人使用。Owner 在 Team 工作台打开它，添加或邀请成员；每位成员在自己的电脑或手机上登录，有自己的账号、Bot、文件夹和 Memory。
+
+- **成员与角色。** Owner、Admin、成员，以及由固定权限组成的自定义角色。改角色、登出或停用会立刻作用到已经打开的请求和实时页面。可以转交所有权，成员离开时可以转移其 Bot。
+- **频道。** 公开、按角色或仅受邀。成员会自动加入自己能看到的频道。频道所有者决定谁能发言、加人、@ 和唤醒 Bot，谁能看到和处理审批。
+- **Bot。** 默认私有，可以开放给所有人、指定角色或指定的人。模型和订阅账号按角色授权。
+- **文件。** 每位成员有自己的文件夹；共享文件夹有受众范围。在 Linux 上，Owner 可以列出私有文件夹，成员的 Bot 看不到。
+- **隔离（Linux）。** 装好 bubblewrap、slirp4netns 和 nftables 后，成员 Bot 的命令只能看到自己的文件夹，访问不到 Host 本机服务，运行时不带密钥类环境变量。在 macOS、Windows 或缺组件时，团队模式会标明是试用：成员 Bot 的命令可能读到这台电脑上的其他数据。使用订阅账号的 Bot 不在隔离范围内，所以已隔离的 Host 默认不让成员使用，除非 Owner 允许。
+- 审批模型有单独的权限，Bot 也可以用自己的审批模型。
+- 频道所有者、管理员和 Host Owner 可以把某个人移出私有频道（桌面、手机或 `deepseekbot channels remove-member`）。对方立刻失去访问，对方的 Bot 一起离开；角色或公开规则不会把对方加回，管理者可以再邀请。
+
+**按环境设置。** 每个设置页都写明保存在这台设备还是某台 Host。环境切换器可以用同样的页面打开已配对的 Host，显示那台 Host 自己的值。发送键、聊天显示、动效、Bot 图标和常用固定项改为每台设备各自保存。每个 Bot 上会显示全局默认，以及哪些 Bot 有单独设置。`deepseekbot settings-catalog` 列出每一页、能改什么、谁能改。
+- Team 工作台也能打开已配对的 Host。
+
+**升级前。** 数据库只能向前升级，旧版本打不开，请先保留 Profile 备份。在已隔离的 Host 上，正在用订阅账号的成员 Bot 会停止回复，直到 Owner 允许或改用 API 模型。
+
+**已知限制。** 界面语言仍是每台 Host 一个设置。容器里、以 root 运行的 Host 上的隔离没有测试。在已隔离的 Host 上，成员的 Bot 即使有「管理应用」权限，也不能在 Shell 里运行 `deepseekbot` 命令。
+
+<!-- prettier-ignore-end -->
+
+权限一变，相关的设置页和设置项马上出现或消失。
+
+[设置权限变更](https://github.com/BotHarness/DeepSeekBot/pull/6046)
+
+#### 手机端（iOS 和 Android，稍后发布）
+
+手机版稍后单独发布（iOS 先通过 TestFlight）。iOS 的 TestFlight 构建与桌面版使用同一个冻结提交。
+
+- 手机上的会话列表和顶部会显示该会话正在使用的引擎和订阅账号（[#5620](https://github.com/BotHarness/BotHarness/pull/5620)）。
+- 修复 Android 从活动打开会话后的返回和点击操作，会话也会遵循标签栏设置（[#5631](https://github.com/BotHarness/BotHarness/pull/5631)）。
+- 在手机的 Connect 账号页面管理已连接的电脑。解除绑定可腾出名额，电脑上的 Bot、聊天、文件和配对记录会保留。（[#4039](https://github.com/BotHarness/DeepSeekBot/issues/4039)）
+- 在 Android 上，“选择和复制”打开消息原文，可用系统功能选中文字或复制全部。（[#4044](https://github.com/BotHarness/DeepSeekBot/issues/4044)）
+- 手机开发版更新了 Expo 和数据库依赖。已有的开发版需重新构建。（[#4050](https://github.com/BotHarness/DeepSeekBot/pull/4050)）
+- 恢复 Android 的消息菜单、代码复制和长按选择。（[#4044](https://github.com/BotHarness/DeepSeekBot/issues/4044)）
+- 删除 Bot 时会归档其私聊，并从聊天列表移除。也可以用 CLI 归档旧版删除操作遗留的私聊（[#4038](https://github.com/BotHarness/DeepSeekBot/issues/4038)）。
+- iOS 已关联电脑列表支持整行点击，点击行中央与点击文字一样可以选择电脑或打开解除关联确认（[#4039](https://github.com/BotHarness/DeepSeekBot/issues/4039)）。
+- iOS 消息操作 sheet 在辅助功能大字号下支持原生纵向滚动，底部操作不再被裁掉，并避免代码原生 context menu 与消息 sheet 重复弹出（[#4046](https://github.com/BotHarness/DeepSeekBot/issues/4046)）。
+- iOS 消息操作新增「选中复制」：消息操作 sheet 关闭后打开全屏原文页，保留 Markdown 与字面的 GenUI HTML，支持系统选区、原生返回和全部复制（[#4046](https://github.com/BotHarness/DeepSeekBot/issues/4046)）。
+- iOS Channel 发言者头像改用 React Native 原生滚动监听及其生命周期，避免观察 UIKit 滚动属性时出现的 Channel 打开后原生退出问题（[#4052](https://github.com/BotHarness/DeepSeekBot/issues/4052)）。
+- 操作 iOS GenUI 控件时暂停跟随最新消息，键盘打开后按当前输入框的实际位置避让聊天输入栏，保持上方输入框与下方多行文本框可见（[#4052](https://github.com/BotHarness/DeepSeekBot/issues/4052)）。
+- iOS GenUI 大字操作区沿用卡片宽度，纵向按钮不再换列，避免按钮被挤成不可读的窄条（[#4052](https://github.com/BotHarness/DeepSeekBot/issues/4052)）。
+- 拒绝会话切换后的延迟消息菜单动作，并在消息移除或变为清理占位时关闭原文页、清除选择，避免之后重新打开旧原文页（[#4052](https://github.com/BotHarness/DeepSeekBot/issues/4052)）。
+- 修复当前 Expo SDK 58 开发菜单在 Xcode 27.0 上的编译兼容性；构建 SDK 不支持新版修饰器时保留账号工具栏的默认布局（[#4053](https://github.com/BotHarness/DeepSeekBot/issues/4053)）。
+- 在浏览器或 App 中为已配对电脑选择固定连接地址，也可保持自动选择。手动地址失效时会明确提示，直到你恢复自动选择；切换会保留进行中的请求，不影响其他客户端（[#4077](https://github.com/BotHarness/DeepSeekBot/issues/4077)）。
+- 成功更新地址后，在配对页面关闭期间保留原有内容，避免 iOS 表单关闭后出现布局错误（[#4079](https://github.com/BotHarness/DeepSeekBot/issues/4079)）。
+- Android 消息菜单将多个下载项收为一个带数量的入口，并通过可滚动附件列表展示文件名、类型和大小；直接点文件仍分享对应原件（[#4102](https://github.com/BotHarness/DeepSeekBot/issues/4102)）。
+- 从聊天或资料页文件列表分享附件时，保留对应 Host 的连接直到系统分享结束；暂时禁用回复手势时不再重建已加载的消息图片（[#4103](https://github.com/BotHarness/DeepSeekBot/issues/4103)）。
+- 返回手机 App 时先检查现有实时连接，健康连接继续复用，避免重新订阅聊天；Android 短暂断线时保留语音输入按钮的位置（[#4103](https://github.com/BotHarness/DeepSeekBot/issues/4103)）。
+- 两台电脑核对身份并批准一次双向关系后，可通过各自独立的客户端凭据查看对方频道、发送消息；断开关系撤销由此签发的权限，保留独立配对设备。关系管理仅属于当前 Owner，并遵守 Team、私有 Bot 和 Owner 转移边界；成员页面不恢复 Owner 保存的远端凭据（[#4110](https://github.com/BotHarness/DeepSeekBot/issues/4110)）。
+- 电脑缺少返回地址时保留已批准关系，分别检查两个方向；复用已准备线路恢复访问，无需重新批准，也不更换固定的 Host 身份（[#4112](https://github.com/BotHarness/DeepSeekBot/issues/4112)）。
+- Client 取消登记且同步回复丢失时保留已激活关系；恢复地址期间链接过期仍保留已接受的私有准入；准备返回线路前关闭手机配对（[#4112](https://github.com/BotHarness/DeepSeekBot/issues/4112)）。
+- 旧探测晚到时保留已恢复线路；回程探测确认对端断开时撤销授权；Client 登记会尝试两个已准入的私有入口（[#4112](https://github.com/BotHarness/DeepSeekBot/issues/4112)）。
+- 对方离线时也能断开电脑关系：本机访问立即停止，待确认撤销跨重启保留并有限重试，主动断开后不再自动登记；移除当前 Host 时回到「全部」并保护未保存设置（[#4113](https://github.com/BotHarness/DeepSeekBot/issues/4113)）。
+- 在环境面板浏览已连接的电脑，聊天和事项共用已保存的全部或单台电脑筛选；全部按最近消息混排各来源频道，置顶菜单与选择顺序保持正确，待处理指示也遵循同一筛选；环境行沿用频道列表的悬停、选中与设置菜单交互，面板内不叠加额外留白，电脑选择器垂直居中；离线电脑保留已加载内容并提供重新连接入口（[#4114](https://github.com/BotHarness/DeepSeekBot/issues/4114)）。
+- 记录开发启动中断后空原生凭据写锁的已验证任务范围恢复方法（[#4114](https://github.com/BotHarness/DeepSeekBot/issues/4114)）。
+- 已连接电脑的会话复用原有频道聊天，包括群组头像、Human 作者、Bot 读取状态与输入框；已有 Human 私聊显示在对应电脑的频道列表中，沿用人物图标；纯 Human 会话隐藏 Bot 控件，各电脑的文件、模型和工作区状态分别保留；重连保留当前聊天，读取失败可重试，离线拖入文件不会破坏草稿（[#4114](https://github.com/BotHarness/DeepSeekBot/issues/4114)）。
+- 远端 Bot 的资料、模型、文件夹授权与审批模板复用现有聊天控件，操作交给原 Host（[#4118](https://github.com/BotHarness/DeepSeekBot/issues/4118)）。
+- 移动端资料页的频道文件图标与聊天附件保持一致，统一文件类型颜色和已清理文件标识（[#4125](https://github.com/BotHarness/DeepSeekBot/issues/4125)）。
+- iOS 与 Android 的账号环境连接失败新增「查看详情／复制诊断」，保留请求阶段、HTTP／网络类别及发生时间，不包含凭据或私有地址（[#4128](https://github.com/BotHarness/DeepSeekBot/issues/4128)）。
+- iOS 和 Android App 可以通过邀请链接加入团队模式 Host：用一次性密码登录，在手机上设置新密码，并显示你在该 Host 上使用的账号。已登录的成员可以出示一次性配对码，让自己的另一台手机免密码登录（[#4146](https://github.com/BotHarness/DeepSeekBot/issues/4146)）。
+- 团队成员可以通过 Host 托管的 Tailscale HTTPS 路线登录。邀请仅包含接受成员密码登录的路线，手动代理路线仍不受信任（[#4146](https://github.com/BotHarness/DeepSeekBot/issues/4146)）。
+- 即使服务端显示电脑离线，手机也可以尝试连接；Connect 服务升级后由手机直接验证连通性，保留加密连接和同账号免指纹确认（[#4178](https://github.com/BotHarness/DeepSeekBot/issues/4178)）。
+- Node Host/CLI 可在请求内重新解析官方 Connect 域名，无需修改系统 DNS 或 VPN，保留证书与 Host 公钥校验并报告恢复结果。手机工作区的账号电脑可继续尝试连接，回到前台会刷新目录，失败时提供原因代码和重试（[#4189](https://github.com/BotHarness/DeepSeekBot/issues/4189)）。
+- 设置里的「连接」改名为「连接与设备」，所有已配对的电脑都在这一页管理。环境菜单的「移除…」和「退出登录…」会打开对应电脑那一行；在这里移除电脑时，也会撤销此浏览器在那台电脑上的授权（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+- 桌面端与移动端现在共用 Host 协议和会话模块。桌面适配器可识别团队邀请，并为登录界面提供指纹确认、成员登录和首次修改密码流程（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）。
+- 生效全局模板保护复用实际模板库，诊断日志不再记录 Reviewer 原文；选择后刷新继承来源，超限自定义文件仍可修复，Off 与同名模板保持独立；CLI 可用 `--literal-template` 选择类似保留字的模板名（[#4211](https://github.com/BotHarness/DeepSeekBot/issues/4211)）。
+- 新增由 Web Client 管理的可选全局审批默认；Web Client 与移动端支持 Bot 继承、特定选择或关闭并显示继承来源；Review 固定模板版本，仅本次放行或转 Human，保留确定性授权及管理检查；Human 决定后保留完整审批卡及已选结果，Reviewer 转交记录先于 Human 请求（[#4211](https://github.com/BotHarness/DeepSeekBot/issues/4211)）。
+- 修复原生审批结果文字的视图组合边界；决定后，已禁用的动作会清楚标出所选结果（[#4211](https://github.com/BotHarness/DeepSeekBot/issues/4211)）。
+- 在私有频道的成员列表中（桌面和手机），频道 Owner、管理员和已加入的 Host Owner 可以把人移出频道。确认时会列出随之离开的 Bot（[#4222](https://github.com/BotHarness/DeepSeekBot/issues/4222)）。
+- 手机聊天列表现在会显示你和 Host 上其他人的私聊，以对方名字命名，和 Bot 私聊、频道排在一起；可以置顶或移入分区，不会出现「解散」选项。打开后标题显示对方名字和首字母，可以直接回复，对方的消息显示在左侧并带上名字，引用对方消息时也显示对方名字（[#4222](https://github.com/BotHarness/DeepSeekBot/issues/4222)）。
+- Host Skill 或 Bot Memory Repository 中的 `SKILL.md` 变化后，Skill 目录会按范围失效并推送通知，`skills-list` 也会读取最新结果；Client 可通过订阅刷新当前会话，无需轮询（[#4234](https://github.com/BotHarness/BotHarness/issues/4234)）。
+- 修复 Host 刷新和 Orchestrator Agent 切换时 Skill 目录未更新的问题，并在文件监听器暂时出错后恢复实时更新；重试耗尽的监听器会在下次 Bot 名单或 Agent 变化时重新启动。Host 刷新失败、切换到 Host Skill 不同的 Agent，以及启动后才出现的 Memory Repository，也不会再让菜单停留在旧内容（[#4234](https://github.com/BotHarness/BotHarness/issues/4234)）。
+- PersonaBot 资料页新增 **Skills** 卡片：列出 Bot 自己 Memory Repository 中的 Skill，可打开查看 SKILL.md，确认后删除（删除会提交到 git，可从历史恢复）。Marketplace 详情页显示包内 Skill；`deepseekbot skills-memory`、`skills-show` 和 `skills-remove` 与卡片一致（[#4237](https://github.com/BotHarness/DeepSeekBot/issues/4237)）。
+- 移动端支持 `/` 调用 Skill：在 Channel 输入 `/` 会推荐 Host、Bot 与 Workspace 的 Skill 并显示原生 owner 图标，选中的 Skill 是可整体删除的 chip，发送后的消息也以 chip 显示（[#4275](https://github.com/BotHarness/DeepSeekBot/issues/4275)）。
+- Tobs 设计令牌改用 W3C Design Tokens 2025.10 格式，由一个 resolver 组合颜色模式、风格和强调色。三级文字在所有底色上都达到 4.5:1，选中行的底色更清楚，每个强调色预设都有各自调好的按钮、链接和焦点环颜色，图标线宽在屏幕上统一为 1.5px（[#4282](https://github.com/BotHarness/DeepSeekBot/issues/4282)）。
+- 移动端的聊天气泡、卡片和状态颜色在浅色与深色模式下均使用 Tobs 调色板（[#4289](https://github.com/BotHarness/DeepSeekBot/issues/4289)）。
+- 架构决策现在按主题收在 [`docs/decisions/`](https://github.com/BotHarness/DeepSeekBot/tree/main/docs/decisions/)：IM 提供方、消息、Session、Memory、密钥、通话、审批、Tob、新手引导、浏览器、Computer、连接、持久化、收件箱与注意力、工作区与文件、Bot 市场、GenUI、发布、CLI、遥测与诊断、手机 App、Team mode、Bot 身份与生命周期、手机 App 界面，以及桌面与 Web 界面。每一节写明当前决策、原因和保证它的测试（尚未实现的决策会注明），被替换的 ADR 链接都指向对应小节的锚点。最后一批编号记录也已并入，`docs/adr/` 已删除，`pnpm lint` 会拒绝在其中新建文件（[#4296](https://github.com/BotHarness/DeepSeekBot/issues/4296)）。
+- 导航项、设置分组和设置行、控件、对话框和聊天气泡现在都读取 Tobs 风格令牌，所有面板可以一起切换外观。设置行按分组放进浅色卡片，行间用缩进的细线分隔；选中的导航项是浅灰底并加粗；设置搜索框改为无边框；开关和主要按钮使用强调色（[#4325](https://github.com/BotHarness/DeepSeekBot/issues/4325)）。
+- 登录后，设置 → 账号里新增「我上传的 Bot」入口。在电脑上可以打开你上传到市场的 Bot 列表，在这里更新或删除，已打开的市场面板会同步更新。在手机上，个人资料 → 我上传的 Bot 会列出这些 Bot，可以查看或删除。「更新」会默认选中当初上传的本地 Bot（或从这个条目安装的副本），确认前写明「用 X 替换市场上的 Y」，选了别的 Bot 时会提醒（[#4340](https://github.com/BotHarness/DeepSeekBot/issues/4340)）。
+- 模型、工作区和用量标签移到对话顶部后，设置面板改名为「顶部栏设置」，在输入框输入 `/header` 打开；在 macOS 上右键顶部标签的任何位置也能打开（[#4399](https://github.com/BotHarness/DeepSeekBot/pull/4399)）。
+- 桌面端和移动端的模型选单现在用同一种方式读取 Host 的模型列表：没有显示名的服务商或模型在两端都用 id 显示，不会再在桌面端显示成空白、在移动端被丢掉（之前移动端可能只剩默认模型）（[#4395](https://github.com/BotHarness/DeepSeekBot/pull/4395)）。
+- 移动端聊天 header 在 Bot 状态前显示当前模型的家族 logo 和简称，和桌面端 header chip 一致（[#4395](https://github.com/BotHarness/DeepSeekBot/pull/4395)）。
+- 模型选单可以收藏模型：收藏按人保存在 Host 上，同一账号在桌面端和手机端看到的一样。有收藏时选单默认打开「收藏」，其他系列里也会把收藏排在前面，前九行可以用 Ctrl+1–9 直接选。CLI 用 `deepseekbot model-favorite-add` 和 `model-favorite-remove`。手机端的模型选择也有「收藏」chip 和每行的星标；设置 → 界面里可以关闭聊天顶部的模型显示（[#4399](https://github.com/BotHarness/DeepSeekBot/pull/4399)）。
+- 选择模型在各处统一：对话 header 的模型 chip、设置里的默认模型和审批模型、预设和远程 Host 都显示模型 logo 和简称，并打开同一个选单：左侧按模型系列筛选（DeepSeek、GPT、Claude、Gemini 等），搜索框自动获得焦点、可用方向键选择，列表显示每个模型的 logo 和全名，右侧是推理强度。移动端的模型选择页加了系列筛选 chip，并使用同样的 logo（[#4399](https://github.com/BotHarness/DeepSeekBot/pull/4399)）。
+- 模型额度或余额用完时（例如 OpenCode Go 的每周额度），Bot 不再在同一个模型上重试几分钟、连续失败三次后才停下，而是立即暂停，并说明是哪个模型额度用完、什么时候重置。使用同一模型的其他 Bot 在重置前也会直接暂停，不再发出请求（[#4414](https://github.com/BotHarness/DeepSeekBot/issues/4414)）。
+- Orchestrator 使用路由组的 Bot 在模型额度用完、凭据被拒或持续限流时不再停下：它会切换到组内下一个可用模型并继续回复。聊天中显示一行提示，写明原模型、新模型以及原模型何时重置；同组的其他 Bot 会直接从下一个模型开始。只有组内所有模型都不可用时 Bot 才会暂停，并列出每个模型及其重置时间（[#4417](https://github.com/BotHarness/DeepSeekBot/issues/4417)）。
+- Bot 切换到路由组中的其他模型后，一旦首选模型额度重置，会在下一轮开始时切回首选模型，聊天中显示一行提示。如果首选模型再次失败，Bot 会再次切换（[#4418](https://github.com/BotHarness/DeepSeekBot/issues/4418)）。
+- Bot 私聊顶部的模型菜单和手机端的模型选择页新增「路由组」一栏。每个组会显示当前排在最前面的模型；选中即可让 Bot 使用该组，也可以加星收藏。额度用完正在休息的模型会变灰并显示恢复时间；只有组内所有成员都在休息时，整个组才会变灰（[#4421](https://github.com/BotHarness/DeepSeekBot/issues/4421)）。
+- 电脑和手机的「设置 → 个人资料」都可以直接设置聊天头像和名字，不用登录 Tobs。头像会显示在你的消息旁和成员列表里，Team Host 的每个成员都一样；手机上还能在群设置里设置你在这个群的昵称。Tobs 账号的头像仍只用在你分享的 Bot 上。Team 新成员第一次登录后会被请求填写一次名字和头像，选「稍后」后所有设备都不再询问。CLI 新增 `human-avatar-set`、`human-avatars` 和 `human-profile-setup-finish`（[#4444](https://github.com/BotHarness/DeepSeekBot/pull/4444)）。
+- 手机上修改群名、我在本群的昵称和 Bot 改名的弹窗里，保存按钮不再被挤出屏幕。在别的设备上换了头像后，再打开设置时顶部那一行就会显示新头像。还没设置头像时，按钮显示「选择头像」（[#4473](https://github.com/BotHarness/DeepSeekBot/pull/4473)）。
+- 新加入的可用副模型默认允许它支持的全部推理强度，默认强度仍是它的常用档位；手机端和桌面预设编辑器一致。取消勾选即可缩小范围（[#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)）。
+- 全局默认模型现在可以是带一个推理强度的路由组。在桌面端和手机上像选模型一样选择，也可以用 `deepseekbot home-model-set --group <id> --orchestrator-effort <effort>` 设置。跟随默认的 Bot 和子任务会让支持推理的成员按这个强度运行，不支持推理的成员不带强度（[#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)）。
+- 手机上 Bot 和预设的模型设置现在在「副模型推理强度」下列出每个可选的副模型和路由组。打开后可以选择主模型能给它用哪些推理强度、默认用哪个，和桌面「高级」卡片一致（[#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)）。
+- 手机端「可用副模型」列表为每个已允许的路由组加了备注输入框，不用桌面编辑器也能告诉主模型什么时候用这个路由组（[#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)）。
+- 手机端把模型和推理强度合成一个选择：行上显示如「V4.1 Flash · Max」，模型选择器底部可直接切换当前模型的强度；换模型时若支持同名强度则保留。选了路由组时，强度一行会说明由各成员决定，并可查看每个成员的强度（[#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)）。
+- 手机端模型设置和预设行改为显示模型品牌图标和简称（如「V4.1 Flash」），不再显示完整名称和服务商，避免换行（[#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)）。
+- 手机端会把说明放在对应的路由组旁，并显示简称过短的模型的全名。（[#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)）
+- 在手机端「模型与预设」中新建、重命名和删除路由组，并调整组内模型与子路由组的顺序（[#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)）。
+- 路由组现在像模型一样选一个推理强度。可选项是所有支持推理的成员共有的强度；不支持推理的成员不缩小范围，运行时也不带强度。Bot 方案和预设会保存主模型路由组的强度，`deepseekbot model-plan-customize`、`model-preset-create`、`model-preset-update` 中 `--orchestrator-effort` 与 `--orchestrator-group` 一起使用即可设置。通过 CLI 给成员单独设的强度仍然优先（[#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)）。
+- 保存默认模型时，若其他设备刚改了默认路由组，不会再被覆盖；保存 Bot 计划、预设或默认模型的过程中路由组被删除时，保存会失败，不会留下已删除的路由组（[#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)）。
+- 设置 → 模型 → 全局默认模型、引导中的模型对话框和手机端的全局默认模型选择器现在会在模型旁列出路由组，可以直接在应用里把默认模型设为路由组。路由组一行会显示当前所用模型的图标、简称和服务商（[#4500](https://github.com/BotHarness/DeepSeekBot/issues/4500)）。
+- 选择全局默认模型时：刷新模型列表不会再把你选的模型换回默认路由组；已保存的路由组不存在时不能保存；设置里的这一行在路由组缺失时也不会出错。Host 没有可用的默认模型时，手机端仍会显示默认路由组（[#4500](https://github.com/BotHarness/DeepSeekBot/issues/4500)）。
+- 桌面端模型编辑器、远程 Host 的模型设置，以及手机端的预设和 Bot 模型页面，现在可以为主模型、任务默认模型和可选列表选择路由组。可选列表中的路由组会显示名称、包含几个模型、当前使用的模型和说明；在桌面端还可以编辑它的思考强度范围和说明；组内模型不再共有原来的强度时，可以一键清除。保存预设或 Bot 模型时会保留原来的任务默认模型和可选列表，手机端也不会关掉“任务可用任何模型”。跟随默认路由组的 Bot 另存为预设时会保留这个组。`deepseekbot model-plan-set` 支持 `orchestratorGroupId` 和任务路由组字段（[#4501](https://github.com/BotHarness/DeepSeekBot/issues/4501)）。
+- 桌面端和手机端的 Bot 模型选择器新增「预设」一栏。每行显示预设的主模型和副模型；选中即应用整个预设，当前计划来源的预设会打勾，改了主模型后勾会去掉。再次选中已打勾的预设会重新应用，让预设的修改生效。预设可以收藏，也可以用 `deepseekbot model-favorite-add preset:<id>` 收藏（[#4503](https://github.com/BotHarness/DeepSeekBot/issues/4503)）。
+- 桌面端和手机端的中文模型设置、预设和模型选择器，现在把 Orchestrator 的模型叫作「主模型」，把 Assignment 的模型叫作「副模型」（[#4504](https://github.com/BotHarness/DeepSeekBot/issues/4504)）。
+- 在电脑上批准后，手机会立即完成配对，无需等待下一次重试（[#4540](https://github.com/BotHarness/DeepSeekBot/issues/4540)）。
+- 手机上打开的私密输入表单，改为在 Host 通知私密输入请求变化时、以及 App 回到前台时刷新，不再每 2.5 秒重新读取；请求待处理期间保留 15 秒一次的兜底读取。创建 Bot 的恢复不再每 10 秒检查一次，只在已提交的创建尚未完成时才按计时器重试（[#4543](https://github.com/BotHarness/DeepSeekBot/issues/4543)）。
+- 手机打不开某个 Bot 的私聊时，改为按 1、2、4… 秒递增、最多每分钟一次重试，不再无限地每秒请求一次 Host（[#4544](https://github.com/BotHarness/DeepSeekBot/issues/4544)）。
+- 手机上，外部引擎会话的标题下方会在电脑和文件夹旁写出引擎和套餐（例如“Codex · Pro”），不显示账号邮箱（[#4559](https://github.com/BotHarness/DeepSeekBot/issues/4559)）。
+- 在桌面端会话的输入框中为 Orchestrator 或 Assignment 会话选择模型选择（模型或路由组）。运行期间修改的选择从下一轮生效。会话时间线标记模型切换，并显示因额度用完而切换的原因。([#4559](https://github.com/BotHarness/DeepSeekBot/issues/4559))
+- 在团队模式下，成员可以读取自己拥有的 Bot 的会话记录，并设置已获授权的模型选择。与其他用户有私聊的 Bot 不开放这两项操作。([#4781](https://github.com/BotHarness/DeepSeekBot/pull/4781))
+- Host 每秒一次的关系重试检查在没有内容过期时不再发出关系变化通知，打开的关系和设备页面不会再每秒重新读取（[#4568](https://github.com/BotHarness/DeepSeekBot/pull/4568)）。
+- CLI 支持在同一路由组中保存订阅引擎和 DSH 模型，模型设置中会显示引擎名称（[#4574](https://github.com/BotHarness/DeepSeekBot/issues/4574)）。
+- 桌面和手机端可直接在路由组成员选择器中选择 Codex 和 Claude Code 的订阅模型与推理强度。编辑器和成员选择器里的订阅模型会显示服务商标志，右下角带有外部引擎图标。手机端编辑器为成员名称留出更多空间，使用较大字号时会将排序和移除按钮放在文字下方（[#4574](https://github.com/BotHarness/DeepSeekBot/issues/4574)）。
+- 桌面和手机端的路由组支持添加 Codex 和 Claude Code 订阅模型并调整顺序。模型选择器显示当前路由（[#4574](https://github.com/BotHarness/DeepSeekBot/issues/4574)）。
+- 会话回复和手机消息菜单会显示实际运行的模型与订阅引擎，包括额度用完后切换的目标和本地化的推理强度。手机菜单空间充足时，运行路径与时间并排显示。模型标签显示主会话正在使用或最近使用的路由组目标。([#4574](https://github.com/BotHarness/DeepSeekBot/issues/4574))
+- Claude Code 和 Codex 现在遵守工作区授权的写入权限，在每轮开始时刷新权限，并提示完全访问允许执行的操作（[#4655](https://github.com/BotHarness/DeepSeekBot/issues/4655)）。
+- 手机 App 的设置里新增「模型提供商」页面，列出 API key 提供商和订阅账号，显示登录状态和打码邮箱（可点开查看）。轻点账号可查看五小时和每周剩余额度及重置倒计时，可手动刷新，也可以发起登录并复制登录链接。([#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657))
+- 在 Bot 设置中添加具名的 Codex 订阅账号。每个账号单独登录，模型选择器会显示账号名称。([#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657))
+- 修复手机配对了多个 Host 时，iOS 启动或重载偶发崩溃的问题。各 Host 的本地存储打开时不再经过 Expo SQLite 中会崩溃的并发原生路径（[#4678](https://github.com/BotHarness/DeepSeekBot/issues/4678)）。
+- 在「手机 App」或手机配对引导中可直接通过 Google Play 安装 Android 版 Tobs。无法访问 Google Play 时，可通过 Discord 或 QQ 群咨询内测（[#4737](https://github.com/BotHarness/DeepSeekBot/issues/4737)）。
+- Web 和移动端新增 36 张歪头团头像，默认分组为 AI 娘。Web 资料页在预览旁展示像素和歪头团预设，上传图片位于预览下方（[#4741](https://github.com/BotHarness/DeepSeekBot/issues/4741)）。
+- Web 和移动端可在同一个列表浏览全部内置歪头团头像。Web 统一头像预览圆角，并放大频道列表头像，让它与右侧两行内容齐边（[#4784](https://github.com/BotHarness/DeepSeekBot/issues/4784)）。
+- 定时任务创建的结果丢失后重试，不会再多出第二个任务；批准的定时任务修改也不会覆盖卡片等待期间的改动：`schedule-create --operation-key` 让重试对上原来的任务，每个任务都显示 `revision`，`schedule-update`/`schedule-delete --expected-revision` 会拒绝过期的修改。Tob 总会带上它们（[#4829](https://github.com/BotHarness/DeepSeekBot/issues/4829)）。
+- 打开旧版移动端副模型选择链接时，会进入对应的 Bot 或预设编辑页，并保留已保存的副模型列表。([#4860](https://github.com/BotHarness/DeepSeekBot/issues/4860))
+- iOS 和 Android 支持用可信 HTTPS 地址和 Owner 账密连接 Host，首次连接或添加另一台 Host 时均可使用（[#4900](https://github.com/BotHarness/DeepSeekBot/issues/4900)）。
+- 在手机资料页点名字即可修改 Bot 名称或群名。Bot 头像可从相册、内置预设或市场选择，横幅也可更换或恢复默认（[#4903](https://github.com/BotHarness/DeepSeekBot/issues/4903)）。
+- 桌面端、iOS 和 Android 的文件夹选择器新增“新建文件夹”：在新建会话、Bot 工作区授权或 Bot 的文件夹请求中，可以在当前浏览的文件夹内新建文件夹，创建后立即选中。成员只有在 Host 角色允许新建文件夹时才会看到此入口（[#4935](https://github.com/BotHarness/DeepSeekBot/issues/4935)）。
+- Host Owner 可以在手机上的会话页面里回答原生会话的审批和提问，在会话选项菜单中停止运行中的会话或归档会话（[#4936](https://github.com/BotHarness/DeepSeekBot/issues/4936)）。
+- 手机上的会话列表采用 Host 的「需要你」规则，上一轮失败的会话也会显示需要你。Host Owner 能在「活动」里看到原生会话的审批和提问，并显示会话名称；轻点它或它的通知会打开该会话。活动筛选新增「来源」：全部、Bot 或会话。设置 → 会话中的「会话请求进入活动」可以让它们不进活动、不发通知（[#4937](https://github.com/BotHarness/DeepSeekBot/issues/4937)）。
+- 会话列表的每一行现在都有统一的状态：`running`、`needs-you` 或 `idle`，Bot 会话和原生会话都适用。会话在等待审批或回答，或上一轮失败时，状态为「需要你」。Host Owner 的原生会话请求可以通过 `deepseekbot activity --source all` 进入「活动」和推送；设置项 `nativeSessionAttention`（默认开启）可以关闭它们（[#4937](https://github.com/BotHarness/DeepSeekBot/issues/4937)）。
+- iOS 和 Android 的配对页只保留两条路：扫码或输入，以及登录 Tobs 账号。同一个输入框可以填配对链接、邀请链接或 Host 地址；输入地址后可选择用用户名和密码登录（由 Host 判断你是 Owner 还是成员），或在电脑上批准（扫配对码并核对指纹）（[#4962](https://github.com/BotHarness/DeepSeekBot/issues/4962)）。
+- Android「选择环境」底部面板的标题、列表和底部操作现已使用统一的底色（[#4966](https://github.com/BotHarness/DeepSeekBot/issues/4966)）。
+- Host Owner 改密码后被退出的手机，可直接输入同一 Host Connection Route 和新密码重新登录，无需先移除该 Host（[#5000](https://github.com/BotHarness/DeepSeekBot/issues/5000)）。
+- 输入 Host 私有隧道地址登录时，现在会说明该地址只供已配对设备使用，并引导使用配对码或登录链接，而不再提示无法连接 Host（[#5001](https://github.com/BotHarness/DeepSeekBot/issues/5001)）。
+- 手机上的用户名密码登录、首次改密码和邮箱登录表单中，键盘的「下一项」现在会跳到下一个输入框，而不是收起键盘（[#5002](https://github.com/BotHarness/DeepSeekBot/issues/5002)）。
+- 手机连接页粘贴配对链接后，「连接」按钮保持在键盘上方；邀请登录和新密码输入框填写后仍显示标签（[#5007](https://github.com/BotHarness/DeepSeekBot/issues/5007)）。
+- 手机 App 新增「设置 › 语音」（仅 Host 所有者）：添加、测试和移除语音合成与语音识别服务，选择默认服务和音色，搜索服务的账户音色或公开音色，并试听音色样本（[#5026](https://github.com/BotHarness/DeepSeekBot/issues/5026)）。
+- Android 上 WebRTC 每次运行只初始化一次，同时建立多条直连时（例如首次登录后）不会再导致 app 崩溃（[#5029](https://github.com/BotHarness/DeepSeekBot/issues/5029)）。
+- 使用大号系统文字时，聊天活动行的头像不再超出所在列，下拉按钮的图标保持在按钮内，分步流程的返回箭头在圆形按钮中保持协调的大小，在最大字号下也不会变小。iOS 设置行图标随行内文字一起放大（[#5032](https://github.com/BotHarness/DeepSeekBot/issues/5032)）。
+- 使用大号和辅助功能字号时，活动列表的行和聊天列表一样，名称最多显示两行，时间单独一行，不再把名称截成几个字（[#5053](https://github.com/BotHarness/DeepSeekBot/issues/5053)）。
+- 在 Android 上使用大号系统文字时，对话界面顶部应用栏的返回、⋮、通话以及多选操作按钮保持正常大小。Bot 或群组名称改为最多换成两行显示，不再缩成“Ada …”；多选模式下的分享按钮也不再被挤出屏幕（[#5053](https://github.com/BotHarness/DeepSeekBot/issues/5053)）。
+- 在 Android 上使用大号系统文字时，配对面板和环境自定义面板的标题会换行显示，不再被截断。配对指纹每行显示两组，方便逐行比对。分步操作栏的主按钮在文字换行时会随之变高（[#5053](https://github.com/BotHarness/DeepSeekBot/issues/5053)）。
+- 使用大号文字时，发送较长的消息后，输入框会恢复为一行高度，不再保持好几行高、挡住对话内容（[#5053](https://github.com/BotHarness/DeepSeekBot/issues/5053)）。
+- 在 iPhone 上使用最大的几档字号时，标签、表情回应和送达状态徽标、状态胶囊、会话模型选择和 React Native 按钮在文字换行后会变成圆角矩形，不再是被拉长的胶囊形（[#5053](https://github.com/BotHarness/DeepSeekBot/issues/5053)）。
+- 在 iPhone 上使用大号文字时，列表里的箭头、行图标和模型图标会跟着文字一起变大。在最大的几档字号下，带图标或头像的行会把图标放到名字上方，长名字和说明不再挤成窄窄的一列或从单词中间断开。设置里的账号头像现在有可见的圆形底色（[#5053](https://github.com/BotHarness/DeepSeekBot/issues/5053)）。
+- 在 iOS 上使用最大号文字时，创建 Bot 的步骤栏不再遮挡名称输入框和步骤底部的其他内容，“下一步”保持一行显示。在这些字号下文字换行的按钮（包括配对和登录按钮）改为圆角矩形，不再是被拉长的胶囊形（[#5053](https://github.com/BotHarness/DeepSeekBot/issues/5053)）。
+- 在 iOS 上使用最大号辅助功能文字时，Bot 和群组资料页的横幅、名称和简介会随标签页内容一起滚走，标签栏固定在顶部，不再由固定头部占满大半屏幕。名称换行时改为圆角矩形，简介完整显示，标签栏也更容易点按（[#5053](https://github.com/BotHarness/DeepSeekBot/issues/5053)）。
+- 在 iOS 上使用大号文字时，底部弹出页中的表单（新建群聊、创建 Bot 等）可以把最后一项完整滚动出来，不再被弹出页底边遮住（[#5053](https://github.com/BotHarness/DeepSeekBot/issues/5053)）。
+- iPhone 上点「+」展开创建面板会在 300 毫秒内完成，比原来更快，也不会回弹（[#5059](https://github.com/BotHarness/DeepSeekBot/issues/5059)）。
+- 在 Android 上使用大号系统文字时，对话界面顶部应用栏保持紧凑：Bot 或频道名称以及“已选择 N 条”保持单行并限制最大字号，高度与返回、⋮ 按钮相当，状态行在大字号下隐藏。TalkBack 仍会读出完整名称和状态，点按名称可打开 PersonaBot 资料页或频道信息（[#5096](https://github.com/BotHarness/DeepSeekBot/issues/5096)）。
+- 手机端底部标签栏改为只显示图标、与页面背景同色，选中的标签图标为实心；按下标签时会短暂显示名称，切换标签时淡入淡出。Chats 在标签栏上方新增 Tob 入口栏，点击即可进入 Tob 模式并直接输入；在 Chats 下拉现在只会刷新（[#5106](https://github.com/BotHarness/DeepSeekBot/issues/5106)）。
+- 手机端创建 Bot 或群组改为从 Chats 顶栏搜索旁的 **+** 开始；标签栏上方的悬浮 + 已移除，Tob 入口栏占满整行。Sessions 顶栏新增 ✎ 用于新建 Session（[#5107](https://github.com/BotHarness/DeepSeekBot/issues/5107)）。
+- 手机端在聊天和 Session 里也会一直显示底部标签栏，输入框位于标签栏正上方；打开键盘时只有输入框浮到键盘上方。在聊天里切换到其他标签再回来，仍停留在原来的聊天和阅读位置；从 Activity、通知或资料页打开的聊天现在都会在 Chats 中打开（[#5108](https://github.com/BotHarness/DeepSeekBot/issues/5108)）。
+- 手机端的会话标签页现在打开就是新建会话页面：选择电脑和文件夹，写下第一条消息，会话就在那里开始。已有会话放在左侧的会话抽屉里，可从屏幕左边缘滑出或点 ☰ 打开，按今天、昨天和更早分组，并可搜索、排序和筛选；选中一个会话会直接替换当前页面。`deepseekbot session-create` 可在命令行启动同样的原生会话（[#5109](https://github.com/BotHarness/DeepSeekBot/issues/5109)、[#4934](https://github.com/BotHarness/DeepSeekBot/issues/4934)）。
+- 手机端可在 设置 › 这台手机 › 会话 中把会话标签页切换为堆叠样式：先显示会话列表，进入会话后可返回。同一处还能选择启动时打开哪里（新建会话、会话列表或上次的会话），以及从其他标签页回来时打开哪里（停在原处、新建会话或会话列表）。再次点按已选中的会话标签页会回到第一页（[#5110](https://github.com/BotHarness/DeepSeekBot/issues/5110)）。
+- 手机端长按 Chats、Activity 或 Sessions 标签会弹出菜单，列出最近的 4 个会话、待处理的 Activity 项目或 Session，以及“新建群聊”或“新建会话”；点按任意一行会直接在对应标签中打开（[#5111](https://github.com/BotHarness/DeepSeekBot/issues/5111)）。
+- Android 上，在手机端 Tobs 登录面板中点按 Password 后，「Welcome to Tobs」标题不再被「Sign in」标题栏截掉一半：键盘弹出时，表单会让标题完整显示或完整滚出视野（[#5117](https://github.com/BotHarness/DeepSeekBot/issues/5117)）。
+- 手机 Tobs Connect 邮箱登录时，输入邮箱、密码或验证码期间，「登录」「发送验证码」「验证」按钮完整显示在键盘上方（[#5118](https://github.com/BotHarness/DeepSeekBot/issues/5118)）。
+- GNOME Wayland 和 X11 新增「使用此电脑的桌面」。已配对的 Android 可以查看和接管桌面。接管会同时暂停 Computer 和 Bot Browser，直到你恢复 Bot。（[#5135](https://github.com/BotHarness/DeepSeekBot/issues/5135)）
+- 在 iPhone 上新建会话时，发出的第一条消息不再被输入框挡住：对话从第一帧起就停在输入框上方（[#5175](https://github.com/BotHarness/DeepSeekBot/issues/5175)）。
+- 手机端新建会话时，发送后顶部立刻以灰色显示你消息的第一行作为标题，生成的正式标题到达后再平滑变成正式标题（开启"减少动态效果"时直接切换）（[#5175](https://github.com/BotHarness/DeepSeekBot/issues/5175)）。
+- 手机端会话列表和会话抽屉里的会话行现在对齐了：状态和时间与会话名同一行，模型图标与电脑和文件夹在同一行（[#5178](https://github.com/BotHarness/DeepSeekBot/issues/5178)）。
+- iOS 上，在手机端 Tobs 登录 sheet中从邮箱按「下一步」跳到密码后，标题下方的「登录或注册账号。」不再停在「登录」标题栏下面：键盘弹出时，表单会把标题完整滚出视野，也不会停在 Apple 或 Google 按钮中间，与 Android 一致（[#5184](https://github.com/BotHarness/DeepSeekBot/issues/5184)）。
+- Android 上，在手机端 Tobs 登录面板中聚焦 Password 时，「Continue with Google」不再被滚到「Sign in」标题栏下方而被截掉一部分。表单现在只滚动到 Sign in 和「Forgot password?」完整可见所需的位置；使用大号字体时，也不会停在某个登录按钮被截断的位置（[#5185](https://github.com/BotHarness/DeepSeekBot/issues/5185)）。
+- 手机端会话顶部的标题下方新增一行：先是电脑的图标，再是工作区文件夹名。标题菜单里显示完整的电脑名和文件夹路径，不用离开会话就能知道它在哪里运行（[#5187](https://github.com/BotHarness/DeepSeekBot/issues/5187)）。
+- Owner 可以让自己的任意 Bot 管理 App。`deepseekbot bot-grant <bot> manage-app|manage-bots on|off` 打开或关闭“管理 App”和“管理其他 Bot”（打开时需要加 `--confirm`），`deepseekbot bot-grants` 列出持有者。Tob 默认两项都开，现在是普通 Bot，可以归档、删除和分享。写操作跟随该 Bot 的审批模板；删除、其他 Bot 的 Memory、恢复 Profile Backup、凭据和配对总是需要确认（[#5193](https://github.com/BotHarness/DeepSeekBot/issues/5193)）。
+- 手机端新增 设置 → 标签栏：可拖动调整各标签的顺序，并为每个环境选择固定标签页打开的对话（[#5196](https://github.com/BotHarness/DeepSeekBot/issues/5196)）。Tob 模式和 Chats 列表上方的 Tob 入口栏已移除，固定标签页默认打开 Tob 的 DM（[#5198](https://github.com/BotHarness/DeepSeekBot/issues/5198)）。
+- 桌面端和移动端的 Bot 设置新增“管理权限”开关，可打开或关闭“管理 App”和“管理其他 Bot”。打开时需要确认，只有 Owner 可以修改（[#5197](https://github.com/BotHarness/DeepSeekBot/issues/5197)）。
+- 会话的输入框在手机和桌面上都改成单行胶囊，给对话留出更多空间。模型以图标形式显示在发送按钮旁；草稿换行后，模型名称和推理强度会回到发送按钮旁边。点模型图标，或会话标题菜单里的“模型”，即可在面板中选择模型。在 Bot 会话中，选择从下一轮开始生效；在原生 DSH 会话中，选择从下一次请求开始生效，可能就在正在进行的这一轮中（[#5214](https://github.com/BotHarness/DeepSeekBot/issues/5214)）。
+- 在 Android 上，会话标题菜单在深色模式下有了清晰可见的浮起底板；较长的文件夹路径会在 `/` 处换行，不再从单词中间断开（[#5223](https://github.com/BotHarness/DeepSeekBot/issues/5223)）。
+- 在有几百个会话的 Host 上，手机端的会话列表第一次打开就能加载出来。没有标题的 Bot 会话不会再让 Host 每次列表都重读全部记录，列表保持快速（[#5248](https://github.com/BotHarness/DeepSeekBot/issues/5248)）。
+- 手机端的会话列表在第一次之后会立即打开：先显示上一次的列表，再在后台刷新；Host 上的会话有变化时列表也会更新。较长的列表在滚动时每次加载 50 个会话；打开过的会话在重新加载时会先显示上一次的记录。`deepseekbot session-list` 新增 `--limit` 和 `--cursor` 用于分页（[#5256](https://github.com/BotHarness/DeepSeekBot/issues/5256)）。
+- Container Computer 面板会等查看器就绪后再打开，并在停止容器前关闭查看器。Bot 还不能操作屏幕时显示“准备中…”，容器停止时显示“停止中…”。这期间，画面读取和输入命令会返回可重试的 `preparing` 响应，手机端会继续加载，不再提示无法连接 Computer（[#5274](https://github.com/BotHarness/DeepSeekBot/issues/5274)）。
+- 修复了 Android 移动端在重新启动或重新加载时，若 React 实例在 Expo 原生库加载前被销毁会导致应用崩溃的问题（[#5317](https://github.com/BotHarness/DeepSeekBot/issues/5317)）。
+- 手机按本机保存的会话列表排序（最近 Human 消息、创建时间或最近活动），输入搜索词时会立刻显示标题匹配的会话，Host 随后补上历史消息中的匹配。Bot 改名后无需重新加载整个列表即可显示新名称；Bot 设为私有后，会立即从团队成员的列表中消失（[#5356](https://github.com/BotHarness/DeepSeekBot/issues/5356)）。
+- 手机会把会话列表保存在本机，只向 Host 获取上次同步之后的变化。打开列表不再整份下载；Host 上的会话频繁变化时，也只传几行变化，而不是整页。`deepseekbot session-list-changes` 可读取同一个变更游标（[#5356](https://github.com/BotHarness/DeepSeekBot/issues/5356)）。
+- 现在可以同时和多个 Bot 通话：每个 Bot 同时接一通，一个 Host 最多三通。打给正在通话的 Bot 会提示它在通话中，第四通会提示先结束一通（[#5368](https://github.com/BotHarness/DeepSeekBot/issues/5368)、[语音和通话决定 §4](https://github.com/BotHarness/DeepSeekBot/blob/main/docs/decisions/calls.md#adr-0281)）。
+- 在桌面端和 Bot 通话时，点耳朵按钮就能把电脑声音也共享给 Bot：选会议标签页（网页版 Meet、Zoom、Teams）或系统声音，Bot 就能和你的麦克风一起听到会议。你可以直接告诉 Bot 怎么做，比如“只听，不用语音回复”或“每分钟给我一段文字总结”。再点一次耳朵，或在浏览器里停止共享，就只剩麦克风。因为缺少语音转文字或 TTS 语音而打不了电话时，提示里现在有**打开语音设置**（[#5369](https://github.com/BotHarness/DeepSeekBot/issues/5369)、[decision](https://github.com/BotHarness/DeepSeekBot/blob/main/docs/decisions/calls.md#meeting-attendance)）。
+- 手机上的原生会话审批卡片现在在「运行这条命令」下显示命令（或工具的主要参数），DSH 的提权原因放在「详情」里；会话详情和「活动」都一样。`session-transcript`、`session-live` 和 `activity --source all` 以 `preview` 字段提供它（[#5417](https://github.com/BotHarness/DeepSeekBot/issues/5417)）。
+- 私有中继拒绝手机接入时，配对界面现在会提示获取新的配对码。「连接」和 CLI 会区分中继连接占用、认领无法识别和网络故障（[#5423](https://github.com/BotHarness/DeepSeekBot/issues/5423)、[#5424](https://github.com/BotHarness/DeepSeekBot/issues/5424)）。
+- 在 Shell 审批卡片上长按或右键「始终允许」（也可按 Shift+F10），可以选择记住的范围：所有命令、以 `git` 或 `git status` 开头的命令、复合命令每条子命令各存一条规则、只允许这一条，或自定义前缀。iPhone 和 Android 长按也能打开同样的选项，规则列表里的前缀规则显示为「bash · 以 git status 开头」。直接点按仍是允许所有命令（[#5459](https://github.com/BotHarness/DeepSeekBot/issues/5459)）。
+- 团队模式下，所有者可以通过新的仅所有者可授予的权限「为自己的 Bot 开启管理权限」，让成员给自己的 Bot 打开「管理 App」和「管理其他 Bot」。成员 Bot 的 CLI 以该成员身份执行：可以创建 Bot、处理分享草稿、编辑该成员其他 Bot 的资料和记忆；所有者一撤回权限，授权立即失效（[#5461](https://github.com/BotHarness/DeepSeekBot/issues/5461)）。
+- 将会话顶部的圆形按钮和标题胶囊与频道聊天顶部对齐，并保留会话的电脑和文件夹信息（[#5549](https://github.com/BotHarness/DeepSeekBot/issues/5549)）。
+- 修复 iPhone 打开频道或私聊时可能崩溃的问题。（[#5629](https://github.com/BotHarness/DeepSeekBot/issues/5629)）
+- 群聊和外部聊天中的应用连接授权请求会发到 Host Owner 与 Bot 的私聊。卡片会显示来源会话，以及 Bot 看到的最新消息来自 Owner、成员、外部发件人还是 Bot；有多人的消息时会说明，并提示 Bot 也可能是在处理其他人更早的消息。来源只有一个且轮次仍在进行时，原聊天会收到不含账号详情的状态消息（[#5647](https://github.com/BotHarness/DeepSeekBot/issues/5647)）。
+- 初始等待结束后，只要有已保存的线路响应，Tobs 就会立即尝试连接。「连接」现在会显示线路超时，手机上也会显示你自定义的电脑名称。([#5667](https://github.com/BotHarness/BotHarness/issues/5667))
+- Tobs 并行检查已保存的线路。局域网地址无响应时，可以更快地通过 Tailscale 或 Connect 打开电脑。可在手机或浏览器的「连接」中调整线路顺序。([#5667](https://github.com/BotHarness/BotHarness/issues/5667))
+- 修复了局域网无响应时的手机重连。Feed 可以在局域网请求仍在等待时切换到 Tailscale，连接详情会立即显示故障，应用回到前台时会检查局域网是否恢复（[#5667](https://github.com/BotHarness/BotHarness/issues/5667)）。
+- 手机上的团队登录页在大字号下，最后一行不再被 Android 导航栏或 iOS 主屏幕指示条遮挡（[#5681](https://github.com/BotHarness/DeepSeekBot/issues/5681)）。
+- 所有已批准的手机报告支持独立设备准入后，自建中继才自动停用共享准入。所有者也可核对并确认受影响的设备列表来迁移。启用独立准入后，撤销一部手机会移除它的中继访问权限，其他已批准的手机保留配对（[#5689](https://github.com/BotHarness/DeepSeekBot/issues/5689)）。
+- 自托管中继和自有 HTTPS 入口现在默认无需公共 STUN 即可尝试手机直连。Host 可以配置自己的 STUN 服务器，也可以关闭直连（[#5710](https://github.com/BotHarness/DeepSeekBot/issues/5710)）。
+- 公网直连失败时只显示一个状态标签，活动记录同时显示原因和处理方法。手机配对提示和 Docker 中继指南已与「连接」对话框一致。([#5715](https://github.com/BotHarness/DeepSeekBot/issues/5715), [#5724](https://github.com/BotHarness/DeepSeekBot/issues/5724), [#5425](https://github.com/BotHarness/DeepSeekBot/issues/5425))
+- 已撤销的手机通过 v3 私有中继重连时，会看到拒绝提示并可重新配对。设备探测也会报告拒绝原因（[#5717](https://github.com/BotHarness/DeepSeekBot/issues/5717)）。
+- 私有中继已使用独立设备准入时，迁移预览和确认都会提示无需迁移。旧版中继会提示需要升级到 v3（[#5718](https://github.com/BotHarness/DeepSeekBot/issues/5718)）。
+- 手机的配对被 v3 私有中继拒绝后，可扫描新的配对码，替换同一台电脑的已保存配对。Android 会显示拒绝提示并提供 **重新配对** 入口（[#5723](https://github.com/BotHarness/DeepSeekBot/issues/5723)、[#5717](https://github.com/BotHarness/DeepSeekBot/issues/5717)）。
+- 更新后的私有中继确认已保存的配对被拒绝时，手机会提供 **重新配对**。电脑离线时仍可点按 **重试**（[#5748](https://github.com/BotHarness/BotHarness/issues/5748)）。
+- 修复了 Android 上从已有消息的聊天重新配对后应用崩溃的问题（[#5754](https://github.com/BotHarness/DeepSeekBot/issues/5754)）。
+- 聊天中的会话链接会显示目标会话的模型图标，例如 Bot 创建会话或向会话转发消息时。切换模型后，图标也会更新。([#5803](https://github.com/BotHarness/DeepSeekBot/issues/5803))
+- 修复 iOS 18 上底部弹层没有背景、后面的页面透过标题栏的问题（[#5889](https://github.com/BotHarness/DeepSeekBot/issues/5889)）。
+- 修复 iPhone 底栏隐藏后输入框没有落下的问题，并让 iOS 18 的列表贴合底部标签栏（[#5890](https://github.com/BotHarness/DeepSeekBot/issues/5890)）。
+- 统一 iOS 18 聊天和 Session 顶栏按钮的背景，消息不再从裸露的图标后面穿过（[#5891](https://github.com/BotHarness/DeepSeekBot/issues/5891)）。
+- 修复 iOS 18 上固定标签页头像偏低、与其他图标不齐的问题（[#5892](https://github.com/BotHarness/DeepSeekBot/issues/5892)）。
+- 通过自建中继解除配对后，如果电脑已移除手机，不再误报“可能仍保留这台手机”。请求已发出但没有收到确认时会如实提示（[#5896](https://github.com/BotHarness/DeepSeekBot/issues/5896)）。
+- 需要审批的连接器调用（自有 Google 客户端或 Composio）现在可以对“这个操作加这个账号”选「总是允许」。批量调用只保存卡片详情里列出的操作和账号。这些规则以可读的名称和其他规则一起显示在应用和 CLI 里；账号、账号权限或 Bot 所有者变化后失效（[#5898](https://github.com/BotHarness/DeepSeekBot/issues/5898)）。
+- Bot 的审批模板可以允许连接器调用，自动批准记录会写明应用、操作和账号。审批员只有看得到整个调用时才会处理，它的模型服务商会收到收件人、主题和正文。Full Access 不能答复这类调用（[#5898](https://github.com/BotHarness/DeepSeekBot/issues/5898)）。
+- Google 暂时连不上，或 Composio 某一次刷新没列出某个账号时，不再把账号标为已退出登录（[#5898](https://github.com/BotHarness/DeepSeekBot/issues/5898)）。
+- 修复 App 与 iPhone 外观不同时状态栏文字看不清的问题（[#5901](https://github.com/BotHarness/DeepSeekBot/issues/5901)）。
+- 请求连接应用或聊天平台的卡片，现在直接显示要连接的东西：应用图标、账号和权限，或者 Bot 头像和平台图标连在一起。Bot 写的理由会注明是它写的，并和请求的来源分开显示（[#5902](https://github.com/BotHarness/DeepSeekBot/issues/5902)）。
+- 审批卡现在按内容的样子显示：日程带日期块、时间和时区、参加者和地点；Slack、Discord 或 Telegram 消息显示成一条消息和发送目标；安装 Skill 显示来源、文件、脚本、扫描结果和安装给谁；打开网站显示地址栏里的真实域名和使用的浏览器（[#5902](https://github.com/BotHarness/DeepSeekBot/issues/5902)）。
+- 修复 iPhone 长按预览过的聊天打开后，最新消息被输入框挡住的问题（[#5903](https://github.com/BotHarness/DeepSeekBot/issues/5903)）。
+- 修复 iOS 18 上会话抽屉的搜索和关闭按钮没有背景的问题（[#5904](https://github.com/BotHarness/DeepSeekBot/issues/5904)）。
+- 修复 iOS 18 上使用辅助功能大字号时，聊天标题栏只剩头像、看不到名称和状态的问题（[#5924](https://github.com/BotHarness/DeepSeekBot/issues/5924)）。
+- 修复 iOS 18 底部标签栏图标偏上的问题，图标现在在标签栏内居中（[#5955](https://github.com/BotHarness/DeepSeekBot/issues/5955)）。
+- 手机上阅读对话时标签栏不再移动；设置 → 标签栏新增开关，可在对话和会话中隐藏标签栏（[#5956](https://github.com/BotHarness/DeepSeekBot/issues/5956)）。
+- 手机的 Chats 页不再左滑进入上一个聊天，页面和底栏不会左右移动（[#5957](https://github.com/BotHarness/DeepSeekBot/issues/5957)）。
+- 手机 Chats 列表的行可以左滑：置顶、标为已读、打开设置（[#5958](https://github.com/BotHarness/DeepSeekBot/issues/5958)）。
+- Android 设置里可以选强调色深浅（浅、中、深），影响底栏选中项和搜索、+ 按钮；默认的“中”比原来柔和（[#5966](https://github.com/BotHarness/DeepSeekBot/issues/5966)）。
+- 手机只配对一台电脑且没有云端工作区时，直接显示这台电脑，不再有“全部环境”，分区也会一直显示（[#5968](https://github.com/BotHarness/DeepSeekBot/issues/5968)）。
+- Android 打开“保持连接”后，离开应用时连接检查会继续运行；有些手机息屏后会暂停应用，现在会提示你打开需要的电池设置，以便收到审批提醒。应用被划掉后，在通知里点“允许这次”仍要等重新打开应用才会送达（[#5994](https://github.com/BotHarness/DeepSeekBot/issues/5994)）。
+- 远程 MCP 应用的连接卡不再显示为只读，因为权限由登录决定，而且可能改变。日程的普通默认值保留日程卡，只有真正的 Discord 或 Slack 回复才显示为回复（[#6001](https://github.com/BotHarness/DeepSeekBot/issues/6001)）。
+- 接入聊天平台的卡片用 Bot 平时的头像；手机审批页面上收起的邮件会淡入页面底色（[#6001](https://github.com/BotHarness/DeepSeekBot/issues/6001)）。
+- 为私有线路配对添加局域网码后，重启应用仍会保留该配对。已保存的线路可以恢复时，无需重新批准，原配对就会重新显示（[#6002](https://github.com/BotHarness/DeepSeekBot/issues/6002)）。
+- 修复 iOS 使用辅助功能大字号时设置选项的当前值被截断的问题，现在显示在标题下方（[#6004](https://github.com/BotHarness/DeepSeekBot/issues/6004)）。
+- 手机、桌面和 Web 的环境列表把在线的电脑排在前面，离线的单独放在下面一组（[#6015](https://github.com/BotHarness/DeepSeekBot/issues/6015)）。
+- 修复手机空闲时直连反复断开的情况：后台请求通过中继或局域网发送，频繁断开时逐步延长重试间隔（[#6016](https://github.com/BotHarness/BotHarness/issues/6016)）。
+- 修复 iOS 18 浅色模式下弹出面板里的设置卡片与背景同色、看不出边界的问题，现在与设置页面的卡片一致（[#6018](https://github.com/BotHarness/DeepSeekBot/issues/6018)）。
+- 修复 iOS 使用辅助功能大字号时设置行右侧的值被挤成每行几个字的问题，现在显示在标题下方（[#6051](https://github.com/BotHarness/DeepSeekBot/issues/6051)）。
+- 修复 iOS 18 大字号下聊天页顶部环境名称过早被截断的问题（[#6052](https://github.com/BotHarness/DeepSeekBot/issues/6052)）。
+- 设置里的账号页新增“退出登录”和“删除账号”，不用再从“配对电脑”里找（[#6056](https://github.com/BotHarness/DeepSeekBot/issues/6056)）。
+- Google 文档和表格的审批卡片现在会显示文档标题和内容、表格范围和行，手机上每项都带应用图标，不再归入“其他字段”。手机上，不可撤销请求的影响说明只显示一次，审批页标题改为请求的类型，邮件“展开全文”下方不再留出空白，自动审批标签在大字号下会换行，问题的回答框在聊天、动态和请求页中的样式和行为一致。应用内提醒不再重复重启前已提醒过的请求，在动态或对应聊天打开时不再出现，并会写明审批要做什么（[#6063](https://github.com/BotHarness/DeepSeekBot/issues/6063)）。
+- 在手机上，成员只会看到可用的设置，遇到只有所有者能修改的设置时会看到说明，存储页显示本机空间。（[#6074](https://github.com/BotHarness/DeepSeekBot/issues/6074), [#6078](https://github.com/BotHarness/BotHarness/pull/6078)）
+- 新授权的页面会在几秒内出现在手机上已打开的设置中。（[#6092](https://github.com/BotHarness/DeepSeekBot/issues/6092), [#6095](https://github.com/BotHarness/BotHarness/pull/6095)）
+- 从链接打开仅所有者可用的手机设置时，会说明谁可以修改。成员失去权限时，已打开的预设编辑页会变为只读。（[#6101](https://github.com/BotHarness/DeepSeekBot/issues/6101), [#6104](https://github.com/BotHarness/BotHarness/pull/6104)）
+- Android 上从对话返回时，消息区域不再在切换到「对话」列表前短暂变成空白；消息和卡片会一直显示，直到切换动画把它们移走（[#6115](https://github.com/BotHarness/DeepSeekBot/issues/6115)）。
+- 手机上的聊天、Session 和 Chats 列表在加载历史时改为显示标准加载指示器，不再显示占位行；新建的 Session 打开时会直接显示你发送的第一条消息（[#6133](https://github.com/BotHarness/DeepSeekBot/issues/6133)、[#6134](https://github.com/BotHarness/DeepSeekBot/issues/6134)）。（[#6135](https://github.com/BotHarness/BotHarness/pull/6135)）
+- 在 Android 上，环境面板打开后列表出现时不再卡顿：每一行改为一个原生 Material 视图绘制，不再由许多小视图拼成（[#6145](https://github.com/BotHarness/DeepSeekBot/issues/6145)）。（[#6175](https://github.com/BotHarness/BotHarness/pull/6175)）
+- 在 Android 上，点 Chats 左上角的环境名后，环境面板会立即打开：先显示标题和标准加载指示器，再填入各行，不再停顿一下才出现，填入列表时也不掉帧（[#6145](https://github.com/BotHarness/DeepSeekBot/issues/6145)）。（[#6160](https://github.com/BotHarness/BotHarness/pull/6160)）
+- Android 底部面板（包括环境面板和模型选择面板）不再显示关闭 × 按钮；向下滑、点面板外或按返回即可关闭；点拖动手柄不会关闭面板。TalkBack 在拖动手柄上提供“关闭”操作。iOS 保留关闭按钮（[#6146](https://github.com/BotHarness/DeepSeekBot/issues/6146)）。（[#6160](https://github.com/BotHarness/BotHarness/pull/6160)）
+- 修复了 Android 上在群聊里滑动消息回复时，发送者头像停在原处、不随消息移动的问题（[#6149](https://github.com/BotHarness/DeepSeekBot/issues/6149)）。（[#6155](https://github.com/BotHarness/BotHarness/pull/6155)）
+- 离开聊天或重启手机应用后，草稿会保留回复对象、@ 提及、技能和附件。原消息已不存在时，会清除回复对象和自动添加的 @ 提及。切换会话也会保留草稿文字（[#6153](https://github.com/BotHarness/DeepSeekBot/issues/6153)、[#6157](https://github.com/BotHarness/BotHarness/pull/6157)）。
+- 创建 Bot 时，环境选择现在和环境切换器的顺序一致：在线的环境排在前面，离线的环境放在单独的分组里（[#6162](https://github.com/BotHarness/DeepSeekBot/issues/6162)）。（[#6164](https://github.com/BotHarness/BotHarness/pull/6164)）
+- 移动端的「动态」和 Session 顶部现在也按 git 仓库名称呼 DeepSeek Session：顶部在仓库名旁注明 worktree，「动态」显示项目自己的图标或外观（[#5728](https://github.com/BotHarness/DeepSeekBot/issues/5728)）。普通文件夹仍显示文件夹名。更新后，App 会重新读取一次 Session 列表，所以更新前就已列出的 Session 也会显示仓库名。
+- Android 的消息、输入框和列表主文字变大（16sp），说明和标签为 14sp（[#5851](https://github.com/BotHarness/DeepSeekBot/issues/5851)）。
+- Android 通话控件改为 Material 按钮，挂断按钮更大（[#5864](https://github.com/BotHarness/DeepSeekBot/issues/5864)）。
+- Android 上离开带有审批卡或问题卡的对话、或提交问题卡后，系统日志不再出现 “view already removed from parent” 错误；卡片中的原生内容会随卡片一起卸载，不再残留挂载（[#6053](https://github.com/BotHarness/DeepSeekBot/issues/6053)）。
+- 在 Android 上，邮件卡片的发件账号行和网页卡片的网址主机、路径会在卡片内换行，不再在右边缘被截断；任意字号下，聊天、“动态”和审批页都一样（[#6067](https://github.com/BotHarness/DeepSeekBot/issues/6067)）。
+- Android 聊天气泡改用 Material 色调：自己的消息是对话颜色的浅色，Bot 的消息是中性色（[#5844](https://github.com/BotHarness/DeepSeekBot/issues/5844)）。
+- 修复了 Android 聊天列表在顶部时渐隐压暗首行和重新连接提示的问题，以及 Android 对话中输入框与标签栏之间出现暗带的问题（[#6129](https://github.com/BotHarness/DeepSeekBot/issues/6129)、[#6130](https://github.com/BotHarness/DeepSeekBot/issues/6130)）。（[#6131](https://github.com/BotHarness/BotHarness/pull/6131)）
+- Android 聊天和会话的顶栏改用 Material 色调：顶部色带、圆角消息区、色调按钮，名称用对话的颜色（[#5843](https://github.com/BotHarness/DeepSeekBot/issues/5843)）。
+- Android 对话中键盘开合更顺滑：输入框和渐隐不再等待页面更新，点输入框时也不会在动画中途重绘整个对话（[#6144](https://github.com/BotHarness/DeepSeekBot/issues/6144)）。（[#6169](https://github.com/BotHarness/BotHarness/pull/6169)）
+- 修复了 Android 对话中键盘弹出结束时页面跳一下、收起时最新消息短暂滑到输入框后面的问题；现在列表和输入框一起移动（[#6137](https://github.com/BotHarness/DeepSeekBot/issues/6137)）。（[#6138](https://github.com/BotHarness/BotHarness/pull/6138)）
+- Android 聊天和会话里的控件按下时显示水波纹（[#5858](https://github.com/BotHarness/DeepSeekBot/issues/5858)）。
+- Android 设置新增五种配色风格和十二种主题色（[#5884](https://github.com/BotHarness/BotHarness/issues/5884)）。
+- Android 输入框改为没有描边的 Material 色调输入框，附件、语音和发送改用原生按钮（[#5846](https://github.com/BotHarness/DeepSeekBot/issues/5846)）。
+- 已连接的 Android 应用在收到 Gmail、Google 日历和 Composio 写操作时，提醒不再提供**允许这次**和**拒绝**按钮；点按后打开请求，提醒里只出现应用名。尚未更新的 Host 发来的推送仍可能显示按钮，但**允许这次**不会再批准这类写操作（[#5829](https://github.com/BotHarness/DeepSeekBot/issues/5829)）。
+- Android 对话框里没有后续操作的按钮会立即关闭对话框，标题和正文改用 Material 字号（[#5856](https://github.com/BotHarness/DeepSeekBot/issues/5856)）。
+- 在 Android 上长按发送失败的消息即可重试或删除（[#4929](https://github.com/BotHarness/DeepSeekBot/issues/4929)）。
+- Android 的跳到最新、消息多选和消息菜单改用扁平的 Material 色调（[#5847](https://github.com/BotHarness/DeepSeekBot/issues/5847)）。
+- Android 聊天顶栏和输入框的按钮按下时会变换形状（[#5861](https://github.com/BotHarness/DeepSeekBot/issues/5861)）。
+- 在 Android 上，所有无法衡量进度的等待（包括 Host 重连）都改用 Material 3 Expressive 加载指示器（[#5839](https://github.com/BotHarness/BotHarness/issues/5839)）。
+- Android 上，活动筛选改为可连续勾选的菜单，聊天可从子菜单移至分区（[#5853](https://github.com/BotHarness/DeepSeekBot/issues/5853)）。
+- Android 菜单改用原生分段的 Material 菜单，当前选项用颜色和勾标出（[#5852](https://github.com/BotHarness/DeepSeekBot/issues/5852)）。
+- Android 消息菜单改为原生菜单，表情回应放在末尾，不用滑动即可看全（[#5854](https://github.com/BotHarness/DeepSeekBot/issues/5854)）。
+- 在 Android 上，模型选择面板改为原生 Material 面板：模型行从第一帧起就按整行宽度显示，不再每行只显示一个字；打开时不再长时间卡顿；滚动列表时，提供方筛选圆点不再画到面板上方的界面上；加载模型列表时显示标准加载指示器，不再显示占位行。iOS 也改为显示同样的加载指示器（[#6127](https://github.com/BotHarness/BotHarness/issues/6127)、[#6141](https://github.com/BotHarness/BotHarness/issues/6141)）。（[#6142](https://github.com/BotHarness/BotHarness/pull/6142)）
+- 在 Android 上，模型列表出现后，模型选择面板的加载指示器不再停留在第一行模型上（[#6127](https://github.com/BotHarness/BotHarness/issues/6127)）。（[#6165](https://github.com/BotHarness/BotHarness/pull/6165)）
+- 在 Android 上，模型选择面板会一直显示加载指示器，直到模型行画出来，不再出现空白区域；刷新按钮会重新加载模型列表并显示进度；点按提供方筛选圆点的中间也能选中它（[#6127](https://github.com/BotHarness/BotHarness/issues/6127)）。（[#6150](https://github.com/BotHarness/BotHarness/pull/6150)）
+- Android 上，验证电脑页的次按钮改为色调按钮，已选电脑不再有描边圈（[#5942](https://github.com/BotHarness/DeepSeekBot/issues/5942)）。
+- Android 所有页面的控件按下时都显示水波纹（[#5859](https://github.com/BotHarness/DeepSeekBot/issues/5859)）。
+- Android 聊天搜索从搜索按钮展开，并收回按钮，顶栏不再跳动（[#5860](https://github.com/BotHarness/DeepSeekBot/issues/5860)）。
+- Android 分区面板重新显示标题（[#5944](https://github.com/BotHarness/DeepSeekBot/issues/5944)）。
+- Android 选中消息后的操作集中到底部的浮动工具栏（[#5863](https://github.com/BotHarness/DeepSeekBot/issues/5863)）。
+- Android 设置中，较长的值会显示在标题下方，不再把标题挤成一列单字（[#5881](https://github.com/BotHarness/BotHarness/issues/5881)）。
+- Android 的底部面板改为标题靠左、操作靠右，列表行有了可见的底色（[#5857](https://github.com/BotHarness/DeepSeekBot/issues/5857)）。
+- Android：在弹出面板里已滚动的列表上向下拖（例如创建 Bot 头像列表滚到底后），现在会先把列表往回滚，列表回到顶部后才拖动面板（[#6148](https://github.com/BotHarness/DeepSeekBot/issues/6148)）。（[#6163](https://github.com/BotHarness/BotHarness/pull/6163)）
+- Android 的撤销和简短提示改用 Material Snackbar；Android 13 及以上复制时不再重复提示（[#5855](https://github.com/BotHarness/DeepSeekBot/issues/5855)）。
+- Android 的提及和技能提示改为原生菜单，语音消息改用波浪进度条（[#5865](https://github.com/BotHarness/DeepSeekBot/issues/5865)）。
+- Android 底栏改为更小的悬浮栏，背后能看到列表内容，点按标签时不再弹出名字（[#5842](https://github.com/BotHarness/DeepSeekBot/issues/5842)）。
+- Android 的卡片、标签、建议列表和提示改用色调区分，不再画细描边；最大字号下连接提示的文字不再超出边框（[#5841](https://github.com/BotHarness/DeepSeekBot/issues/5841)）。
+- 在 Android 上，所有界面和控件改用同一套鲜明配色，由品牌色、强调色或 Host 颜色生成（[#5840](https://github.com/BotHarness/BotHarness/issues/5840)）。
+- 手机上的审批卡片里，每个应用操作只显示一次，并排在“详情”之前；“详情”里只保留卡片折叠起来的操作。“详情”用易读的名字显示工具，工作目录不再显示你的主目录路径（[#6045](https://github.com/BotHarness/DeepSeekBot/issues/6045)）。
+- “动态”里的条目和读屏标签改用卡片上的说法，例如“请求使用一个应用”或“打开网站”，不再显示工具名（[#6045](https://github.com/BotHarness/DeepSeekBot/issues/6045)）。
+- 没有附件的邮件卡片末尾不再留一段空白；应用操作的值使用普通字体；在 Android 上，“详情”链接和卡片文字对齐（[#6045](https://github.com/BotHarness/DeepSeekBot/issues/6045)）。
+- 中文界面里，日程时长和常用的文档、表格操作名会翻译显示，聊天消息里不再出现 `*粗体*` 这样的原始标记（[#6045](https://github.com/BotHarness/DeepSeekBot/issues/6045)）。
+- Host Owner 可通过自定义角色授予 `approvals.reviewer`。获得授权的人类可设置 Host 审批员模型，也可为自己管理的 Bot 单独设置。Bot 默认跟随 Host，转移后恢复为跟随 Host。桌面和网页的设置里，Owner 和获得授权的人可以看到 Host 的审批模型，以及自己管理的 Bot 的审批模型；手机上可以改 Bot 的审批模型。此改动扩展了 [#5812](https://github.com/BotHarness/DeepSeekBot/pull/5812) 中的 Host 审批员设置。
+- 在 iPhone 和 Android 上，左滑消息行即可回复，从聊天空白处左滑可打开资料页。iPhone 上也可以长按消息，再选「回复」（[#6113](https://github.com/BotHarness/DeepSeekBot/issues/6113)、[#6114](https://github.com/BotHarness/BotHarness/pull/6114)）。
+- 「自定义电脑」中的系统图标各行列对齐，选中圆环会留在当前格子内（[#4475](https://github.com/BotHarness/DeepSeekBot/issues/4475)）。
+- Gmail、Google 日历和 Composio 写操作的审批卡现在会显示操作、账号、收件人、主题、时间和正文开头，并列出 Composio 批量调用里的每一项操作。频道预览读起来是一句话，通知和外部聊天里只出现应用名（[#5811](https://github.com/BotHarness/DeepSeekBot/issues/5811)）。
+- 等待登录的 Google 账号刷新后仍然显示**打开登录页**按钮（[#5811](https://github.com/BotHarness/DeepSeekBot/issues/5811)）。
+- 邮件的审批卡现在按邮件的样子显示：主题、发件账号、收件人、抄送、密送、完整正文和附件，每个链接都带上真实地址。较长的正文先收起，点一下在原处展开。HTML 邮件以文字显示，没有显示的内容会在卡片上计数（[#5888](https://github.com/BotHarness/DeepSeekBot/issues/5888)）。
+- 在 Team 模式下，`group-create` 可以在建群时同时添加有资格加入的团队成员和 Bot。([#5033](https://github.com/BotHarness/DeepSeekBot/issues/5033))
+- 设置了群昵称后，你在这个群里的所有消息（包括以前的消息和引用回复）都会显示群昵称，电脑和手机都一样；清除群昵称后恢复显示聊天名字。手机上的群成员列表现在也会列出群里的人，显示他们的群昵称和头像，排在 Bot 前面，成员数也把人算进去；群消息里也会显示别人的头像（[#4446](https://github.com/BotHarness/DeepSeekBot/issues/4446)）。
+- 桌面端、iOS 和 Android 新建群聊时，成员列表分为 Bot 和人员两组，建群时即可拉人入群。([#5033](https://github.com/BotHarness/DeepSeekBot/issues/5033))
+- 修复了 iPhone 上消息很少的对话和会话在键盘收起后停在偏上位置、随后突然落下，以及首次打开与键盘收起后的位置略有不同的问题（[#6176](https://github.com/BotHarness/DeepSeekBot/issues/6176)）。（[#6177](https://github.com/BotHarness/BotHarness/pull/6177)）
+- 在成员已隔离的 Host 上，成员的 Bot 默认不能再使用订阅账号，除非 Owner 在「Team 工作台 › 内部成员设置」里允许。更新后，已经在用订阅账号的成员 Bot 会停止回复并说明原因；换一个 API 模型，或找 Owner 允许。混合路由组只跳过其中的订阅成员。使用订阅账号的 Bot 不受隔离，角色授权、模型选择和隔离状态现在会写明这一点（[#4183](https://github.com/BotHarness/DeepSeekBot/issues/4183)）。
+- 在移动端打开消息操作菜单即可查看发送时间，较早的消息同时显示日期。发送和阅读状态仍在会话中显示（[#4680](https://github.com/BotHarness/DeepSeekBot/issues/4680)）。
+- 移动端提问卡片将选项分组显示，每项保留字母标记。未选中的字母标记使用虚线边框，选中后填充强调色。点按单选项即可提交。操作卡片采用实色、无边框的胶囊按钮（[#4679](https://github.com/BotHarness/DeepSeekBot/issues/4679)）。
+- Android 上资料页的返回按钮改为无底色的 Material 3 图标按钮，默认资料横幅现在铺满整个横幅区域，不再留出空白条（[#6147](https://github.com/BotHarness/BotHarness/issues/6147)）。（[#6152](https://github.com/BotHarness/BotHarness/pull/6152)）
+- 手机「设置」新增**提示词预设**：查看所连 Host 的预设、每个预设改了几处、内置默认是否已更新，并可选择全局预设。桌面和手机现在通过同一份读取逻辑调用 Host 的提示词预设接口，格式不对的返回在两端按同样方式丢弃或拒绝（[#4423](https://github.com/BotHarness/DeepSeekBot/pull/4423)）。
+- 在 Android 和 iPhone 上，面板、问题卡片和其他卡片里图标或标记旁的长文字会在行内换行，不再停在一行、在边缘被截断（[#6107](https://github.com/BotHarness/DeepSeekBot/issues/6107)）。
+- 在 iOS 和 Android 上，可从 Bot 资料或聊天中的会话链接打开会话，查看会话标题和消息原文、发送后续消息并选择下一轮使用的模型（[#4559](https://github.com/BotHarness/DeepSeekBot/issues/4559)）。
+- 手机上的对话和会话现在共用一套历史与输入框的键盘布局，键盘开合时两者的移动方式一致（[#6170](https://github.com/BotHarness/DeepSeekBot/issues/6170)）。（[#6172](https://github.com/BotHarness/BotHarness/pull/6172)）
+- 新建代码会话在发送第一条消息前，输入框的模型按钮就会显示将要使用的模型；点按模型按钮后选择面板立即打开，不再停顿（[#6126](https://github.com/BotHarness/BotHarness/issues/6126)、[#6127](https://github.com/BotHarness/BotHarness/issues/6127)）。（[#6128](https://github.com/BotHarness/BotHarness/pull/6128)）
+- Host 所有者可以在 Team 工作台 › 内部成员 › 内部成员设置里，或用 `deepseekbot private-folders`、`private-folder-add` 和 `private-folder-remove`，管理 Linux 成员 Shell 隔离时隐藏的文件夹。所有者授予的 Workspace 权限可让对应会话访问这些文件夹。Host 会报告 Shell 文件系统隔离是否可用。 （[#5786](https://github.com/BotHarness/DeepSeekBot/issues/5786)）
+- 手机上，“始终允许”范围菜单不再把每一项都显示为已选中，自动审批的说明改为显示在菜单内；应用内提醒不再给私聊加“#”，不再在你正在查看的聊天中出现，重启后不再重复出现，也不再挡住返回按钮。较长的网址和发件账号现在会正常换行，Android 卡片按钮在最大字号下也保持胶囊形状（[#6042](https://github.com/BotHarness/DeepSeekBot/issues/6042)）。
+- 在 Android 上，点按问题卡片的“其他回答”后，编辑器打开时键盘会直接弹出；聊天、“动态”和审批页都一样（[#6102](https://github.com/BotHarness/DeepSeekBot/issues/6102)）。
+- 接入聊天平台的请求在“动态”、会话预览和提醒里显示为“请求接入聊天平台”，不再显示工具名（[#6102](https://github.com/BotHarness/DeepSeekBot/issues/6102)）。
+- 聊天平台卡片结束后显示“已接入”或“未接入”，不再显示“已允许一次”或“已拒绝”（[#6102](https://github.com/BotHarness/DeepSeekBot/issues/6102)）。
+- 如果 Host 已不再保留这个聊天平台请求（例如 Host 重启后），点按卡片后它会显示已过期，不再报账号读取失败、按钮仍可点（[#6102](https://github.com/BotHarness/DeepSeekBot/issues/6102)）。
+- 手机请求卡片上的 Google 日历、文档、表格、云端硬盘以及 Asana 和 Discord 图标现在显示渐变和完整形状，不再是平涂色块（[#6038](https://github.com/BotHarness/DeepSeekBot/issues/6038)）。
+- 点按「聊天」中的悬浮加号，打开创建卡片并新建群聊或 Bot。Host 所有者可从「会话」打开新建会话页面。中英文会话列表的起始位置一致（[#4974](https://github.com/BotHarness/DeepSeekBot/issues/4974)）。
+- 手机端：创建 Bot 和导入时，最后一步保持显示，按钮内显示加载指示；成功后直接以新 Bot 的私聊替换创建页面，不再出现额外的结果页，返回也不会回到表单。若在发送前失败，表单保持可编辑，显示错误，按钮恢复可再次提交（[#6156](https://github.com/BotHarness/DeepSeekBot/issues/6156)）。（[#6159](https://github.com/BotHarness/BotHarness/pull/6159)）
+- 在 Android 上，点按问题卡片的“其他回答”或输入框的展开按钮后，全屏草稿编辑器第一次点按就能稳定弹出键盘：它会在半秒内反复请求键盘，直到键盘开始升起（[#6102](https://github.com/BotHarness/DeepSeekBot/issues/6102)）。
+- 手机端的 Host 指纹和手机指纹改为 4 行、每行 4 组显示。轻点即可复制，iOS 和 Android 都会提示「指纹已复制」。成员登录 Team Host 后直接进入该 Host 的聊天，不再停在工作区列表（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）。
+- 在手机设置中开启「会话」标签页，即可在同一列表中打开 Bot 会话和 Host 原生会话。Host Owner 可以从手机或 CLI 继续原生会话（[#4932](https://github.com/BotHarness/DeepSeekBot/issues/4932)）。
+- 手机端「IM 应用」和「外部联系人」在左侧一列显示各应用的图标（飞书、Slack、Discord、微信、QQ），一眼就能看出 Bot 或联系人用的是哪个应用（[#5455](https://github.com/BotHarness/DeepSeekBot/issues/5455)）。
+- 手机端「设置」新增「IM 应用」：查看这台电脑上的每个 IM 应用，把它绑定到某个 Bot、换到另一个 Bot 或解除绑定。Bot 资料页新增「外部联系人」：批准给 Bot 发消息的人并选择角色，之后可以改角色、拒绝申请或移除配对（[#5454](https://github.com/BotHarness/DeepSeekBot/pull/5454)）。
+- 手机现在能完成"把 QA Cards 接入 Discord"这类聊天平台卡片：提供**连接**和**暂不接入**、原生账号选择（使用、换绑、重连）、Host 上还没有账号时的添加指引，Host 拒绝时也会显示提示（[#6065](https://github.com/BotHarness/BotHarness/issues/6065)）。
+- 以成员身份登录 Team Host 的手机，现在可以用设备配对链接或配对码，以 Owner 身份重新配对这台 Host。之前会用成员登录去刷新路由，导致提示「连不上你的电脑」（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）。
+- 手机等待电脑批准时不会再卡住。等待期间连接断开或没有回应（比如切去电脑上批准时），手机会用同一把密钥自动重连，电脑批准后就能完成配对。出错后用同一个配对链接重试也能成功，不会再报「配对邀请无效」。配对成功后页面显示「已配对」和「完成」按钮，不再一直转圈（[#4525](https://github.com/BotHarness/DeepSeekBot/pull/4525)）。
+- iPhone 上，聊天资料设置提示改为等 Team 登录面板（包括切换成员）完全关闭后再打开，不再在面板关闭过程中弹出（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）。
+- iPhone：在 Bot 资料页打开并返回审批记录、总是允许规则、工作区授权或电脑和浏览器使用权等页面后，标签栏不再重新出现；它在资料页上保持隐藏，离开资料页时才显示一次（[#6166](https://github.com/BotHarness/DeepSeekBot/issues/6166)）。（[#6168](https://github.com/BotHarness/BotHarness/pull/6168)）
+- 在空聊天中下拉不会再弹出键盘。现在只有在最新消息处继续上拉才会聚焦输入框，Android 与 iOS 一致，会话页面也支持这个手势（[#6171](https://github.com/BotHarness/DeepSeekBot/issues/6171)）。（[#6173](https://github.com/BotHarness/BotHarness/pull/6173)）
+- 手机端：请求的单独页面现在和聊天、活动里的卡片一致：连接应用会显示图标、账号和权限，以及「为这个 Bot 开启 / 仅这一次 / 不用」，不再列出原始工具参数；邮件也会显示附件。提问的选项单选显示单选按钮、多选显示复选框，问题文字作为标题朗读，标签改为「需要你回答」（[#6043](https://github.com/BotHarness/DeepSeekBot/issues/6043)）。
+- 回复被拒绝后，手机会先确认 Host 是否已保存消息，再显示为未发送（[#5959](https://github.com/BotHarness/DeepSeekBot/pull/5959)）。
+- 手机上的关联会话显示在 Bot 消息气泡内。会话记录像聊天消息一样滚动到顶部栏和输入栏下方。会话菜单可停止会话、选择模型，或对符合条件的事项归档和取消归档（[#4931](https://github.com/BotHarness/DeepSeekBot/issues/4931)）。
+- 手机「会话」支持按标题或 Human 消息搜索、按来源筛选，并在本机记住排序方式。`deepseekbot session-list` 也支持这些选项（[#4933](https://github.com/BotHarness/DeepSeekBot/issues/4933)）。
+- 修复 iPhone 开发版切换到另一位团队成员时的报错。（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）
+- iPhone 上，内容较短的聊天（例如只有几条 Bot 消息的 Bot 私聊）在列表已位于最新消息时，不再一直停在加载骨架和「重试」上（[#6117](https://github.com/BotHarness/DeepSeekBot/issues/6117)）。
+- 手机端：设置里的「用量」卡片和用量页面在 Host 连上后会自动重新读取，不再一直显示离线错误、要点「重试」才恢复（[#6055](https://github.com/BotHarness/DeepSeekBot/issues/6055)）。
+- 提示词预设：手机上全局预设那一行在右侧显示**全局**，不再混在灰色说明文字里；没有改动的预设在手机和桌面都显示**没有改动**。桌面端「提示词」设置页在回到窗口时会重新读取预设，在手机上改的全局预设无需重新打开设置就能看到（[#4508](https://github.com/BotHarness/DeepSeekBot/pull/4508)）。
+- 提示词预设在手机 App 回到前台时会重新读取 Host；桌面和手机上，较早发出但较晚返回的读取不会再覆盖较新的结果；刷新失败时保留已显示的预设并提供「重试」；编辑器打开期间内置文本变化时，「恢复为内置」仍会正确移除覆盖（[#4508](https://github.com/BotHarness/DeepSeekBot/pull/4508)）。
+- Host 重连期间，私聊标题栏会持续显示重连状态，聊天列表保留原有的排序和分组（[#5667](https://github.com/BotHarness/BotHarness/issues/5667)）。
+- 「从 Session 创建」现在会按项目规划 Bot，一次就能把它们全部创建出来，和新手引导一样（[#5697](https://github.com/BotHarness/DeepSeekBot/issues/5697)）。同一个 git 仓库的所有 worktree 和子文件夹算作一个项目，以仓库名命名；创建的 Bot 只获得主目录的权限；文件夹显示项目自己的图标或外观。移动端的 Session 列表显示仓库名，并在旁边注明 worktree。
+- 在 Android 上，Session 使用抽屉式导航时，用手指慢慢拖动较宽的代码块或表格，又能左右滚动了。抽屉关着时不再抢走向左的拖动；代码块已经滚开时向右拖，会先把它滚回开头，之后才打开抽屉（[#6140](https://github.com/BotHarness/DeepSeekBot/issues/6140)）。（[#6143](https://github.com/BotHarness/BotHarness/pull/6143)）
+- 手机 Session 抽屉：点选 Session 后抽屉立即关闭，Session 原地替换且不再滑入（Android 即时切换，iPhone 短暂淡入淡出），中间不再闪出多余的标题栏；下拉刷新转圈位于抽屉标题栏下方；抽屉现在覆盖在标签栏之上，不再位于其下层（[#6132](https://github.com/BotHarness/BotHarness/issues/6132)）。（[#6136](https://github.com/BotHarness/BotHarness/pull/6136)）
+- Host 的局域网连接失去响应时，Tobs 会更快检查已保存的连接地址，并在聊天页面显示重连状态（[#5667](https://github.com/BotHarness/BotHarness/issues/5667)）。
+- 存储用量读取失败时，桌面和手机的存储设置会显示错误，不再把上一次的总量当成当前值，清理后的重新读取也一样（[#4522](https://github.com/BotHarness/DeepSeekBot/issues/4522)）。
+- 在桌面端和 Web 端，已登录的远程 Team Host 会显示「已登录为 …」；被 Host 拒绝时显示「需要重新登录」或「账号已停用」。它的 ⋯ 菜单新增「重新登录…」「切换账号…」「退出登录」。切换账号的确认会写明哪个账号将退出，登录的密码框改叫「密码」，并提示第一次登录用一次性密码（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）。
+- Team 成员的密码被重置、被退出登录或账号被停用后，手机不再把 Host 显示成离线并一直重试，而是提示「需要重新登录」或「账号已停用」。点「重新登录」直接登录同一账号，不需要新邀请。密码框现在叫「密码」，并提示第一次登录用一次性密码（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）。
+- Team 所有者添加成员或重置密码后，会直接看到邀请二维码、「复制邀请文字」和「复制邀请链接」；成员详情里的「邀请登录…」可以重发邀请，不改密码。邀请文字包含手机链接、电脑地址、用户名、一次性密码和 Host 指纹。如果 Host 还没有成员可用的 HTTPS 地址，会直接提醒，不再给出连不上的链接（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）。
+- Team 成员打开远程 Host 的设置时，只显示自己的部分（外观、通知、连接），不再显示会报原始错误的所有者全局页面（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）。
+- Team 成员可以查看和移除自己 Bot 的 Skill（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）。
+- 手机端：没有创建 Bot 权限的 Team 成员，新建菜单里不再出现「创建 Bot」「导入」和「市场」（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）。
+- 手机端：侧边栏里 Team Host 的菜单新增「切换账号」，可用另一个用户名和密码登录；「取消配对」改为「退出登录」，并说明之后如何重新登录（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）。
+- 手机端：什么都不能创建的 Team 成员不再看到点了没反应的「+」按钮；Team Host 的「退出登录」改为说明之后需要 Host 所有者重新发邀请（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）。
+- 手机端「以成员身份加入」新增用 Host 地址和用户名登录（先核对 Host 指纹），已有账号的成员不再需要新邀请。Team Host 的「退出登录」也改为说明可以这样重新登录（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）。
+- Android 环境面板打开时更流畅，每一行的 ⋯ 按钮也重新显示图标。电脑上的计数角标会随系统字号缩放，TalkBack 会把菜单项读作按钮（[#6145](https://github.com/BotHarness/DeepSeekBot/issues/6145)）。
+- 在 Android 设置中切换「显示标签栏」后，已打开的对话会立即更新输入框上方的间距（[#6170](https://github.com/BotHarness/DeepSeekBot/issues/6170)）。
+- 手机上未发送草稿中的图片和文件，在重启或覆盖安装应用后仍会保留。发送或清空草稿后，应用会清理保存的副本（[#6195](https://github.com/BotHarness/DeepSeekBot/issues/6195)）。
+- 在手机上重新打开群聊草稿时，只有输入 @ 提及时才会显示候选名单（[#6185](https://github.com/BotHarness/DeepSeekBot/issues/6185)）。
+- 手机的聊天列表和会话侧栏会用「[草稿] …」显示未发送的内容，直到发送或清空草稿（[#6186](https://github.com/BotHarness/DeepSeekBot/issues/6186)）。
+- 手机原生会话中，最新消息与输入框之间的间距现在和聊天对话一致（[#6170](https://github.com/BotHarness/DeepSeekBot/issues/6170)、[#6178](https://github.com/BotHarness/BotHarness/pull/6178)）。
+- 在手机会话侧栏切换会话时，当前会话的标题和消息会保留到新会话就绪。等待超过 1.5 秒才会显示加载提示（[#6183](https://github.com/BotHarness/DeepSeekBot/issues/6183)）。
+- Android 聊天和会话里的键盘开合更流畅（[#6144](https://github.com/BotHarness/DeepSeekBot/issues/6144)）。
+- Android 会话侧栏的「筛选与排序」现在和动态页的筛选操作一致。Android 和 iOS 的会话筛选都提供「全部重置」（[#6192](https://github.com/BotHarness/DeepSeekBot/issues/6192)）。
+
+#### Host 和 AX 发布说明
+
+- Claude Code 编辑时、提交前检查暂存文件时，以及 CI 中，都会用类型信息检查是否有遗漏处理的异步任务和其他新增违规。已有问题清单只能缩短（[#4296](https://github.com/BotHarness/BotHarness/issues/4296), [#4299](https://github.com/BotHarness/BotHarness/pull/4299)）。
+- 本地运行 `pnpm lint` 或运行 CI 时，会检查 Host 接口和 Bot 工具是否有对应的 CLI 命令，数据库迁移是否命名且顺序正确，工具是否声明了副作用，桌面和手机是否重复实现 Host 读取，以及有没有新增长时间高频查询（[#4402](https://github.com/BotHarness/BotHarness/pull/4402), [#4624](https://github.com/BotHarness/BotHarness/pull/4624), [#4639](https://github.com/BotHarness/BotHarness/pull/4639)）。
+- 已配对设备、电脑关系、网页端的电脑和浏览器状态、群发请求、新手引导、账号登录、审批和提问卡片、设备请求、账号环境以及私聊上下文，现在会在 Host 发出变更通知时刷新，减少频繁查询。手机上已打开的私密输入表单也会随通知更新，并定期补查以防漏掉通知（[#4541](https://github.com/BotHarness/BotHarness/issues/4541)、[#4542](https://github.com/BotHarness/BotHarness/issues/4542)、[#4543](https://github.com/BotHarness/BotHarness/issues/4543)、[#4609](https://github.com/BotHarness/BotHarness/issues/4609)）。
+- 提交 PR 后，CI 根据改动文件和依赖选择测试。界面改动需要设计评审，以及浅色和深色的前后对照图。相关界面改动或运行完整 CI 时，组件图库会检查布局、键盘操作、无障碍、缩放和像素差异（[#4547](https://github.com/BotHarness/BotHarness/pull/4547), [#4557](https://github.com/BotHarness/BotHarness/pull/4557), [#4569](https://github.com/BotHarness/BotHarness/pull/4569)）。
+- 功能地图和验证清单列出要运行的 Host 流程、以及需要记录的结果。Lint 检查其中的引用。CI 用 TLA+ 模型检查重复发送、收件重试后重复或漏处理，以及实时消息尚未保存便送出、重复送出或漏送的问题（[#1967](https://github.com/BotHarness/BotHarness/issues/1967), [#1971](https://github.com/BotHarness/BotHarness/issues/1971), [#4590](https://github.com/BotHarness/BotHarness/pull/4590), [#4599](https://github.com/BotHarness/BotHarness/pull/4599), [#4601](https://github.com/BotHarness/BotHarness/pull/4601)）。
+- 本地 lint 和 CI 会检查 iOS 界面是否使用了当前版本不支持的外观，例如在旧版 iOS 上使用透明标签栏（[#5992](https://github.com/BotHarness/BotHarness/pull/5992)）。
+- 预览或导出环境备份失败时，Tobs 会显示原因、出错步骤和错误代码。你可以点击「复制错误详情」、打开诊断日志或报告问题。备份 CLI 会返回相同的错误详情（[#6189](https://github.com/BotHarness/DeepSeekBot/issues/6189)、[#6190](https://github.com/BotHarness/BotHarness/pull/6190)）。
+- 包含许多 Bot 的 Profile 启动更快了。Host 在启动后才在后台扫描 Bot 的记忆变更（[#6193](https://github.com/BotHarness/BotHarness/issues/6193)、[#6198](https://github.com/BotHarness/BotHarness/pull/6198)）。
+- 同一份源码在不同平台构建出的浏览器和电脑查看器文件，现在逐字节一致（[#6182](https://github.com/BotHarness/BotHarness/pull/6182)）。
+- 验证工具在 10 GiB 内存上限下逐个运行跟踪任务，给每个任务留够内存（[#6111](https://github.com/BotHarness/BotHarness/issues/6111)、[#6122](https://github.com/BotHarness/BotHarness/pull/6122)）。
+- 文档构建生成页面时，现在能正确加载原生 Markdown 解析库（[#6120](https://github.com/BotHarness/BotHarness/issues/6120)、[#6124](https://github.com/BotHarness/BotHarness/pull/6124)）。
+- Android QA 只在 Windows 上要求较短的检出路径，以避免构建时的路径错误（[#6121](https://github.com/BotHarness/BotHarness/issues/6121)、[#6123](https://github.com/BotHarness/BotHarness/pull/6123)）。
 
 ### Added
 
-- 手机的 Connect 账号页面新增「管理已关联电脑」，无需先配对 Host。确认后可解除在线或离线电脑的关联并释放名额；已绑定登录会话的电脑需要重新登录，旧关联会明确提示可能自动重新关联。本地 Bot、聊天、文件和手机配对均保留（[#4039](https://github.com/BotHarness/DeepSeekBot/issues/4039)）。
+- 更新日志和问题报告会把更新尝试与之后观察到的启动关联起来。（[#4057](https://github.com/BotHarness/DeepSeekBot/issues/4057)）
 
-- 诊断日志和问题报告现在可将版本更新尝试关联到下一次观测到的 Host 启动，保留中断和重启失败的证据，且不保存安装器输出（[#4057](https://github.com/BotHarness/DeepSeekBot/issues/4057)）。
+- 可为 QQ 设置默认值，让新群聊收集所有消息。现有自定义选项和 QQ 热修版的默认值会保留。（[#3419](https://github.com/BotHarness/DeepSeekBot/issues/3419)）
 
-- Android 消息菜单新增「选中复制」全屏页面，支持原生选区复制 Markdown 和 GenUI HTML 原文，也可全部复制（[#4044](https://github.com/BotHarness/DeepSeekBot/issues/4044)）。
+- 手机下载入口新增“开始配对”，与 Bot 设置共用独立连接对话框，并可复用已有可用连接方式（[#4071](https://github.com/BotHarness/DeepSeekBot/issues/4071)）。
+
+- 初次引导增加可跳过的手机连接步骤：各手机入口均先显示 App 安装引导，确认已安装后才开始连接。跳过不会发布连接，可从共享连接对话框返回，并在已配对手机读到 Host 内容后继续（[#4073](https://github.com/BotHarness/DeepSeekBot/issues/4073)）。
+
+- 在连接对话框查看已配对电脑及实际线路状态，按可信 Host 身份归入账号分组。分别确认仅移除浏览器连接、撤销目标设备或停止指定线路；CLI 也可对明确选择的 Client 执行相同操作（[#4076](https://github.com/BotHarness/DeepSeekBot/issues/4076)）。
+
+- 另一 Web 客户端可通过已有电脑关系获取具名、可单独撤销的授权；登记时核对所选 Host 身份，取消或断开后不接受迟到的访问授权（[#4111](https://github.com/BotHarness/DeepSeekBot/issues/4111)）。
+
+- 远端聊天中的审批与问题回答使用所属会话的上下文，不再被本机选中频道错误拦截（[#4115](https://github.com/BotHarness/DeepSeekBot/issues/4115)）。
+
+- 账号刷新可取消，重试表满时仍保留限流；已保存的线路变化同步到打开的 Client，写入失败保留原私有登记文件，取消授权后完成设备资源清理（[#4115](https://github.com/BotHarness/DeepSeekBot/issues/4115)）。
+
+- 已验证的官方地址变化或账号任务重启后，重新公告地址，保留原关系、固定身份、独立线路及 Client 授权。账号邀请被拒绝时记录有界验证分类，不记录响应内容或身份值（[#4115](https://github.com/BotHarness/DeepSeekBot/issues/4115)）。
+
+- 通过已验证的双向关系及各 Client 独立保存的授权，在环境中自动发现同账号电脑。完整双边账号证明也可为已有手动批准的 active 关系附加资格，保留其 ID、审批、授权和线路。自动连接保留当前视图，尊重主动断开，并在取消或重启后保留准确登记公钥的清理状态；尚无验证资格的手动关系及原生手机仍需明确登记（[#4115](https://github.com/BotHarness/DeepSeekBot/issues/4115)）。
+
+- 创建 Bot、频道和 Human 私聊时明确显示目标环境，全部视图记住上次目标，离线时不自动改到本机。私聊联系人和会话均属于该环境；远端分组仅在对应环境内管理（[#4116](https://github.com/BotHarness/DeepSeekBot/issues/4116)）。
+
+- 从环境的「更多操作 → 设置」进入后，独立选择一个具名环境，通过该环境的 Host 编辑模型和预设，并在切换前保存或放弃未保存的修改；本应用偏好与环境外观仍保存在本应用中（[#4117](https://github.com/BotHarness/DeepSeekBot/issues/4117)）。
+
+- 将私有线路停止确认绑定到所检查的配置，避免停止并发替换后的新线路；CLI 执行与未知结果回读均核对同一配置代次（[#4120](https://github.com/BotHarness/DeepSeekBot/issues/4120)）。
+
+- 保存失败或浏览器授权变化时保留连接更改保护，未识别的写入响应不视为成功；切换时保留已信任路由的原地址，并说明撤销后的重新授权及旧授权结果回读。存在新格式记录时，旧页面需重新加载后再管理连接（[#4120](https://github.com/BotHarness/DeepSeekBot/issues/4120)）。
+
+- 在所选远程环境的设置中管理设备、单条路由和账号退出；执行前明确确认断开或验证并切换路由，操作结果未知时持久保留保护，避免重复提交。更换浏览器授权会取消此前的连接操作确认。CLI 停止私有路由须指定 `--connection-route-id`；可能自行断开的写入须指定 `--handover` 或 `--confirm-disconnect`（[#4120](https://github.com/BotHarness/DeepSeekBot/issues/4120)）。
+
+- 新增团队模式：Host 所有者设置密码并用一次性密码添加成员，成员可在其他电脑上通过 HTTPS 登录。成员只能看到 Tobs，首次登录须先设置新密码，可浏览并加入公开频道；每个人的消息都显示自己的名字（[#4140](https://github.com/BotHarness/DeepSeekBot/issues/4140)）。
+
+- 团队模式成员可以创建自己的私有 Bot，拥有自己的 Tob，只看到自己的活动和通知；其他成员无法找到、打开、私信或提及这些 Bot（[#4141](https://github.com/BotHarness/DeepSeekBot/issues/4141)）。
+
+- 团队模式新增角色：所有者和管理员可以分配管理员、成员或由固定权限组成的自定义角色，查看并登出成员的设备；所有者可以把所有权转交给其他成员（[#4142](https://github.com/BotHarness/DeepSeekBot/issues/4142)）。
+
+- 团队模式下，频道可以对所有人开放、仅对指定角色开放或仅限受邀者；频道所有者可以指定管理员，并决定谁能添加成员、发消息、@所有人、添加 Bot 和修改信息；成员之间也可以直接私信（[#4143](https://github.com/BotHarness/DeepSeekBot/issues/4143)）。
+
+- 团队模式下，Bot 的审批请求和提问保留在对话中，但只有有审批权限的人能看到内容并处理；其他人只看到占位卡片，已处理的卡片会显示由谁处理。成员 Bot 的 Shell 类命令只能由 Owner 和管理员审批；登录页和团队设置会显示隔离试用提示；其他人的消息会显示头像（[#4144](https://github.com/BotHarness/DeepSeekBot/issues/4144)）。
+
+- 团队模式为每位成员提供自己的文件夹，管理员可以为所有人、指定角色或指定成员创建共享文件夹；Bot 只能被授权使用其受众可用文件夹里的文件，不能使用别人的文件夹、Bot 记忆或这台 Host 的数据目录（[#4145](https://github.com/BotHarness/DeepSeekBot/issues/4145)）。
+
+- 团队模式补全成员的生命周期：重置成员密码（在所有设备上登出）、修改自己的密码时登出其他设备、关闭团队模式而不丢失任何人的数据，以及通过停用、转交其拥有的内容、再永久删除来让成员离开（[#4147](https://github.com/BotHarness/DeepSeekBot/issues/4147)）。
+
+- 团队模式会按成员（并按 Bot 细分）显示 token 用量，Owner 和有查看用量权限的人可以查看；角色可以限制其成员的 Bot 能用哪些模型，Bot 用的模型若不被允许，会给出明确提示并停止回复，直到换成允许的模型（[#4148](https://github.com/BotHarness/DeepSeekBot/issues/4148)）。
+
+- 团队模式允许 Owner 和被授权查看私密内容的角色打开成员的私有 Bot、私密频道和私信。每次查看（可填原因）都会写入访问记录，管理员可以检查记录是否被改动；暂停、删除或转交成员的 Bot 也会记录，成员会被告知可能有人查看（[#4149](https://github.com/BotHarness/DeepSeekBot/issues/4149)）。
+
+- Tobs Connect 登录及连接组件恢复后会检查本机公网连接。连接对话框显示检查时间、失败提示和重试按钮，支持复制安全诊断信息，并提供对应的 `connect-check` 命令（[#4170](https://github.com/BotHarness/DeepSeekBot/issues/4170)）。
+
+- 在 Linux Host 上，团队模式现在会隔离成员 Bot 的命令：成员 Bot 的 Shell 只能看到自己的 Memory 和当前 Session 有权使用的文件夹，无法访问 Host 本机服务和私有网络地址，运行时也不带密钥类环境变量。bubblewrap、slirp4netns 和 nftables 都可用时，试用告知会变成“成员之间已隔离”；否则继续显示试用告知，`deepseekbot team-mode status` 会列出缺少的组件（[#4183](https://github.com/BotHarness/DeepSeekBot/issues/4183)）。
+
+- Team 模式新增可重复运行的安全场景套件 `node scripts/e2e-team-security.mjs`。它在隔离 Host 上用真实模型对话发起各种尝试：套取 Role Policy 限制的数据；通过文件工具、Shell 和授权申请访问其他成员的文件夹、Host 数据目录和 Host API；越过私有 Bot、频道、私信、离职处理和模型白名单的限制。修改 Team 模式权限的 PR 需要附上它的报告（[#4197](https://github.com/BotHarness/DeepSeekBot/issues/4197)）。
+
+- Bot 设置会显示这个 Bot 在哪台电脑上；自动审批、提示词、语音、应用连接和配装页会显示全局默认值，并可直接打开同一台 Host 的设置修改。Host 设置页会列出你的 Bot 中单独设置的那些，`deepseekbot bot-overrides` 返回同一份列表（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- Host Owner 可以用 `deepseekbot host-preferences` 和 `host-preferences-set` 读取和一次修改自动接受群邀请、Bot 间协作跳数上限、事项并发上限、开发者模式和会话可见性（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- 远程 Host 的设置新增模型提供商、Bot 运行、团队摘要，以及你在那台 Host 上的名字和头像。模型预设改用与本机相同的页面，可以管理路由组。只有连接允许传输密钥时，才显示密钥和登录（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- 可以通过 CLI 指定 Client，重置布局、调整桌面伙伴的发言音效和保留数量，以及显示或隐藏 Bot 在别处的发言和记忆更新（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- `deepseekbot settings-catalog` 列出你或某个成员（`--as`）能打开的设置页：属于哪个环境、用哪些命令读取和修改，以及能否修改（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- 设置的「常用」分区默认多了两张连接卡片：「连接手机」和「连接其他电脑」，点开直接进入对应的连接步骤；它们的固定 id 是 `pair-phone` 和 `join-computer`。连接手机的每一步还有「复制给 Bot 的提示词」，复制的指令写明这一步要用的 `deepseekbot` 命令（`phone-route`、`device-offer`、`device-requests`、`device-approve-key`），Bot 和你核对指纹后就能代你完成。取消固定后，「常用」分区的「恢复默认固定」可以把默认卡片找回来（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- 角色有 `im.bind` 的成员会看到「设置 → IM 与协作」，可以把没有绑定的 IM 应用绑定到自己的 Bot，也可以解绑自己的。有 `team.settings` 的成员能在那里修改外部平台默认行为。添加应用和协作设置仍由 Owner 管理（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- 第一次打开设置、或还没看过任何设置分区时，显示「常用」分区，用卡片列出最常用的设置。点任意设置分区标题旁的星标即可固定或取消固定；固定项保存在 Host 上，连接同一 Host 的客户端共用，并跟随当前选中的环境，也可以用 `deepseekbot settings-set botharness-client` 设置 `settingsPins`（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- 在设置里选中远程 Host 后，「IM 与协作」显示那台 Host 的 IM 应用、外部平台默认行为和 Bot 协作，「高级」显示它的开发者模式、会话可见性和 Git。你在那台 Host 上的名字在「我在这台 Host」里。创建应用仍要在那台 Host 上操作；发送键和显示类选项仍只保存在本机 Host（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- Team 工作台现在包含原来只在「设置 › 团队」里的管理功能：管理成员（角色、设备、密码、停用、转移、Owner）、新建和编辑内部角色、共享文件夹、按成员用量、查看记录、私有内容和 Owner 密码。用量、查看记录和私有内容归到「监督」，只显示你的角色允许的部分。「Bot」和「频道」只对能管理其中内容的人显示（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- Team 工作台可以管理已配对的 Host：在顶部选择环境，成员、角色、Bot、频道等页面都来自那台 Host，按你在那里的权限显示（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- 为插件开发者公开第一方工具效果声明与漏声明 lint，保持既有审批与 Workspace Grant 行为（[#4205](https://github.com/BotHarness/DeepSeekBot/issues/4205)）。
+
+- 在 PersonaBot 私聊中输入 `/` 即可选择 Skill：先列命令，再列 Host Skill 和该 Bot Memory Repository `.agents/skills` 下的 Skill，每行显示归属和单行描述。选中的 Skill 显示为 chip，其文本随消息保存，Bot 会连同你的消息一起读到；CLI 中可用 `deepseekbot skills-list` 和 `send --skill` 完成同样的操作（[#4232](https://github.com/BotHarness/DeepSeekBot/issues/4232)）。
+
+- 群聊与 `skills-list` 的 Skill 搜索新增所属 Bot 显示名和 slug 匹配，排在 Skill 名称匹配之后、描述匹配之前；调用其他 Bot 的 Skill 仍遵循原有路由，并保留共享文本快照（[#4233](https://github.com/BotHarness/BotHarness/issues/4233)）。
+
+- Bot 可通过现有文件工具和审批安装 Skill：自身能力写入 Memory，项目约定写入获得授权的 Workspace（[#4235](https://github.com/BotHarness/BotHarness/issues/4235)）。
+
+- `/` 菜单、Skill chip 和 CLI 发送现支持可读取 Bot 的有效 Workspace Grant 中的 Project Skill，以文件夹图标和 Workspace 名称显示，仅发现授权根目录，实时刷新并保存可复现快照，保留现有文件访问边界（[#4236](https://github.com/BotHarness/BotHarness/issues/4236)）。
+
+- PersonaBot 的 Assignment Session 现在能发现它自己 Memory Repository 中的 Skill，并可用 `skill` 工具加载。只有该 PersonaBot 的 Assignment 能看到。与 Workspace Project Skill 重名时 Workspace 优先；Memory Skill 仍优先于 Host Skill（[#4239](https://github.com/BotHarness/DeepSeekBot/issues/4239)）。
+
+- 匿名 Host 统计新增 Bot 所属 Session（含派生 Session）的每日 Token 用量快照，明确标记未知用量，不发送会话内容或 Session 标识（[#4255](https://github.com/BotHarness/DeepSeekBot/issues/4255)）。
+
+- 界面设置新增「风格」选项。除了「默认」，现在可以选参考 macOS 和 iOS 的「Apple」：设置行放在灰色背景上带细边、留白宽松的白色分组卡片里，选中的导航项用强调色底配白字；按钮、开关和高亮跟随主题色，面板保持中性色。风格按设备保存，也可以用 `deepseekbot appearance-set` 设置（[#4326](https://github.com/BotHarness/DeepSeekBot/issues/4326)）。
+
+- Bot DM header 里的上下文环形指示点开后，会按来源拆分当前上下文：System Prompt、工具定义、你的消息、群聊提及、定时任务、任务汇报、Bot 回复、思考，以及按工具名列出的工具调用。`deepseekbot bot-context` 返回同样的 `sources`（[#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)）。
+
+- 界面设置的「风格」新增第三种参考 Material 3 Expressive 的「Material」：面板底色、次要文字和悬停状态都带一点主题色（自定义主色也一样），设置行变成分开的圆角色块，分组标题和选中的导航项用柔和的强调色，控件改成胶囊形并略大，聊天文字为 14px。在「界面设置 › 风格」里选择，也可以用 `deepseekbot appearance-set` 设置（[#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)）。
+
+- Web 输入框和已发送消息里的 Skill chip 悬停时会显示卡片，内容是 Skill 名、来源和描述。点击 chip 会打开完整的 `SKILL.md`：输入框里打开的是当前最新的 Skill，消息气泡里打开的是发送时的快照（[#4345](https://github.com/BotHarness/BotHarness/issues/4345)）。
+
+- 会话面板显示每个会话的 DSH 目标和任务进度（例如 3/6），用当前任务作为这一行的进展，运行中但 10 分钟没有新事件的会话会归到「卡住了」分组。点击会话会在消息旁边打开完整会话：目标和任务以 chip 显示，点开在原地展开；输入框把消息直接发进 Assignment，同时 Orchestrator 会在 Inbox 收到通知。和 DeepSeek Harness 一样，每一轮结束后思考和工具步骤收进一行「已完成，用时…」，回复照常显示；连续的步骤合成一组，用「执行了 3 条命令」这样的摘要表示；正在进行的步骤实时显示；面板宽度可以拖动调整。`deepseekbot session-progress` 和 `deepseekbot session-transcript` 读取同样的数据（[#4388](https://github.com/BotHarness/DeepSeekBot/pull/4388)）。
+
+- Bot 可以用 `session_ids` 列出一条 Human 私信涉及的 Assignment：按这一轮实际的工具调用，在消息上显示为「新建」（正文下方）或「转给」（正文上方），多个时折叠，可在会话视图菜单里隐藏。正文里写 `[标题](session:<id>)` 会显示成可点开会话的 chip，外部 IM 只显示标题（[#4388](https://github.com/BotHarness/DeepSeekBot/pull/4388)）。
+
+- 一条消息可以引用多条消息，或只引用某条消息的一部分。「回复」与「引用」合并为一个操作：对消息选「引用」即引用整条；若消息里有选中的文字，则只引用所选内容。选中文字时上方还会出现一个小的「引用」按钮，菜单里的「复制」也只复制所选内容。每条引用在输入栏里显示为一个 chip，可以顺手写一句针对这条引用的回复（也可以留空），发出后以引用卡片显示在正文上方；回复顶部指向原消息的回复条也改用同样的卡片，引用的回复显示在对应卡片下方。Bot 能看到你引用的内容，也能在回复中引用多条历史消息（`bot_send_message` 的 `quotes`；CLI `deepseekbot send --quote` / `--quote-note`）（[#4400](https://github.com/BotHarness/DeepSeekBot/issues/4400)）。
+
+- Assignment 的会话详情里也能引用文字了。在 Bot 的回复或你发过的请求里选中文字，上方会出现「引用」按钮；每条引用在会话输入栏里显示为一个 chip，可以附一句针对它的回复，发送时引用和回复会以 Markdown 引用块放在你的请求前面（[#4400](https://github.com/BotHarness/DeepSeekBot/issues/4400)）。
+
+- 会话详情现在会实时显示思考、回复和正在运行的命令，运行中的步骤带计时。点开工具步骤可以看到命令和输出、文件改动、读取的内容、搜索结果或访问的链接；步骤很多时在限定高度内滚动。每一轮显示 token 数和速度，每条消息标明来源，侧边刻度可以在轮次之间跳转。Bot 设置 → 会话可以设置详细程度、何时折叠和折叠后保留哪些回复。`deepseekbot session-live` 和 `deepseekbot session-tool` 读取同样的数据（[#4408](https://github.com/BotHarness/DeepSeekBot/pull/4408)）。
+
+- 新增路由组（Routing Group）：把一组有序的模型（或其他组）命名保存，然后设为 Bot 的 Orchestrator 模型。Bot 会使用第一个所有者有权使用、且供应商已就绪的成员。用 `deepseekbot model-groups`、`model-group-create`、`model-group-update`、`model-group-delete` 管理路由组，用 `model-plan-customize --orchestrator-group` 选择（[#4415](https://github.com/BotHarness/DeepSeekBot/issues/4415)）。
+
+- 模型预设或 Bot 的模型设置可以允许 Assignment 和 Subagent 使用 Bot 所有者能用、且已配置 API key 的任何模型，Assignment 默认模型仍然必填；`list_assignment_models` 会列出这些模型及其目录名称，`deepseekbot` 用 `--assignment-models open|listed` 设置（[#4416](https://github.com/BotHarness/DeepSeekBot/issues/4416)）。
+
+- 设置 → 模型新增路由组：可以新建、重命名，添加模型或其他路由组，用上下按钮调整顺序，移除成员或删除整个组。额度用完正在休息的成员会显示休息到何时；修改被拒绝时显示 Host 给出的原因（[#4419](https://github.com/BotHarness/DeepSeekBot/issues/4419)）。
+
+- Assignment 可以使用路由组。`model-plan-assignments-set` 接受 `assignmentGroups` 和默认组，`create_assignment` 接受 `group`；Assignment 的模型用完时会切到下一个成员，在 Bot 的 DM 中留一条通知并继续工作。`list_assignment_models` 会显示哪些路由在休息、休息到何时，Subagent 也可以从组内第一个可用成员启动（[#4420](https://github.com/BotHarness/DeepSeekBot/issues/4420)）。
+
+- 私聊和群组的输入框 `/` 菜单可以引用 Assignment Session：只输入 `/` 时列出进行中的会话并显示所属 Bot 头像，输入过滤词后搜索全部会话，选中后以 Bot 相同的 `session:` 链接发送。Assignment Session 在各处统一使用会话面板的图标，消息气泡里的会话标签不再显示地球图标（[#4430](https://github.com/BotHarness/DeepSeekBot/pull/4430)）。
+
+- PersonaBot 的 Orchestrator 现在可以用你在这台电脑上的 ChatGPT 订阅运行在 Codex 上。连到已认证的本地 Host（`DEEPSEEKBOT_HOST` 和 Host token）后，`deepseekbot engine login codex` 会为 Bot 开始单独的 Codex 登录；在浏览器里完成登录后，再用 `deepseekbot engine use <bot> codex --role orchestrator` 切换引擎，Bot 通过 `bot_send_message` 回复私信。Session 列表和详情会显示引擎和账号；不是 ChatGPT 订阅的登录会被拒绝（[#4486](https://github.com/BotHarness/DeepSeekBot/issues/4486)）。
+
+- 运行在 Codex 上的 Bot 要执行需要许可的命令或改文件时，现在会弹出和其他工具一样的审批卡片。批准后 Codex 继续，拒绝会告诉 Codex 不行，“始终允许”会为这个 Codex 工具保存一条规则，和其他审批规则列在一起。卡片打开时，Session 详情会显示引擎在等你批准；`deepseekbot engine approvals` 列出这些卡片，可以用 `tool-approval-decide` 回答（[#4487](https://github.com/BotHarness/DeepSeekBot/issues/4487)）。
+
+- 运行在订阅引擎上的 Bot 现在可以选择模型和 effort。`deepseekbot engine models codex|claude` 列出你的 Codex 或 Claude 订阅可用的模型及其 effort 档位，`deepseekbot engine use <bot> claude --role orchestrator --model opus --effort high` 把 Bot 的 Orchestrator 切到该模型。Host 会对照列表检查选择，并在新模型上继续同一段引擎对话（[#4488](https://github.com/BotHarness/DeepSeekBot/issues/4488)）。
+
+- 模型对话框新增 Subscription Engine 区块：列出 Codex 和 Claude Code 及其登录状态，可直接发起官方登录，未安装的引擎会说明原因且不能选择，选中后 Orchestrator 改由该引擎运行。Cloud 和 VPS Host 会说明引擎只能在你自己的电脑上运行（[#4488](https://github.com/BotHarness/DeepSeekBot/issues/4488)）。
+
+- 在本机 Host 的 Bot 主模型和任务模型选择器中，可选择 Codex 或 Claude Code 的订阅模型及推理强度。可直接从选择器登录，也可将任一角色的选择保存到模型预设。([#4488](https://github.com/BotHarness/DeepSeekBot/issues/4488))
+
+- PersonaBot 的 Assignment 现在可以运行在你的 Codex 或 Claude 订阅上，并与 Orchestrator 分开选择：`deepseekbot engine use <bot> claude --role assignment [--model <id>] [--effort <level>]`。引擎在 Assignment 的 Workspace Grant 中工作，Grant 之外的操作会先通过审批卡片询问，并像其他 Assignment 一样向 Orchestrator 报告；忘记报告时会转发它的最终文本（[#4489](https://github.com/BotHarness/DeepSeekBot/issues/4489)）。
+
+- PersonaBot 的 Orchestrator 现在可以用你在这台电脑上的 Claude 订阅运行在 Claude Code 上。`deepseekbot engine login claude` 会为 Bot 开始单独的 Claude 登录（与你自己的 `claude` 登录、设置和 CLAUDE.md 分开），再用 `deepseekbot engine use <bot> claude --role orchestrator` 切换引擎。Host 通过 Claude Agent SDK 运行你安装的 `claude`，去掉服务商密钥，不是 Claude 订阅的登录会被拒绝（[#4490](https://github.com/BotHarness/DeepSeekBot/issues/4490)）。
+
+- 运行在 Codex 上的 Bot 现在可以使用其余的 Bot 工具：记忆、Channel 操作、Assignment、Group、定时任务、待办、GenUI 卡片，以及在你允许时的 Bot 浏览器和电脑。它一开始只看到少数几个工具，其余的用 `tool_search` 查找，上下文保持精简。每个工具的审批和 Channel 范围与运行在 DSH 模型上的 Bot 完全一样，DSH 的 shell、文件和网页工具不会提供给它。`deepseekbot engine tools <bot>` 显示同一个工具目录，`deepseekbot engine tool` 不经模型直接运行引擎的记忆、待办、浏览器和电脑工具（[#4492](https://github.com/BotHarness/DeepSeekBot/issues/4492)）。
+
+- 运行在订阅引擎上的 Bot 现在会显示订阅还剩多少：Session 列表的标签和 Session 详情会显示 Codex 报告的已用比例和重置时间，`deepseekbot engine status` 也会列出同样的 `quota`。订阅额度用完时，Bot 会停下而不是改成按量计费，并发一张带重置时间和"改用 API 模型"一键切换的卡片。如果事先选了备用（`deepseekbot engine use <bot> codex --role orchestrator --fallback on`），Bot 会改用自己的 Orchestrator Model Choice 继续，记一条 Model Switch Notice，重置后再回到订阅（[#4493](https://github.com/BotHarness/DeepSeekBot/issues/4493)）。
+
+- 模型预设现在可以使用路由组：主模型、副模型默认值和副模型可选列表都可以选路由组。应用预设后 Bot 会用同样的路由组，之后修改路由组会作用到所有用它的 Bot。`deepseekbot model-preset-create` 和 `model-preset-update` 新增 `--orchestrator-group`、`--assignment-groups` 和 `--assignment-default-group`。旧版客户端保存会丢掉路由组的预设时，会被要求先更新（[#4499](https://github.com/BotHarness/DeepSeekBot/issues/4499)）。
+
+- 全局默认模型现在可以是路由组。跟随默认模型的 Bot 会使用组里第一个可用的成员，并在组内切换备用模型，它们的副模型任务也一样。用 `deepseekbot home-model-set --group <id>` 设置；再选单个模型即可清除（[#4500](https://github.com/BotHarness/DeepSeekBot/issues/4500)）。
+
+- 模型预设或模型方案可以为每个副模型路由组设置允许的思考强度范围、默认强度和说明。`list_assignment_models` 会列出每个组的成员、当前成员、强度和说明，`create_assignment` 在范围内为路由组接受 `reasoning_effort`。只能保存所有成员都支持的强度。用 `deepseekbot preset-create`、`preset-update` 或 `model-plan-assignments-set` 的 `assignmentGroupOptions` 设置（[#4502](https://github.com/BotHarness/DeepSeekBot/issues/4502)）。
+
+- 本地 Bot 可使用路由组中的 Codex 或 Claude Code。额度用完时，会在同一个 Session 自动切到下一个就绪目标并继续当前请求。Host 重启后仍可读取该 Session（[#4574](https://github.com/BotHarness/DeepSeekBot/issues/4574)）。
+
+- 模型提供商页面显示每个订阅账号绑定的邮箱（默认打码，点击后显示）和剩余额度。展开后可查看五小时和每周窗口的剩余进度条与重置倒计时，并可手动刷新。([#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657))
+
+- Host 按账号记录 Codex 和 Claude Code 订阅的五小时和每周额度。可用 `deepseekbot engine quota <account-id> --refresh` 刷新。额度用完时，Bot 私聊会显示账号名称和重置时间。([#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657))
+
+- Bot 设置新增模型预设，管理员可以配置共享模型选项。删除预设后，Bot 保留已应用的模型设置（[#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657)）。
+
+- 在 Bot 设置中添加和管理模型提供商的 API key。同一服务可使用多个 key，并在模型选择器中分别选择。([#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657))
+
+- 在 Bot 设置中添加具名的 Claude Code 订阅账号。每个账号分别登录，并拥有独立的模型列表和额度。浏览器回调无法连接 Host 时，若 Claude Code 提示输入授权码，即可粘贴授权码完成登录。([#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657)、[#4653](https://github.com/BotHarness/DeepSeekBot/issues/4653))
+
+- Host 角色可以授权 Bot 使用本地的指定订阅账号。模型提供商页面会显示每个账号可用的角色，`engine accounts --grantable` 可列出允许转授的账号（[#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657)）。
+
+- 保存语音服务前，可在设置中查询语音模型、账户音色和公开音色，Fish Audio 和 ElevenLabs 的音色可直接试听供应商样本。小米 MiMo 也支持语音识别（[#4729](https://github.com/BotHarness/DeepSeekBot/issues/4729)）。
+
+- 新增 `browser-profile-pair`、`browser-profile-forget`、`browser-daily-connect`、`browser-daily-grant`、`browser-daily-return`、`browser-borrow-pair` 和 `browser-borrow-return` CLI 命令，对应 Browser 面板中 Chrome Profile、日常浏览器和借用浏览器的按钮；配对码只写入一个新的私有文件。Tob 拒绝修改自己的授权、访问、审批策略或待审批请求（`self-escalation-refused`），Browser 配对码和日常浏览器的授权确认仍由人类完成（[#4830](https://github.com/BotHarness/DeepSeekBot/issues/4830)）。
+
+- `client-preferences-get/set`、`client-layout-get/set` 和 `client-shortcuts-get/set` 通过 Client 自己的设置来源，读取和修改一个指定 Web 或桌面 Client 的主题、语言和提醒、全局与单个 Channel 的布局，以及导航快捷键。写入需要读取得到的版本号；快捷键已被其他操作占用时会拒绝并说明占用者；不会替用户弹出通知权限请求；由 Tob 执行时要等 Human 在审批卡上批准（[#4831](https://github.com/BotHarness/DeepSeekBot/issues/4831)、[#4832](https://github.com/BotHarness/DeepSeekBot/issues/4832)、[#4833](https://github.com/BotHarness/DeepSeekBot/issues/4833)）。
+
+- `client-layout-set` 现在还能修改指定 Client 的 Channel 分屏树（把面板移到另一个面板旁、调整某个分屏比例、替换或重置整棵树）、成员面板、面板间距和子面板列高度，走的是与界面拖动、调整大小相同的 Bot 模式布局。已有保存分屏的 Channel 会拒绝旧的 `direction`/`ratio` 字段，并提示改用 `move` 或 `resize`（[#4832](https://github.com/BotHarness/DeepSeekBot/issues/4832)）。
+
+- 可通过 CLI 查看或替换 Bot 的 Assignment 模型选项，也可为 Bot 模型方案或模型预设一起保存主模型路由与 Assignment 模型选项。([#4860](https://github.com/BotHarness/DeepSeekBot/issues/4860))
+
+- Host Owner 可开启账密登录，让桌面和 Web 客户端通过可信 HTTPS 连接自己的 Host。关闭团队模式时也可单独开启，原有扫码配对仍可使用（[#4898](https://github.com/BotHarness/DeepSeekBot/issues/4898)）。
+
+- Host Owner 更改密码时可退出其他通过账密登录的设备。当前设备和扫码配对设备可继续访问（[#4899](https://github.com/BotHarness/DeepSeekBot/issues/4899)）。
+
+- 桌面端创建群频道或给已有群添加成员时，可以从同一头像列表中一次选择多个 Bot 和团队成员，并在原群重试失败项（[#4908](https://github.com/BotHarness/DeepSeekBot/issues/4908)）。
+
+- 使用 `deepseekbot folder-create` 新建子文件夹并将其登记为工作区。Team 模式成员获得相应 Host 角色权限后，可以在已获授权的文件夹中创建子文件夹（[#4935](https://github.com/BotHarness/DeepSeekBot/issues/4935)）。
+
+- Host Owner 可以通过 CLI 回答原生会话的审批和提问，也可以停止和归档原生会话。列表默认隐藏已归档的会话（[#4936](https://github.com/BotHarness/DeepSeekBot/issues/4936)）。
+
+- Host 可通过 HTTPS 告知客户端是否支持账密登录，Owner 和团队成员可使用同一套加密设备登录流程。 [#4962](https://github.com/BotHarness/DeepSeekBot/issues/4962)
+
+- Host Owner 可在「设置 › 语音」中（**自定义请求**，带示例、逐项校验和编辑）或通过 CLI 配置同步 HTTP TTS 和 ASR 请求模板，支持 JSON、multipart、SSML 请求体，以及原始、编码或 URL 音频结果；既有语音预设复用同一引擎（[#5012](https://github.com/BotHarness/DeepSeekBot/issues/5012)）。
+
+- Host Owner 可以为自定义私有连接（Named Tunnel 或 HTTPS 入口）打开“允许凭地址登录”，Host Member 在手机、桌面或网页上输入地址、用户名和密码即可登录。此设置默认关闭，Quick Tunnel 和 Docker 私有中继仍只凭令牌准入，关闭后连接恢复私有。地址会在公网上可被发现，任何人都可以尝试密码。这条连接有独立的登录限流，并限制、尽快关闭尚未登录的连接（已登录的设备不计入），因此即使配对码泄露，也不会挡住 Connect、其他隧道、中继或 SSH（[#5212](https://github.com/BotHarness/DeepSeekBot/issues/5212)）。需要先开启团队模式或 Owner 密码登录；同时在局域网监听的 HTTPS 入口不能开启。CLI：`deepseekbot private-route allow-address-sign-in custom --confirm` 和 `deny-address-sign-in`（[#5183](https://github.com/BotHarness/DeepSeekBot/issues/5183)）。
+
+- 在飞书里可以用文字回答 Bot 的提问：回复 `A`，多选回复 `A C`，多题回复 `1A 2B`，也可以直接写答案；引用原表单或以 `#<编号>` 开头即可。只有一个待答问题时，只含选项的回复无需引用；无法识别的回复会说明原因并不提交（[#5240](https://github.com/BotHarness/DeepSeekBot/issues/5240)）。
+
+- 在飞书群里触发的 Bot 提问会直接发到该群，已获批管理配对且具备相应权限的人可在群里回答；执行审批仍发到管理 DM，除非你开启群聊审批。可在平台默认设置中设 `groupInteractions`，或对单个应用运行 `deepseekbot messaging-group-interactions <bot-id> --binding <binding-id>`：`--enabled` 让两者都发到群里，`--disabled` 让两者都发到管理 DM（[#5244](https://github.com/BotHarness/DeepSeekBot/issues/5244)）。
+
+- 可以在网页端或用 `deepseekbot create --from-sessions` 从已有的 DeepSeek Session 创建 Bot。按工作区、手动或按最近 N 个挑选 Session；新 Bot 会获得这些 Session 所在工作区的授权，并自己读取它们来确定角色和记忆，不复制 Session（[#5273](https://github.com/BotHarness/DeepSeekBot/pull/5273)、[ADR-0366](https://github.com/BotHarness/DeepSeekBot/blob/main/docs/decisions/bots.md#adr-0366)）。
+
+- 在不支持卡片的地方，审批和提问会以文字消息发到 IM。回复审批「允许」或「拒绝」，或回复问题的选项字母，效果和点卡片按钮一样。只有配对过且有相应权限的人才能作答（[#5293](https://github.com/BotHarness/DeepSeekBot/issues/5293)）。
+
+- 在 Slack 私聊里给 Bot 发 ` /pair`（前面加一个空格，否则 Slack 会当成斜杠命令拦截）即可申请管理配对。在 Web 批准并把审批路由指向它之后，工具审批和 Bot 的提问会以文字发到这个 Slack 私聊，直接回复就能作答（[#5295](https://github.com/BotHarness/DeepSeekBot/issues/5295)）。
+
+- 在 Discord 私聊里给 Bot 发 `/pair` 即可申请管理配对。在 Web 批准并把审批路由指向它之后，工具审批和 Bot 的提问会以文字发到这个 Discord 私聊：只有一个审批待处理时直接回复「允许」或「拒绝」，有多个时用 `#REF 允许` 指定；提问则回复选项字母。需要支持 Discord 私聊的 dsh-im（[#5305](https://github.com/BotHarness/DeepSeekBot/issues/5305)）。
+
+- Bot 现在可以用 `bridge_source_block` 工具屏蔽某个人，或某个群、频道、私聊，也可以取消屏蔽，每次都会先请你批准。你自己的 IM 账号永远不会被屏蔽，在被屏蔽的会话里发的消息也照常送达 Bot。被屏蔽的会话和被屏蔽的人一起列在 IM 设置的“已屏蔽”里（[#5325](https://github.com/BotHarness/DeepSeekBot/issues/5325)）。
+
+- Bot 现在可以设置默认批准角色。审核人在 IM 里只回复「同意」时，申请会获得这个角色。在群里不再公开列出可选角色，而是私信发给审核人，审核人可以直接在私信里回复。可在「IM 配对 → 角色」中设置，或使用 `deepseekbot sender-access` 传入 `{"kind":"default-role",…}`（[#5325](https://github.com/BotHarness/DeepSeekBot/issues/5325)）。
+
+- 有配对审核权限的人现在可以在 Lark、Slack 或 Discord 里用「/授予 @某人 批准」和「/收回 @某人 批准」，为已配对成员单独授予或收回一项权限（例如批准），不用改角色，也不会触发 Bot 回复。只能修改自己可委派范围内的权限（[#5325](https://github.com/BotHarness/DeepSeekBot/issues/5325)）。
+
+- 配对审核人可以在飞书、Slack 或 Discord 里把已配对的人加入或移出权限组：`/权限组 加入 @某人 <权限组>` 或 `/权限组 移出 @某人 <权限组>`。只发 `/权限组` 会列出你能修改的权限组。只对权限全部在你可委派范围内的组有效，也不会唤醒 Bot（[#5325](https://github.com/BotHarness/DeepSeekBot/issues/5325)）。
+
+- 有配对审核权限的人现在可以在 Lark、Slack 或 Discord 里用 `/角色 @某人 <角色>` 修改已配对成员的角色，用 `/角色` 列出自己能分配的角色，用 `/角色 @某人` 查看某人的角色。开启群聊审批后，有权限的已配对成员可以处理 Bot 发到本群的审批。在群里要先 @ Bot，角色列表和个人角色会私信发给你（[#5325](https://github.com/BotHarness/DeepSeekBot/issues/5325)、[#5405](https://github.com/BotHarness/DeepSeekBot/pull/5405)）。
+
+- 批准 `/pair` 管理申请时，现在可以允许此人把你给他的权限再授予别人。之后他可以直接在飞书、Slack 或 Discord 里用 `/授予`、`/角色`，或在批准配对申请时分配带这些权限的角色，不必打开 Tobs。CLI 在 `pairing-review` 上加 `--delegable`（[#5325](https://github.com/BotHarness/DeepSeekBot/issues/5325)）。
+
+- 配对申请现在可以直接在 IM 会话里审核。原线程里的配对提示会显示申请编号，有配对审核权限的人回复「同意 [角色]」或「拒绝」即可。审批路由也会收到完整的文字版审核，同样可以回复处理。这些回复由系统直接处理，不会唤醒 Bot；没有配对审核权限的人回复会被拒绝（[#5325](https://github.com/BotHarness/DeepSeekBot/issues/5325)）。
+
+- 可以屏蔽某个 IM 应用里的一位发送者，让 Bot 不再接收此人在该应用中的消息：在 Tobs 的 IM 设置里对人员或申请点“屏蔽”，或由配对审核人在飞书、Slack 或 Discord 里发送 `/屏蔽 @某人`（`/取消屏蔽 @某人` 撤销）。被屏蔽的人不会收到配对提示，命令也会被忽略；设置里的“已屏蔽”列表可以取消屏蔽（[#5325](https://github.com/BotHarness/DeepSeekBot/issues/5325)）。
+
+- 使用订阅引擎的 Bot 可以查找并调用已获授权的连接器账号工具。CLI 支持用 `connector catalog --bot` 查看 Bot 的目录，也可以用 `connector grant --explain` 查看账号权限及其来源（[#5332](https://github.com/BotHarness/DeepSeekBot/issues/5332)）。
+
+- Bot 请求使用应用账号时，卡片会显示账号、权限和原因，可以选择“为这个 Bot 开启”“仅这一次”或“不用”，电脑和 iOS、Android 上都能处理。没有合适账号时，卡片会引导到设置 › 应用连接。Bot 的设置会显示一次性授权，手机上每个账号都有开关（[#5332](https://github.com/BotHarness/DeepSeekBot/issues/5332)）。
+
+- 应用连接现在可以接入用账号登录的远程 MCP 服务器，例如 PostHog、Notion、Linear 和 Sentry，不需要 Composio key。在设置 › 应用连接和市场里可以搜索常用服务器和公开的 MCP Registry，也可以粘贴服务器的 https 地址；同一服务器可以连多个账号，每个 Bot 对每个账号可设为只读或可读写。Host 会自动续期登录。CLI：`deepseekbot connector-mcp-search`、`connector-mcp-add <url>` 和 `connector-mcp-finish <url>`（[#5333](https://github.com/BotHarness/DeepSeekBot/issues/5333)）。
+
+- 可以在设置 › 应用连接或 CLI 中使用自己的 Google OAuth 客户端接入 Google Workspace，并按 Bot 分配 Gmail、日历和联系人的访问权限。Host 自动续期，每次写入前都请求审批。[CLI 设置](docs/bot-cli.md#app-connections-google-workspace-with-your-oauth-client) · [#5334](https://github.com/BotHarness/DeepSeekBot/issues/5334)
+
+- Session 面板里的工具调用详情新增自动换行开关；默认仍不换行，长行保持单行（[#5386](https://github.com/BotHarness/DeepSeekBot/issues/5386)）。
+
+- 现在可以删除没有人使用的 IM 配对角色，可以在「角色」页操作，也可以用 `deepseekbot sender-access` 加 `--confirm`。只要还有人以这个角色配对或正在申请它，删除就会被拒绝，对话框会说明还有几个人在用。删除默认审批角色时会同时清除默认设置（[#5409](https://github.com/BotHarness/DeepSeekBot/issues/5409)）。
+
+- Marketplace 新增 Skills 分区，收录带 `tobs-skill` topic 的公开 GitHub 仓库里每个含 `SKILL.md` 的文件夹，可以查看全文、文件、脚本和安全扫描结果。点**添加**会重新检查文件，再把 Skill 写入你选的 Bot（提交到各自的 Memory Repository），或作为 Host Skill 添加到全局，所有 Bot 都能用。会下载并执行代码的 Skill 不会上架。CLI 新增 `marketplace-skill-list`、`marketplace-skill-detail` 和 `skills-add`（[#5439](https://github.com/BotHarness/DeepSeekBot/issues/5439)）。
+
+- 新增「团队」工作台的「内部角色」页：每项 Host 权限可按角色设为允许、未设或拒绝，任一角色拒绝即生效；选中成员可查看每项有效权限及其来源角色。CLI 提供同样的 `deepseekbot roles effective` 与 `--deny`（[#5484](https://github.com/BotHarness/DeepSeekBot/issues/5484)）。
+
+- 频道管理员可以通过 CLI 分别设置谁能看到工具审批内容、谁能做决定。新建和升级后的频道默认沿用旧审批权限，直到管理员启用或修改新规则（[#5492](https://github.com/BotHarness/DeepSeekBot/issues/5492)）。
+
+- 新增公网直连。拥有公网 IP 的 Linux Host 可通过 TCP 443 自动配置 HTTPS，让手机扫码配对（[#5691](https://github.com/BotHarness/DeepSeekBot/issues/5691)）。
+
+- 在 IM 设置卡片中复用已连接的 QQ、微信、飞书 / Lark、Discord 或 Slack 账号。Owner 可以重连已保存的账号，也可以确认将账号换绑到当前 Bot。 ([#5831](https://github.com/BotHarness/BotHarness/issues/5831))
+
+- Channel owner、admin 和已加入的 Host Owner 可以用 `deepseekbot channels remove-member` 将人移出私有 Channel。其 Bot 会一同离开；在有移出权限的人再次邀请之前，此人不会恢复访问（[#6030](https://github.com/BotHarness/DeepSeekBot/pull/6030)）。
+
+- Bot 现在可以运行在任何已安装的 DSH 模式里，不再只能用 Tobs。在「设置 → 模型」里设定所有 Bot 的默认模式，在每个 Bot 的设置里可以单独选模式或跟随默认；`deepseekbot bot-modes`、`bot-mode-default-set` 和 `bot-mode-set` 也能完成同样的操作。改动从 Bot 的下一个新会话开始生效。模式模板限定一个 Bot 可以用哪些模式（默认全部可用），Orchestrator 也可以用 `create_assignment` 的 `mode` 让 Assignment 运行在这个 Bot 允许的任何模式里，`mode` 参数会列出每个允许的模式及其说明，并提示选够用的最轻模式。新增三个从 Tobs 派生的场景模式：Tobs 调研、Tobs 编程和 Tobs 脚本，只保留各自工作所需的工具。会话面板会显示每个会话的模式，`deepseekbot bot-sessions` 也会以 `agentPreset` 返回（[#4461](https://github.com/BotHarness/DeepSeekBot/pull/4461)）。
+
+- 在模型提供商页面或通过 `deepseekbot engine login codex --device-auth` 获取一次性登录码，在另一台设备上登录 Codex 订阅账号（[#4559](https://github.com/BotHarness/DeepSeekBot/issues/4559)）。
+
+- 在私聊中问 Bot 如何接入外部 IM，或请它发送连接卡片。卡片会打开对应平台的授权流程，并检查账号是否已连接到 Bot（[#5789](https://github.com/BotHarness/BotHarness/issues/5789)）。
+
+- Assignment 可在同一路由组中使用 API 模型和订阅引擎。一个成员额度用完后，同一 Session 会切换到下一个可用成员继续工作。混合路由组仅供本地 Host 所有者使用（[#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657)）。
+
+- 可以通过 CLI 为模型预设设置多项副模型选项，包括 API 模型、订阅引擎账号模型和路由组，并指定默认项。Orchestrator 可从列表中选择；列表为空时，Assignment 跟随主模型（[#4860](https://github.com/BotHarness/DeepSeekBot/issues/4860)）。
+
+- 首次使用的引导会问你用过哪些 AI 工具。电脑上的 Claude Code、Codex 会话可以直接在引导里或「从 Session 创建 Bot」中挑选，也可以用 `deepseekbot session-import-list` 列出；新 Bot 通过工作区授权原地读取它们，`--add-workspaces` 会把还不是工作区的会话文件夹添加为工作区（[#2501](https://github.com/BotHarness/DeepSeekBot/issues/2501)、[ADR-0367](https://github.com/BotHarness/DeepSeekBot/blob/main/docs/decisions/bots.md#adr-0367)）。
+
+- Docker 中继初始化现在会输出默认 15 分钟有效的一次性连接码。在「连接」中粘贴，即可一步认领中继（[#5690](https://github.com/BotHarness/DeepSeekBot/issues/5690)）。
+
+- Host 角色可以授权整个模型提供商（包括以后新增的模型），也可以授权单个模型。模型提供商页面会显示可用的角色（[#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657)）。
+
+### Changed
+
+- 手机连接流程直接展示免登录 Quick Tunnel，将其他部署方式收起，并在连接成功后保留临时地址变化及恢复说明（[#4072](https://github.com/BotHarness/DeepSeekBot/issues/4072)）。
+
+- 添加远程统一进入连接对话框，可从本地二维码图片读取链接，并在配对后设置名称和图标；首个远程 Host Tab 出现时保留连接表单状态。连接准备显示有界的重试进度，系统解析找不到新 Quick Tunnel 地址时使用已配置的 DNS 再查询一次（[#4074](https://github.com/BotHarness/DeepSeekBot/issues/4074)、[#4079](https://github.com/BotHarness/DeepSeekBot/issues/4079)）。
+
+- 手机安装引导使用整行主按钮，进阶方式对齐显示，返回及添加操作固定在底栏；已有连接卡片与连接开关分组管理（[#4076](https://github.com/BotHarness/DeepSeekBot/issues/4076)）。
+
+- 在共享连接对话框中选择电脑图标、粘贴另一台电脑的配对链接，核对身份并在对方电脑上批准设备。返回可重新选择连接方式，读到远端内容后才显示连接成功（[#4074](https://github.com/BotHarness/DeepSeekBot/issues/4074)）。
+
+- 手机连接先展示 Quick Tunnel 和 Tobs Connect，局域网及 Tailscale 收入进阶方式。明确选择“登录并连接这台电脑”，账号电脑数量达上限时展开管理，也可保留登录状态切换到 Quick Tunnel（[#4075](https://github.com/BotHarness/DeepSeekBot/issues/4075)）。
+
+- 在连接的进阶方式中直接找到固定 Cloudflare Tunnel、HTTPS 入口和 Docker 设置，查看部署指南、失败处理及更换限制；Tailscale 设置会提示手机 VPN 冲突（[#4078](https://github.com/BotHarness/DeepSeekBot/issues/4078)）。
+
+- Quick Tunnel 可与一个自有 HTTPS 或 Named Tunnel 连接共存，分别停止、恢复或明确替换配置；新版手机在同一个 Host 身份下保存两个已授权地址。已有 Profile 升级迁移凭据前需备份受保护的数据，降级必须恢复该备份（[#4079](https://github.com/BotHarness/DeepSeekBot/issues/4079)）。
+
+- 团队模式下，新成员默认只能给人发消息，其他能力由管理员按角色授予；创建 Bot 拆成私有和公开两项；只有 Owner 有 Tob。「新建」菜单只显示成员能做的事，还没加入频道的成员会看到浏览频道的引导（[#4187](https://github.com/BotHarness/DeepSeekBot/issues/4187)）。
+
+- Channel 姓名邀请现在不受可见性限制地授予访问；撤销角色后保留姓名邀请，角色加入则随角色访问撤销而结束。CLI 支持搜索可添加的人（[#4188](https://github.com/BotHarness/DeepSeekBot/issues/4188)）。
+
+- 发送键、聊天显示、动效、Bot 图标和常用固定项改为每个浏览器或桌面应用各自保存，在「此设备」下。每台设备会复制一次 Host 上的选择。团队成员可以修改自己的。退回旧版本时会显示 Host 上原来的值；再次升级后，这台设备的选择会恢复。`deepseekbot client-preferences-set` 用来修改，`settings-set` 不再起作用。界面语言仍是 Host 设置（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- 设置侧栏把只保存在本设备的偏好与当前 Host 的选项分组列出，标题旁说明保存位置；已配对远程 Host 时，右上角可切换环境，并在同一弹窗中打开该 Host 的模型、自动审批、提示词、语音、外观、通知、用量、存储空间和连接，不再另开弹窗；从环境面板或 Host 标签打开「设置」也进入同一弹窗并选中那台 Host（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- 设置按保存位置列出每个分区。每台 Host 在这台设备上显示的名称和图标，集中到「此设备」下的「环境外观」；原来分散在「个人资料」和远程 Host 的「本应用中的外观」两处。窗口缩放从「通用」移到「界面设置」，因为两者都只保存在这台设备。Bot 图标从「界面设置」移到「通用」下新的「图标」小节，因为它保存在 Host 上。选中远程 Host 时，它的通知选项显示在「此设备」下，名为「通知 · Host 名称」，因为这些选项保存在浏览器里（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- 设置里的环境选择器移到侧栏 Host 分组的顶部，侧栏滚动时始终可见，只有一台 Host 时也显示；最后一项「连接其他电脑」直接进入连接流程。切换 Host 时，如果另一台也有当前页面，就停在同一页；从环境面板打开设置会落到对应的页面，不再总是「模型」；打开属于本机的页面（例如从使用统计提示进入）会切回本机，远程 Host 有未保存的修改时先询问。每个页面标题旁用带 Host 符号的标签显示保存到哪台 Host；远程 Host 离线时，它的页面上会出现「重新连接」，重连期间显示进度（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- 设置里较长的说明收进标题旁的信息按钮，悬停、键盘聚焦或点按都能打开。警告、权限和数据丢失的文字仍然直接显示（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- 设置先列出 Host，再列出此设备。「模型」合并成一页，提供商在其中的标签页。自动接受入群邀请和 Bot 间跳数上限从「聊天」移到「IM 与协作」（原「IM 应用」）。本机新增「用量」。「个人资料」改为「我在这台 Host」，「数据与隐私」改为「数据与存储」；搜索旧名字、旧链接和已固定的卡片都还能用。「设置 › 团队」只保留摘要、进入 Team 工作台的入口，以及你自己的密码、退出登录和设备（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- Team 模式下，设置只给成员显示其角色允许的页面，本机和远程 Team Host 都一样；能看不能改的页面以只读显示，并写明需要的权限，远程 Host 的模型页也是如此，并且只锁定会改动 Host 的控件。拥有「模型配置」（`models.configure`）的成员现在可以修改 Bot 运行设置（默认配装、配装模板和上下文压缩），拥有「团队设置」（`team.settings`）的成员可以查看和修改外部平台默认行为；用 `deepseekbot --as` 也一样。审批员模型，以及语言、动效和 Bot 图标等共享的 Host 偏好仍由 Owner 管理（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- 直接 CLI 命令与 Tob broker 共用效果声明，并检查实际命令分发的声明遗漏；新增通过真实 Human DM 与既有审批 owner 执行的已认证无模型 Tob CLI 请求路径，该类型化请求仅展示 broker 的准确操作审批卡且不显示 stdin 原文，保留各调用方独立授权边界（[#4212](https://github.com/BotHarness/DeepSeekBot/issues/4212)）。
+
+- 团队模式下，成员会自动加入所有能看到的公开 Channel 和角色 Channel：创建账号时以及之后每次获得访问权限时都会加入，失去权限时立即退出，正打开的该 Channel 也会随之关闭。“浏览频道”对话框以及 `channels browse`、`channels join`、`channels browse-public`、`channels join-public` CLI 命令已移除（[#4222](https://github.com/BotHarness/DeepSeekBot/issues/4222)）。
+
+- 团队模式下，两人之间的私信要等任一方发出第一条消息后，才会出现在双方的频道列表里。在“给某人发消息”中选中某人不会再往任何一方的列表里加一个空会话（[#4222](https://github.com/BotHarness/DeepSeekBot/issues/4222)）。
+
+- 数据库迁移使用稳定名称，避免并行开发分支争用代数，并拒绝打开已应用迁移历史不兼容的数据库（[#4225](https://github.com/BotHarness/BotHarness/issues/4225)）。
+
+- 新增明确选择空白或来源模板创建独立副本、三部分 Reviewer 指导及仅保存／保存并应用选项；编辑共享原件时显示使用它的 Bot；Always ask／Always allow 使用与外部身份及连接器一致的分组卡片列表。部分保存后刷新规范列表再重开；读取失败时提供只读重试，不自动重复保存或应用（[#4244](https://github.com/BotHarness/DeepSeekBot/issues/4244)）。
+
+- Bot 权限面板显示来自审批卡的「始终允许」规则、角色、范围及撤销操作，与模板的审批员文字指引区分（[#4245](https://github.com/BotHarness/DeepSeekBot/issues/4245)）。
+
+- 审批模板删除前显示受影响 Bot 和删除后的全局选择，显式确认后将特定引用统一改为继承全局；删除全局默认会清空默认，并保留已保存授权及私有 Bot 身份边界（[#4246](https://github.com/BotHarness/DeepSeekBot/issues/4246)）。
+
+- 自定义模板文件超限或内容不可读时，仍可重新预览并显式确认删除；恢复删除使用有界文件系统身份，Reviewer 正文读取上限不变（[#4246](https://github.com/BotHarness/DeepSeekBot/issues/4246)）。
+
+- Bot 设置侧栏首先改用 Tobs 自己的设计 token：颜色更安静，图标大小和线宽统一，条目文字和分组标题对齐在同一列。明暗只跟随「外观」里的设置（[#4283](https://github.com/BotHarness/DeepSeekBot/issues/4283)）。
+
+- Bot 模式使用独立的浅色或深色外观。切换颜色预设会更新强调色，并保留已保存的面板背景色、不透明度和模糊设置（[#4284](https://github.com/BotHarness/DeepSeekBot/issues/4284)）。
+
+- Bot 模式里的文字、分隔线、表面、悬停、强调色和状态色全部改用 Tobs 自己的设计 token，不再借用 DeepSeek Harness 的颜色，整个工作区和更安静的设置侧栏保持一致。由 DeepSeek Harness 承载的页面仍跟随它的主题（[#4284](https://github.com/BotHarness/DeepSeekBot/issues/4284)）。
+
+- Bot 模式的字体、浮层阴影、圆角和焦点环改用 Tobs 自己的设计 token，不再借用 DeepSeek Harness 的。输入框里附件、上传和麦克风按钮的键盘焦点重新可见，代码字体也不再跟随 DeepSeek Harness 的字体设置变化（[#4284](https://github.com/BotHarness/DeepSeekBot/issues/4284)）。
+
+- Bot 设置改用 Tobs 自己的对话框，基于 Base UI，样式全部来自 Tobs token。它和 DeepSeek Harness 的菜单、对话框照常叠放：Esc 和 Tab 只作用于最上层（[#4285](https://github.com/BotHarness/DeepSeekBot/issues/4285)）。
+
+- 菜单操作会保留目标焦点，关闭时归还键盘焦点，并清理待执行的聚焦和指针离开任务。工具提示保留触发控件的挂载状态，并向辅助技术提供提示文本（[#4285](https://github.com/BotHarness/DeepSeekBot/issues/4285)）。
+
+- Bot 模式的标签、复选框、分段标签页和胶囊控件统一采用 Tobs 组件，Bot、Browser 和 Computer 界面统一使用 Lucide 图标（[#4286](https://github.com/BotHarness/DeepSeekBot/issues/4286)）。
+
+- 壁纸、Bot 图标和面板颜色控件与其他 Bot 设置使用一致的外观和焦点样式（[#4287](https://github.com/BotHarness/DeepSeekBot/issues/4287)）。
+
+- 无论窗口宽窄，个人资料、动效、通知和常用设置均采用分组设置行及共用控件（[#4287](https://github.com/BotHarness/DeepSeekBot/issues/4287)）。
+
+- 模型选择、提示词预设、语音、IM 应用、电脑与浏览器、连接、团队、存储与更新设置改用共用的 Tobs 控件（[#4287](https://github.com/BotHarness/DeepSeekBot/issues/4287)）。
+
+- 窄窗口会以全屏列表打开 Bot 设置。选择页面即可修改设置，点击返回可回到列表（[#4287](https://github.com/BotHarness/DeepSeekBot/issues/4287)）。
+
+- Bot 资料使用统一的 Tobs 卡片、按钮和表单字段。横幅和头像操作始终可见，窄窗口中的资料布局可以换行（[#4288](https://github.com/BotHarness/DeepSeekBot/issues/4288)）。
+
+- 审批卡片和提问卡片采用统一的 Tobs 控件。预览使用内嵌背景，已选答案显示勾选标记。使用键盘快捷键时侧边栏立即打开，使用指针打开时仍保留淡入效果（[#4288](https://github.com/BotHarness/DeepSeekBot/issues/4288)）。
+
+- Bot 模式在窄窗口中以侧边抽屉打开侧栏，在中等宽度窗口中将侧栏停靠在会话旁。窄窗口中的对话框从底部打开（[#4288](https://github.com/BotHarness/DeepSeekBot/issues/4288)）。
+
+- 置顶频道、收起的频道栏、分组控件和频道对话框采用统一的 Tobs 样式。分组展开按钮和菜单按钮各自可以通过键盘聚焦（[#4288](https://github.com/BotHarness/DeepSeekBot/issues/4288)）。
+
+- 会话条目和 Bot 模式导航采用统一的 Tobs 样式。未读数显示在消息预览旁，Bot、群组和联系人的头像统一对齐（[#4288](https://github.com/BotHarness/DeepSeekBot/issues/4288)）。
+
+- 消息气泡、悬停操作栏和输入栏采用统一的 Tobs 样式。输入栏操作使用统一的图标按钮，回复预览使用内嵌背景（[#4288](https://github.com/BotHarness/DeepSeekBot/issues/4288)）。
+
+- 文档站的品牌强调色、状态徽标和提示框在浅色与深色模式下均使用 Tobs 配色（[#4290](https://github.com/BotHarness/DeepSeekBot/issues/4290)）。
+
+- 幻灯片和宣传视频素材包的品牌色、强调色和状态色改为读取 Tobs 核心配色，与应用、文档站和官网同源（[#4290](https://github.com/BotHarness/DeepSeekBot/issues/4290)）。
+
+- 消息输入框改成一个悬浮的圆角矩形。附件、语音和发送按钮统一成 32 px 的圆角方形，文字换行时它们也留在同一行（[#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)）。
+
+- 输入栏和「返回最新消息」按钮改成扁平样式：没有阴影和描边，只用底色区分。输入栏圆角更大，附件、语音和发送按钮是正圆；文字换行时仍会移到上方、占满整行宽度。会话时间线铺到底部，输入栏悬浮在它上方，底部和顶部一样渐隐。有未读消息时，返回按钮变成主色并直接显示数字（最多 99+）替代箭头（[#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)）。
+
+- 输入框下方的模型、工作区和上下文用量合并成一个 chip，放到对话 header 的频道名右边，输入框底部清空了（[#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)）。
+
+- chip 显示模型家族的 logo（DeepSeek、GPT、Claude、Gemini、Qwen、Kimi、GLM 等，不论由哪个服务商提供）和简短的模型名、工作区数量，以及表示上下文占用的环形指示（[#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)）。
+
+- 聊天气泡里不再显示时间；把鼠标移到消息上，操作条开头会显示时间（[#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)）。
+
+- 聊天设置新增两个开关：在 DM 中显示对方头像、显示自己的头像，默认都关闭（[#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)）。
+
+- Bot 的“正在阅读”标记现在等 300ms 才出现，读一下就结束时不会闪一下；出现后在阅读结束后再停留 800ms（[#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)）。
+
+- 界面设置里的主题、风格和配色选择会跟随所选风格：内外圆角保持一致，Apple 风格用强调色描边标出选中项，Material 风格用色调底色。设置搜索框保持完整高度，Material 风格下开关关闭时显示小灰点（[#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)）。
+
+- 设置里的插件更新并进了「关于」页，放在「版本」下面；打开旧「插件」页的链接会跳到「关于」（[#4344](https://github.com/BotHarness/DeepSeekBot/issues/4344)）。
+
+- 「界面设置」改成一层带标题的分组。面板不透明度、背景模糊和面板间距改用滑块并在旁边显示数值；恢复外观和重置布局改成动作行；选中的壁纸和 Bot 图标用底色和勾号表示，不再加强调色边框（[#4344](https://github.com/BotHarness/DeepSeekBot/issues/4344)）。
+
+- 设置里的「消息」页改名为「聊天」，分成我、输入、显示、Bot 协作四组；新 IM 会话的默认接收行为移到「IM 应用」页（[#4344](https://github.com/BotHarness/DeepSeekBot/issues/4344)）。
+
+- 设置里的「电脑控制」和「浏览器控制」合成一页「电脑与浏览器」；这台主机在本应用中的名称和图标并进了个人资料页。打开旧页面的链接会跳到新的位置（[#4344](https://github.com/BotHarness/DeepSeekBot/issues/4344)）。
+
+- 设置里的「连接」不再弹出单独的对话框，而是设置窗口里的普通页面，侧栏保持可见；添加连接、配对手机、加入电脑都在这一页里完成（[#4344](https://github.com/BotHarness/DeepSeekBot/issues/4344)）。
+
+- 设置里的界面动效改用分段控件；主机名称按回车保存，去掉单独的保存按钮；提示词和审批模板的分组和其他带标题的分组一致（[#4344](https://github.com/BotHarness/DeepSeekBot/issues/4344)）。
+
+- 界面语言和界面动效从「界面设置」移到「通用」，「通用」分成语言与缩放、动效、新手教程三组。两个“在会话列表显示”开关从「模型与运行」移到「高级」的开发者分组，Git 改成一行信息行（[#4344](https://github.com/BotHarness/DeepSeekBot/issues/4344)）。
+
+- 「模型与运行」设置页分成默认模型、上下文、运行和会话列表四组。压缩阈值改成两行数字框，离开输入框就保存，不再需要保存按钮；较长的说明收进信息图标（[#4344](https://github.com/BotHarness/DeepSeekBot/issues/4344)）。
+
+- 按钮、开关、分段控件、文本框、选择框和数字步进器换成了 Tobs 自己的控件，并会跟着所在底色调整：放在设置卡片里时输入框变成白底细边，放在页面上时用浅色凹槽底。开关更小、使用强调色；设置行可以加信息图标，放较长的说明（[#4344](https://github.com/BotHarness/DeepSeekBot/issues/4344)）。
+
+- 自定义主色时，主按钮上的文字会自动选浅色或深色，保证看得清（[#4360](https://github.com/BotHarness/DeepSeekBot/pull/4360)）。
+
+- 发送带 Workspace 中 Project Skill 的消息时，只读取这个 Skill 的文件，不再重新扫描全部 Skill 目录；列出 PersonaBot 的 Project Skill 时也不再把同一个目录扫两遍。在 2000 个 Skill 的场景下，发送时的解析从约 540ms 降到 1ms 以内，完整扫描一个 Workspace 从约 550ms 降到 340ms（[#4355](https://github.com/BotHarness/DeepSeekBot/issues/4355)）。
+
+- Bot 的 Orchestrator 现在按协调者工作：快速问答、记忆更新和回复仍由它自己完成，网页搜索、调研、写代码、文件处理和多步分析交给 Assignment，互不依赖的部分拆成多个并行 Assignment，派出后结束本轮而不是等待，以便接收下一条消息。每轮会直接带上当前生效的工作区授权和正在运行的 Assignment，只有一个授权时 `create_assignment` 可以不指定授权，派发步骤更少。实际工作的回答会比以前晚到、用更多 tokens；可以在 coordination Prompt Part 里调整这一行为（[#4403](https://github.com/BotHarness/DeepSeekBot/pull/4403)）。
+
+- 还有其他 Assignment 在跑时，完成的 Assignment 报告现在像普通消息一样攒批：攒够 10 条或等满 30 秒就唤醒 Bot，不再每份报告唤醒一次。没有其他 Assignment 在跑时立即唤醒；阻塞、失败和提问始终立即唤醒（[#4404](https://github.com/BotHarness/DeepSeekBot/pull/4404)）。
+
+- Assignment 结束回合时如果没有汇报，它的最后一段回复会作为结果进入 Bot 收件箱，按 Assignment 的唤醒策略处理，不再判为失败（[#4404](https://github.com/BotHarness/DeepSeekBot/pull/4404)）。
+
+- 在 Bot 收件箱里处理完一个请求时，该请求下已结束的 Assignment 中 Bot 已读过的结果及其完成通知也一并处理掉，不会再多一轮整理（[#4404](https://github.com/BotHarness/DeepSeekBot/pull/4404)）。
+
+- Bot 每轮看到的未处理收件箱摘要，现在会给派了 Assignment 的请求附一句状态：各 Assignment 的标题和是否还在进行，避免 Bot 把还在做的请求提前关掉（[#4404](https://github.com/BotHarness/DeepSeekBot/pull/4404)）。
+
+- 输入框的上下文占用明细现在把群聊汇总、群聊 @、私信和外部消息条目以及收件箱汇总算作收件箱内容，不再算成 Human 消息；未处理收件箱的提醒单独显示一行。开启遥测时，Host 还会上报每一轮 Bot 回合的 token 用量和上下文占用明细，不含任何消息内容。收件箱里的外部消息现在只写一次回复规则，并去掉条目里已经出现过的字段，含外部消息的一次唤醒成本约降低五分之一（[#4404](https://github.com/BotHarness/DeepSeekBot/pull/4404)）。
+
+- 普通群消息和外部 IM 普通消息的默认唤醒改为攒够 10 条或 30 秒，原来是 5 条或 30 秒。一次唤醒的成本基本固定，与带几条消息关系不大，所以每条消息的成本约降 40%。@、私信和微信路由仍然立即唤醒，已保存的频道或路由设置不受影响（[#4404](https://github.com/BotHarness/DeepSeekBot/pull/4404)）。
+
+- 设置页在各风格下统一为分组列表：分区标题、同一圆角分组里的行、只在行之间有分隔线、不再卡片套卡片。存储空间、团队角色、IM 应用、更新说明、连接和电脑页都已改用这种布局，Bot 设置侧栏也加上了图标（[#4442](https://github.com/BotHarness/DeepSeekBot/issues/4442)）。
+
+- 连接页的「已有连接」和已配对设备列表改为分组行，并使用统一的分区标题（[#4442](https://github.com/BotHarness/DeepSeekBot/issues/4442)）。
+
+- 界面设置中，配色预设放进了「主色」这一行（[#4442](https://github.com/BotHarness/DeepSeekBot/issues/4442)）。
+
+- 插件内的滚动条（设置弹窗、频道列表、时间线、弹窗和菜单等）静止时隐藏，只在所在区域滚动时显示。DSH 原生界面不变（[#4466](https://github.com/BotHarness/DeepSeekBot/issues/4466)）。
+
+- 浅色主题下，消息输入栏改用略深的底色，和白色消息面板拉开区分，与深色主题的层次一致（[#4483](https://github.com/BotHarness/DeepSeekBot/issues/4483)）。
+
+- 路由组切换到备用模型后，Session 会一直使用该模型，直到它也不可用，不再在首选模型恢复后切回。每次切换都会让提示缓存失效，这样可以避免重新支付整段上下文的输入 token。这个选择在重启后保留；新 Session 从组里第一个可用的模型开始（[#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)）。
+
+- 设备页、关系设置、关系同步和 Bot 引导里的手机检查，改为在 Host 通过实时流通知设备或关系变化时刷新，不再每 2–3 秒重新读取；只有实时流断开时才退回原来的间隔，网络路由每 15 秒检查一次。`deepseekbot devices-watch` 可以观察同样的设备事件（[#4541](https://github.com/BotHarness/DeepSeekBot/issues/4541)）。
+
+- Web 客户端会在 Host 状态变化时更新电脑、浏览器、群发请求、新手引导和账号登录状态，减少后台请求（[#4542](https://github.com/BotHarness/DeepSeekBot/issues/4542)）。
+
+- 概览用量、记忆、频道活动和 Bot 日程的 30 秒定时刷新只在窗口可见时运行，重新可见时立即刷新一次。Bot 侧栏收件箱改为跟随 Host 的待处理事件，不再单独定时拉取（[#4544](https://github.com/BotHarness/DeepSeekBot/issues/4544)）。
+
+- 当 Codex 等订阅引擎运行 Bot 的 Orchestrator 时，私聊顶部改为显示该引擎和订阅账号，不再显示没在使用的 DSH 模型，Bot 摘要也通过 `orchestratorRunner` 带出这一信息。引擎 Session 的标题改用 Human 消息的正文，不再是原始封装文本；Session 详情里每条入站消息只显示正文，并在上方用小标签标明来源（私聊消息、群聊消息、Bot 私信、收件箱），不再显示 Source Event、Channel 和 Message ID（[#4597](https://github.com/BotHarness/DeepSeekBot/issues/4597)、[#4598](https://github.com/BotHarness/DeepSeekBot/issues/4598)）。
+
+- Web 审批和提问卡片、私密输入、设备请求、账号环境及私聊上下文会随 Host 变化更新，减少空闲时的请求（[#4609](https://github.com/BotHarness/DeepSeekBot/issues/4609)）。
+
+- 在入门引导中填写 API key 或登录订阅，然后在同一步选择模型。打开模型提供商设置再返回时，尚未保存的模型选择会保留。([#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657))
+
+- `profile-backup-preview` 不再输出导出确认凭据。用 `--out <新文件>` 私密保存审阅过的预览，再用 `profile-backup-export --confirmation-file <该文件> --out <备份>` 导出；用 `--confirmation-stdin` 传入该文件仍然可用。让 Tob 帮你备份环境时，确认凭据不会出现在它的回复、审批卡片和 Session 日志中（[#4835](https://github.com/BotHarness/DeepSeekBot/issues/4835)）。
+
+- 让 Tob 创建新 Bot 时，它会在同一条回复里同时给出自定义 Bot（含 Soul 与 Core Memory 草稿）和实时市场候选；市场无法搜索时会如实说明，而不是说没有匹配。`deepseekbot marketplace-list` 的每页结果新增 `search`（`matches` 或 `no-matches`）（[#4836](https://github.com/BotHarness/DeepSeekBot/issues/4836)）。
+
+- 新建 Bot 继承置顶的「默认」模型预设。Host 原有默认模型会一次性迁入，副模型可单独设置（[#4860](https://github.com/BotHarness/DeepSeekBot/issues/4860)）。
+
+- Bot 设置中的「模型预设」改名为「模型配置」，集中了所有模型选择：单独一栏的置顶「默认」预设、其他预设和路由组。「模型与运行」改名为「Bot 运行」，只保留默认 Bot 模式、模式模板、上下文压缩和运行上限。([#4860](https://github.com/BotHarness/DeepSeekBot/issues/4860))
+
+- 桌面端创建 Bot 时，像素/Tilties 切换旁不再显示「随机」按钮。「随机」只在头像「自定义」编辑器里，Tilties 头像也在那里从图库中直接挑选（[#5054](https://github.com/BotHarness/DeepSeekBot/issues/5054)）。
+
+- 提问卡片会发到触发提问的群（飞书、Slack、Discord）。审批卡片仍发到管理聊天，并写明来自哪个群，除非 Owner 开启群聊审批。之前运行过开发版且没有设置该项的 Host，新的审批会发到管理聊天；已开启或关闭的设置保持不变（[#5236](https://github.com/BotHarness/DeepSeekBot/issues/5236)）。
+
+- IM 的发送人权限、权限组、行为权限以及群和话题的接收规则合并成一个模块，每个平台自己声明如何识别发送人。飞书和 Slack 的行为不变；这一步为更多平台支持审批和提问做准备（[#5290](https://github.com/BotHarness/DeepSeekBot/issues/5290)）。
+
+- 内置 IM Provider 升级：支持 Discord 私聊配对、审批与提问，Lark 提问卡和审批卡可发到群聊，Lark 审批卡只显示查看者有权执行的按钮（[#5305](https://github.com/BotHarness/DeepSeekBot/issues/5305)）。
+
+- 开启“必须经过配对”后，未配对的人在 Slack 频道或 Discord 服务器频道里 @Bot，会生成配对申请而不再唤醒 Bot，与 Lark 群一致。批准后的频道成员会出现在人员列表里，角色、授权组和个人例外与 Lark 一样生效（[#5322](https://github.com/BotHarness/DeepSeekBot/issues/5322)）。
+
+- PostHog 等远程 MCP 应用连接现在会显示登录权限是只读还是读写。允许哪些权限在服务自己的授权页上选，Host 记录服务实际给出的权限；由服务对所有能使用这个账号的 Bot 执行，这些 Bot 都能看到账号的全部工具。要修改，在设置 › 应用连接里重新登录，或使用 `connector-reconnect`。这次更新之前连接的账号，只读的 Bot 会被拒绝，重新连接一次即可（[#5333](https://github.com/BotHarness/DeepSeekBot/issues/5333)）。
+
+- PostHog 等应用连接的登录现在可以在手机或任何设备上完成。Host 有公网 https 地址（Tobs Connect、Tailscale HTTPS 地址，或你自己的 https 地址）时，登录完成后会返回该地址。没有公网地址时，登录会通过回环地址返回本机。登录链接的有效期从 15 分钟放宽到 60 分钟（[#5333](https://github.com/BotHarness/DeepSeekBot/issues/5333)）。
+
+- 自建私有中继现在可通过单个 Go 二进制文件或 Docker 容器运行，为域名或公网 IP 自动配置 HTTPS，升级时保留已有 Host 认领与手机配对（[#5376](https://github.com/BotHarness/BotHarness/issues/5376)）。
+
+- 成员 Bot 的「管理 App」改为说明它在成员这边能做的事：创建 Bot、分享 Bot 草稿，不能改设置、模型和诊断。成员管理授权的判断改由统一的权限引擎给出，角色拒绝「为自己的 Bot 开启管理权限」也会让授权失效（[#5485](https://github.com/BotHarness/DeepSeekBot/issues/5485)）。
+
+- 审批、提问和私密输入卡片只有在团队中多人可以处理时，才会显示是谁处理的。（[#5800](https://github.com/BotHarness/DeepSeekBot/pull/5800), [original note](https://github.com/BotHarness/BotHarness/blob/b7cf283e40ce3e4b80adf6ef5e84a27754f67c77/changes/5800-approval-decider.md)）
+
+- 线路控制和 CLI 帮助会说明哪些线路停止后点对点连接可能继续使用，以及如何断开设备在所有线路上的连接（[#6006](https://github.com/BotHarness/BotHarness/issues/6006)）。
+
+- Bot 在一个回合里启动了 Assignment、在你的私聊里只发了一条消息却忘了绑定时，Host 会在回合结束时把这些 Assignment 绑定到那条消息上（[#4550](https://github.com/BotHarness/DeepSeekBot/issues/4550)）。
+
+- Bot 现在先回执、再启动 Assignment，最后用新的 `link_message_sessions` 工具把这条回执绑定到这些 Assignment 上。一条消息可以绑定多个 Assignment，包括之后的步骤或回合才启动的，绑定后会实时显示在消息上。`bot_send_message` 不再接受 `session_ids`（[#4548](https://github.com/BotHarness/DeepSeekBot/pull/4548)）。
+
+- 成员连接在回复前会再次检查调用是否仍被允许，并在发送每个流事件前检查。结束调用者自身访问的更改仍会收到回复（[#5959](https://github.com/BotHarness/DeepSeekBot/pull/5959)）。
+
+- 回复被拒绝后，桌面输入框会先确认 Host 是否已保存消息，再允许重新发送（[#5959](https://github.com/BotHarness/DeepSeekBot/pull/5959)）。
 
 ### Fixed
 
-- 修复 Host 重启后持久化限时提问无法回答的问题：原卡片恢复所属原生 Session，且不会把提问当作新的 Memory 准入来源（[#4066](https://github.com/BotHarness/DeepSeekBot/issues/4066)、[#4067](https://github.com/BotHarness/DeepSeekBot/pull/4067)）。
+- 重启 Tobs 后，可以在原卡片上回答限时提问，继续原来的对话。（[#4066](https://github.com/BotHarness/DeepSeekBot/issues/4066), [#4067](https://github.com/BotHarness/DeepSeekBot/pull/4067)）
 
-- 修复运行过第 116 代 QQ 默认设置热修复的 Profile 升级后核心无法启动的问题：通过向前迁移补齐提问通知结构，保留已有记录和 QQ 偏好。遇到不兼容的既有结构时拒绝迁移、不替换原数据库；这不是官方 1.6.1 普遍存在的升级故障（[#4040](https://github.com/BotHarness/DeepSeekBot/issues/4040)）。
+- 从 QQ 热修版升级后，Tobs 可以正常启动，并保留已有记录和 QQ 设置。（[#4040](https://github.com/BotHarness/DeepSeekBot/issues/4040)）
 
-- 同步移动端 SDK 58 的 Expo、开发客户端及 SQLite 补丁版本，使其通过兼容性检查，并保留 Android Activity 关闭修复。消息源码页同时改用统一的原生加载控件。使用更新后的原生依赖需要重新构建开发客户端（[#4050](https://github.com/BotHarness/DeepSeekBot/pull/4050)）。
+- 启动报告会指出数据库出错的步骤，帮助区分文件访问失败、升级失败和数据库被锁定。（[#4049](https://github.com/BotHarness/DeepSeekBot/issues/4049)）
 
-- 启动诊断报告现在保留数据库失败阶段、有数量限制的底层错误码及观察到的占锁实例信息，帮助区分写锁冲突、文件访问失败和迁移失败。脱敏的在线与离线导出包含可关联的启动及关闭记录；占锁元数据明确标为线索，不代表进程仍存活（[#4049](https://github.com/BotHarness/DeepSeekBot/issues/4049)）。
+- 问题报告会标记缺失的记录。日志数据库无法读取时，仍可导出包含现有记录的 ZIP。（[#4055](https://github.com/BotHarness/DeepSeekBot/issues/4055)）
 
-- 诊断日志及问题报告导出现在明确标出缺失证据、丢失记录和未知覆盖范围。容量受限且仅含元数据的备用文件在自身存储可用时保留日志库故障与恢复信息；日志库无法读取时，在线与离线导出仍可生成明确标记为不完整的 ZIP（[#4055](https://github.com/BotHarness/DeepSeekBot/issues/4055)）。
+- 问题报告会指出 Tobs 哪一部分启动失败，以及之后重启是否成功。（[#4056](https://github.com/BotHarness/DeepSeekBot/issues/4056)）
 
-- 诊断导出现可定位数据库启动后失败的 Core 模块与阶段，保留有数量和长度限制的脱敏原因，并区分后续成功重启。Core 就绪与 DSH Host 就绪明确分开（[#4056](https://github.com/BotHarness/DeepSeekBot/issues/4056)）。
+- 问题报告会记录附件升级，方便判断升级是否中断或文件是否需要修复。（[#4058](https://github.com/BotHarness/DeepSeekBot/issues/4058)）
 
-- 诊断日志和问题报告现在保留附件迁移尝试、有界进度、安全错误码及取消结果，便于区分迁移中断与需要修复的文件（[#4058](https://github.com/BotHarness/DeepSeekBot/issues/4058)）。
+- 独立 GenUI 预览启动失败时保留有界脱敏浏览器诊断，并可通过 `genuiPreviewBrowserPath` 明确选择预览可执行文件；CI 为固定测试浏览器配置具体路径的系统隔离权限，按需对照保留两种浏览器在原有预算下的真实结果（[#4030](https://github.com/BotHarness/DeepSeekBot/issues/4030)）。
 
-- 修复 Android 富内容 Bot 回复和最新消息无法打开菜单、代码块无法复制和无法长按多选的问题（[#4044](https://github.com/BotHarness/DeepSeekBot/issues/4044)）。
+- 修复了 Windows 上 Chrome 或 Edge 将启动交给已在使用 Bot 浏览器配置的进程时，Bot 浏览器无法启动的问题（[#4092](https://github.com/BotHarness/DeepSeekBot/issues/4092)）。
 
-- QQ 现在支持通过 Host API 和 CLI 配置平台默认策略，新群可继承全量收件，并保留现有自定义选择与历史热修复的默认值。配置成功仍不代表普通消息已实际投递（[#3419](https://github.com/BotHarness/DeepSeekBot/issues/3419)）。
+- 具名 Host 用量沿用既有的 Human 范围与统计覆盖；远端 Host 存储在切换来源时丢弃旧确认，清理结果不确定时先重新读取同一 Host 才允许再次预览，并明确显示加载和读取失败状态（[#4119](https://github.com/BotHarness/DeepSeekBot/issues/4119)）。
+
+- 隔离开发环境准备时，将新 runtime 与 Profile 依赖安装为独立副本，避免共享包文件的元数据变化互相干扰。未变更的旧安装只读重启；变更依赖或源码链接时要求新建 Home，并保留旧数据（[#4135](https://github.com/BotHarness/BotHarness/issues/4135)）。
+
+- 修复 Bot 主动向当前所有者发送消息时被受众主动私信开关或退出设置误拦的问题，兼容仅所有者的 Host 及所有权转移（[#4150](https://github.com/BotHarness/DeepSeekBot/issues/4150)）。
+
+- 隔离开发 Host 支持显式恢复中断的依赖准备，数据库和凭据保留原位，旧依赖目录也会保留以供检查（[#4172](https://github.com/BotHarness/DeepSeekBot/issues/4172)）。
+
+- 修复了记忆 Git 命令卡住后 Bot 无法处理后续消息的问题。当前轮次超时后会显示错误，Bot 可以继续处理后续消息（[#4174](https://github.com/BotHarness/BotHarness/issues/4174)）。
+
+- Host 重启后，DeepSeek Harness 恢复 Bot 会话时会在首次模型请求前恢复 Bot 的工具和系统提示词。([#4175](https://github.com/BotHarness/DeepSeekBot/issues/4175))
+
+- Bot 无法继续接收回答时，限时提问卡会显示「已过期」，重启 Host 后仍保持该状态（[#4196](https://github.com/BotHarness/DeepSeekBot/issues/4196)）。
+
+- 在弹窗里按回车现在等同于点击主按钮：「添加远程」里不再打开图片选择，地址登录表单里会直接登录，不再跳到配对码（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- 有管理应用权限的 Bot 即使有完全访问权限，用 `deepseekbot settings-set` 或 `developer-mode-set` 修改开发者模式或会话可见性时也必须由你明确回答。事项并发上限仍按普通审批策略处理（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- 远程 Host 的模型页有未保存的更改时，打开其他设置页或环境会先询问，并保留当前页面；选「取消」后页面和更改都不变，以前这些更改可能丢失。已拒绝此设备的 Host 不再显示「重连」，因为重试不会成功（[#4198](https://github.com/BotHarness/DeepSeekBot/issues/4198)）。
+
+- 成员可通过现有控件和 CLI 管理自己 Bot 的 Memory，包括历史、恢复、版本和图片预览；自己的 Bot 设置、Session 历史和文件目标方法也可通过成员通道的所有权检查（[#4200](https://github.com/BotHarness/DeepSeekBot/issues/4200)）。
+
+- 取消登记的旧授权清理完成时，保留期间已替换的新远程客户端授权（[#4216](https://github.com/BotHarness/DeepSeekBot/issues/4216)）。
+
+- 在宽屏桌面窗口里，Team 成员的 Web 客户端现在会显示成员自己的分区，不再是平铺列表，和手机上一致（[#4222](https://github.com/BotHarness/DeepSeekBot/issues/4222)）。
+
+- 活动面板在标题栏复用环境选择器，每条活动标明来源，不再重复显示 Host 分区。“添加远程”移至环境面板标题栏，并从频道创建菜单中移除（[#4223](https://github.com/BotHarness/DeepSeekBot/issues/4223)）。
+
+- 将频道列表中超出屏幕的“创建 Bot”二级菜单改为两步弹窗，通过卡片选择从零创建、GitHub 或 zip 导入，再进入对应表单（[#4224](https://github.com/BotHarness/DeepSeekBot/issues/4224)）。
+
+- 首次 Tob Memory 准备异步执行 Git 命令，轻量设置查询可以在准备完成前响应（[#4226](https://github.com/BotHarness/DeepSeekBot/issues/4226)）。
+
+- 模型选择器和审批设置在每次模型目录请求中只读取一次原生配置，并共享本次请求内的凭据检查，减少重复工作；下一次请求仍读取最新设置（[#4226](https://github.com/BotHarness/DeepSeekBot/issues/4226)）。
+
+- 修复 CLI 重复选择同名 Skill、Bot 提示词中已选 Skill 与提及的渲染，超长 Skill 发送时被静默截断、群聊接受无权读取或已归档 Bot 的 Skill，以及所有 Bot 提及展开后的 Skill 位置错误（[#4232](https://github.com/BotHarness/BotHarness/issues/4232)）。
+
+- 修复大型 Skill 快照阻塞群聊普通消息投递的问题，改为显示摘录并提示通过 `channel_read` 按群聊和消息 ID 读取完整快照；共享收集预算仅允许首条消息超限，未展示的消息保持待处理。群聊 @ 消息引导正在运行的 Bot 时也会附上完整 Skill 快照（[#4233](https://github.com/BotHarness/BotHarness/issues/4233)）。
+
+- IM 接收在启动暂未就绪时持续按指数退避重试；连接设置显示恢复进度，并支持立即重连（[#4242](https://github.com/BotHarness/DeepSeekBot/issues/4242)）。
+
+- 改善审批模板规则列表：序号对齐文字，增加标题间距和底色区分，顶部与底部均可添加并聚焦新条目（[#4244](https://github.com/BotHarness/DeepSeekBot/issues/4244)）。
+
+- 修复 Orchestrator 空闲时无模型私密工具调用无法显示执行审批的问题；包括被输入策略要求审批的 HTTP GET 在内，审批进入调用方 DM，并与并发调用、Group 任务及借用 Session 的历史保持隔离（[#4245](https://github.com/BotHarness/BotHarness/issues/4245)）。
+
+- Bot 的外部身份和连接设置先显示已保存的配置，再更新实时连接检查，避免慢速或无关 Provider 拖延页面加载（[#4247](https://github.com/BotHarness/DeepSeekBot/issues/4247)）。
+
+- 修复网关上下文超限错误被 DSH 归类为普通无效请求后 Bot 连续失败直至暂停的问题：Tobs 调用原生上下文压缩，在确认变更已提交后重试一次（[#4253](https://github.com/BotHarness/DeepSeekBot/issues/4253)）。
+
+- 模板删除失败后保留错误，直到 Host 确认文件已移除；旧模板读取不会覆盖较新的设置；审批详情留在请求 Human 的 DM，并保留团队权限拒绝码。确认删除模板显示不可撤销效果，委派调用保留原生拒绝策略。QA 失败记录会隐藏私有 Host 登录信息（[#4266](https://github.com/BotHarness/DeepSeekBot/pull/4266)）。
+
+- 无模型 CLI 调用保留待处理的 Memory 通知，交给后续模型回合；资源清理失败时保留已经完成的工具结果（[#4266](https://github.com/BotHarness/DeepSeekBot/pull/4266)）。
+
+- 审批架构文档对齐已实现的 owner，分开说明卡片规则与自然语言行，并记录 Human 决定后保留的完整卡片（[#4266](https://github.com/BotHarness/DeepSeekBot/pull/4266)）。
+
+- 限制像素头像编辑弹窗的高度并启用内容滚动，让较低窗口中的全部调色板颜色和绘图操作始终可达；绘图操作改为紧凑的图标加文字按钮，明确显示选中和禁用状态（[#4268](https://github.com/BotHarness/DeepSeekBot/issues/4268)）。
+
+- 修复通过远程地址以 HTTP 访问网页端时，进入 Bot 模式后主区域白屏的问题（[#4269](https://github.com/BotHarness/DeepSeekBot/issues/4269)）。
+
+- 修复桌面端切换不同面板布局的会话时偶尔停在最早消息的问题。会话默认显示最新消息，向上翻阅后切回会保留阅读位置（[#4278](https://github.com/BotHarness/DeepSeekBot/issues/4278)）。
+
+- 新 Bot 审批预览清楚区分字段名称和值。用键盘打开的对话框会立即显示（[#4288](https://github.com/BotHarness/DeepSeekBot/issues/4288)）。
+
+- Windows 上，Host 功能在后台启动的辅助程序（Connect 与私有隧道、记忆搜索、通话视频解码、日常浏览器、文件夹浏览、版本标识和桌面缩放设置）不再闪出控制台窗口；打开导出文件夹仍会正常显示资源管理器（[#4296](https://github.com/BotHarness/DeepSeekBot/issues/4296)）。
+
+- 用退格删掉最后一个换行后，输入栏会回到单行，不论还剩文字还是已经清空；刚换行时新的一行也直接是一行高，不会先多撑出一行（[#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)）。
+
+- 输入栏变高或变矮时，最新一条消息会跟着一起移动，不会先被盖住再跳回来；收起也和展开一样顺滑（[#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)）。
+
+- Material 风格下，聊天气泡、代码块等卡片不再被拉成巨大的胶囊形；小圆角现在有单独的尺寸，和胶囊形控件分开（[#4327](https://github.com/BotHarness/DeepSeekBot/issues/4327)）。
+
+- Bot 模式下，如果 Host 连接中断或文件打开请求超时，可以重试。请求仍在处理时，再次点击会提示正在打开（[#4330](https://github.com/BotHarness/DeepSeekBot/issues/4330)）。
+
+- 修复了会话中的交付文件卡片无法重试的问题：打开请求四秒未收到响应后可重试，Host 连接重置后也可立即重试打开文件或在文件管理器中显示文件（[#4330](https://github.com/BotHarness/BotHarness/issues/4330)）。
+
+- 分享 Bot 时会保留 `SOUL.md` 与 `MEMORY.md` 的自定义字符上限。在网页上从 ZIP 或 Bot 市场导入时，会显示每份文件能有多少内容进入提示词。记忆文件侧栏会标明有多少字符未被注入（[#4397](https://github.com/BotHarness/DeepSeekBot/issues/4397)）。
+
+- 右侧子面板和其他面板一样跟随主题色和壁纸：主体不再是固定的灰底，各条目的 header 也用和其他面板 header 相同的材质（[#4431](https://github.com/BotHarness/DeepSeekBot/issues/4431)）。
+
+- 浅色模式设置壁纸后，频道预览、状态行和未选中的 rail 图标等次要文字和图标会更深，在半透明面板上依然清楚（[#4431](https://github.com/BotHarness/DeepSeekBot/issues/4431)）。
+
+- 输入栏和「回到最新」按钮改用悬浮层底色加轻阴影，在消息卡片和壁纸上都能分清；消息在输入栏上方淡出，不会在输入栏边缘被硬切，也不会从输入栏下方透出来（[#4431](https://github.com/BotHarness/DeepSeekBot/issues/4431)）。
+
+- 桌面消息反馈弹窗会说明连接失败、超时或服务拒绝的原因，并保留材料和评价以便重试（[#4455](https://github.com/BotHarness/DeepSeekBot/issues/4455)）。
+
+- 在群组里点击人发出的 Session 链接，现在会打开对应 Bot 的会话并显示标题；会话面板里的 Orchestrator 行改为显示 Bot 头像，不再是空白方块。`/` 菜单选中 Skill 后会关闭 Session 列表，删除 Session 标签时已选 Skill 的位置保持正确，纯文本输入框里输入 `/` 也会加载 Session（[#4457](https://github.com/BotHarness/DeepSeekBot/pull/4457)）。
+
+- 切换配色后，已选的壁纸不会再被盖住，面板保持半透明。Apple 和 Material 风格下，主题、风格、壁纸选择器以及其他非设置行内容不再贴着分组边缘；选中的配色 chip 色块周围也留出了空隙（[#4464](https://github.com/BotHarness/DeepSeekBot/issues/4464)）。
+
+- Bot 使用 Codex 或 Claude Code 时，可从消息面板标题栏切换模型和订阅账号。模型设置、模型预设和路由组共用支持搜索、提供商筛选和收藏的模型选择器。([#4488](https://github.com/BotHarness/DeepSeekBot/issues/4488))
+
+- Codex 和 Claude Code 进程空闲时关闭，在下一次请求时恢复。Session 详情会显示丢失会话的重建通知。Assignment 缺少恢复所需记录时，会向 Orchestrator 报告失败。 ([#4491](https://github.com/BotHarness/DeepSeekBot/issues/4491))
+
+- 修复了 Assignment 在路由组中切换经过不支持推理的模型后丢失推理强度的问题，后续运行在支持所选强度的模型上时会继续使用该强度（[#4497](https://github.com/BotHarness/DeepSeekBot/issues/4497)）。
+
+- 通过 Tob 设置 Host 默认模型后，默认模型不再跟随路由组，跟随默认模型的 Bot 会改用你选择的模型。`deepseekbot home-model-set --group` 遇到空的 `--provider` 或 `--model` 时也会拒绝，而不是忽略（[#4500](https://github.com/BotHarness/DeepSeekBot/issues/4500)）。
+
+- 正在运行的 Codex Orchestrator 可以在当前轮次接收新群聊提及和私信。Claude Code 会在同一个 Session 中继续，回复会回到各条消息原来的 Channel。 ([#4559](https://github.com/BotHarness/DeepSeekBot/issues/4559))
+
+- Bot 在开启新的 Codex 或 Claude Code 会话时会带上最近的 Session 上下文。切回 DSH 模型后，会在同一个 Session 中继续，并保留引擎执行的轮次。 ([#4559](https://github.com/BotHarness/DeepSeekBot/issues/4559))
+
+- 新建的 Tob 自己的 files 文件夹默认可写，其 Assignment 可以用原生 write 保存文件（之前创建的 Tob 会先申请一次写入权限）；关闭了「允许 Bot 写入此文件夹」的目录对 Assignment 的写入保持一致：原生文件工具提示该目录只读并引导 Bot 发起授权申请，而不是提示位于授权工作区之外，Assignment 的 Shell 也以只读方式运行（[#4580](https://github.com/BotHarness/DeepSeekBot/issues/4580)）。
+
+- Codex Bot 的 shell 审批卡片现在和终端卡片一样，直接显示命令和 Codex 给出的理由，不用展开就能决定（[#4612](https://github.com/BotHarness/DeepSeekBot/issues/4612)）。
+
+- 发给运行中的 Codex 和 Claude Code Assignment 的请求现在会及时送达同一个 Session，让 Orchestrator 能在工作进行中调整方向（[#4623](https://github.com/BotHarness/DeepSeekBot/issues/4623)）。
+
+- 在高度较小的窗口中，模型选择器仍紧贴触发按钮，较长的模型列表可在选择器内滚动。([#4641](https://github.com/BotHarness/DeepSeekBot/issues/4641))
+
+- 关闭浏览器登录标签页后，可用 `engine login-cancel` 取消正在进行的 Codex 或 Claude Code 订阅登录，再重新登录（[#4657](https://github.com/BotHarness/DeepSeekBot/issues/4657)）。
+
+- 引导流程的模型步骤恢复了标题、模型、思考强度和进阶选项之间的间距（[#4673](https://github.com/BotHarness/DeepSeekBot/issues/4673)）。
+
+- 修复了中文界面从模型选择窗口打开 Harness 模型设置时停留在原界面的问题（[#4703](https://github.com/BotHarness/DeepSeekBot/issues/4703)）。
+
+- 在「设置 → 语音」选择小米 MiMo，可用 MiMo V2.5 TTS 和冰糖、Mia 等预置音色合成语音（[#4729](https://github.com/BotHarness/DeepSeekBot/issues/4729)）。
+
+- 约每 64 个配对回执或设备 id 中就有一个以 `-` 开头，`device-offer-status <receipt>` 和 `device-revoke <device-id>` 会把它当成未知选项而拒绝。Host 不再生成这类 id；已有的此类设备 id 在前面加 `--` 仍可使用（[#4834](https://github.com/BotHarness/DeepSeekBot/issues/4834)）。
+
+- 模型检查超时后可以重试，从订阅引擎切回 API 模型时也可以停止当前轮次。事项如果只汇报了进度，会将最终文本转交给协调会话（[#4877](https://github.com/BotHarness/DeepSeekBot/issues/4877)）。
+
+- 离线 Bot CLI 可以切换 BotHarness 空间有效授权的 Orchestrator 写入权限。CLI 编辑凭据时会沿用 YAML 中现有的缩进，并与原生凭据存储共用写入锁（[#4891](https://github.com/BotHarness/DeepSeekBot/issues/4891)）。
+
+- Bot 可以在发送前查询 QQ 群消息能否回复。回复失败时，工具会说明原因，并阻止同一轮把回复发到其他群（[#4897](https://github.com/BotHarness/DeepSeekBot/issues/4897)）。
+
+- Bot 跨已加入的会话搜索时会保留最新的匹配消息，并在达到输出上限时从原有结果页继续读取。因 Bot 不是群主而被拒绝的邀请不会改动 Team 的邀请人记录，带去重键的群消息会在保存前校验权限。忽略排队中的人类私聊消息会结算对应的来源事件，直接工具调用成功后，即使历史记录无法显示其结果，仍会返回原始结果。([#4955](https://github.com/BotHarness/DeepSeekBot/issues/4955))
+
+- Tob CLI 命令执行完毕后，即使在结算期间收到取消请求，也会保留命令输出并报告已完成（[#4987](https://github.com/BotHarness/DeepSeekBot/issues/4987)）。
+
+- 桌面端用团队邀请链接登录，或从 Host 菜单换成另一个 Host Member 登录时，如果无法开始登录（例如连不上 Host，或邀请与已保存的 Host 不一致），错误现在显示在链接或用户名输入框旁边，可直接修改后重试，不再只显示一个错误（[#5030](https://github.com/BotHarness/DeepSeekBot/issues/5030)）。
+
+- CLI 支持以 `-` 开头的配对回执、base64url 设备公钥和设备 ID。`device-requests` 现在会为每个待批准的公钥提供可直接复制的批准命令（[#5046](https://github.com/BotHarness/DeepSeekBot/issues/5046)）。
+
+- 查不到凭据时会返回该 Bot 已保存的账号名称。只有明确请求填写新值才会打开私密输入卡，取消后同一会话内不会立即重复弹卡（[#5097](https://github.com/BotHarness/DeepSeekBot/issues/5097)）。
+
+- M15 Team 安全套件现在会重试并记录结论不明的完全访问检查，不再将模型未调用工具或补丁格式错误报告为沙箱故障（[#5158](https://github.com/BotHarness/DeepSeekBot/issues/5158)）。
+
+- 配对码泄露后，在 Owner 还没处理配对请求期间，不会再占满 Connect、私有隧道、私有中继和 SSH 的连接。现在每个配对码在 Host 上只保留一条等待中的连接，新连接会替换旧连接（[#5231](https://github.com/BotHarness/DeepSeekBot/issues/5231)）。
+
+- 知道 Host 的 Connect 地址的人，无法再在不登录的情况下占满它的全部连接。现在所有路径上，既没有登录设备、也不在等待 Owner 批准配对码的连接，都会在 30 秒后关闭。Connect 和 Host 自己的 HTTPS 地址各自最多同时保留 8 条这样的连接，因此它们不会再占满全部连接，让私有隧道、私有中继和 SSH 无法使用。但占住 8 条空闲连接，仍可能让新的 Connect 连接暂时被拒绝（[#5234](https://github.com/BotHarness/DeepSeekBot/issues/5234)）。
+
+- 在 Lark 等聊天应用里，提问的答案保存后，原消息现在会显示答案；用卡片、文字或 Web 客户端回答，以及重启之后都一样。之前的修复（[#5954](https://github.com/BotHarness/DeepSeekBot/pull/5954)）不完整：限时提问的卡片可能在「已回答」后仍显示操作说明，或在 Web 客户端回答后完全不更新（[#5236](https://github.com/BotHarness/DeepSeekBot/issues/5236)）。
+
+- 在 Lark 用文字回答提问后，原卡片现在会显示答案；之前可能在「已回答」后仍显示操作说明（[#5236](https://github.com/BotHarness/DeepSeekBot/issues/5236)）。
+
+- Bot 在回复飞书群消息时发起的提问，现在会发到该群，而不是管理 DM；开启群聊审批后，执行审批也会发到该群；如果飞书拒绝发到群里，会改发到 DM，避免提问或审批卡住（[#5271](https://github.com/BotHarness/DeepSeekBot/issues/5271)）。
+
+- 在飞书群里引用提问卡作答时，现在会按你输入的选项记录答案；飞书自动加上的 @Bot 会被忽略，不再把答案变成自由文本（[#5275](https://github.com/BotHarness/DeepSeekBot/issues/5275)）。
+
+- Bot 在回复飞书消息时需要执行审批，现在会向你发起审批（发到管理聊天；开启群聊审批后发到消息来源的飞书群），不再直接以「Human approval was unavailable」失败（[#5276](https://github.com/BotHarness/DeepSeekBot/issues/5276)）。
+
+- 发到 IM 群里的工具审批卡不再显示 Host 的工作目录、规则范围和原始工具结果；群成员仍能看到工具和参数来做决定，私聊卡片和 Web 仍显示完整信息（[#5281](https://github.com/BotHarness/DeepSeekBot/issues/5281)）。
+
+- 私聊里的飞书审批卡现在只显示配对人有权使用的按钮：只能批准不能拒绝的人不再看到「拒绝」，反之亦然。群里的卡片仍显示两个按钮，因为所有已配对成员都可以在群里处理（[#5282](https://github.com/BotHarness/DeepSeekBot/issues/5282)）。
+
+- 对运行中的 Host 执行 `deepseekbot list` 时不再显示已删除的 Bot，删除完成后它就不会再出现在列表里（[#5283](https://github.com/BotHarness/DeepSeekBot/issues/5283)）。
+
+- Gmail 搜索、日历事件列表和联系人搜索在 Google 没有匹配结果时返回空列表。[#5334](https://github.com/BotHarness/DeepSeekBot/issues/5334)
+
+- Google 只授予读取权限时，`connector grant --explain` 会说明 Bot 的写入授权受限，并提示 Host Owner 重新连接以授予写入权限。[#5332](https://github.com/BotHarness/DeepSeekBot/issues/5332)
+
+- 频道列表的未读数改为正圆，两位数及以上为两端全圆的胶囊形，并与旁边圆形的 Bot state 图标同为 16px 高（[#5352](https://github.com/BotHarness/DeepSeekBot/pull/5352)）。
+
+- 团队成员同步到手机的会话列表，会移除他们已不再拥有的 Bot 的会话，或已对他们变为私密的会话，不再把过期的行一直留到 Host 重启（[#5392](https://github.com/BotHarness/DeepSeekBot/issues/5392)）。
+
+- 对已经受理删除的 Bot 再次确认删除时，现在会说明删除已受理，并提示改用重试；以前会要求重新打开确认，而那样永远无法成功（[#5437](https://github.com/BotHarness/DeepSeekBot/issues/5437)）。
+
+- Bot 不会再用一连串状态消息刷屏而不做事。连续第四次向同一处发消息、中间没有做任何其他操作时，这条消息不会发出，本回合随即结束（[#5447](https://github.com/BotHarness/DeepSeekBot/issues/5447)）。
+
+- 修复了安装 Tobs 时将缺少依赖的 MCP 客户端装入 DeepSeek Harness Profile，导致已有 MCP 工具失效的问题。 ([#5573](https://github.com/BotHarness/DeepSeekBot/issues/5573))
+
+- 修复了 `deepseekbot connector-mcp-add`，Host 现在可以接收 CLI 提交的服务地址和账号信息。[#5592](https://github.com/BotHarness/DeepSeekBot/issues/5592)
+
+- Bot 可以通过 ID 向本机 Bot 发送已导入的附件。发送失败时，诊断日志会记录原因和适用的发送上限（[#5613](https://github.com/BotHarness/DeepSeekBot/issues/5613)）。
+
+- 修复了 Windows 桌面端的 `secret_http`、`secret_cli` 和 `secret_mcp_connect` 无法启动辅助进程的问题。([#5614](https://github.com/BotHarness/DeepSeekBot/issues/5614)、[#3947](https://github.com/BotHarness/DeepSeekBot/issues/3947))
+
+- 重新打开 Tobs 时，即使局域网线路的探测响应稍晚，只要确认首选局域网线路已恢复，应用就能从 Tailscale 切回局域网（[#5667](https://github.com/BotHarness/BotHarness/issues/5667)）。
+
+- Claude Code 和 Codex Bot 可以在各自的 Shell 中运行托管的 `deepseekbot` CLI，包括 Windows PowerShell 和 cmd。管理命令沿用现有的 Bot 授权和审批流程。([#5708](https://github.com/BotHarness/DeepSeekBot/issues/5708))
+
+- Tobs 网页版可在 DSH 0.2.3 上正常打开并加载频道列表。`deepseekbot doctor` 将 DSH 0.2.0 至 0.2.3 识别为受支持版本（[#5720](https://github.com/BotHarness/DeepSeekBot/issues/5720)）。
+
+- 频道列表面板和 `deepseekbot doctor` 会提示不受支持的 DSH 版本并给出回退建议。如果受支持的 Host 缺少 Tobs 桥接服务，频道列表面板会提示检查 Profile。收起频道列表面板后，仍可查看这两种提示（[#5720](https://github.com/BotHarness/DeepSeekBot/issues/5720)）。
+
+- Linux 团队模式现在会对成员 Shell 隐藏 Host 实际使用的临时目录及解析后的私有数据目录，同时保留对已授权工作区和所需工具的访问。([#5786](https://github.com/BotHarness/DeepSeekBot/issues/5786))
+
+- 电脑子面板会提示正在读取 Bot 的电脑访问权限。读取失败或超时后，可以重试或查看诊断信息。本机电脑会说明不受支持的 Host 架构，并在设置失败后提供同样的诊断操作。([#5826](https://github.com/BotHarness/DeepSeekBot/issues/5826))
+
+- 外观指令改用短时鉴权请求，交付时再次检查权限。通过 CLI 向旧标签页发送指令前，请先刷新该标签页。新版标签页连接旧 Host 时仍使用旧 Host 的长轮询。实测 Chrome 通过普通 HTTP 连接 DSH 0.2.2-rc.1 时，四个标签页在启动或恢复会话完成后均能及时响应。五个标签页同时冷启动时可能卡住。六个已加载的标签页会因插件事件占满连接（[#5877](https://github.com/BotHarness/DeepSeekBot/issues/5877)）。
+
+- Bot 的 Composio 工具加载失败后，Host 会换新的 Composio 会话、按逐渐变长的间隔重试，不用等到连接有变动才恢复（[#5880](https://github.com/BotHarness/DeepSeekBot/issues/5880)）。
+
+- 关闭再开启局域网连接会沿用原端口，手机可以通过已保存的线路重新连接。如果原端口被占用，需确认后才会换用其他端口（[#6007](https://github.com/BotHarness/BotHarness/issues/6007)）。
+
+- CLI `send` 会等待仍可能回复同一请求的分拣轮次，避免过早返回 `reply-not-produced`（[#6008](https://github.com/BotHarness/DeepSeekBot/issues/6008)）。
+
+- Tobs 启动的 Tailscale 命令结束、超时或取消时，会自动清理相关进程。（[#6032](https://github.com/BotHarness/DeepSeekBot/issues/6032), [#6033](https://github.com/BotHarness/BotHarness/pull/6033)）
+
+- 在 macOS 上，清理已结束的 Tailscale 命令时，Tobs 不再因权限错误而退出。（[#6033](https://github.com/BotHarness/DeepSeekBot/pull/6033), [#6050](https://github.com/BotHarness/BotHarness/pull/6050)）
+
+- 设置里两台 Host 同名时，Host 切换器和「保存在」会在名字后加上 id 的末四位，能分清改动保存到哪台 Host（[#6037](https://github.com/BotHarness/DeepSeekBot/issues/6037)）。
+
+- 在设置里打开已配对 Host 的「连接」页时，「连接详情」一行会说明它显示的是这台设备怎样连接那台 Host，并在这台设备的「连接」页打开（[#6040](https://github.com/BotHarness/DeepSeekBot/issues/6040)）。
+
+- 修复了在另一台 Host 批准前取消浏览器配对后，两台 Host 上都残留一条“已断开”电脑关系的问题；未批准的请求现在会从两边删除（[#6059](https://github.com/BotHarness/BotHarness/issues/6059)）。
+
+- 修复了语音设置中的语音阈值滑块在每次用方向键调整并保存时失去键盘焦点的问题；滑块现在保持焦点，并保存最后的值（[#6060](https://github.com/BotHarness/BotHarness/issues/6060)）。
+
+- 修复了“连接与设备”中其他电脑的已配对设备列表在配对或撤销设备后不更新的问题；列表现在会自动更新，“重试”只在读取失败后出现（[#6061](https://github.com/BotHarness/BotHarness/issues/6061)）。
+
+- 配对手机时，先显示 App 安装指南，再准备所选的连接方式。在指南中返回，尚未启用的连接仍保持关闭。([#6080](https://github.com/BotHarness/DeepSeekBot/issues/6080))
+
+- 已配对电脑确认撤销当前浏览器的授权后，连接设置会清除操作结果未知的提示。（[#6085](https://github.com/BotHarness/BotHarness/issues/6085)）
+
+- 在已安装的桌面版中，连接 → 其他已配对电脑现在显示"此应用"而不是"此浏览器"，使用为每台电脑选的图标，检查线路时会显示进度和结果。从桌面版新配对的授权会命名为"… 的桌面版"（[#6086](https://github.com/BotHarness/DeepSeekBot/issues/6086)）。
+
+- Windows 上的 DeepSeek Harness 桌面版 0.2.2-rc.5 可以启用整窗缩放。当前版本不受支持时，Bot 设置会列出支持的桌面版本（[#6094](https://github.com/BotHarness/DeepSeekBot/issues/6094)）。
+
+- 修复了 Windows 桌面端紧凑 Bot 模式下应用菜单遮挡会话标题的问题（[#6097](https://github.com/BotHarness/BotHarness/issues/6097)）。
+
+- 在 macOS 上，即使禁用网络访问，Codex 也能用 `deepseekbot` 读取数据，并为变更发起审批。（[#6112](https://github.com/BotHarness/BotHarness/issues/6112), [#6116](https://github.com/BotHarness/BotHarness/pull/6116)）
+
+- 在 IM 里用文字回复审批但未生效时（例如没有拒绝权限的人回复「拒绝」），现在会收到一条简短提示，而不是没有任何回应；配对请求在 30 分钟内刚处理完的私聊里，单独回复「允许」或「拒绝」现在会交给正在等待的工具审批，不再被回答「已不在等待中」（[#5394](https://github.com/BotHarness/DeepSeekBot/pull/5394)）。
+
+- 修复 Assignment 路由和执行中的竞态，避免唤醒一直等待、审批等待丢失，或使用无效路由启动任务。Inbox 收取消息时如果写入观察记录失败，会释放已认领的消息，并遵守群聊摘要的重试间隔（[#4961](https://github.com/BotHarness/DeepSeekBot/issues/4961)）。
+
+- 修复了窄窗口下的 Bot 侧栏。现在可以切换到已配对的环境、搜索其中的 Bot，也可以在「连接与设备」中选择「打开频道」后查看该环境的频道（[#6087](https://github.com/BotHarness/BotHarness/issues/6087)）。
+
+- 修复输入框 Token 用量弹层里会话行的分隔符：Token 数和占比之间原来显示成乱码「路」，现在是间隔号「·」（[#4294](https://github.com/BotHarness/DeepSeekBot/issues/4294)）。
+
+- Composio 调用现在会核对所有能指定账号的位置，包括 `tools[].account`。账号未知或前后不一致的调用在审批前就会被拒绝，一次性授权由实际使用的账号消耗（[#5811](https://github.com/BotHarness/DeepSeekBot/issues/5811)）。
+
+- 在启动 Team mode 成员 Shell 的 Linux 沙箱启动器之前，清理含有密钥的环境变量。[#5963](https://github.com/BotHarness/DeepSeekBot/pull/5963)
+
+- 桌面端提供原生窗口截图能力时，报告截图直接使用窗口画面，不再将网页转成图片，截图时隐藏工具栏。原生截图失败会结束等待，不再重试网页截图；旧版桌面端保留原有路径。这需要配套的 DSH Desktop 源码改动，现有桌面发行版尚未启用（[#4105](https://github.com/BotHarness/DeepSeekBot/issues/4105)）。
+
+- Host 上的浏览器登录不再 3 分钟后自动结束，与 Claude Code CLI 一致，会一直等到你完成或取消，方便你从其他设备转交 Claude Code 授权码。登录已结束时，重新发起登录以获取新授权码（[#5159](https://github.com/BotHarness/BotHarness/issues/5159)）。
+
+- 停止 Claude Code 或 Codex 会话时也会关闭它启动的辅助进程。在 Linux 和 macOS 上，清理这些进程不会关闭 Tobs。若 Tobs 被强制结束，下次启动会清理残留进程。（[#4491](https://github.com/BotHarness/DeepSeekBot/issues/4491), [#6091](https://github.com/BotHarness/BotHarness/pull/6091)）
+
+- 手机 App 安装指南中的「我已安装 App，开始连接」恢复为整行宽度的主操作，所有手机配对入口一致。([#6098](https://github.com/BotHarness/DeepSeekBot/pull/6098))
+
+- 未确认停止的 Assignment 仍可重试停止。仅停止 Orchestrator 时，保留已在等待期间开始运行的 Assignment。取消 Routing Group 切换时，尚未被 Agent 看到的 Bot Inbox 条目仍可处理（[#4848](https://github.com/BotHarness/DeepSeekBot/issues/4848)）。
+
+- Bot 工作区的面板标题栏重新使用与面板内容相同的背景，只有标题栏、内容和面板之间的间隙会露出下方背景。你自己保存的标题栏颜色保持不变（[#4627](https://github.com/BotHarness/DeepSeekBot/pull/4627)）。
+
+- 同一个 Host 现在可以公开多个 Bot。之前公开第二个 Bot 会报内部错误，原因是公开 Bot 的隐藏 Memory 文件夹用了同一个名字（[#4150](https://github.com/BotHarness/DeepSeekBot/issues/4150)）。
+
+- Bot 模式在宽屏和紧凑布局间切换时，「添加远程」会保持打开，已输入的地址会保留，可以继续或取消（[#6083](https://github.com/BotHarness/DeepSeekBot/issues/6083)）。
+
+- 恢复 #4266 之前的审批行为：工具效果声明重新只用于审批卡标签。Bot 发消息、Subagent、Assignment、Channel 动作和 CLI 操作不再等待审批卡；已授权的 Browser 与 Computer 会话不再逐次询问；Full Access 重新对普通调用直接放行。密钥、创建 Bot、附件写入和受保护管理操作仍需审批（[#4334](https://github.com/BotHarness/DeepSeekBot/pull/4334)、[#4210](https://github.com/BotHarness/DeepSeekBot/issues/4210)）。
+
+- 消息上的 Session 链接展开后，连接线的弯角不再被拉长到所有行：弯角固定在第一行（单个链接或“N 个会话”折叠按钮）旁边，下面展开的新建 Session 行不再连线，展开时折叠按钮的箭头朝下（[#4589](https://github.com/BotHarness/DeepSeekBot/pull/4589)）。
+
+- 使用较新的 Node.js 24 版本时，可以在空间之间移动 Bot 的记忆，两个空间位于不同磁盘时也能正常移动。([#5961](https://github.com/BotHarness/DeepSeekBot/issues/5961))
+
+- `deepseekbot install-preflight` 在安装前检查独立 IM 插件。如果 Host 启动时两个 Bundle 都已启用，Tobs 会使用独立接收方，`doctor` 会说明如何在保留 IM 数据的情况下切换提供方（[#5790](https://github.com/BotHarness/BotHarness/issues/5790)）。
+
+- 在桌面端或 Web 端用用户名登录 Team Host 时，HTTPS 和 Tailscale 地址现在可以登录了。Team Host 会拒绝带浏览器 Origin 的请求，所以登录和首次改密码改由本机 Host 代发。Team 设置里也写明了：公共 Bot 的记忆和 Skill 由所有成员共享（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）。
+
+- 修复了在 DeepSeek Harness 0.2.3-alpha.3 上打开浏览器和电脑查看界面时返回 HTTP 400 的问题（[#5900](https://github.com/BotHarness/BotHarness/issues/5900)）。
+
+- 在 Linux 上，即使禁用网络访问，Codex 也能用 `deepseekbot` 读取数据，并为变更发起审批（[#6077](https://github.com/BotHarness/BotHarness/pull/6077)）。
+
+- 电脑端引用的消息消失时，会一并清除自动添加的 @ 提及（[#6153](https://github.com/BotHarness/DeepSeekBot/issues/6153)、[#6157](https://github.com/BotHarness/BotHarness/pull/6157)）。
+
+- 审批模型设置会随权限变化立即开放或关闭，即使设置页已经打开（[#6036](https://github.com/BotHarness/BotHarness/pull/6036)）。
 
 ### Documentation
 
-- 设置指南的入口地图新增新手教程，并说明何时可以开始、继续或重新开始教程（[#3768](https://github.com/BotHarness/DeepSeekBot/issues/3768)）。
+- 命令帮助说明了关闭群聊审批后，可以在哪里继续处理已发到群里的请求（[#6023](https://github.com/BotHarness/BotHarness/pull/6023)）。
 
-- 安装指引已更新为验证通过的 Tobs 1.7.0 npm 正式包，列明四个已验证的 DSH 版本，并使压缩包文件名和本地导入命令与精确正式包版本保持一致（[#4021](https://github.com/BotHarness/DeepSeekBot/issues/4021)）。
+- 设置指南说明了如何开始、继续或重新开始新手教程。（[#3768](https://github.com/BotHarness/DeepSeekBot/issues/3768)）
+
+- 安装指南记录了已发布的 Tobs 1.7.0 安装包和与它一起验证过的四个 DSH 版本。（[#4021](https://github.com/BotHarness/DeepSeekBot/issues/4021)）
+
+- 新增已验证的 Container Computer 启动、Computer 面板与 CLI 真实桌面画面、停止验证路径及证据行，包含任务资源归属、保留首次失败和证据失效规则（[#1977](https://github.com/BotHarness/DeepSeekBot/issues/1977)）。
+
+- 记录已确认的环境面板与双向 Host 授权目标，区分 Client 筛选/设置目标、持久 Host 关系和当前实现状态（[#4069](https://github.com/BotHarness/DeepSeekBot/issues/4069)）。
+
+- 补齐 Cloudflare Named Tunnel、自带 HTTPS 入口和 Docker Relay 的双语部署教程与可复制 agent 提示词，整理方式选择、验证与恢复入口（[#4180](https://github.com/BotHarness/DeepSeekBot/issues/4180)）。
+
+- 记录 Human 已确认的 Bot 审批设计：一份有效共享模板、显式继承与删除回退，以及仅批准本次或转交 Human 的 Reviewer；运行权限及存储均未改变（[#4203](https://github.com/BotHarness/DeepSeekBot/issues/4203)、[#4211](https://github.com/BotHarness/DeepSeekBot/issues/4211)）。
+
+- 更新了私有 Relay 指南，列出健康检查返回的全部协议，说明如何通过非交互式 SSH 生成连接码，以及如何在 Compose 升级、迁移和回退时保留数据（[#5375](https://github.com/BotHarness/DeepSeekBot/issues/5375)）。
+
+- 记录了 Operational Database 中每张表所属的 Host 模块，以及新增表时如何登记所有权（[#5596](https://github.com/BotHarness/DeepSeekBot/issues/5596)）。
+
+- 更正了浏览器 Client 连接说明：状态为 `approve-device` 时，应在远端 Host 上用 `relationships approve` 批准待处理的电脑关系，而不是用 `device-approve-key`；`connection status` 现在会在 `nextStep` 中给出这一步（[#6058](https://github.com/BotHarness/BotHarness/issues/6058)）。
+
+### Security
+
+- 团队模式下，只有 Host Owner 可以查看语音服务的端点 URL（[#4197](https://github.com/BotHarness/DeepSeekBot/issues/4197)）。
+
+- 远程 Host 的凭据、设备密钥和私有中继 token 从浏览器存储移入本机 Host 的凭据服务；浏览器只保留不透明句柄，只能经仅 Owner 可用的 Host 路由使用，已有配对在启动时一次性迁移（Host 暂时接收不了的配对会留在浏览器，下次启动再试），成员或 Admin 页面既读不到也用不了（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）。
+
+- 移除远程 Host 时，如果本机 Host 暂时删不掉它保存的凭据，浏览器会记住这个句柄，下次启动时再让 Host 删除，不会留下孤立凭据（[#4201](https://github.com/BotHarness/DeepSeekBot/issues/4201)）。
+
+- Bot CLI 从首次写入起就限制凭据文件的权限，仅允许文件所有者读写（[#4891](https://github.com/BotHarness/DeepSeekBot/issues/4891)）。
+
+- 团队模式会在清除成员数据前重新检查成员是否仍符合清除条件。登录失败时会关闭相应会话，Bot 停止出错时也会完成已提交的 Bot 记忆转移（[#4906](https://github.com/BotHarness/DeepSeekBot/issues/4906)）。
+
+- Composio 写入操作现在必须先获得工具审批，读写混合的批量调用也一样。审批被拒绝或过期时，Host 不会向 Composio 发出调用（[#5588](https://github.com/BotHarness/DeepSeekBot/issues/5588)）。
+
+- Composio 工具现在只有在 20 个常用应用的审阅清单里才算读取。会接收或返回凭据、或者用途就是给出免登录链接的工具不在清单里。其他工具（包括 `GOOGLESHEETS_FIND_REPLACE` 和其他应用的所有工具）都算写入：只读权限下拒绝，其他情况需要审批（[#5880](https://github.com/BotHarness/DeepSeekBot/issues/5880)）。
+
+- 应用没有审阅过的读取时，Bot 会得知只读权限在那里什么都不能运行，于是会告诉你，而不是去申请写权限（[#5880](https://github.com/BotHarness/DeepSeekBot/issues/5880)）。
+
+- Composio 批量调用的条目如果带有 `tool_slug`、`arguments` 和账号选择之外的字段，会被拒绝，并指出是哪个字段（[#5880](https://github.com/BotHarness/DeepSeekBot/issues/5880)）。
 
 ## [1.7.0] - 2026-11-12
 

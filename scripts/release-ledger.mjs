@@ -122,6 +122,12 @@ function parseReleaseLedgerDocument(markdown) {
       continue;
     }
 
+    if (!section && (release.notes !== undefined || line.startsWith('#### '))) {
+      if (/^<!-- prettier-ignore-(?:start|end) -->$/.test(line)) continue;
+      release.notes = release.notes === undefined ? line : `${release.notes}\n${line}`;
+      continue;
+    }
+
     if (section && line.trim()) {
       unexpectedContent.push({
         releaseIdentity: release.identity,
@@ -131,6 +137,9 @@ function parseReleaseLedgerDocument(markdown) {
     }
   }
 
+  for (const release of releases) {
+    if (release.notes !== undefined) release.notes = release.notes.trimEnd();
+  }
   return { releases, unexpectedContent };
 }
 
@@ -364,6 +373,16 @@ function validateReleaseLedgerPairForRepository(english, chinese, repository) {
     const zhRelease = zh[index];
     const enSections = enRelease.sections.map((section) => section.name);
     const zhSections = zhRelease.sections.map((section) => section.name);
+    if (
+      Boolean(enRelease.notes) !== Boolean(zhRelease.notes) ||
+      !sameValues(linksIn(enRelease.notes ?? ''), linksIn(zhRelease.notes ?? ''))
+    ) {
+      errors.push({
+        source: 'bilingual',
+        code: 'release-notes-parity',
+        message: `${enRelease.identity} has different English and Chinese release note links.`,
+      });
+    }
     if (!sameValues(enSections, zhSections)) {
       errors.push({
         source: 'bilingual',
