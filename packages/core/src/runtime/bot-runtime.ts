@@ -599,8 +599,8 @@ class BotRuntimeImplementation implements BotRuntime {
     return this.#features.startupMemoryScanFor(botSlug);
   }
 
-  settleStartupMemoryScans(): Promise<void> {
-    return this.#features.settleStartupMemoryScans();
+  pauseStartupMemoryScans() {
+    return this.#features.pauseStartupMemoryScans();
   }
 }
 

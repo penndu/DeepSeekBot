@@ -2582,6 +2582,8 @@ When Local Computer has no driver for the Host, `computer-status` reports `probe
 
 The `profile-backup-*` commands use the same Profile Backup owner as Settings. Online commands use `--host` / `DEEPSEEKBOT_HOST` and the existing private token-file or environment authority. They print one JSON document; credential stores are excluded, but chats and Memory can contain secrets.
 
+If active startup Memory checks need to finish before preview, progress goes to stderr. Startup reconciliation resumes after export, cancellation, or preview expiry.
+
 Preview and export refusals include `error.code` and `error.details.step` (`collect`, `write`, or `verify`) when the backup operation reports a failure. Filesystem failures include the available `errno`, `syscall`, and redacted `path`. The details also identify the Tobs version and operating system that reported the failure. A local CLI destination can fail independently of Host staging.
 
 A successful export reports `counts.files` and `counts.bytes` for the archived contents. The top-level `bytes` is the size of the downloaded archive. A stalled collection reports `backup-collect-timeout` at `collect`.

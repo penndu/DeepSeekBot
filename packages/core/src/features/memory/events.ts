@@ -64,7 +64,8 @@ export function createMemoryEvents({
 }) {
   const steerMemoryScans = new Map<string, { again: boolean; done: Promise<void> }>();
   let startupScans: Promise<void> | undefined;
-  let activeStartupScan: { botSlug: string; done: Promise<void> } | undefined;
+  const activeStartupScans = new Map<string, Promise<void>>();
+  let startupPause: { promise: Promise<void>; resume(): void; holders: number } | undefined;
 
   function admitMemoryChange(botSlug: string, change: MemoryChangeDelta): string {
     const sourceEventId = createEventId();
@@ -163,39 +164,74 @@ export function createMemoryEvents({
       if (bots.length === 0) return Promise.resolve();
       startupScans = (async () => {
         await setImmediate();
-        for (const bot of bots) {
-          if (closed()) return;
-          if (busy(bot.slug)) continue;
-          const done = (async () => {
-            try {
-              const observation = await scan(bot.slug);
-              if (!closed()) recordMemoryObservation(bot.slug, observation);
-            } catch (error) {
-              if (!closed()) {
-                const code = error instanceof MemoryAcceptError ? error.code : 'unknown';
-                warn?.(`memory-observation-failed phase=startup bot=${bot.slug} reason=${code}`);
+        const started = performance.now();
+        const queue = bots.values();
+        let scanned = 0;
+        const worker = async () => {
+          for (const { slug } of queue) {
+            while (startupPause !== undefined && !closed()) await startupPause.promise;
+            if (closed()) return;
+            if (busy(slug)) continue;
+            const done = (async () => {
+              try {
+                const observation = await scan(slug);
+                if (!closed()) recordMemoryObservation(slug, observation);
+              } catch (error) {
+                if (!closed()) {
+                  const code = error instanceof MemoryAcceptError ? error.code : 'unknown';
+                  warn?.(`memory-observation-failed phase=startup bot=${slug} reason=${code}`);
+                }
               }
-            }
-          })();
-          activeStartupScan = { botSlug: bot.slug, done };
-          await done;
-          activeStartupScan = undefined;
-        }
+            })();
+            activeStartupScans.set(slug, done);
+            await done;
+            activeStartupScans.delete(slug);
+            scanned++;
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(4, bots.length) }, worker));
+        if (!closed())
+          warn?.(
+            `memory-observation phase=startup-complete bots=${scanned} durationMs=${Math.round(performance.now() - started)}`,
+          );
       })()
         .catch(() => {
           if (!closed()) warn?.('memory-observation-failed phase=startup reason=scan-failed');
         })
         .finally(() => {
-          activeStartupScan = undefined;
           startupScans = undefined;
         });
       trackSteer(startupScans);
       return startupScans;
     },
     startupScanFor(botSlug: string): Promise<void> | undefined {
-      return activeStartupScan?.botSlug === botSlug ? activeStartupScan.done : undefined;
+      return activeStartupScans.get(botSlug);
+    },
+    pauseStartupScans() {
+      if (!startupPause) {
+        let resume!: () => void;
+        const promise = new Promise<void>((resolve) => (resume = resolve));
+        startupPause = { promise, resume, holders: 0 };
+      }
+      const pause = startupPause;
+      pause.holders++;
+      let released = false;
+      return {
+        remaining: () => activeStartupScans.size,
+        release: () => {
+          if (released) return;
+          released = true;
+          if (--pause.holders === 0 && startupPause === pause) {
+            startupPause = undefined;
+            pause.resume();
+          }
+        },
+      };
     },
     async settleStartupScans(): Promise<void> {
+      const pause = startupPause;
+      startupPause = undefined;
+      pause?.resume();
       await startupScans;
     },
     collectMemoryInbox,

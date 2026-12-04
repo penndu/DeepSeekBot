@@ -117,6 +117,16 @@ interface Preview {
   sessions: { count: number };
 }
 type CollectProgress = { filesDone: number; filesTotal: number; bytes: number };
+type StartupChecks = { done: number; total: number };
+
+function cancelBackupPreview(token: string) {
+  void fetch(PATH, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token, cancel: true }),
+    keepalive: true,
+  }).catch(() => undefined);
+}
 
 function formatBackupBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -205,6 +215,7 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
   const [inspection, setInspection] = useState<Inspection>();
   const [bytes, setBytes] = useState<number>();
   const [collectProgress, setCollectProgress] = useState<CollectProgress>();
+  const [startupChecks, setStartupChecks] = useState<StartupChecks>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{
     area: BackupArea;
@@ -216,6 +227,7 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
   const [contents, setContents] = useState(false);
   const [nextSteps, setNextSteps] = useState(false);
   const active = useRef<AbortController | undefined>(undefined);
+  const reviewedToken = useRef<string | undefined>(undefined);
   const mounted = useRef(false);
   const file = useRef<HTMLInputElement>(null);
   const mount = useMountedResource<HTMLDivElement>(() => {
@@ -223,6 +235,7 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
     return () => {
       mounted.current = false;
       active.current?.abort();
+      if (reviewedToken.current) cancelBackupPreview(reviewedToken.current);
     };
   }, []);
   const run = async (
@@ -262,23 +275,46 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
   };
   const close = () => {
     active.current?.abort();
+    if (reviewedToken.current) cancelBackupPreview(reviewedToken.current);
+    reviewedToken.current = undefined;
     setOpen(false);
     setPreview(undefined);
     setCollectProgress(undefined);
+    setStartupChecks(undefined);
     setInspection(undefined);
     setAcknowledged(false);
   };
   const prepare = () =>
     run('export', async (signal) => {
+      if (reviewedToken.current) cancelBackupPreview(reviewedToken.current);
+      reviewedToken.current = undefined;
       setPreview(undefined);
-      const value = await result<Preview>(
-        await fetch(PATH, {
-          signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
-        }),
-      );
-      if (!signal.aborted) {
-        setPreview(value);
-        setBytes(undefined);
+      let token: string | undefined;
+      try {
+        for (;;) {
+          const response = await fetch(PATH, {
+            ...(token === undefined ? {} : { headers: { 'x-backup-prepare': token } }),
+            signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+          });
+          if (response.status !== 202) {
+            const value = await result<Preview>(response);
+            token = value.token;
+            if (!signal.aborted) {
+              reviewedToken.current = token;
+              setPreview(value);
+              setBytes(undefined);
+            }
+            return;
+          }
+          const pending = await result<{ token: string; startupChecks: StartupChecks }>(response);
+          token = pending.token;
+          if (!signal.aborted) setStartupChecks(pending.startupChecks);
+          await new Promise<void>((resolve) => setTimeout(resolve, 500));
+          signal.throwIfAborted();
+        }
+      } finally {
+        if (token && reviewedToken.current !== token) cancelBackupPreview(token);
+        if (mounted.current) setStartupChecks(undefined);
       }
     });
   const download = () =>
@@ -308,7 +344,7 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
           setCollectProgress({ filesDone: 0, filesTotal: preview.files, bytes: 0 });
           nextPoll = setTimeout(() => void pollProgress(), 350);
         }
-        let response: Response;
+        let response: Response | undefined;
         try {
           response = await fetch(PATH, {
             method: 'POST',
@@ -319,6 +355,10 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
         } finally {
           clearTimeout(nextPoll);
           progressController.abort();
+          if (reviewedToken.current === preview.token) {
+            reviewedToken.current = undefined;
+            if (response === undefined) cancelBackupPreview(preview.token);
+          }
           if (!signal.aborted) setCollectProgress(undefined);
         }
         if (!response.ok) {
@@ -628,7 +668,18 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
           ) : null}
           {busy ? (
             <div role="status" {...stylex.props(styles.actions)}>
-              <span>{t('backup.working')}</span>
+              {startupChecks ? (
+                <span
+                  role="progressbar"
+                  aria-label={t('backup.startupChecks')}
+                  aria-valuenow={startupChecks.done}
+                  aria-valuemax={startupChecks.total}
+                >
+                  {t('backup.startupProgress', startupChecks)}
+                </span>
+              ) : (
+                <span>{t('backup.working')}</span>
+              )}
               <Button
                 variant="outline"
                 size="sm"
