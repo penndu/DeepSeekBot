@@ -374,3 +374,29 @@ export function mobileSheetChoice(file, ast) {
   });
   return found;
 }
+
+const ANDROID_FILE = /\.android\.tsx$/u;
+const CLOSE_ASSET = /(?:^|\/)close(?:@\dx)?\.png$/u;
+
+export function mobileAndroidSheetClose(file, ast) {
+  if (!ANDROID_FILE.test(file)) return [];
+  let sheet = false;
+  const closes = [];
+  traverse(ast, {
+    JSXOpeningElement(opening) {
+      if (opening.get('name').isJSXIdentifier({ name: 'ModalBottomSheet' })) sheet = true;
+    },
+    CallExpression(call) {
+      if (!call.get('callee').isIdentifier({ name: 'require' })) return;
+      const source = call.get('arguments.0');
+      if (source?.isStringLiteral() && CLOSE_ASSET.test(source.node.value)) closes.push(call.node);
+    },
+  });
+  if (!sheet) return [];
+  return closes.map((node) => ({
+    rule: 'androidSheetClose',
+    file,
+    line: node.loc.start.line,
+    text: 'close button in an Android bottom sheet',
+  }));
+}

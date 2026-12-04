@@ -1,5 +1,4 @@
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import type { CloudWorkspace } from '../../cloud/workspace-directory';
 import type { ConnectHost } from '@botharness/host-client/connect-account';
@@ -13,19 +12,20 @@ import {
   hostColorInk,
   hostTileFill,
   shownHostName,
+  type HostLook,
 } from '@botharness/host-client/ui/design/host-look';
 import { clampScaledIconSize } from '../design/scaled-icon-size';
 import { useDesignTheme, type DesignTheme } from '../design/theme';
-import { radius, space, workspaceStack } from '../design/tokens';
-import { SettingsRow } from '../primitives/settings-row';
-import { CountBadge } from '../primitives/count-badge';
+import { edge, radius, space, workspaceStack } from '../design/tokens';
 import { showActionMenu, showAppDialog } from '../primitives/app-dialog';
 import { useStrings, t } from '../strings';
 import { HostTile } from './host-tile';
 import { AccountComputerRow, ComputerTile, computerStatusDot } from './computer-row';
-import { ActionMenuButton, type MenuAction } from '../primitives/action-menu-button';
-import { hostRowBadge, type HostDrawerRow } from './host-drawer-model';
-import { CloudIcon } from './icons';
+import { EnvironmentRow } from './environment-sheet-list';
+import type { EnvironmentTile } from './environment-sheet-list-model';
+import type { MenuAction } from '../primitives/action-menu-button';
+import type { HostDrawerRow } from './host-drawer-model';
+import { ChatsIcon, CloudIcon } from './icons';
 import { noticeHostKept } from '../unpair-notice';
 import { closeEnvironmentSheet, closeThen, hostDrawer } from './host-drawer-state';
 
@@ -159,32 +159,6 @@ function openHostMenu(row: HostDrawerRow, name: string): void {
   );
 }
 
-function BadgedHostTile({ glance, children }: { glance: HostGlance; children: ReactNode }) {
-  const t = useStrings();
-  const badge = hostRowBadge(glance);
-  return (
-    <View style={{ paddingTop: space.x2, paddingRight: space.x2 }}>
-      {children}
-      {badge === undefined ? null : (
-        <View
-          testID="drawer-host-badge"
-          pointerEvents="none"
-          style={{ position: 'absolute', top: 0, right: 0 }}
-        >
-          <CountBadge
-            compact
-            count={badge.count}
-            tone={badge.tone}
-            label={
-              badge.tone === 'needs-you' ? t.hostPending(badge.count) : t.hostUnread(badge.count)
-            }
-          />
-        </View>
-      )}
-    </View>
-  );
-}
-
 function hostRowLabel(
   t: ReturnType<typeof useStrings>,
   row: HostDrawerRow,
@@ -209,6 +183,79 @@ function tileSize(theme: DesignTheme): number {
     workspaceStack.tile,
     theme.fontScale,
     workspaceStack.tile * workspaceStack.tileMaxScale,
+  );
+}
+
+function hostTile(
+  theme: DesignTheme,
+  look: HostLook,
+  key: string,
+  name: string,
+  frame: Pick<EnvironmentTile, 'inset' | 'corner' | 'ring'>,
+): EnvironmentTile {
+  return {
+    key,
+    name,
+    icon: look.icon,
+    fill: hostTileFill(theme.scheme, theme.color, look.color, theme.layer.sheet.inset),
+    ink:
+      look.color === undefined
+        ? theme.color.fg
+        : hostColorInk(theme.scheme, theme.color, look.color),
+    size: tileSize(theme),
+    ...frame,
+  };
+}
+
+export function AllEnvironmentsRow({
+  rows,
+  selected,
+  onPress,
+}: {
+  rows: readonly HostDrawerRow[];
+  selected: boolean;
+  onPress(): void;
+}) {
+  const t = useStrings();
+  const theme = useDesignTheme();
+  const shown = rows.slice(0, workspaceStack.max);
+  const looks = [
+    useHostLook(shown[0]?.hostId),
+    useHostLook(shown[1]?.hostId),
+    useHostLook(shown[2]?.hostId),
+  ];
+  return (
+    <EnvironmentRow
+      testID="environment-all"
+      title={t.allEnvironmentsRow}
+      {...(shown.length === 0
+        ? {}
+        : {
+            tiles: shown.map((row, index) =>
+              hostTile(
+                theme,
+                looks[index]!,
+                row.hostId,
+                shownHostName(looks[index]!, row.hostName),
+                {
+                  inset: workspaceStack.ring,
+                  corner: radius.md,
+                  ring: theme.layer.sheet.fill,
+                },
+              ),
+            ),
+          })}
+      tile={
+        shown.length > 0 ? (
+          <StackedHostTiles rows={rows} />
+        ) : (
+          <ChatsIcon color={theme.color.accent} size={workspaceStack.tile} />
+        )
+      }
+      check={selected}
+      selected={selected}
+      onPress={onPress}
+    />
   );
 }
 
@@ -257,30 +304,33 @@ export function HostFormRow({ row, selected }: { row: HostDrawerRow; selected: b
   const look = useHostLook(row.hostId);
   const name = shownHostName(look, row.hostName);
   return (
-    <SettingsRow
+    <EnvironmentRow
       testID={`drawer-host-${row.hostId}`}
       title={name}
       detail={statusText(row.glance)}
       detailDot={computerStatusDot(theme, row.glance.status)}
       singleLine
-      leading={
-        <BadgedHostTile glance={row.glance}>
-          <ComputerTile
-            look={look}
-            name={name}
-            current={selected}
-            size={tileSize(theme)}
-            rest="transparent"
-          />
-        </BadgedHostTile>
-      }
-      accessory={
-        <ActionMenuButton
-          label={t.hostMore(name)}
-          actions={hostMenuActions(row, name)}
-          onOpen={() => openHostMenu(row, name)}
+      glance={row.glance}
+      tiles={[
+        hostTile(theme, look, row.hostId, name, {
+          inset: space.x1 + edge.focus,
+          corner: radius.lg,
+        }),
+      ]}
+      tile={
+        <ComputerTile
+          look={look}
+          name={name}
+          current={selected}
+          size={tileSize(theme)}
+          rest="transparent"
         />
       }
+      menu={{
+        label: t.hostMore(name),
+        actions: hostMenuActions(row, name),
+        onOpen: () => openHostMenu(row, name),
+      }}
       selected={selected}
       accessibilityLabel={hostRowLabel(t, row, name, selected)}
       onPress={() => closeThen(() => void hostDrawer.select(row.hostId))}
@@ -329,12 +379,23 @@ export function WorkspaceFormRow({
   const role = workspace.role === 'guest' ? t.workspaceGuest : t.cloudOrganizations[workspace.role];
   const host = new URL(server).host;
   return (
-    <SettingsRow
+    <EnvironmentRow
       testID={'workspace-cloud-' + workspace.instanceId + '-' + workspace.organizationId}
       title={workspace.name}
       detail={[role, host].join(' · ')}
       singleLine
-      leading={
+      tiles={[
+        {
+          key: workspace.organizationId,
+          name: workspace.name,
+          fill: theme.layer.sheet.inset,
+          ink: theme.color.fg,
+          size: tileSize(theme),
+          inset: 0,
+          corner: radius.md,
+        },
+      ]}
+      tile={
         <HostTile
           hostName={workspace.name}
           size={tileSize(theme)}
@@ -342,7 +403,7 @@ export function WorkspaceFormRow({
           ink={theme.color.fg}
         />
       }
-      {...(selected ? { control: { kind: 'check' as const } } : {})}
+      check={selected}
       selected={selected}
       accessibilityLabel={[workspace.name, role, host].join(', ')}
       onPress={disabled ? undefined : onPress}
@@ -363,11 +424,11 @@ export function CloudServiceFormRow({
   const theme = useDesignTheme();
   const address = connectionAddress(server);
   return (
-    <SettingsRow
+    <EnvironmentRow
       title={name}
       detail={[t.cloudJoin.signIn, address].join(' · ')}
       singleLine
-      leading={<CloudIcon color={theme.color.muted} size={tileSize(theme)} />}
+      tile={<CloudIcon color={theme.color.muted} size={tileSize(theme)} />}
       accessibilityLabel={[name, t.cloudJoin.signIn, address].join(', ')}
       onPress={onPress}
     />

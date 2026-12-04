@@ -46,7 +46,6 @@ import type { SessionModelSheetProps, SessionModelSheetRow } from './session-mod
 import { SHEET_GROUP } from './sheet';
 
 const ICON = space.x6;
-const CLOSE = require('../../../assets/toolbar/close.png');
 
 function Glyph({ children, box }: { children: ReactNode; box: number }) {
   return (
@@ -64,7 +63,6 @@ function Glyph({ children, box }: { children: ReactNode; box: number }) {
 export function NativeSessionModelSheet({
   visible,
   title,
-  closeLabel,
   note,
   failure,
   retryLabel,
@@ -362,16 +360,6 @@ export function NativeSessionModelSheet({
                 <Text>{confirm.label}</Text>
               </TextButton>
             )}
-            <IconButton
-              onClick={onClose}
-              modifiers={[
-                defaultMinSize({ minWidth: theme.touch, minHeight: theme.touch }),
-                semantics({ contentDescription: closeLabel }),
-                testID('session-model-close'),
-              ]}
-            >
-              <Icon source={CLOSE} size={glyph} />
-            </IconButton>
           </Row>
           {body}
         </Column>

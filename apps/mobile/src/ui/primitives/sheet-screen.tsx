@@ -2,12 +2,12 @@ import type { ReactNode, RefCallback } from 'react';
 import { useRouter } from 'expo-router';
 import { Platform, View, type ViewInstance } from 'react-native';
 
-import { Pressable } from './press';
 import type { DesignTheme } from '../design/theme';
 import { useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
 import { useStrings } from '../strings';
 import { SheetGrabber } from './sheet-grabber';
+import { BottomSheet } from './bottom-sheet-context';
 import { SystemSheet } from './system-sheet';
 import { attachedBars, sheetFill } from '../surface/system-surface';
 
@@ -45,11 +45,14 @@ export function SheetScreen({
       style={{ flex: 1, backgroundColor: sheetFill('sheet', theme) }}
     >
       {Platform.OS === 'android' ? (
-        <Pressable
+        <View
           testID="sheet-screen-handle"
-          accessibilityRole="button"
-          accessibilityLabel={t.close}
-          onPress={close}
+          accessible
+          accessibilityLabel={t.dragHandle}
+          accessibilityActions={[{ name: 'dismiss', label: t.close }]}
+          onAccessibilityAction={({ nativeEvent }) => {
+            if (nativeEvent.actionName === 'dismiss') close();
+          }}
           style={{
             alignItems: 'center',
             justifyContent: 'center',
@@ -58,9 +61,11 @@ export function SheetScreen({
           }}
         >
           <SheetGrabber />
-        </Pressable>
+        </View>
       ) : null}
-      <SystemSheet value={Platform.OS === 'ios'}>{children}</SystemSheet>
+      <BottomSheet value>
+        <SystemSheet value={Platform.OS === 'ios'}>{children}</SystemSheet>
+      </BottomSheet>
     </View>
   );
 }

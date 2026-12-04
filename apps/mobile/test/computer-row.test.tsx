@@ -38,8 +38,10 @@ vi.mock('../src/ui/primitives/drawer-list-item', () => ({
     </button>
   ),
 }));
-vi.mock('../src/ui/primitives/settings-row', () => ({
-  SettingsRow: (props: import('../src/ui/primitives/settings-row').SettingsRowProps) => (
+vi.mock('../src/ui/shell/environment-sheet-list', () => ({
+  EnvironmentRow: (
+    props: import('../src/ui/shell/environment-sheet-list-model').EnvironmentRowProps,
+  ) => (
     <div>
       <button
         aria-label={props.accessibilityLabel}
@@ -47,10 +49,12 @@ vi.mock('../src/ui/primitives/settings-row', () => ({
         data-single-line={props.singleLine}
         data-dot={props.detailDot}
       >
-        {props.leading}
+        {props.tile}
         {props.title} {props.detail}
       </button>
-      {props.accessory}
+      {props.menu === undefined ? null : (
+        <button aria-label={props.menu.label} onClick={props.menu.onOpen} />
+      )}
     </div>
   ),
 }));

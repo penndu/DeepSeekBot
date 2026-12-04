@@ -45,21 +45,8 @@ export function BotPickerSheet<T extends BotPickerCandidate>(props: BotPickerShe
             <Host matchContents={{ vertical: true }} {...hostTheme(theme)}>
               <Row
                 verticalAlignment="center"
-                modifiers={[fillMaxWidth(), padding(space.x3, 0, space.x3, space.x3)]}
+                modifiers={[fillMaxWidth(), padding(space.x6, 0, space.x3, space.x3)]}
               >
-                <IconButton
-                  onClick={props.onClose}
-                  modifiers={[
-                    defaultMinSize({ minWidth: theme.touch, minHeight: theme.touch }),
-                    semantics({ contentDescription: t.close }),
-                    testID('invite-bots-close'),
-                  ]}
-                >
-                  <Icon
-                    source={require('../../../assets/toolbar/close.png')}
-                    size={theme.type.title.line}
-                  />
-                </IconButton>
                 <Text style={{ typography: 'titleLarge' }} modifiers={[weight(1)]}>
                   {props.title}
                 </Text>

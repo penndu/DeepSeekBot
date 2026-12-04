@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { parseSource } from '../check-ui-rules.mjs';
-import { mobileSheetChoice, mobileSheetSurface } from '../ui-rule-mobile-sheet.mjs';
+import {
+  mobileAndroidSheetClose,
+  mobileSheetChoice,
+  mobileSheetSurface,
+} from '../ui-rule-mobile-sheet.mjs';
 
 const file = 'apps/mobile/src/ui/chat/example-sheet.tsx';
 const check = (source, path = file) =>
@@ -350,5 +354,36 @@ describe('mobile choice sheets', () => {
         'apps/mobile/src/ui/primitives/sheet-page.tsx',
       ),
     ).toEqual([]);
+  });
+});
+
+describe('Android bottom sheet close button', () => {
+  const sheet = (close) => `
+    export function Example({ onClose }) {
+      return (
+        <Host>
+          <ModalBottomSheet onDismissRequest={onClose}>
+            <Row>
+              <Text>Title</Text>
+              ${close}
+            </Row>
+          </ModalBottomSheet>
+        </Host>
+      );
+    }
+  `;
+  const close = `<IconButton onClick={onClose}><Icon source={require('../../../assets/toolbar/close.png')} /></IconButton>`;
+  const run = (source, path) =>
+    mobileAndroidSheetClose(path, parseSource(source, path)).map(({ rule, line }) => [rule, line]);
+
+  it('rejects a close icon in an Android ModalBottomSheet', () => {
+    expect(run(sheet(close), 'apps/mobile/src/ui/chat/example-sheet.android.tsx')).toEqual([
+      ['androidSheetClose', 8],
+    ]);
+  });
+
+  it('allows the sheet without a close icon and leaves iOS files alone', () => {
+    expect(run(sheet(''), 'apps/mobile/src/ui/chat/example-sheet.android.tsx')).toEqual([]);
+    expect(run(sheet(close), 'apps/mobile/src/ui/chat/example-sheet.ios.tsx')).toEqual([]);
   });
 });

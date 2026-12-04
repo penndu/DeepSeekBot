@@ -3,6 +3,7 @@
 ## Sources
 
 - `apps/mobile/src/ui/shell/{native-workspace-navigation,workspace-navigation,workspace-panel-root}.ts`
+- `apps/mobile/src/ui/shell/environment-sheet{,-rows,-list,-list.android}.tsx`
 
 ## Terms
 
@@ -33,10 +34,12 @@ Use the assigned Windows/Android or Mac/iOS shared device lane. Do not boot a pr
 
 9. On iOS, open Settings → Notifications on a task-only paired Host, receive and tap its genuine test notification, then return to Settings and open the Environment sheet. Unpair only that disposable Host from its ⋯ menu. Verify the removed Host is absent, all original pairings remain, and selecting an original Host works. A successful encrypted LAN revoke must not show the may-still-keep warning; a genuinely unreachable Host must retain that warning.
 
+10. On Android (Release build), tap the environment name at the top left of Chats. The sheet slides up at once with its title, Add button and the standard loading indicator; its rows appear together once it is up, with no pause before the sheet appears (#6145). With Perfetto and `dumpsys gfxinfo` over five open/close cycles, no frame exceeds ~33 ms and p95/p99 are no worse than main; the sheet body is one Compose `Host`. A Host with nothing pending or unread shows no badge dot. The sheet has no close × (#6146): tapping the drag handle does nothing; close it with TalkBack's Actions → Close on the handle (labelled “Drag handle”), swipe down, scrim tap and Back. Open a Host's ⋯ menu. Repeat with the model picker sheet: no close ×, a handle tap toggles half and full height, and TalkBack offers expand, collapse and dismiss on the handle. On iOS the environment sheet and model picker keep their close button.
+
 ## Gotchas
 
 Source tests do not qualify native gestures or accessibility. Account cleanup removes only explicitly scoped routes; ordinary notification source selection must preserve the return path.
 
 ## Automated coverage
 
-`apps/mobile/test/workspace-navigation.test.tsx` drives the production Environment selection owner and Cloud selection adapter through the installed Expo stack reducer. `apps/mobile/test/workspace-lifecycle.test.tsx` mounts the production root lifecycle hook and the Environment sheet, changes external account/Host snapshots and asserts actual retained routes and Back. `apps/mobile/test/environment-selection.test.ts` and bottom-navigation tests remain part of the focused run.
+`apps/mobile/test/workspace-navigation.test.tsx` drives the production Environment selection owner and Cloud selection adapter through the installed Expo stack reducer. `apps/mobile/test/workspace-lifecycle.test.tsx` mounts the production root lifecycle hook and the Environment sheet, changes external account/Host snapshots and asserts actual retained routes and Back. `apps/mobile/test/environment-selection.test.ts` and bottom-navigation tests remain part of the focused run. `apps/mobile/test/environment-sheet-list-android.test.tsx` checks the Android sheet presents its header and loading indicator before the rows and lays every row in one Compose `Host`; `apps/mobile/test/sheet-screen-android.test.tsx` checks Android bottom sheets draw no close button and the handle carries a dismiss action.

@@ -3,7 +3,7 @@ import type { ImageSourcePropType } from 'react-native';
 import type { RowIconName } from './row-icon';
 
 export const ROW_ICON_SOURCES: Record<
-  RowIconName | 'check' | 'chevron' | 'expand' | 'collapse',
+  RowIconName | 'check' | 'chevron' | 'expand' | 'collapse' | 'more',
   ImageSourcePropType
 > = {
   feedback: require('../../../assets/row-icons/feedback.xml'),
@@ -56,6 +56,7 @@ export const ROW_ICON_SOURCES: Record<
   encrypted: require('../../../assets/row-icons/encrypted.xml'),
   check: require('../../../assets/row-icons/check.xml'),
   chevron: require('../../../assets/row-icons/chevron.xml'),
+  more: require('../../../assets/row-icons/more.xml'),
   add: require('../../../assets/row-icons/add.xml'),
   newFolder: require('../../../assets/row-icons/newFolder.xml'),
   voice: require('../../../assets/row-icons/voice.xml'),

@@ -22,13 +22,9 @@ import {
 import { connectAccount } from '../../host/native-connect-account';
 import { useEnvironmentScope, useOnlyEnvironment } from '../../host/environment-scope';
 import { watchAccountHosts } from '../../host/watch-account-hosts';
-import { SHEET_GROUP } from '../chat/sheet';
-import { useDesignTheme } from '../design/theme';
-import { space, workspaceStack } from '../design/tokens';
+import { space } from '../design/tokens';
 import { useMounted } from '../mounted';
 import { ReadFailure } from '../primitives/read-failure';
-import { SettingsForm, SettingsFormItem } from '../primitives/settings-form';
-import { SettingsRow, SettingsSection } from '../primitives/settings-row';
 import type { MenuAction } from '../primitives/action-menu-button';
 import { SheetAddButton } from '../primitives/sheet-add-button';
 import { SheetHeader } from '../primitives/sheet-header';
@@ -36,10 +32,16 @@ import { SheetScreen } from '../primitives/sheet-screen';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import {
+  EnvironmentList,
+  EnvironmentNote,
+  EnvironmentRow,
+  EnvironmentSection,
+} from './environment-sheet-list';
+import {
   AccountHostRow,
+  AllEnvironmentsRow,
   CloudServiceFormRow,
   HostFormRow,
-  StackedHostTiles,
   WorkspaceFormRow,
 } from './environment-sheet-rows';
 import {
@@ -50,14 +52,12 @@ import {
   type HostPlaces,
 } from './host-drawer-model';
 import { bindEnvironmentSheet, closeThen, hostDrawer } from './host-drawer-state';
-import { ChatsIcon } from './icons';
 import { chooseCloudWorkspace } from './native-workspace-navigation';
 
 const workspaceDirectory = createWorkspaceDirectory(cloudClient);
 
 export function EnvironmentSheetScreen() {
   const t = useStrings();
-  const theme = useDesignTheme();
   const router = useRouter();
   const { saved, hosts, client, inbox } = useHostSession();
   const [filter] = useEnvironmentScope();
@@ -186,47 +186,31 @@ export function EnvironmentSheetScreen() {
     <SheetScreen onMount={mount}>
       <View ref={accounts} collapsable={false} style={{ flex: 1 }}>
         <View ref={workspaces} collapsable={false} style={{ flex: 1 }}>
-          <SettingsForm header={header} testID="environment-sheet">
+          <EnvironmentList header={header} testID="environment-sheet">
             {split && only !== undefined ? null : (
-              <SettingsSection
+              <EnvironmentSection
                 title={t.environmentSheet.computers}
-                on={SHEET_GROUP}
                 footer={rows.length === 0 ? t.workspaceAdd.noComputers : undefined}
               >
                 {only === undefined ? (
-                  <SettingsRow
-                    on={SHEET_GROUP}
-                    testID="environment-all"
-                    title={t.allEnvironmentsRow}
-                    leading={
-                      rows.length > 0 ? (
-                        <StackedHostTiles rows={[...online, ...offline]} />
-                      ) : (
-                        <ChatsIcon color={theme.color.accent} size={workspaceStack.tile} />
-                      )
-                    }
-                    {...(allSelected ? { control: { kind: 'check' as const } } : {})}
+                  <AllEnvironmentsRow
+                    rows={[...online, ...offline]}
                     selected={allSelected}
                     onPress={() => closeThen(() => hostDrawer.selectAll())}
                   />
                 ) : null}
                 {split ? null : hostRows(online)}
-              </SettingsSection>
+              </EnvironmentSection>
             )}
             {split && online.length > 0 ? (
-              <SettingsSection title={t.hostOnline} on={SHEET_GROUP}>
-                {hostRows(online)}
-              </SettingsSection>
+              <EnvironmentSection title={t.hostOnline}>{hostRows(online)}</EnvironmentSection>
             ) : null}
             {split ? (
-              <SettingsSection title={t.hostOffline} on={SHEET_GROUP}>
-                {hostRows(offline)}
-              </SettingsSection>
+              <EnvironmentSection title={t.hostOffline}>{hostRows(offline)}</EnvironmentSection>
             ) : null}
             {cloudAvailable ? (
-              <SettingsSection
+              <EnvironmentSection
                 title={t.environmentSheet.cloud}
-                on={SHEET_GROUP}
                 footer={
                   cloud.ready && !directory.busy && directory.entries.length === 0
                     ? t.workspaceEmpty
@@ -269,9 +253,8 @@ export function EnvironmentSheetScreen() {
                   !directory.busy &&
                   (entry.error || entry.membersAfter !== null || entry.guestsAfter !== null)
                     ? [
-                        <SettingsRow
+                        <EnvironmentRow
                           key={entry.instanceId + ':more'}
-                          on={SHEET_GROUP}
                           title={entry.error ? t.retry : t.cloudOrganizations.more}
                           {...(entry.error
                             ? { detail: `${new URL(entry.server).host}: ${entry.error}` }
@@ -282,24 +265,18 @@ export function EnvironmentSheetScreen() {
                       ]
                     : []),
                 ])}
-                {directory.busy ? (
-                  <SettingsRow
-                    on={SHEET_GROUP}
-                    title={t.workspaceLoading}
-                    control={{ kind: 'busy' }}
-                  />
-                ) : null}
-              </SettingsSection>
+                {directory.busy ? <EnvironmentRow title={t.workspaceLoading} busy /> : null}
+              </EnvironmentSection>
             ) : null}
             {selectionError ? (
-              <SettingsFormItem>
+              <EnvironmentNote>
                 <Text accessibilityLiveRegion="polite" style={{ paddingHorizontal: space.x2 }}>
                   {selectionError}
                 </Text>
-              </SettingsFormItem>
+              </EnvironmentNote>
             ) : null}
             {unpaired.length === 0 ? null : (
-              <SettingsSection title={t.pairAccount.drawerTitle} on={SHEET_GROUP}>
+              <EnvironmentSection title={t.pairAccount.drawerTitle}>
                 {unpaired.map((host) => (
                   <AccountHostRow
                     key={host.id}
@@ -312,31 +289,30 @@ export function EnvironmentSheetScreen() {
                     }
                   />
                 ))}
-              </SettingsSection>
+              </EnvironmentSection>
             )}
             {directoryFailure ? (
-              <SettingsFormItem>
+              <EnvironmentNote>
                 <ReadFailure
                   title={t.pairAccount.directoryFailed}
                   detail={JSON.stringify(directoryFailure, null, 2)}
                   busy={directoryBusy}
                   onRetry={() => accountRefresh.current()}
                 />
-              </SettingsFormItem>
+              </EnvironmentNote>
             ) : null}
             {cloudAvailable ? (
-              <SettingsSection on={SHEET_GROUP}>
-                <SettingsRow
-                  on={SHEET_GROUP}
+              <EnvironmentSection>
+                <EnvironmentRow
                   testID="environment-cloud-services"
                   title={t.workspaceAdd.manage}
                   icon="open"
                   disclosure
                   onPress={() => closeThen(() => router.push('/cloud-services'))}
                 />
-              </SettingsSection>
+              </EnvironmentSection>
             ) : null}
-          </SettingsForm>
+          </EnvironmentList>
         </View>
       </View>
     </SheetScreen>

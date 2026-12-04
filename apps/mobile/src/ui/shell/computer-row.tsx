@@ -11,11 +11,11 @@ import {
 import { useDesignTheme, type DesignTheme } from '../design/theme';
 import { edge, radius, rowFill, space, workspaceStack } from '../design/tokens';
 import { DrawerListItem } from '../primitives/drawer-list-item';
-import { SettingsRow } from '../primitives/settings-row';
 import { ActionMenuButton, type MenuAction } from '../primitives/action-menu-button';
 import { showActionMenu } from '../primitives/app-dialog';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
+import { EnvironmentRow } from './environment-sheet-list';
 import { HostTile } from './host-tile';
 import { useLiquidGlass } from '../surface/liquid-glass';
 
@@ -149,14 +149,29 @@ export function AccountComputerRow({
   );
   if (form)
     return (
-      <SettingsRow
+      <EnvironmentRow
         testID={'workspace-account-' + host.id}
         title={name}
         detail={status}
         detailDot={dot}
         singleLine
-        leading={tile}
-        accessory={menu}
+        tile={tile}
+        tiles={[
+          {
+            key: host.id,
+            name,
+            icon: look.icon,
+            fill: hostTileFill(theme.scheme, theme.color, look.color, theme.layer.sheet.inset),
+            ink:
+              look.color === undefined
+                ? theme.color.fg
+                : hostColorInk(theme.scheme, theme.color, look.color),
+            size: workspaceStack.tile,
+            inset: space.x1 + edge.focus,
+            corner: radius.lg,
+          },
+        ]}
+        menu={{ label: t.hostMore(name), actions, onOpen: openMenu }}
         accessibilityLabel={label}
         onPress={onPress}
       />

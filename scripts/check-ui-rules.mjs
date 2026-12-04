@@ -22,7 +22,11 @@ import { mobileActionScale, mobileIconScale } from './ui-rule-mobile-icon-scale.
 import { mobileLabelIcon } from './ui-rule-mobile-label-icon.mjs';
 import { mobileLoadingIndicator } from './ui-rule-mobile-loading.mjs';
 import { mobileHostTheme, mobileMaterialRole } from './ui-rule-mobile-material.mjs';
-import { mobileSheetChoice, mobileSheetSurface } from './ui-rule-mobile-sheet.mjs';
+import {
+  mobileAndroidSheetClose,
+  mobileSheetChoice,
+  mobileSheetSurface,
+} from './ui-rule-mobile-sheet.mjs';
 import { mobileSystemSurface } from './ui-rule-mobile-surface.mjs';
 import { desktopStyles, fixDesktopStyles } from './ui-rule-styles.mjs';
 import { desktopXstyleShorthand } from './ui-rule-xstyle.mjs';
@@ -153,6 +157,10 @@ export const RULES = {
   },
   sheetHeader: {
     help: 'use SheetHeader for a sheet title row: close or back on the left, one action or nothing on the right',
+    section: 'apps/mobile/DESIGN.md § Bottom sheets',
+  },
+  androidSheetClose: {
+    help: 'drop the close button from an Android bottom sheet; the drag handle (with its dismiss accessibility action), swipe down, scrim tap and system Back close it',
     section: 'apps/mobile/DESIGN.md § Bottom sheets',
   },
   systemSurface: {
@@ -352,6 +360,7 @@ export function scan(fix = false) {
           ...(MOBILE_UI.test(file) && /Sheet|pageSheet|formSheet/u.test(source)
             ? [...mobileSheetSurface(file, ast), ...mobileSheetChoice(file, ast)]
             : []),
+          ...(/ModalBottomSheet/u.test(source) ? mobileAndroidSheetClose(file, ast) : []),
           ...mobileSystemSurface(file, ast),
           ...(/jetpack-compose/u.test(source) ? mobileFixedButtonHeight(file, ast) : []),
           ...(/border|outlined/iu.test(source) ? mobileSurfaceBorder(file, ast) : []),

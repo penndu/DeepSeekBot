@@ -4,16 +4,19 @@ import { Platform, View } from 'react-native';
 
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
+import { BottomSheet } from './bottom-sheet-context';
 import { DrawerHeader, type DrawerHeaderProps } from './drawer-header';
 import { SystemSheet } from './system-sheet';
 import { sheetFill } from '../surface/system-surface';
 
 export const SheetFramed = createContext(false);
 
-export function SheetHeader({ fill, ...props }: DrawerHeaderProps & { fill?: string }) {
+export function SheetHeader({ fill, onClose, ...props }: DrawerHeaderProps & { fill?: string }) {
   const theme = useDesignTheme();
   const framed = useContext(SheetFramed);
+  const bottomSheet = useContext(BottomSheet);
   const system = useContext(SystemSheet);
+  const close = Platform.OS === 'android' && (framed || bottomSheet) ? undefined : onClose;
   return (
     <View
       testID="sheet-header"
@@ -28,6 +31,7 @@ export function SheetHeader({ fill, ...props }: DrawerHeaderProps & { fill?: str
       <DrawerHeader
         {...(Platform.OS === 'android' && theme.largeText ? {} : { titleLines: 1 })}
         {...props}
+        {...(close === undefined ? {} : { onClose: close })}
       />
     </View>
   );
