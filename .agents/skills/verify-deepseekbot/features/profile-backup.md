@@ -21,6 +21,7 @@
 ## Sub-features
 
 - Preview and download a Profile Backup on a compatible Host without an exact DSH release gate.
+- Diagnose an export refusal from its reason, failed step, code or HTTP status. Copy the redacted error details or open diagnostic logs and reporting from the failure panel.
 - Inspect historical v1 and current v2 archives; distinguish upgrade requirements from integrity failures.
 - Managed Restore into a new stopped Profile; preserve identity, Memory, attachment bytes and history while Bots remain cold.
 - Model-free CLI preview/export/inspect/recovery/authorization/activation and explicit local restore.
@@ -37,6 +38,8 @@ Restore uses the displayed local `tobs profile-backup-restore` command with a ne
 ## Driving it with verify-app
 
 Launch a uniquely named isolated Host from this worktree and run doctor. Preserve its private instance metadata and resource record. Use the observed accessible names for Settings navigation; capture preview counts and a successfully inspected download, then capture a damaged-file refusal in the import area. Repeat the visible checks in English/Chinese and light/dark themes. Read console and Client diagnostic evidence after each drive.
+
+On a disposable Profile, place a symlink or junction to another disposable directory inside a managed Memory repository. Choose Preview export. Confirm the reason names the unsupported path, the failed step says Collect files, and `backup-unsupported-path` appears. Copy error details and confirm the Profile prefix is replaced by `<profile>`, with no raw error message or file contents. Open Diagnostic logs and return to the failure panel. Confirm the CLI preview reports the same code and step. Remove the disposable link before trying a successful preview again.
 
 Use the same Host authority through the CLI: `profile-backup-preview --out <new-confirmation-file>`; then `profile-backup-export --confirmation-file <that-file> --out <new-file>`; then `profile-backup-inspect --file <file>`. Restore locally with `profile-backup-restore --file <file> --new-home <new-directory> --confirm`. The target must not exist. Use `profile-backup-recovery` after starting the target to verify cold readiness, and ordinary Bot/history/Memory reads to verify persistence.
 

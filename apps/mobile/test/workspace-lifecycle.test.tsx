@@ -108,6 +108,7 @@ vi.mock('../src/ui/primitives/app-dialog', () => ({
 }));
 vi.mock('../src/host/native-host-look', () => ({
   useHostLook: () => ({ icon: { kind: 'symbol', id: 'desktop' } }),
+  useHostLooks: () => () => ({ icon: { kind: 'symbol', id: 'desktop' } }),
 }));
 vi.mock('../src/host/native-conversation-filter', () => ({
   conversationFilter: {

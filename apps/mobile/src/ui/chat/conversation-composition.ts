@@ -119,12 +119,15 @@ export function useConversationDraft({
     updateExtras(() => next.extras);
   }, [replyTarget, snapshot, extras, readDraft, setDraft, updateExtras]);
   const [caret, setCaret] = useState(0);
+  const [typedIn, setTypedIn] = useState<string>();
+  const typed = typedIn === draftKey;
   const [selection, setSelection] = useState<{ start: number; end: number }>();
   const [allPreview, setAllPreview] = useState<{ key: string; preview: WireAllBotPreview }>();
   const sentFiles = useRef<readonly PickedFile[] | undefined>(undefined);
   const [attachError, setAttachError] = useState(false);
   const dictation = useDictation(
     (text, nextCaret) => {
+      setTypedIn(undefined);
       setDraft(text);
       if (nextCaret !== undefined) {
         setCaret(nextCaret);
@@ -146,6 +149,8 @@ export function useConversationDraft({
     setSkills,
     caret,
     setCaret,
+    typed,
+    setTypedIn,
     selection,
     setSelection,
     allPreview,
@@ -335,6 +340,8 @@ export function useConversationDraftActions({
     setSkills,
     caret,
     setCaret,
+    typed,
+    setTypedIn,
     setSelection,
     allPreview,
     setAllPreview,
@@ -351,12 +358,13 @@ export function useConversationDraftActions({
   const { flights, launchFly } = composer;
   const membersKey = channel === undefined ? undefined : `${channel.id}:${channel.members.join()}`;
   const skillCatalog = useSkillCatalog(client, activeChannel);
-  const skillQuery = skillCatalog.length === 0 ? undefined : activeSkillQuery(draft, caret, skills);
+  const skillQuery =
+    !typed || skillCatalog.length === 0 ? undefined : activeSkillQuery(draft, caret, skills);
   const skillChoices = skillMatches(
     skillOptions(skillCatalog, host.roster?.bots ?? []),
     skillQuery,
   );
-  const mentionQuery = dm ? undefined : activeMentionQuery(draft, caret, mentions);
+  const mentionQuery = dm || !typed ? undefined : activeMentionQuery(draft, caret, mentions);
   const candidates = mentionCandidates(members, mentionQuery, mentions, {
     label: t.mentionAll,
     preview: allPreview?.key === membersKey ? allPreview?.preview : undefined,
@@ -381,6 +389,7 @@ export function useConversationDraftActions({
     }
     setMentions((current) => rebaseMentions(draft, next, current));
     setDraft(next);
+    setTypedIn(draftState.draftKey);
     if (!dm && next.includes('@')) loadAllPreview();
   };
 

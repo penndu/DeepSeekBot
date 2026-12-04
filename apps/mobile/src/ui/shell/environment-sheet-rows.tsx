@@ -2,7 +2,6 @@ import { router } from 'expo-router';
 import { View } from 'react-native';
 import type { CloudWorkspace } from '../../cloud/workspace-directory';
 import type { ConnectHost } from '@botharness/host-client/connect-account';
-import { accountHostLookId } from '../../host/account-host-look';
 import { connectAccount } from '../../host/native-connect-account';
 import type { HostGlance } from '../../host/host-glance';
 import { SavedHostsWriteError } from '@botharness/host-client/hosts';
@@ -20,9 +19,8 @@ import { edge, radius, space, workspaceStack } from '../design/tokens';
 import { showActionMenu, showAppDialog } from '../primitives/app-dialog';
 import { useStrings, t } from '../strings';
 import { HostTile } from './host-tile';
-import { AccountComputerRow, ComputerTile, computerStatusDot } from './computer-row';
-import { EnvironmentRow } from './environment-sheet-list';
-import type { EnvironmentTile } from './environment-sheet-list-model';
+import { ComputerTile, computerStatusDot } from './computer-row';
+import type { EnvironmentRowModel, EnvironmentTile } from './environment-sheet-list-model';
 import type { MenuAction } from '../primitives/action-menu-button';
 import type { HostDrawerRow } from './host-drawer-model';
 import { ChatsIcon, CloudIcon } from './icons';
@@ -207,56 +205,42 @@ function hostTile(
   };
 }
 
-export function AllEnvironmentsRow({
-  rows,
-  selected,
-  onPress,
-}: {
-  rows: readonly HostDrawerRow[];
-  selected: boolean;
-  onPress(): void;
-}) {
-  const t = useStrings();
-  const theme = useDesignTheme();
+export type RowContext = { theme: DesignTheme; t: ReturnType<typeof useStrings> };
+
+export function allEnvironmentsRow(
+  { theme, t }: RowContext,
+  rows: readonly HostDrawerRow[],
+  looks: (hostId: string) => HostLook,
+  selected: boolean,
+  onPress: () => void,
+): EnvironmentRowModel {
   const shown = rows.slice(0, workspaceStack.max);
-  const looks = [
-    useHostLook(shown[0]?.hostId),
-    useHostLook(shown[1]?.hostId),
-    useHostLook(shown[2]?.hostId),
-  ];
-  return (
-    <EnvironmentRow
-      testID="environment-all"
-      title={t.allEnvironmentsRow}
-      {...(shown.length === 0
-        ? {}
-        : {
-            tiles: shown.map((row, index) =>
-              hostTile(
-                theme,
-                looks[index]!,
-                row.hostId,
-                shownHostName(looks[index]!, row.hostName),
-                {
-                  inset: workspaceStack.ring,
-                  corner: radius.md,
-                  ring: theme.layer.sheet.fill,
-                },
-              ),
-            ),
-          })}
-      tile={
-        shown.length > 0 ? (
-          <StackedHostTiles rows={rows} />
-        ) : (
-          <ChatsIcon color={theme.color.accent} size={workspaceStack.tile} />
-        )
-      }
-      check={selected}
-      selected={selected}
-      onPress={onPress}
-    />
-  );
+  return {
+    key: 'all',
+    testID: 'environment-all',
+    title: t.allEnvironmentsRow,
+    ...(shown.length === 0
+      ? {}
+      : {
+          tiles: shown.map((row) => {
+            const look = looks(row.hostId);
+            return hostTile(theme, look, row.hostId, shownHostName(look, row.hostName), {
+              inset: workspaceStack.ring,
+              corner: radius.md,
+              ring: theme.layer.sheet.fill,
+            });
+          }),
+        }),
+    tile:
+      shown.length > 0 ? (
+        <StackedHostTiles rows={rows} />
+      ) : (
+        <ChatsIcon color={theme.color.accent} size={workspaceStack.tile} />
+      ),
+    check: selected,
+    selected,
+    onPress,
+  };
 }
 
 export const loadAccountName = () => connectAccount.email().then((email) => email ?? undefined);
@@ -298,141 +282,159 @@ export function StackedHostTiles({ rows }: { rows: readonly HostDrawerRow[] }) {
   );
 }
 
-export function HostFormRow({ row, selected }: { row: HostDrawerRow; selected: boolean }) {
-  const t = useStrings();
-  const theme = useDesignTheme();
-  const look = useHostLook(row.hostId);
+export function hostRow(
+  { theme, t }: RowContext,
+  row: HostDrawerRow,
+  look: HostLook,
+  selected: boolean,
+): EnvironmentRowModel {
   const name = shownHostName(look, row.hostName);
-  return (
-    <EnvironmentRow
-      testID={`drawer-host-${row.hostId}`}
-      title={name}
-      detail={statusText(row.glance)}
-      detailDot={computerStatusDot(theme, row.glance.status)}
-      singleLine
-      glance={row.glance}
-      tiles={[
-        hostTile(theme, look, row.hostId, name, {
+  return {
+    key: row.hostId,
+    testID: `drawer-host-${row.hostId}`,
+    title: name,
+    detail: statusText(row.glance),
+    detailDot: computerStatusDot(theme, row.glance.status),
+    singleLine: true,
+    glance: row.glance,
+    tiles: [
+      hostTile(theme, look, row.hostId, name, { inset: space.x1 + edge.focus, corner: radius.lg }),
+    ],
+    tile: (
+      <ComputerTile
+        look={look}
+        name={name}
+        current={selected}
+        size={tileSize(theme)}
+        rest="transparent"
+      />
+    ),
+    menu: {
+      label: t.hostMore(name),
+      actions: hostMenuActions(row, name),
+      onOpen: () => openHostMenu(row, name),
+    },
+    selected,
+    accessibilityLabel: hostRowLabel(t, row, name, selected),
+    onPress: () => closeThen(() => void hostDrawer.select(row.hostId)),
+  };
+}
+
+export function accountHostRow(
+  { theme, t }: RowContext,
+  host: ConnectHost,
+  look: HostLook,
+  onPress: () => void,
+): EnvironmentRowModel {
+  const name = shownHostName(look, host.name);
+  const status = host.waiting ? t.pairAccount.waiting : t.pairAccount.tryConnection;
+  const actions: MenuAction[] = [
+    {
+      label: t.hostCustomize,
+      icon: 'settings',
+      run: () =>
+        closeThen(() => router.push({ pathname: '/host-look', params: { account: host.id } })),
+    },
+  ];
+  return {
+    key: 'account:' + host.id,
+    testID: 'workspace-account-' + host.id,
+    title: name,
+    detail: status,
+    detailDot: host.waiting ? theme.color.warning : theme.color.muted,
+    singleLine: true,
+    tiles: [
+      {
+        ...hostTile(theme, look, host.id, name, {
           inset: space.x1 + edge.focus,
           corner: radius.lg,
         }),
-      ]}
-      tile={
-        <ComputerTile
-          look={look}
-          name={name}
-          current={selected}
-          size={tileSize(theme)}
-          rest="transparent"
-        />
-      }
-      menu={{
-        label: t.hostMore(name),
-        actions: hostMenuActions(row, name),
-        onOpen: () => openHostMenu(row, name),
-      }}
-      selected={selected}
-      accessibilityLabel={hostRowLabel(t, row, name, selected)}
-      onPress={() => closeThen(() => void hostDrawer.select(row.hostId))}
-    />
-  );
+        size: workspaceStack.tile,
+      },
+    ],
+    tile: (
+      <ComputerTile
+        look={look}
+        name={name}
+        current={false}
+        size={workspaceStack.tile}
+        rest="transparent"
+      />
+    ),
+    menu: {
+      label: t.hostMore(name),
+      actions,
+      onOpen: () =>
+        showActionMenu(
+          name,
+          actions.map((action) => ({ text: action.label, icon: action.icon, onPress: action.run })),
+        ),
+    },
+    accessibilityLabel: [t.pairAccount.pairWith(name), status].join(', '),
+    onPress,
+  };
 }
 
-export function AccountHostRow({
-  host,
-  onPress,
-  form = false,
-}: {
-  host: ConnectHost;
-  onPress(): void;
-  form?: boolean;
-}) {
-  const look = useHostLook(accountHostLookId(host.id));
-  return (
-    <AccountComputerRow
-      host={host}
-      look={look}
-      form={form}
-      onPress={onPress}
-      onCustomize={() =>
-        closeThen(() => router.push({ pathname: '/host-look', params: { account: host.id } }))
-      }
-    />
-  );
-}
-
-export function WorkspaceFormRow({
-  workspace,
-  server,
-  selected,
-  disabled,
-  onPress,
-}: {
-  workspace: CloudWorkspace;
-  server: string;
-  selected: boolean;
-  disabled: boolean;
-  onPress(): void;
-}) {
-  const t = useStrings();
-  const theme = useDesignTheme();
+export function workspaceRow(
+  { theme, t }: RowContext,
+  workspace: CloudWorkspace,
+  server: string,
+  selected: boolean,
+  disabled: boolean,
+  onPress: () => void,
+): EnvironmentRowModel {
   const role = workspace.role === 'guest' ? t.workspaceGuest : t.cloudOrganizations[workspace.role];
   const host = new URL(server).host;
-  return (
-    <EnvironmentRow
-      testID={'workspace-cloud-' + workspace.instanceId + '-' + workspace.organizationId}
-      title={workspace.name}
-      detail={[role, host].join(' · ')}
-      singleLine
-      tiles={[
-        {
-          key: workspace.organizationId,
-          name: workspace.name,
-          fill: theme.layer.sheet.inset,
-          ink: theme.color.fg,
-          size: tileSize(theme),
-          inset: 0,
-          corner: radius.md,
-        },
-      ]}
-      tile={
-        <HostTile
-          hostName={workspace.name}
-          size={tileSize(theme)}
-          fill={theme.layer.sheet.inset}
-          ink={theme.color.fg}
-        />
-      }
-      check={selected}
-      selected={selected}
-      accessibilityLabel={[workspace.name, role, host].join(', ')}
-      onPress={disabled ? undefined : onPress}
-    />
-  );
+  return {
+    key: workspace.instanceId + ':' + workspace.organizationId,
+    testID: 'workspace-cloud-' + workspace.instanceId + '-' + workspace.organizationId,
+    title: workspace.name,
+    detail: [role, host].join(' · '),
+    singleLine: true,
+    tiles: [
+      {
+        key: workspace.organizationId,
+        name: workspace.name,
+        fill: theme.layer.sheet.inset,
+        ink: theme.color.fg,
+        size: tileSize(theme),
+        inset: 0,
+        corner: radius.md,
+      },
+    ],
+    tile: (
+      <HostTile
+        hostName={workspace.name}
+        size={tileSize(theme)}
+        fill={theme.layer.sheet.inset}
+        ink={theme.color.fg}
+      />
+    ),
+    check: selected,
+    selected,
+    accessibilityLabel: [workspace.name, role, host].join(', '),
+    onPress: disabled ? undefined : onPress,
+  };
 }
 
-export function CloudServiceFormRow({
-  name,
-  server,
-  onPress,
-}: {
-  name: string;
-  server: string;
-  onPress(): void;
-}) {
-  const t = useStrings();
-  const theme = useDesignTheme();
+export function cloudServiceRow(
+  { theme, t }: RowContext,
+  key: string,
+  name: string,
+  server: string,
+  onPress: () => void,
+): EnvironmentRowModel {
   const address = connectionAddress(server);
-  return (
-    <EnvironmentRow
-      title={name}
-      detail={[t.cloudJoin.signIn, address].join(' · ')}
-      singleLine
-      tile={<CloudIcon color={theme.color.muted} size={tileSize(theme)} />}
-      accessibilityLabel={[name, t.cloudJoin.signIn, address].join(', ')}
-      onPress={onPress}
-    />
-  );
+  return {
+    key,
+    title: name,
+    detail: [t.cloudJoin.signIn, address].join(' · '),
+    singleLine: true,
+    symbol: 'cloud',
+    tile: <CloudIcon color={theme.color.muted} size={tileSize(theme)} />,
+    accessibilityLabel: [name, t.cloudJoin.signIn, address].join(', '),
+    onPress,
+  };
 }
 
 function connectionAddress(route: string | undefined): string {

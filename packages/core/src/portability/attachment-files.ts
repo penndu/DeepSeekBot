@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectAttachmentReferences } from '../attachments/backup.js';
 import { MEDIA_DIRECTORY } from '../attachments/media-versions.js';
@@ -20,7 +20,7 @@ export function profileAttachmentFiles(
     try {
       if (id.startsWith('file:')) {
         const root = join(store.rootDir, 'files', id.slice(5));
-        if (!required.has(id) && !existsSync(root)) continue;
+        if (!required.has(id) && !lstatSync(root, { throwIfNoEntry: false })) continue;
         store.fileTarget(id);
         result.push(
           ...treeFiles(root)
@@ -33,13 +33,14 @@ export function profileAttachmentFiles(
       } else {
         const hex = id.slice(7);
         const path = join(store.rootDir, 'objects', hex.slice(0, 2), hex);
-        if (!required.has(id) && !existsSync(path)) continue;
+        if (!required.has(id) && !lstatSync(path, { throwIfNoEntry: false })) continue;
         result.push({ path, local: 'attachments/objects/' + hex.slice(0, 2) + '/' + hex });
       }
-    } catch {
+    } catch (cause) {
       throw new ProfileBackupError(
         'required-file-missing',
         'A referenced attachment is unavailable',
+        { cause },
       );
     }
   }

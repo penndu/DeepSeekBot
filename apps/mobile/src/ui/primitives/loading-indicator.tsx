@@ -9,6 +9,7 @@ export function LoadingIndicator({
   color?: ColorValue;
   accessibilityLabel?: string;
   size?: LoadingIndicatorSize;
+  presenting?: boolean;
 }) {
   return (
     <ActivityIndicator

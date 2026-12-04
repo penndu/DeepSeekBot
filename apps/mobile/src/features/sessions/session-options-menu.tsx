@@ -9,9 +9,10 @@ import { useStrings } from '../../ui/strings';
 export type SessionOptionsMenuProps = {
   active: boolean;
   groups: readonly SessionOptionGroup[];
+  onReset(): void;
 };
 
-export function SessionOptionsMenu({ active, groups }: SessionOptionsMenuProps) {
+export function SessionOptionsMenu({ active, groups, onReset }: SessionOptionsMenuProps) {
   const t = useStrings().hostSessions;
   const [open, setOpen] = useState(false);
   return (
@@ -23,7 +24,12 @@ export function SessionOptionsMenu({ active, groups }: SessionOptionsMenuProps) 
         active={active}
         onPress={() => setOpen(true)}
       />
-      <HostSessionOptionsSheet open={open} groups={groups} onClose={() => setOpen(false)} />
+      <HostSessionOptionsSheet
+        open={open}
+        groups={groups}
+        onReset={onReset}
+        onClose={() => setOpen(false)}
+      />
     </>
   );
 }

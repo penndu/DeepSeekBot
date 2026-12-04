@@ -464,6 +464,8 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     viewTreeObserver.addOnPreDrawListener(followSwipes)
+    // A padding change while the screen was detached (another tab in front) has no layout yet.
+    if (isLayoutRequested || recycler.isLayoutRequested) { removeCallbacks(layoutChildren); post(layoutChildren) }
   }
   private fun refresh(key: String) {
     val position = positions[key] ?: return

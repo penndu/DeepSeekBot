@@ -1,16 +1,12 @@
-import { Box, Column, FilledIconButton, Host, Icon } from '@expo/ui/jetpack-compose';
-import {
-  defaultMinSize,
-  fillMaxSize,
-  semantics,
-  testID as testTag,
-  width,
-} from '@expo/ui/jetpack-compose/modifiers';
+import { Box, Column, Host } from '@expo/ui/jetpack-compose';
+import { fillMaxSize, width } from '@expo/ui/jetpack-compose/modifiers';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { hostTheme } from '../design/material-tokens';
-import { useDesignTheme } from '../design/theme';
-import { materialMenu } from '../design/tokens';
+import { pressTint, useDesignTheme } from '../design/theme';
+import { materialMenu, radius } from '../design/tokens';
+import { PlusIcon } from '../shell/icons';
+import { Pressable } from './press';
 import { MaterialMenu, MaterialMenuGroup } from './material-menu.android';
 import { MenuIcon } from './menu-icon';
 import type { SheetAddButtonProps } from './sheet-add-button';
@@ -61,19 +57,25 @@ export function SheetAddButton({ label, actions, testID }: SheetAddButtonProps) 
           </MaterialMenu>
         </Host>
       )}
-      <Host matchContents {...hostTheme(theme)}>
-        <FilledIconButton
-          onClick={press}
-          colors={{ containerColor: theme.color.accent, contentColor: theme.color.onAccent }}
-          modifiers={[
-            defaultMinSize({ minWidth: theme.touch, minHeight: theme.touch }),
-            semantics({ contentDescription: label }),
-            ...(testID === undefined ? [] : [testTag(testID)]),
-          ]}
-        >
-          <Icon source={require('../../../assets/toolbar/add.png')} size={theme.type.title.line} />
-        </FilledIconButton>
-      </Host>
+      <Pressable
+        testID={testID}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={actions.length === 1 ? undefined : { expanded: open }}
+        onPress={press}
+        android_ripple={{ foreground: true, color: pressTint(theme.color.onAccent) }}
+        style={{
+          width: theme.touch,
+          height: theme.touch,
+          borderRadius: radius.round,
+          overflow: 'hidden',
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: theme.color.accent,
+        }}
+      >
+        <PlusIcon color={theme.color.onAccent} size={theme.type.title.line} />
+      </Pressable>
     </View>
   );
 }

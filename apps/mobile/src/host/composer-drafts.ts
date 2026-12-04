@@ -20,12 +20,23 @@ export interface SavedFile {
   kind: 'image' | 'file';
   uri: string;
   name: string;
+  stored?: string;
+}
+
+export interface DraftFiles {
+  keep(file: PickedFile): SavedFile | undefined;
+  restore(file: SavedFile): PickedFile | undefined;
+  sweep(stored: ReadonlySet<string>): void;
 }
 
 export interface ComposerDraftText {
   get(key: string): string;
   set(key: string, value: string): void;
+  keys(): string[];
 }
+
+export const keepFileReference = (file: PickedFile): SavedFile | undefined =>
+  file.uri.startsWith('data:') ? undefined : { kind: file.kind, uri: file.uri, name: file.name };
 
 export const emptyComposerExtras: ComposerExtras = {
   mentions: [],
@@ -59,13 +70,17 @@ function savedReply(message: ConversationMessage): Partial<ConversationMessage> 
   };
 }
 
-export function serializeComposerExtras(extras: ComposerExtras): string {
+export function serializeComposerExtras(
+  extras: ComposerExtras,
+  keep: (file: PickedFile) => SavedFile | undefined = keepFileReference,
+): string {
   const mentions = extras.mentions.flatMap((mention) =>
     mention.kind === 'all-bots' ? [] : [mention],
   );
-  const files = extras.files.flatMap((file): SavedFile[] =>
-    file.uri.startsWith('data:') ? [] : [{ kind: file.kind, uri: file.uri, name: file.name }],
-  );
+  const files = extras.files.flatMap((file): SavedFile[] => {
+    const saved = keep(file);
+    return saved === undefined ? [] : [saved];
+  });
   if (
     mentions.length === 0 &&
     extras.skills.length === 0 &&
@@ -148,7 +163,13 @@ export function parseComposerExtras(
       !text(file['name'])
     )
       return [];
-    const restored = restoreFile({ kind: file['kind'], uri: file['uri'], name: file['name'] });
+    const stored = file['stored'];
+    const restored = restoreFile({
+      kind: file['kind'],
+      uri: file['uri'],
+      name: file['name'],
+      ...(text(stored) ? { stored } : {}),
+    });
     return restored === undefined ? [] : [restored];
   });
   const saved = record(source['reply']);
@@ -206,12 +227,28 @@ export function withoutReply(
   };
 }
 
-export function createComposerDrafts(
-  texts: ComposerDraftText,
-  restoreFile: (file: SavedFile) => PickedFile | undefined,
-) {
+function storedNames(raw: string): string[] {
+  try {
+    return list(record(JSON.parse(raw))?.['files']).flatMap((entry) => {
+      const stored = record(entry)?.['stored'];
+      return text(stored) ? [stored] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+export function createComposerDrafts(texts: ComposerDraftText, files: DraftFiles) {
   const live = new Map<string, { raw: string; value: ComposerExtras }>();
+  const restoreFile = (file: SavedFile) => files.restore(file);
   return {
+    sweepFiles() {
+      const kept = new Set<string>();
+      for (const key of texts.keys())
+        if (key.endsWith(',"composer"]'))
+          for (const name of storedNames(texts.get(key))) kept.add(name);
+      files.sweep(kept);
+    },
     get(draftKey: string): ComposerExtras {
       const raw = texts.get(composerExtrasKey(draftKey));
       const known = live.get(draftKey);
@@ -221,7 +258,7 @@ export function createComposerDrafts(
       return value;
     },
     set(draftKey: string, value: ComposerExtras) {
-      const raw = serializeComposerExtras(value);
+      const raw = serializeComposerExtras(value, (file) => files.keep(file));
       live.set(draftKey, { raw, value });
       texts.set(composerExtrasKey(draftKey), raw);
     },

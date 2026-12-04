@@ -18,6 +18,16 @@ import {
   StatusStack,
 } from './ds/status-block.js';
 import { StepProgress } from './ds/step-progress.js';
+import { DiagnosticLogsDialog } from './diagnostic-logs-dialog.js';
+import { BugReportDialog } from './bug-report-dialog.js';
+import {
+  BackupFailureNotice,
+  backupRequestFailure,
+  failureText,
+  readBackupResponse as result,
+  type BackupRequestError,
+} from './profile-backup-failure.js';
+import type { BackupStep } from '@botharness/host-protocol/profile-backup-error';
 
 const RESTORE_COMMAND =
   'tobs profile-backup-restore --file "environment.botharness-backup" --new-home "new-environment" --confirm';
@@ -124,11 +134,6 @@ interface Inspection {
     sessions: { count: number };
   };
 }
-async function result<T>(response: Response): Promise<T> {
-  const value = await response.json();
-  if (!response.ok) throw new Error(value.error?.code ?? 'operation-failed');
-  return value as T;
-}
 export type ProfileBackupSettingsProps = { t: BotHarnessTranslate };
 function BackupCounts({
   bots,
@@ -166,28 +171,6 @@ function BackupCounts({
   );
 }
 type BackupArea = 'export' | 'import' | 'recovery';
-function failureText(code: string, t: ProfileBackupSettingsProps['t']): string {
-  switch (code) {
-    case 'format-upgrade-required':
-    case 'upgrade-required':
-    case 'dependency-incompatible':
-      return t('backup.error.upgrade');
-    case 'package-invalid':
-      return t('backup.error.invalid');
-    case 'core-contract-invalid':
-      return t('backup.error.coreContract');
-    case 'source-unavailable':
-      return t('backup.error.source');
-    case 'preview-stale':
-      return t('backup.error.stale');
-    case 'disk-space-insufficient':
-      return t('backup.error.space');
-    case 'too-large':
-      return t('backup.error.large');
-    default:
-      return t('backup.error');
-  }
-}
 export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactElement {
   const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState<Preview>();
@@ -195,7 +178,12 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
   const [inspection, setInspection] = useState<Inspection>();
   const [bytes, setBytes] = useState<number>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ area: BackupArea; code: string }>();
+  const [error, setError] = useState<{
+    area: BackupArea;
+    step: BackupStep;
+    failure: BackupRequestError;
+  }>();
+  const [diagnostics, setDiagnostics] = useState<'logs' | 'report'>();
   const [acknowledged, setAcknowledged] = useState(false);
   const [contents, setContents] = useState(false);
   const [nextSteps, setNextSteps] = useState(false);
@@ -212,6 +200,7 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
   const run = async (
     area: BackupArea,
     work: (signal: AbortSignal) => Promise<void>,
+    step: BackupStep = 'collect',
   ): Promise<void> => {
     active.current?.abort();
     const controller = new AbortController();
@@ -224,7 +213,8 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
       if (mounted.current && !controller.signal.aborted)
         setError({
           area,
-          code: failure instanceof Error ? failure.message : 'operation-failed',
+          step,
+          failure: backupRequestFailure(failure),
         });
     } finally {
       if (mounted.current && active.current === controller) {
@@ -252,38 +242,46 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
   const prepare = () =>
     run('export', async (signal) => {
       setPreview(undefined);
-      const value = await result<Preview>(await fetch(PATH, { signal }));
+      const value = await result<Preview>(
+        await fetch(PATH, {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+        }),
+      );
       if (!signal.aborted) {
         setPreview(value);
         setBytes(undefined);
       }
     });
   const download = () =>
-    run('export', async (signal) => {
-      if (!preview) return;
-      const response = await fetch(PATH, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ token: preview.token }),
-        signal,
-      });
-      if (!response.ok) {
-        await result(response);
-        return;
-      }
-      const blob = await response.blob();
-      if (signal.aborted) return;
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download =
-        response.headers.get('content-disposition')?.match(/filename="([^"]+)"/u)?.[1] ??
-        'environment.botharness-backup';
-      anchor.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      setBytes(blob.size);
-      setPreview(undefined);
-    });
+    run(
+      'export',
+      async (signal) => {
+        if (!preview) return;
+        const response = await fetch(PATH, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ token: preview.token }),
+          signal,
+        });
+        if (!response.ok) {
+          await result(response);
+          return;
+        }
+        const blob = await response.blob();
+        if (signal.aborted) return;
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download =
+          response.headers.get('content-disposition')?.match(/filename="([^"]+)"/u)?.[1] ??
+          'environment.botharness-backup';
+        anchor.click();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        setBytes(blob.size);
+        setPreview(undefined);
+      },
+      'write',
+    );
   const inspect = (selected: File) =>
     run('import', async (signal) => {
       setInspection(undefined);
@@ -321,7 +319,11 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
         </Button>
       }
     >
-      {open ? (
+      {diagnostics === 'logs' ? (
+        <DiagnosticLogsDialog t={t} onClose={() => setDiagnostics(undefined)} />
+      ) : diagnostics === 'report' ? (
+        <BugReportDialog t={t} onClose={() => setDiagnostics(undefined)} />
+      ) : open ? (
         <PanelDialog
           size="medium"
           fill
@@ -390,11 +392,12 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
               ) : null}
             </StatusBlock>
             {error?.area === 'export' ? (
-              <StatusBlock
-                icon="info"
-                tone="warning"
-                title={t('backup.panel.failedTitle')}
-                body={failureText(error.code, t)}
+              <BackupFailureNotice
+                t={t}
+                failure={error.failure}
+                step={error.step}
+                onLogs={() => setDiagnostics('logs')}
+                onReport={() => setDiagnostics('report')}
               />
             ) : null}
             <StatusDisclosure
@@ -467,7 +470,7 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
                 icon="info"
                 tone="warning"
                 title={t('backup.panel.failedTitle')}
-                body={failureText(error.code, t)}
+                body={failureText(error.failure.code, t, error.failure.status)}
               />
             ) : null}
             {inspection ? (
@@ -579,7 +582,7 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
             </div>
           ) : null}
           {error?.area === 'recovery' ? (
-            <Note tone="danger">{failureText(error.code, t)}</Note>
+            <Note tone="danger">{failureText(error.failure.code, t, error.failure.status)}</Note>
           ) : null}
         </PanelDialog>
       ) : null}

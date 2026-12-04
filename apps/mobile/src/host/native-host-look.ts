@@ -1,5 +1,5 @@
 import { Directory, File, Paths } from 'expo-file-system';
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
 import type { HostLook } from '@botharness/host-client/ui/design/host-look';
 import { createHostLooks } from '@botharness/host-client/host-look';
@@ -42,4 +42,17 @@ export function useHostLocalNames(hostIds: readonly string[]): readonly string[]
     ),
   );
   return JSON.parse(names) as string[];
+}
+
+export function useHostLooks(hostIds: readonly string[]): (hostId: string) => HostLook {
+  const key = JSON.stringify(hostIds);
+  const looks = useSyncExternalStore(
+    hostLooks.subscribe,
+    useCallback(() => JSON.stringify(hostIds.map((hostId) => hostLooks.look(hostId))), [key]),
+  );
+  return useMemo(() => {
+    const list = JSON.parse(looks) as HostLook[];
+    const byHost = new Map(hostIds.map((hostId, index) => [hostId, list[index]]));
+    return (hostId: string) => byHost.get(hostId) ?? hostLooks.look(hostId);
+  }, [looks, key]);
 }
