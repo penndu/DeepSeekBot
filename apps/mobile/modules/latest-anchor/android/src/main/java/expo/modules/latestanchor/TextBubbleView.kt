@@ -73,6 +73,8 @@ class TextBubbleView(context: Context) : View(context) {
   private var armed = false
   /** How far the bubble has moved toward the reply side, in physical pixels. */
   private var shift = 0f
+  /** The bubble's horizontal swipe offset in physical pixels, signed like translationX. */
+  val swipeOffset: Float get() = shift * side
   private var settle: ValueAnimator? = null
   private val hold = Runnable {
     val row = layout?.row ?: return@Runnable
