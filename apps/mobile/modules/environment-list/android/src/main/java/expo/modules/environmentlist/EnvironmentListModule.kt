@@ -13,12 +13,11 @@ import expo.modules.kotlin.views.OptimizedComposeProps
 import expo.modules.ui.ExpoUIView
 import expo.modules.ui.ModifierList
 import expo.modules.ui.ModifierRegistry
-import expo.modules.ui.findChildSlotView
-import expo.modules.ui.renderSlot
 
 @OptimizedRecord
 data class TileRecord(
   @Field val text: String = "",
+  @Field val symbol: Boolean = false,
   @Field val fill: Color? = null,
   @Field val ink: Color? = null,
   @Field val size: Float = 0f,
@@ -37,21 +36,68 @@ data class BadgeRecord(
 ) : Record
 
 @OptimizedRecord
-data class RowColors(
+data class MenuItemRecord(
+  @Field val label: String = "",
+  @Field val symbol: String = "",
+  @Field val destructive: Boolean = false,
+  @Field val testTag: String? = null,
+) : Record
+
+@OptimizedRecord
+data class RowRecord(
+  @Field val key: String = "",
+  @Field val title: String = "",
+  @Field val detail: String? = null,
+  @Field val dotColor: Color? = null,
+  @Field val singleLine: Boolean = false,
+  @Field val tiles: List<TileRecord> = emptyList(),
+  @Field val leadingSymbol: String? = null,
+  @Field val leadingIcon: String? = null,
+  @Field val badge: BadgeRecord? = null,
+  @Field val badgeRoom: Boolean = false,
+  @Field val check: Boolean = false,
+  @Field val busy: Boolean = false,
+  @Field val chevron: Boolean = false,
+  @Field val menuLabel: String? = null,
+  @Field val menu: List<MenuItemRecord> = emptyList(),
+  @Field val selected: Boolean? = null,
+  @Field val enabled: Boolean = true,
+  @Field val accessibilityLabel: String = "",
+  @Field val testTag: String? = null,
+) : Record
+
+@OptimizedRecord
+data class SectionRecord(
+  @Field val key: String = "",
+  @Field val title: String? = null,
+  @Field val footer: String? = null,
+  @Field val rows: List<RowRecord> = emptyList(),
+) : Record
+
+@OptimizedRecord
+data class ListColors(
   @Field val fill: Color? = null,
   @Field val selectedFill: Color? = null,
   @Field val selectedText: Color? = null,
   @Field val muted: Color? = null,
   @Field val accent: Color? = null,
   @Field val busy: Color? = null,
+  @Field val heading: Color? = null,
+  @Field val danger: Color? = null,
+  @Field val menuIcon: Color? = null,
 ) : Record
 
 @OptimizedRecord
-data class RowMetrics(
+data class ListMetrics(
   @Field val outerRadius: Float = 0f,
   @Field val innerRadius: Float = 0f,
   @Field val gap: Float = 0f,
   @Field val inset: Float = 0f,
+  @Field val textInset: Float = 0f,
+  @Field val sectionTop: Float = 0f,
+  @Field val sectionGap: Float = 0f,
+  @Field val footerTop: Float = 0f,
+  @Field val bottom: Float = 0f,
   @Field val icon: Float = 24f,
   @Field val touch: Float = 48f,
   @Field val dot: Float = 8f,
@@ -59,67 +105,49 @@ data class RowMetrics(
   @Field val badgeRoom: Float = 0f,
   @Field val overlap: Float = 0f,
   @Field val busy: Float = 24f,
+  @Field val menuWidth: Float = 0f,
+  @Field val menuIcon: Float = 24f,
 ) : Record
 
 @OptimizedRecord
-data class RowPressEvent(@Field val target: String = "") : Record
+data class RowEvent(@Field val rowKey: String = "", @Field val index: Int = -1) : Record
 
 @OptimizedComposeProps
-data class EnvironmentRowProps(
-  val title: String = "",
-  val detail: String? = null,
-  val dotColor: Color? = null,
-  val singleLine: Boolean = false,
-  val tiles: List<TileRecord> = emptyList(),
-  val badge: BadgeRecord? = null,
-  val badgeRoom: Boolean = false,
-  val leadingIcon: String? = null,
-  val check: Boolean = false,
-  val busy: Boolean = false,
+data class EnvironmentListProps(
+  val sections: List<SectionRecord> = emptyList(),
+  val colors: ListColors = ListColors(),
+  val metrics: ListMetrics = ListMetrics(),
+  val symbolFont: String? = null,
   val busyLabel: String = "",
-  val chevron: Boolean = false,
-  val menuLabel: String? = null,
-  val selected: Boolean? = null,
-  val enabled: Boolean = true,
-  val accessibilityLabel: String = "",
-  val rowTestID: String? = null,
-  val first: Boolean = true,
-  val last: Boolean = true,
-  val colors: RowColors = RowColors(),
-  val metrics: RowMetrics = RowMetrics(),
+  val listTestID: String? = null,
   val modifiers: ModifierList = emptyList(),
 ) : ComposeProps
 
 @Composable
-fun FunctionalComposableScope.EnvironmentRowContent(
-  props: EnvironmentRowProps,
-  onPress: () -> Unit,
-  onMenu: () -> Unit,
+fun FunctionalComposableScope.EnvironmentListContent(
+  props: EnvironmentListProps,
+  onRowPress: (String) -> Unit,
+  onMenuAction: (String, Int) -> Unit,
 ) {
-  val tileSlot = findChildSlotView(view, "tile")
-  val menuSlot = findChildSlotView(view, "menu")
-  val glyphSlots = props.tiles.indices.map { findChildSlotView(view, glyphSlot(it)) }
-  EnvironmentRow(
-    row = props,
-    onPress = onPress,
-    onMenu = onMenu,
+  EnvironmentList(
+    list = props,
+    onRowPress = onRowPress,
+    onMenuAction = onMenuAction,
     modifier = ModifierRegistry.applyModifiers(props.modifiers, appContext, composableScope, globalEventDispatcher),
-    tile = tileSlot?.let { slot -> { slot.renderSlot() } },
-    glyph = { index -> glyphSlots.getOrNull(index)?.let { slot -> { slot.renderSlot() } } },
-    menu = menuSlot?.let { slot -> { slot.renderSlot() } },
   )
 }
 
 class EnvironmentListModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("EnvironmentList")
-    ExpoUIView<EnvironmentRowProps>("EnvironmentRowView") {
-      val onRowPress by Event<RowPressEvent>()
+    ExpoUIView<EnvironmentListProps>("EnvironmentListView") {
+      val onRowPress by Event<RowEvent>()
+      val onMenuAction by Event<RowEvent>()
       Content { props ->
-        EnvironmentRowContent(
+        EnvironmentListContent(
           props,
-          onPress = { onRowPress(RowPressEvent("row")) },
-          onMenu = { onRowPress(RowPressEvent("menu")) },
+          onRowPress = { key -> onRowPress(RowEvent(key)) },
+          onMenuAction = { key, index -> onMenuAction(RowEvent(key, index)) },
         )
       }
     }

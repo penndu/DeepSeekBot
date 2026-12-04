@@ -19,5 +19,48 @@ fun rowPress(enabled: Boolean, selected: Boolean?): RowPress =
     else -> RowPress.Select
   }
 
-/** Slot name of the React Native glyph for the tile at [index] (a Material symbol). */
-fun glyphSlot(index: Int): String = "glyph-$index"
+/** One item of the lazy list: a section's heading (or the gap of an untitled section), a row or a footer. */
+sealed interface ListEntry {
+  val key: String
+
+  data class Heading(override val key: String, val title: String?) : ListEntry
+
+  data class Row(
+    override val key: String,
+    val section: Int,
+    val index: Int,
+    val first: Boolean,
+    val last: Boolean,
+  ) : ListEntry
+
+  data class Footer(override val key: String, val text: String) : ListEntry
+}
+
+/**
+ * Flattens the sections into lazy-list items in display order, with stable keys: a row keeps its key
+ * when rows around it change, so Compose reuses its composition.
+ */
+fun listEntries(sections: List<SectionRecord>): List<ListEntry> =
+  sections.flatMapIndexed { section, record ->
+    buildList {
+      add(ListEntry.Heading("heading:${record.key}", record.title))
+      record.rows.forEachIndexed { index, row ->
+        add(
+          ListEntry.Row(
+            key = "row:${record.key}:${row.key}",
+            section = section,
+            index = index,
+            first = index == 0,
+            last = index == record.rows.lastIndex,
+          ),
+        )
+      }
+      record.footer?.let { add(ListEntry.Footer("footer:${record.key}", it)) }
+    }
+  }
+
+/** Menu item indices, ordinary actions first and destructive ones in their own group, as in the app's other menus. */
+fun menuGroups(items: List<MenuItemRecord>): List<List<Int>> =
+  listOf(false, true)
+    .map { destructive -> items.indices.filter { items[it].destructive == destructive } }
+    .filter { it.isNotEmpty() }

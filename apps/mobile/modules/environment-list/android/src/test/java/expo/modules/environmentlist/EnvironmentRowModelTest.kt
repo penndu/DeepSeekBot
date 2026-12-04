@@ -26,8 +26,33 @@ class EnvironmentRowModelTest {
   }
 
   @Test
-  fun namesOneGlyphSlotPerTile() {
-    assertEquals("glyph-0", glyphSlot(0))
-    assertEquals("glyph-2", glyphSlot(2))
+  fun flattensSectionsInOrderWithStableKeys() {
+    val sections = listOf(
+      SectionRecord("computers", "Computers", "Pair more", listOf(RowRecord("all"), RowRecord("a"), RowRecord("b"))),
+      SectionRecord("manage", null, null, listOf(RowRecord("services"))),
+    )
+    assertEquals(
+      listOf(
+        ListEntry.Heading("heading:computers", "Computers"),
+        ListEntry.Row("row:computers:all", 0, 0, first = true, last = false),
+        ListEntry.Row("row:computers:a", 0, 1, first = false, last = false),
+        ListEntry.Row("row:computers:b", 0, 2, first = false, last = true),
+        ListEntry.Footer("footer:computers", "Pair more"),
+        ListEntry.Heading("heading:manage", null),
+        ListEntry.Row("row:manage:services", 1, 0, first = true, last = true),
+      ),
+      listEntries(sections),
+    )
+  }
+
+  @Test
+  fun groupsDestructiveMenuItemsLast() {
+    val items = listOf(
+      MenuItemRecord("Unpair", destructive = true),
+      MenuItemRecord("Connection"),
+      MenuItemRecord("Customize"),
+    )
+    assertEquals(listOf(listOf(1, 2), listOf(0)), menuGroups(items))
+    assertEquals(listOf(listOf(0)), menuGroups(listOf(MenuItemRecord("Customize"))))
   }
 }

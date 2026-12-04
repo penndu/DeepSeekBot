@@ -1,34 +1,36 @@
-# Android environment sheet rows
+# Android environment sheet list
 
-Local Expo UI extension that draws one row of the Android environment (Host) sheet as a single
-Compose subtree (#6145). `src/ui/shell/environment-sheet-list.android.tsx` renders one
-`EnvironmentRowView` per row inside the sheet's `LazyColumn`.
+Local Expo UI extension that draws the whole list of the Android environment (Host) sheet as one
+Compose view (#6145). `src/ui/shell/environment-sheet-list.android.tsx` renders one
+`EnvironmentListView` inside the sheet's Expo UI `Host`.
 
 Why it exists: every `@expo/ui` element is its own `ExpoComposeView`, an Android view that React
-Native mounts with `addView` and lays out separately. A row built from `ListItem`, its slots,
-`Text`, `Box`, `BadgedBox` and `IconButton` cost about fifteen of them, and mounting the list
-produced a 131 ms frame on a Samsung (Perfetto: `mountViews` with 48 `UPDATE_LAYOUT`s and
-7 recompositions in the first measure). This view takes the whole row as one props object, so
-React Native mounts one view per row and Compose recomposes it once.
+Native creates, mounts with `addView` and lays out, and Compose then reads back as a child. A list
+built from `ListItem`s, their slots, `Text`, `Box`, `BadgedBox` and `IconButton` cost about fifteen
+views per row; mounting it was one 131 ms frame on a Samsung. A view per row still paid the
+`ComposeView` set-up and a React Native layout per row (151 ms). This view takes the whole list as
+one props object, so React Native creates one view and Compose composes the list once.
 
-- **Look.** A Material 3 `ListItem` in the segmented settings group: large corners at the group's
-  ends and small ones inside (`segmentRadii`), the segment gap above every row but the first. The
-  container takes `colors.fill`, or `colors.selectedFill` with `selectedText` when `selected`.
-  JavaScript passes every colour and size from the design tokens, so the view sets none of its own.
-- **Leading.** `leadingIcon` (`add`, `open`) draws a bundled vector icon. Otherwise `tiles` draws
-  one or more Host tiles (ring, padding, rounded fill and the initial or emoji, unscaled by font
-  size, overlapping by `metrics.overlap`). A tile whose look is a Material symbol renders the
-  React Native child in slot `glyph-<index>`; a row whose leading view is React Native (the cloud
-  icon) uses slot `tile`. `badge` wraps the tiles in a Material `BadgedBox`; there is no badge, and
-  no dot, without one.
-- **Supporting line.** `detail`, with an optional status dot.
-- **Trailing.** A check, the Material 3 Expressive `LoadingIndicator` (`busy`), a chevron and the ⋯
-  `IconButton` (`menuLabel`), in that order. The menu itself is React Native's: JavaScript renders
-  it into slot `menu` only while it is open, anchored over the ⋯ button.
-- **Events.** `onRowPress` with `target` `row` (only when `enabled`) or `menu`.
-- **Accessibility.** The row is one TalkBack element with `accessibilityLabel`, a button, or a
-  selectable choice with its state when `selected` is set; the texts and tiles inside are cleared.
-  The ⋯ button is its own element named `menuLabel`. `rowTestID` becomes a resource id.
+- **Model.** `sections` (key, optional title and footer, rows). A row carries its title, detail,
+  status dot, tiles, optional leading icon or Material symbol, count badge, check, busy, chevron,
+  ⋯ menu items, selection, whether it is enabled, its accessible label and test tag. JavaScript
+  passes every colour and size from the design tokens in `colors` and `metrics`.
+- **List.** A Compose `LazyColumn` of section headings (or a gap for an untitled section),
+  segmented Material 3 `ListItem` rows (`segmentRadii`) and footers, with stable item keys
+  (`listEntries`).
+- **Tiles and symbols.** A tile draws its initial or emoji as text, unscaled by font size. A
+  Material symbol (a Host symbol, the cloud icon, menu icons) is text in the Material Symbols font
+  that `expo-symbols` uses, looked up by name (`symbolFont`) from React Native's font manager after
+  JavaScript loads it with `expo-font`; the font's ligatures turn the symbol's name into its glyph.
+  Without the font the symbols are left out.
+- **Menu.** The ⋯ `IconButton` opens a Material `DropdownMenu` anchored to it, entirely in Compose:
+  ordinary actions first, destructive ones after a divider in the error colour. Opening it sends
+  nothing to JavaScript.
+- **Events.** `onRowPress` (`rowKey`) for an enabled row, `onMenuAction` (`rowKey`, `index`) for a
+  chosen menu item.
+- **Accessibility.** Each row is one TalkBack element with its label, a button, or a selectable
+  choice with its state; texts and tiles inside are cleared. The ⋯ button is its own element.
+  Section titles are headings. Test tags become resource ids.
 
 A new Android development build is required. CI tests `:environment-list:testDebugUnitTest`.
 iOS keeps its SwiftUI `Form` rows.

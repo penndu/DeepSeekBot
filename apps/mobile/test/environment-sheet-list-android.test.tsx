@@ -1,15 +1,10 @@
 // @vitest-environment jsdom
+import type { HostIcon } from '@botharness/host-client/ui/design/host-look';
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-type Modifier = {
-  click?: () => void;
-  select?: () => void;
-  selected?: boolean;
-  label?: string;
-  id?: string;
-};
+import type { EnvironmentBlock } from '../src/ui/shell/environment-sheet-list-model';
 
 vi.mock('react-native', async () => {
   const shim = await import('./react-native-shim');
@@ -28,13 +23,11 @@ vi.mock('../src/ui/design/theme', () => ({
       onAccent: 'white',
       warning: 'amber',
       onWarning: 'black',
+      danger: 'red',
       elevated: 'elevated',
       field: 'field',
     },
-    layer: {
-      raised: { fill: 'raised', pressed: 'pressed', divider: 'divider', chosen: 'chosen' },
-      sheet: { divider: 'divider' },
-    },
+    layer: { raised: { fill: 'raised', pressed: 'pressed', divider: 'divider', chosen: 'chosen' } },
     fontScale: 1,
     type: { title: { size: 20 } },
   }),
@@ -42,337 +35,236 @@ vi.mock('../src/ui/design/theme', () => ({
 vi.mock('../src/ui/design/controls', () => ({
   settingsColors: () => ({ heading: 'heading', selected: 'chosen', selectedText: 'chosen-ink' }),
 }));
-vi.mock('../src/ui/design/material-tokens', () => ({
-  hostTheme: () => ({}),
-  materialType: {
-    label: 'labelLarge',
-    meta: 'bodySmall',
-    body: 'bodyLarge',
-    support: 'bodyMedium',
-  },
-}));
+vi.mock('../src/ui/design/material-tokens', () => ({ hostTheme: () => ({}) }));
 vi.mock('../src/ui/shell/floating-tab-inset', () => ({ useFloatingTabInset: () => 0 }));
-const sheetContent = vi.hoisted(() => ({ ready: false, listeners: new Set<() => void>() }));
+vi.mock('../src/ui/chat/sheet', () => ({ SHEET_GROUP: 'raised' }));
+vi.mock('../src/ui/shell/host-tile', () => ({
+  hostInitial: (name: string) => name.slice(0, 1).toUpperCase(),
+}));
+vi.mock('../src/ui/primitives/loading-indicator', () => ({
+  LoadingIndicator: () => createElement('progress', { 'aria-label': 'Loading' }),
+}));
+
+const control = vi.hoisted(() => ({
+  ready: false,
+  listeners: new Set<() => void>(),
+  fontLoaded: false,
+  font: undefined as { resolve(): void; reject(): void } | undefined,
+  list: undefined as undefined | Record<string, unknown>,
+}));
 vi.mock('../src/ui/primitives/sheet-content', async () => {
   const { useSyncExternalStore } = await import('react');
   return {
     useSheetContent: () => ({
       ready: useSyncExternalStore(
         (listener) => {
-          sheetContent.listeners.add(listener);
-          return () => sheetContent.listeners.delete(listener);
+          control.listeners.add(listener);
+          return () => control.listeners.delete(listener);
         },
-        () => sheetContent.ready,
+        () => control.ready,
       ),
       mount: () => {},
     }),
   };
 });
-vi.mock('../src/ui/chat/sheet', () => ({ SHEET_GROUP: 'raised' }));
-vi.mock('../src/ui/shell/host-tile', () => ({
-  hostInitial: (name: string) => name.slice(0, 1).toUpperCase(),
+vi.mock('expo-font', () => ({
+  isLoaded: () => control.fontLoaded,
+  loadAsync: () =>
+    new Promise<void>((resolve, reject) => {
+      control.font = { resolve, reject: () => reject(new Error('font')) };
+    }),
 }));
-vi.mock('../src/ui/primitives/system-symbol', () => ({
-  SystemSymbol: ({ name }: { name: { android: string } }) =>
-    createElement('i', { 'data-symbol': name.android }),
+vi.mock('expo-symbols/androidWeights/regular', () => ({
+  default: { name: 'MaterialSymbols_400Regular', font: 1 },
 }));
-vi.mock('../src/ui/primitives/loading-indicator', () => ({
-  LoadingIndicator: () => createElement('progress', { 'aria-label': 'Loading' }),
+vi.mock('@expo/ui/jetpack-compose', () => ({
+  Host: ({ children }: { children?: ReactNode }) =>
+    createElement('div', { 'data-host': 'compose' }, children),
 }));
-vi.mock('../src/ui/primitives/action-menu-button.android', () => ({
-  ActionMenuColumn: ({ actions }: { actions: { label: string }[] }) =>
-    createElement(
-      'menu',
-      null,
-      actions.map((action) => createElement('span', { key: action.label }, action.label)),
-    ),
-}));
-vi.mock('../src/ui/primitives/material-menu.android', () => ({
-  MaterialMenu: ({
-    expanded,
-    trigger,
-    children,
-  }: {
-    expanded: boolean;
-    trigger: ReactNode;
-    children: ReactNode;
-  }) => createElement('div', null, trigger, expanded ? children : null),
-}));
-type NativeRow = {
-  title: string;
-  detail?: string;
-  tiles: { text: string }[];
-  badge?: { label: string };
-  menuLabel?: string;
-  selected?: boolean;
-  enabled: boolean;
-  accessibilityLabel: string;
-  rowTestID?: string;
-  first: boolean;
-  last: boolean;
-  onRowPress(event: { nativeEvent: { target: string } }): void;
-  children?: ReactNode;
-};
 vi.mock('expo', () => ({
-  requireNativeView: (_module: string, name: string) =>
-    name === 'EnvironmentRowView'
-      ? (row: NativeRow) =>
-          createElement(
-            'li',
-            {
-              'data-native-row': 'true',
-              'data-testid': row.rowTestID,
-              'aria-label': row.accessibilityLabel,
-              'aria-selected': row.selected,
-              'data-badge': row.badge?.label,
-              'data-tiles': row.tiles.map((tile) => tile.text).join(','),
-              'data-segment': `${row.first ? 'first' : ''}${row.last ? 'last' : ''}`,
-              onClick: () => row.enabled && row.onRowPress({ nativeEvent: { target: 'row' } }),
-            },
-            row.title,
-            row.menuLabel === undefined
-              ? null
-              : createElement('button', {
-                  'aria-label': row.menuLabel,
-                  onClick: (event: Event) => {
-                    event.stopPropagation();
-                    row.onRowPress({ nativeEvent: { target: 'menu' } });
-                  },
-                }),
-            row.children,
-          )
-      : ({ slotName, children }: { slotName: string; children?: ReactNode }) =>
-          createElement('span', { 'data-slot': slotName }, children),
+  requireNativeView: () => (props: Record<string, unknown>) => {
+    control.list = props;
+    return createElement('div', { 'data-native-list': 'true' });
+  },
 }));
-vi.mock('@expo/ui/jetpack-compose/modifiers', () => {
-  const none = () => ({});
-  return {
-    Shapes: { Circle: {}, RoundedCorner: none },
-    background: none,
-    clip: none,
-    defaultMinSize: none,
-    fillMaxSize: none,
-    fillMaxWidth: none,
-    height: none,
-    padding: none,
-    size: none,
-    clickable: (click: () => void) => ({ click }),
-    selectable: (selected: boolean, select: () => void) => ({ selected, select }),
-    semantics: ({ contentDescription }: { contentDescription?: string }) => ({
-      label: contentDescription,
-    }),
-    testID: (id: string) => ({ id }),
-  };
-});
-vi.mock('@expo/ui/jetpack-compose', () => {
-  const attrs = (modifiers?: Modifier[]) => ({
-    'aria-label': modifiers?.find((m) => m.label !== undefined)?.label,
-    'data-testid': modifiers?.find((m) => m.id !== undefined)?.id,
-    'aria-selected': modifiers?.find((m) => m.select !== undefined)?.selected,
-    onClick: modifiers?.find((m) => m.click)?.click ?? modifiers?.find((m) => m.select)?.select,
-  });
-  const box =
-    (tag: string) =>
-    ({ children, modifiers }: { children?: ReactNode; modifiers?: Modifier[] }) =>
-      createElement(tag, attrs(modifiers), children);
-  const slot =
-    (name: string) =>
-    ({ children }: { children?: ReactNode }) =>
-      createElement('span', { 'data-slot': name }, children);
-  return {
-    Box: box('div'),
-    Row: box('div'),
-    LazyColumn: box('ul'),
-    BadgedBox: Object.assign(
-      ({ children, modifiers }: { children?: ReactNode; modifiers?: Modifier[] }) =>
-        createElement('div', { ...attrs(modifiers), 'data-badged': 'true' }, children),
-      { Badge: slot('badge') },
-    ),
-    ListItem: Object.assign(box('li'), {
-      HeadlineContent: slot('headline'),
-      SupportingContent: slot('supporting'),
-      LeadingContent: slot('leading'),
-      TrailingContent: slot('trailing'),
-    }),
-    Host: ({ children }: { children?: ReactNode }) =>
-      createElement('div', { 'data-host': 'compose' }, children),
-    RNHostView: ({ children }: { children?: ReactNode }) =>
-      createElement('div', { 'data-rn-host': 'true' }, children),
-    Icon: ({ source }: { source: unknown }) => createElement('i', { 'data-icon': String(source) }),
-    IconButton: ({
-      children,
-      onClick,
-      modifiers,
-    }: {
-      children?: ReactNode;
-      onClick(): void;
-      modifiers?: Modifier[];
-    }) =>
-      createElement(
-        'button',
-        {
-          ...attrs(modifiers),
-          onClick: (event: Event) => {
-            event.stopPropagation();
-            onClick();
-          },
-        },
-        children,
-      ),
-    Text: ({ children }: { children?: ReactNode }) => createElement('span', null, children),
-  };
-});
 
-const { EnvironmentList, EnvironmentRow, EnvironmentSection } =
-  await import('../src/ui/shell/environment-sheet-list.android');
+const { EnvironmentList } = await import('../src/ui/shell/environment-sheet-list.android');
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const container = document.createElement('div');
 const root = createRoot(container);
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
-  sheetContent.ready = false;
-  choose.mockClear();
-});
-afterEach(() => {
-  act(() => root.render(null));
-  vi.useRealTimers();
-});
-
-const hosts = Array.from({ length: 12 }, (_, index) => `host-${index}`);
 const choose = vi.fn();
-const menuOpen = vi.fn();
+const customize = vi.fn();
+const unpair = vi.fn();
+const hosts = Array.from({ length: 12 }, (_, index) => `host-${index}`);
+const tile = (name: string, icon?: HostIcon) => ({
+  key: name,
+  name,
+  ...(icon === undefined ? {} : { icon }),
+  fill: 'fill',
+  ink: 'ink',
+  size: 28,
+  inset: 6,
+  corner: 16,
+});
 
-function sheet() {
-  return (
-    <EnvironmentList header={<header>Environments</header>} testID="environment-sheet">
-      <EnvironmentSection title="Computers" footer="Pair more">
-        <EnvironmentRow testID="environment-all" title="All" check selected onPress={choose} />
-        {hosts.map((id, index) => (
-          <EnvironmentRow
-            key={id}
-            testID={`drawer-host-${id}`}
-            title={id}
-            detail="Online"
-            detailDot="green"
-            singleLine
-            {...(index === 0
-              ? { tile: <i data-tile={id} /> }
-              : {
-                  tiles: [
-                    {
-                      key: id,
-                      name: id,
-                      ...(index === 2
-                        ? { icon: { kind: 'emoji' as const, emoji: '🏠' } }
-                        : index === 3
-                          ? { icon: { kind: 'symbol' as const, id: 'laptop' as const } }
-                          : {}),
-                      fill: 'fill',
-                      ink: 'ink',
-                      size: 28,
-                      inset: 6,
-                      corner: 16,
-                    },
-                  ],
-                })}
-            glance={{ status: 'online', ...(index === 0 ? { pending: 2 } : {}) }}
-            selected={false}
-            menu={{
-              label: `More for ${id}`,
-              actions: [{ label: 'Customize', icon: 'settings', run: vi.fn() }],
-              onOpen: menuOpen,
-            }}
-            onPress={choose}
-          />
-        ))}
-      </EnvironmentSection>
-      <EnvironmentSection>
-        <EnvironmentRow title="Manage" icon="open" disclosure onPress={choose} />
-      </EnvironmentSection>
-    </EnvironmentList>
+beforeEach(() => {
+  control.ready = false;
+  control.fontLoaded = false;
+  control.font = undefined;
+  control.list = undefined;
+  vi.clearAllMocks();
+});
+afterEach(() => act(() => root.render(null)));
+
+const blocks: EnvironmentBlock[] = [
+  {
+    kind: 'section',
+    key: 'computers',
+    title: 'Computers',
+    footer: 'Pair more',
+    rows: [
+      {
+        key: 'all',
+        testID: 'environment-all',
+        title: 'All',
+        check: true,
+        selected: true,
+        onPress: choose,
+      },
+      ...hosts.map((id, index) => ({
+        key: id,
+        testID: `drawer-host-${id}`,
+        title: id,
+        detail: 'Online',
+        detailDot: 'green',
+        singleLine: true,
+        tiles: [
+          tile(
+            id,
+            index === 2
+              ? { kind: 'emoji', emoji: '🏠' }
+              : index === 3
+                ? { kind: 'symbol', id: 'laptop' }
+                : undefined,
+          ),
+        ],
+        glance: { status: 'online' as const, ...(index === 0 ? { pending: 2 } : {}) },
+        selected: false,
+        menu: {
+          label: `More for ${id}`,
+          actions: [
+            { label: 'Unpair', icon: 'close' as const, destructive: true, run: unpair },
+            { label: 'Customize', icon: 'settings' as const, run: customize },
+          ],
+          onOpen: vi.fn(),
+        },
+        onPress: choose,
+      })),
+    ],
+  },
+  { kind: 'note', key: 'error', node: <p data-note="true">Could not switch</p> },
+  {
+    kind: 'section',
+    key: 'cloud',
+    title: 'Cloud',
+    rows: [
+      { key: 'sign-in', title: 'Acme', detail: 'Sign in', symbol: 'cloud', onPress: choose },
+      { key: 'loading', title: 'Loading', busy: true },
+    ],
+  },
+];
+
+function render() {
+  act(() =>
+    root.render(
+      <EnvironmentList
+        header={<header>Environments</header>}
+        testID="environment-sheet"
+        blocks={blocks}
+      />,
+    ),
   );
 }
-
 function openTransitionEnds() {
-  sheetContent.ready = true;
-  act(() => sheetContent.listeners.forEach((listener) => listener()));
+  control.ready = true;
+  act(() => control.listeners.forEach((listener) => listener()));
 }
-const frame = () => act(() => void vi.advanceTimersToNextFrame());
-const rows = () => container.querySelectorAll('ul > li').length;
-const total = hosts.length + 2;
+type Row = Record<string, unknown> & { key: string; tiles: Record<string, unknown>[] };
+const sections = () => control.list?.['sections'] as { key: string; rows: Row[] }[];
+const row = (key: string) =>
+  sections()
+    .flatMap((section) => section.rows)
+    .find((entry) => entry.key === key)!;
 
-it('presents the header and the loading indicator until the open transition ends', () => {
-  act(() => root.render(sheet()));
+it('shows only the header and the loading indicator until the sheet is open and the symbol font is ready', async () => {
+  render();
   expect(container.querySelector('header')?.textContent).toBe('Environments');
   expect(
     container.querySelector('[data-testid="environment-sheet-loading"] progress'),
   ).not.toBeNull();
-  expect(container.querySelector('[data-host]')).toBeNull();
-  for (let index = 0; index < 5; index++) frame();
-  expect(container.querySelector('[data-host]')).toBeNull();
-  expect(rows()).toBe(0);
-});
-
-it('mounts every row in one batch once the sheet is up, then nothing more', () => {
-  act(() => root.render(sheet()));
   openTransitionEnds();
+  expect(container.querySelector('[data-host]')).toBeNull();
+  await act(async () => control.font?.resolve());
   expect(container.querySelector('[data-testid="environment-sheet-loading"]')).toBeNull();
-  expect(container.querySelectorAll('[data-host]')).toHaveLength(1);
-  expect(rows()).toBe(total);
-  expect(container.querySelector('ul')?.textContent).toContain('Pair more');
-  expect(vi.getTimerCount()).toBe(0);
+  expect(control.list?.['symbolFont']).toBe('MaterialSymbols_400Regular');
 });
 
-const settle = () => {
-  act(() => root.render(sheet()));
+it('mounts the whole list as one native Compose view inside one Host', () => {
+  control.fontLoaded = true;
+  render();
   openTransitionEnds();
-};
-
-it('mounts each row as one native Compose row view, with no expo-ui element per row part', () => {
-  settle();
   expect(container.querySelectorAll('[data-host]')).toHaveLength(1);
-  expect(container.querySelectorAll('[data-native-row]')).toHaveLength(total);
-  expect(container.querySelector('[data-slot="headline"]')).toBeNull();
-  const first = container.querySelector('[data-testid="drawer-host-host-0"]')!;
-  expect(first.getAttribute('aria-label')).toBe('host-0, Online');
-  expect(first.getAttribute('data-badge')).toBe('2');
-  expect(
-    first.querySelector('[data-slot="tile"] [data-rn-host] [data-tile="host-0"]'),
-  ).not.toBeNull();
-  expect(
-    container.querySelector('[data-testid="environment-all"]')?.getAttribute('aria-selected'),
-  ).toBe('true');
-  expect(
-    container.querySelector('[data-testid="environment-all"]')?.getAttribute('data-segment'),
-  ).toBe('first');
+  expect(container.querySelectorAll('[data-native-list]')).toHaveLength(1);
+  expect(sections().map((section) => [section.key, section.rows.length])).toEqual([
+    ['computers', hosts.length + 1],
+    ['cloud', 2],
+  ]);
+  expect(container.querySelector('[data-note]')?.textContent).toBe('Could not switch');
+});
 
-  const more = first.querySelector<HTMLButtonElement>('button[aria-label="More for host-0"]')!;
-  expect(first.querySelector('[data-slot="menu"]')).toBeNull();
-  act(() => more.click());
-  expect(first.querySelector('[data-slot="menu"] menu')?.textContent).toBe('Customize');
+it('describes tiles, badges, menus and controls as data the native list draws', () => {
+  control.fontLoaded = true;
+  render();
+  openTransitionEnds();
+  expect(row('host-0')['badge']).toEqual({ label: '2', container: 'amber', content: 'black' });
+  expect(row('host-1')['badge']).toBeUndefined();
+  expect(row('host-1').tiles[0]).toMatchObject({ text: 'H', symbol: false });
+  expect(row('host-2').tiles[0]).toMatchObject({ text: '🏠', symbol: false });
+  expect(row('host-3').tiles[0]).toMatchObject({ text: 'laptop', symbol: true, fontSize: 16 });
+  expect(row('host-1')['menu']).toEqual([
+    { label: 'Unpair', symbol: 'link_off', destructive: true },
+    { label: 'Customize', symbol: 'settings', destructive: false },
+  ]);
+  expect(row('all')).toMatchObject({ check: true, selected: true, testTag: 'environment-all' });
+  expect(row('sign-in')['leadingSymbol']).toBe('cloud');
+  expect(row('loading')).toMatchObject({ busy: true, enabled: false });
+});
+
+it('opens a row menu without a JavaScript event and runs only the chosen action', () => {
+  control.fontLoaded = true;
+  render();
+  openTransitionEnds();
+  expect(
+    Object.keys(control.list!)
+      .filter((name) => name.startsWith('on'))
+      .sort(),
+  ).toEqual(['onMenuAction', 'onRowPress']);
+  const onMenuAction = control.list!['onMenuAction'] as (event: unknown) => void;
+  act(() => onMenuAction({ nativeEvent: { rowKey: 'host-4', index: 1 } }));
+  expect(customize).toHaveBeenCalledOnce();
+  expect(unpair).not.toHaveBeenCalled();
   expect(choose).not.toHaveBeenCalled();
 
-  act(() => (first as HTMLElement).click());
+  const onRowPress = control.list!['onRowPress'] as (event: unknown) => void;
+  act(() => onRowPress({ nativeEvent: { rowKey: 'host-4', index: -1 } }));
   expect(choose).toHaveBeenCalledOnce();
 });
 
-it('draws no badge on a Host with nothing pending or unread', () => {
-  settle();
-  const quiet = container.querySelector('[data-testid="drawer-host-host-1"]')!;
-  expect(quiet.hasAttribute('data-badge')).toBe(false);
-  expect(container.querySelectorAll('[data-badge]')).toHaveLength(1);
-});
-
-it('draws initial and emoji tiles natively and hosts only a symbol glyph in React Native', () => {
-  settle();
-  const row = (id: string) => container.querySelector(`[data-testid="drawer-host-${id}"]`)!;
-  expect(row('host-1').getAttribute('data-tiles')).toBe('H');
-  expect(row('host-1').querySelector('[data-rn-host]')).toBeNull();
-  expect(row('host-2').getAttribute('data-tiles')).toBe('🏠');
-  expect(row('host-2').querySelector('[data-rn-host]')).toBeNull();
-  expect(row('host-3').querySelectorAll('[data-rn-host]')).toHaveLength(1);
-  expect(
-    row('host-3').querySelector('[data-slot="glyph-0"] [data-rn-host] [data-symbol="laptop"]'),
-  ).not.toBeNull();
+it('still shows the list, without symbols, when the symbol font fails to load', async () => {
+  render();
+  openTransitionEnds();
+  await act(async () => control.font?.reject());
+  expect(container.querySelectorAll('[data-native-list]')).toHaveLength(1);
+  expect(control.list?.['symbolFont']).toBeUndefined();
 });
