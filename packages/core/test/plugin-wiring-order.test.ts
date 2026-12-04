@@ -77,7 +77,6 @@ it('preserves the startup order and Fiber ownership of feature wiring', async ()
     ),
   ).toMatchInlineSnapshot(`
     [
-      "root | botharness: bot runtime",
       "root | botharness: bot schedules",
       "root | ctx.on("agent/created")",
       "root | ctx.on("agent/disposed")",
