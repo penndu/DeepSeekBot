@@ -1,6 +1,9 @@
 package expo.modules.dismissibledrawer
 
 import android.graphics.Color
+import android.view.View
+import android.view.ViewGroup
+import java.lang.ref.WeakReference
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -9,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DrawerDefaults
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -23,6 +27,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
@@ -123,11 +128,10 @@ fun FunctionalComposableScope.SessionDrawerContent(
         }
       }
     }
-    ModalNavigationDrawer(
+    SessionModalDrawer(
       drawerState = drawerState,
       modifier = claim,
       gesturesEnabled = props.gesturesEnabled || drawerState.targetValue == DrawerValue.Open,
-      scrimColor = DrawerDefaults.scrimColor,
       drawerContent = {
         // No drawerState here: its predictive Back handler would take Back from the React Native
         // callback that JavaScript holds while the drawer is open, and JavaScript closes it.
@@ -148,4 +152,88 @@ fun FunctionalComposableScope.SessionDrawerContent(
       }
     }
   }
+}
+
+/**
+ * Material's `ModalNavigationDrawer` with the Session drawer's touch rules: while it is closed, the
+ * content slot keeps the drags the drawer must not take ([yieldDragsToContent]).
+ */
+@Composable
+internal fun SessionModalDrawer(
+  drawerState: DrawerState,
+  gesturesEnabled: Boolean,
+  modifier: Modifier = Modifier,
+  drawerContent: @Composable () -> Unit,
+  content: @Composable () -> Unit,
+) {
+  val gate = rememberContentGate()
+  ModalNavigationDrawer(
+    drawerState = drawerState,
+    modifier = modifier.then(Modifier.yieldDragsToContent(drawerState, gesturesEnabled, gate)),
+    gesturesEnabled = gesturesEnabled,
+    scrimColor = DrawerDefaults.scrimColor,
+    drawerContent = drawerContent,
+    content = content,
+  )
+}
+
+/**
+ * Finds the content gate under this composition's own Android view. Expo's composable views (the
+ * drawer, its slots and `RNHostView`) hold no Android children: the hosted React Native views sit
+ * under the `Host`'s ComposeView. A search from the drawer's view found nothing on the phone, so
+ * the drawer never yielded (#6140).
+ */
+@Composable
+internal fun rememberContentGate(): () -> SessionDrawerContentGate? {
+  val composeView = LocalView.current
+  return remember(composeView) {
+    var cached: WeakReference<SessionDrawerContentGate>? = null
+    val find: () -> SessionDrawerContentGate? = {
+      cached?.get()?.takeIf { it.isAttachedToWindow }
+        ?: composeView.findContentGate()?.also { cached = WeakReference(it) }
+    }
+    find
+  }
+}
+
+/**
+ * Lets the content keep the horizontal drags a closed drawer must not take (#6140). Material's
+ * drawer claims any horizontal drag past touch slop in the main pass, before React Native sees that
+ * move. A finger crosses slop over several small moves, so the drawer cancelled a code block that
+ * was about to scroll, and leftward pans on a closed drawer went nowhere. This decides each drag in
+ * the initial pass, at half a slop, and asks [gate] whether the content keeps it.
+ */
+internal fun Modifier.yieldDragsToContent(
+  drawerState: DrawerState,
+  enabled: Boolean,
+  gate: () -> SessionDrawerContentGate?,
+): Modifier =
+  if (!enabled) this else pointerInput(drawerState) {
+    awaitEachGesture {
+      val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+      if (drawerState.currentValue != DrawerValue.Closed || drawerState.isAnimationRunning) return@awaitEachGesture
+      val slop = viewConfiguration.touchSlop
+      while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Initial)
+        val change = event.changes.firstOrNull { it.id == down.id }
+        if (change == null || !change.pressed || event.changes.size > 1) return@awaitEachGesture
+        val delta = change.position - down.position
+        when (dragAxis(delta.x, delta.y, slop)) {
+          null -> continue
+          DragAxis.Vertical -> return@awaitEachGesture
+          DragAxis.Horizontal -> {
+            val content = gate()
+            if (content != null && content.keepsClosedDrawerDrag(down.uptimeMillis, delta.x)) content.keepGesture()
+            return@awaitEachGesture
+          }
+        }
+      }
+    }
+  }
+
+/** The gate is the content slot's React Native root; the drawer finds it on first use. */
+private fun View.findContentGate(): SessionDrawerContentGate? {
+  if (this is SessionDrawerContentGate) return this
+  if (this is ViewGroup) for (i in 0 until childCount) getChildAt(i).findContentGate()?.let { return it }
+  return null
 }
