@@ -1,42 +1,22 @@
-import { Box, Column, FilledIconButton, Host, Icon } from '@expo/ui/jetpack-compose';
-import {
-  defaultMinSize,
-  fillMaxSize,
-  semantics,
-  testID as testTag,
-  width,
-} from '@expo/ui/jetpack-compose/modifiers';
+import { Box, Column, Host } from '@expo/ui/jetpack-compose';
+import { fillMaxSize, width } from '@expo/ui/jetpack-compose/modifiers';
 import { useState } from 'react';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { hostTheme } from '../design/material-tokens';
-import { useDesignTheme } from '../design/theme';
-import { materialMenu } from '../design/tokens';
+import { pressTint, useDesignTheme } from '../design/theme';
+import { materialMenu, radius } from '../design/tokens';
+import { PlusIcon } from '../shell/icons';
+import { Pressable } from './press';
 import { MaterialMenu, MaterialMenuGroup } from './material-menu.android';
-import { useMounted } from '../mounted';
 import { MenuIcon } from './menu-icon';
 import type { SheetAddButtonProps } from './sheet-add-button';
-
-function useFramesAfterMount(frames: number) {
-  const [ready, setReady] = useState(false);
-  const mount = useMounted<ViewInstance>(() => {
-    let left = frames;
-    let request = requestAnimationFrame(function tick() {
-      left -= 1;
-      if (left <= 0) setReady(true);
-      else request = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(request);
-  }, [frames]);
-  return { ready, mount };
-}
 
 export function SheetAddButton({ label, actions, testID }: SheetAddButtonProps) {
   const theme = useDesignTheme();
   const [open, setOpen] = useState(false);
-  const { ready, mount } = useFramesAfterMount(2);
   const press = () => (actions.length === 1 ? actions[0]!.run() : setOpen(true));
   return (
-    <View ref={mount} collapsable={false} style={{ minWidth: theme.touch, minHeight: theme.touch }}>
+    <View style={{ minWidth: theme.touch, minHeight: theme.touch }}>
       {actions.length === 1 || !open ? null : (
         <Host
           {...hostTheme(theme)}
@@ -77,24 +57,28 @@ export function SheetAddButton({ label, actions, testID }: SheetAddButtonProps) 
           </MaterialMenu>
         </Host>
       )}
-      {ready ? (
-        <Host matchContents {...hostTheme(theme)}>
-          <FilledIconButton
-            onClick={press}
-            colors={{ containerColor: theme.color.accent, contentColor: theme.color.onAccent }}
-            modifiers={[
-              defaultMinSize({ minWidth: theme.touch, minHeight: theme.touch }),
-              semantics({ contentDescription: label }),
-              ...(testID === undefined ? [] : [testTag(testID)]),
-            ]}
-          >
-            <Icon
-              source={require('../../../assets/toolbar/add.png')}
-              size={theme.type.title.line}
-            />
-          </FilledIconButton>
-        </Host>
-      ) : null}
+      <Pressable
+        testID={testID}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={actions.length === 1 ? undefined : { expanded: open }}
+        onPress={press}
+        android_ripple={{
+          borderless: true,
+          radius: theme.touch / 2,
+          color: pressTint(theme.color.onAccent),
+        }}
+        style={{
+          width: theme.touch,
+          height: theme.touch,
+          borderRadius: radius.round,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: theme.color.accent,
+        }}
+      >
+        <PlusIcon color={theme.color.onAccent} size={theme.type.title.line} />
+      </Pressable>
     </View>
   );
 }

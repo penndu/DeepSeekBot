@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +37,8 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.withFrameNanos
@@ -81,15 +83,28 @@ fun EnvironmentList(
   list: EnvironmentListProps,
   onRowPress: (String) -> Unit,
   onMenuAction: (String, Int) -> Unit,
+  onRevealed: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val symbols = symbolFamily(list.symbolFont)
   val entries = remember(list.sections) { listEntries(list.sections) }
   var shown by remember { mutableIntStateOf(0) }
+  var announced by remember { mutableStateOf(false) }
+  val revealed by rememberUpdatedState(onRevealed)
   LaunchedEffect(entries.size) {
     while (shown < entries.size) {
       shown = nextShown(shown, entries.size, REVEAL_PER_FRAME)
       withFrameNanos {}
+      if (!announced) {
+        withFrameNanos {}
+        announced = true
+        revealed()
+      }
+    }
+    if (!announced) {
+      withFrameNanos {}
+      announced = true
+      revealed()
     }
   }
   val metrics = list.metrics
@@ -100,7 +115,9 @@ fun EnvironmentList(
       .then(list.listTestID?.let { Modifier.testTag(it) } ?: Modifier),
     contentPadding = PaddingValues(bottom = metrics.bottom.dp),
   ) {
-    items(entries.take(shown), key = { it.key }) { entry ->
+    itemsIndexed(entries, key = { _, entry -> entry.key }) { index, entry ->
+      val visible by remember(index) { derivedStateOf { index < shown } }
+      if (!visible) return@itemsIndexed
       when (entry) {
         is ListEntry.Heading -> Heading(entry.title, list)
         is ListEntry.Footer -> Text(

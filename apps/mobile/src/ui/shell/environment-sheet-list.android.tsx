@@ -94,6 +94,7 @@ type NativeListProps = {
   listTestID: string;
   onRowPress(event: RowEvent): void;
   onMenuAction(event: RowEvent): void;
+  onRevealed(): void;
 };
 
 const NativeList = requireNativeView<NativeListProps>('EnvironmentList', 'EnvironmentListView');
@@ -116,15 +117,6 @@ function useSymbolFont() {
     };
   }, []);
   return { state, mount };
-}
-
-function useFrameAfterMount() {
-  const [done, setDone] = useState(false);
-  const mount = useMounted<ViewInstance>(() => {
-    const frame = requestAnimationFrame(() => setDone(true));
-    return () => cancelAnimationFrame(frame);
-  }, []);
-  return { done, mount };
 }
 
 function badgeColors(theme: DesignTheme, tone: CountBadgeTone) {
@@ -214,7 +206,7 @@ export function EnvironmentList({ header, testID, blocks }: EnvironmentListProps
   const group = useSheetGroupFill(SHEET_GROUP);
   const { ready, mount } = useSheetContent();
   const font = useSymbolFont();
-  const early = useFrameAfterMount();
+  const [revealed, setRevealed] = useState(false);
   const shown = ready && font.state !== 'loading';
   const sections = sectionsOf(blocks);
   const rowOf = (key: string) =>
@@ -237,21 +229,17 @@ export function EnvironmentList({ header, testID, blocks }: EnvironmentListProps
           : [],
       )}
       <View ref={font.mount} collapsable={false} style={{ flex: 1 }}>
-        <View ref={early.mount} collapsable={false} style={{ flex: 1 }}>
-          {early.done || shown ? (
+        <View style={{ flex: 1 }}>
+          {shown ? (
             <Host {...hostTheme(theme)} style={{ flex: 1 }}>
               <NativeList
                 listTestID={`${testID}-list`}
-                sections={
-                  shown
-                    ? sections.map((section) => ({
-                        key: section.key,
-                        ...(section.title === undefined ? {} : { title: section.title }),
-                        ...(section.footer === undefined ? {} : { footer: section.footer }),
-                        rows: section.rows.map((row) => nativeRow(theme, row)),
-                      }))
-                    : []
-                }
+                sections={sections.map((section) => ({
+                  key: section.key,
+                  ...(section.title === undefined ? {} : { title: section.title }),
+                  ...(section.footer === undefined ? {} : { footer: section.footer }),
+                  rows: section.rows.map((row) => nativeRow(theme, row)),
+                }))}
                 {...(font.state === 'ready' ? { symbolFont: regular.name } : {})}
                 busyLabel={t.loading}
                 colors={{
@@ -289,10 +277,11 @@ export function EnvironmentList({ header, testID, blocks }: EnvironmentListProps
                 onMenuAction={({ nativeEvent }) =>
                   rowOf(nativeEvent.rowKey)?.menu?.actions[nativeEvent.index]?.run()
                 }
+                onRevealed={() => setRevealed(true)}
               />
             </Host>
           ) : null}
-          {shown ? null : (
+          {shown && revealed ? null : (
             <View
               testID="environment-sheet-loading"
               style={[

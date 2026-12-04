@@ -26,10 +26,10 @@ one props object, so React Native creates one view and Compose composes the list
 - **Menu.** The ⋯ `IconButton` opens a Material `DropdownMenu` anchored to it, entirely in Compose:
   ordinary actions first, destructive ones after a divider in the error colour; each item is a
   TalkBack button. Opening it sends nothing to JavaScript.
-- **Staged mount.** JavaScript creates this view with no sections one frame after the sheet mounts, behind the loader, and sends every section in one update once the sheet is open and the symbol font is loaded, so the frame that shows the rows does not also pay for the view's creation. Compose then reveals the list two items per frame (`nextShown`), so no frame composes and measures every visible row; later updates keep what is shown.
+- **Reveal.** JavaScript creates this view with every section once the sheet has finished opening (nothing is created during the slide). Compose composes every list item from the start but shows them two per frame (`nextShown`), each item flipping only its own visibility, so a step never re-measures the items above it; later updates keep what is shown. `onRevealed` fires once the first items have drawn, and JavaScript keeps its loader over the view until then.
 - **Badge.** `badge.fontSize` and `badge.minSize` (dp, not scaled again) are the label size and the circle's minimum size, both grown by JavaScript with the system font size.
 - **Events.** `onRowPress` (`rowKey`) for an enabled row, `onMenuAction` (`rowKey`, `index`) for a
-  chosen menu item.
+  chosen menu item, `onRevealed` once the first items have drawn.
 - **Accessibility.** Each row is one TalkBack element with its label, a button, or a selectable
   choice with its state; texts and tiles inside are cleared. The ⋯ button is its own element.
   Section titles are headings. Test tags become resource ids.

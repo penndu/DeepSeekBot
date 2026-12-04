@@ -130,11 +130,13 @@ fun FunctionalComposableScope.EnvironmentListContent(
   props: EnvironmentListProps,
   onRowPress: (String) -> Unit,
   onMenuAction: (String, Int) -> Unit,
+  onRevealed: () -> Unit,
 ) {
   EnvironmentList(
     list = props,
     onRowPress = onRowPress,
     onMenuAction = onMenuAction,
+    onRevealed = onRevealed,
     modifier = ModifierRegistry.applyModifiers(props.modifiers, appContext, composableScope, globalEventDispatcher),
   )
 }
@@ -145,11 +147,13 @@ class EnvironmentListModule : Module() {
     ExpoUIView<EnvironmentListProps>("EnvironmentListView") {
       val onRowPress by Event<RowEvent>()
       val onMenuAction by Event<RowEvent>()
+      val onRevealed by Event<RowEvent>()
       Content { props ->
         EnvironmentListContent(
           props,
           onRowPress = { key -> onRowPress(RowEvent(key)) },
           onMenuAction = { key, index -> onMenuAction(RowEvent(key, index)) },
+          onRevealed = { onRevealed(RowEvent()) },
         )
       }
     }

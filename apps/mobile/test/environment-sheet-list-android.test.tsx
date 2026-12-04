@@ -217,7 +217,7 @@ it('shows only the header and the loading indicator until the sheet is open and 
   openTransitionEnds();
   expect(container.querySelector('[data-host]')).toBeNull();
   await act(async () => control.font?.resolve());
-  expect(container.querySelector('[data-testid="environment-sheet-loading"]')).toBeNull();
+  expect(container.querySelectorAll('[data-native-list]')).toHaveLength(1);
   expect(control.list?.['symbolFont']).toBe('MaterialSymbols_400Regular');
 });
 
@@ -266,7 +266,7 @@ it('opens a row menu without a JavaScript event and runs only the chosen action'
     Object.keys(control.list!)
       .filter((name) => name.startsWith('on'))
       .sort(),
-  ).toEqual(['onMenuAction', 'onRowPress']);
+  ).toEqual(['onMenuAction', 'onRevealed', 'onRowPress']);
   const onMenuAction = control.list!['onMenuAction'] as (event: unknown) => void;
   act(() => onMenuAction({ nativeEvent: { rowKey: 'host-4', index: 1 } }));
   expect(customize).toHaveBeenCalledOnce();
@@ -288,21 +288,23 @@ it('still shows the list, without symbols, when the symbol font fails to load', 
 
 const frame = () => act(() => void vi.advanceTimersToNextFrame());
 
-it('creates the native list empty behind the loader during the open transition, then sends every row at once', async () => {
+it('creates nothing native during the slide-up, then the list with every row, and keeps the loader until its first rows draw', async () => {
   render();
+  for (let index = 0; index < 5; index++) frame();
+  expect(container.querySelector('[data-host]')).toBeNull();
   expect(container.querySelector('[data-native-list]')).toBeNull();
-  frame();
-  expect(container.querySelectorAll('[data-native-list]')).toHaveLength(1);
-  expect(sections()).toEqual([]);
+
+  openTransitionEnds();
+  await act(async () => control.font?.resolve());
+  expect(control.renders.length).toBeGreaterThan(0);
+  expect(control.renders.every((count) => count === 2)).toBe(true);
   expect(
     container.querySelector('[data-testid="environment-sheet-loading"] progress'),
   ).not.toBeNull();
 
-  openTransitionEnds();
-  await act(async () => control.font?.resolve());
+  const onRevealed = control.list!['onRevealed'] as () => void;
+  act(() => onRevealed());
   expect(container.querySelector('[data-testid="environment-sheet-loading"]')).toBeNull();
-  expect(control.renders.filter((count) => count > 0)[0]).toBe(2);
-  expect([...new Set(control.renders)]).toEqual([0, 2]);
 });
 
 it('grows the count badge, label and circle, with the system font size', () => {
