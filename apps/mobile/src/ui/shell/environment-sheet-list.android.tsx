@@ -1,31 +1,7 @@
 import { HOST_SYMBOLS } from '@botharness/host-client/ui/design/host-look';
-import {
-  BadgedBox,
-  Box,
-  Host,
-  Icon,
-  IconButton,
-  LazyColumn,
-  ListItem,
-  RNHostView,
-  Row,
-  Text,
-} from '@expo/ui/jetpack-compose';
-import {
-  Shapes,
-  background,
-  clickable,
-  clip,
-  defaultMinSize,
-  fillMaxSize,
-  fillMaxWidth,
-  height,
-  padding,
-  selectable,
-  semantics,
-  size,
-  testID as testTag,
-} from '@expo/ui/jetpack-compose/modifiers';
+import { Box, Host, LazyColumn, RNHostView, Text } from '@expo/ui/jetpack-compose';
+import { fillMaxSize, fillMaxWidth, height, padding } from '@expo/ui/jetpack-compose/modifiers';
+import { requireNativeView } from 'expo';
 import {
   Children,
   createContext,
@@ -40,24 +16,23 @@ import { SHEET_GROUP } from '../chat/sheet';
 import { settingsColors } from '../design/controls';
 import { hostTheme, materialType } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
-import { androidSettings, radius, space, workspaceStack } from '../design/tokens';
+import { androidSettings, loadingIndicator, radius, space, workspaceStack } from '../design/tokens';
 import { ActionMenuColumn } from '../primitives/action-menu-button.android';
 import { ComposeTreeContext } from '../primitives/compose-tree';
-import { MaterialCountBadge } from '../primitives/count-badge.android';
-import { InlineLoadingIndicator } from '../primitives/inline-loading-indicator.android';
+import { badgeCount } from '../primitives/badge-count';
+import type { CountBadgeTone } from '../primitives/count-badge';
 import { LoadingIndicator } from '../primitives/loading-indicator';
 import { MaterialMenu } from '../primitives/material-menu.android';
-import { ROW_ICON_SOURCES } from '../primitives/row-icon-source.android';
 import { useSheetContent } from '../primitives/sheet-content';
 import { SystemSymbol } from '../primitives/system-symbol';
 import { useSheetGroupFill } from '../primitives/sheet-group-fill';
+import { useStrings } from '../strings';
 import { useFloatingTabInset } from './floating-tab-inset';
 import { hostRowBadge } from './host-drawer-model';
 import { hostInitial } from './host-tile';
 import type {
   EnvironmentListProps,
   EnvironmentNoteProps,
-  EnvironmentRowMenu,
   EnvironmentRowProps,
   EnvironmentSectionProps,
   EnvironmentTile,
@@ -163,88 +138,68 @@ export function EnvironmentNote({ children }: EnvironmentNoteProps) {
   );
 }
 
-function RowMenu({ menu }: { menu: EnvironmentRowMenu }) {
-  const theme = useDesignTheme();
-  const [open, setOpen] = useState(false);
-  const button = (
-    <IconButton
-      onClick={() => setOpen(true)}
-      modifiers={[
-        defaultMinSize({ minWidth: theme.touch, minHeight: theme.touch }),
-        semantics({ contentDescription: menu.label }),
-        testTag('action-menu-trigger'),
-      ]}
-    >
-      <Icon source={ROW_ICON_SOURCES.more} tint={theme.color.muted} size={ICON} />
-    </IconButton>
-  );
-  if (!open) return button;
-  return (
-    <MaterialMenu expanded onDismissRequest={() => setOpen(false)} trigger={button}>
-      <ActionMenuColumn actions={menu.actions} onChoose={() => setOpen(false)} />
-    </MaterialMenu>
-  );
+type NativeTile = {
+  text: string;
+  fill: string;
+  ink: string;
+  size: number;
+  inset: number;
+  corner: number;
+  innerCorner: number;
+  ring?: string;
+  fontSize: number;
+};
+
+type NativeRowProps = {
+  title: string;
+  detail?: string;
+  dotColor?: string;
+  singleLine: boolean;
+  tiles: NativeTile[];
+  badge?: { label: string; container: string; content: string };
+  badgeRoom: boolean;
+  leadingIcon?: 'add' | 'open';
+  check: boolean;
+  busy: boolean;
+  busyLabel: string;
+  chevron: boolean;
+  menuLabel?: string;
+  selected?: boolean;
+  enabled: boolean;
+  accessibilityLabel: string;
+  rowTestID?: string;
+  first: boolean;
+  last: boolean;
+  colors: Record<string, string>;
+  metrics: Record<string, number>;
+  onRowPress(event: { nativeEvent: { target: string } }): void;
+  children?: ReactNode;
+};
+
+const NativeRow = requireNativeView<NativeRowProps>('EnvironmentList', 'EnvironmentRowView');
+const Slot = requireNativeView<{ slotName: string; children: ReactNode }>('ExpoUI', 'SlotView');
+
+function badgeColors(theme: ReturnType<typeof useDesignTheme>, tone: CountBadgeTone) {
+  return tone === 'needs-you'
+    ? { container: theme.color.warning, content: theme.color.onWarning }
+    : tone === 'unread'
+      ? { container: theme.color.accent, content: theme.color.onAccent }
+      : { container: theme.color.field, content: theme.color.muted };
 }
 
-function TileGlyph({ tile }: { tile: EnvironmentTile }) {
-  const theme = useDesignTheme();
+function nativeTile(theme: ReturnType<typeof useDesignTheme>, tile: EnvironmentTile): NativeTile {
   const icon = tile.icon;
-  if (icon?.kind === 'symbol') {
-    const glyph = Math.round(tile.size * 0.58);
-    return (
-      <RNHostView matchContents>
-        <View importantForAccessibility="no-hide-descendants">
-          <SystemSymbol name={HOST_SYMBOLS[icon.id]} size={glyph} color={tile.ink} />
-        </View>
-      </RNHostView>
-    );
-  }
-  return (
-    <Text
-      color={tile.ink}
-      style={{
-        fontSize: (icon === undefined ? theme.type.title.size : tile.size * 0.86) / theme.fontScale,
-        textAlign: 'center',
-      }}
-    >
-      {icon === undefined ? hostInitial(tile.name) : icon.emoji}
-    </Text>
-  );
-}
-
-const BADGE_ROOM = padding(0, space.x2, space.x2, 0);
-
-function TileBox({ tile, room = false }: { tile: EnvironmentTile; room?: boolean }) {
-  return (
-    <Box
-      contentAlignment="center"
-      modifiers={[
-        ...(room ? [BADGE_ROOM] : []),
-        clip(Shapes.RoundedCorner(tile.corner)),
-        ...(tile.ring === undefined ? [] : [background(tile.ring)]),
-        padding(tile.inset, tile.inset, tile.inset, tile.inset),
-        size(tile.size, tile.size),
-        clip(Shapes.RoundedCorner(radius.md)),
-        background(tile.fill),
-      ]}
-    >
-      <TileGlyph tile={tile} />
-    </Box>
-  );
-}
-
-function TileStack({ tiles, room = false }: { tiles: readonly EnvironmentTile[]; room?: boolean }) {
-  if (tiles.length === 1) return <TileBox tile={tiles[0]!} room={room} />;
-  return (
-    <Row
-      horizontalArrangement={{ spacedBy: -workspaceStack.overlap }}
-      modifiers={room ? [BADGE_ROOM] : []}
-    >
-      {tiles.map((tile) => (
-        <TileBox key={tile.key} tile={tile} />
-      ))}
-    </Row>
-  );
+  return {
+    text: icon === undefined ? hostInitial(tile.name) : icon.kind === 'emoji' ? icon.emoji : '',
+    fill: tile.fill,
+    ink: tile.ink,
+    size: tile.size,
+    inset: tile.inset,
+    corner: tile.corner,
+    innerCorner: radius.md,
+    ...(tile.ring === undefined ? {} : { ring: tile.ring }),
+    fontSize: icon === undefined ? theme.type.title.size : tile.size * 0.86,
+  };
 }
 
 export function EnvironmentRow({
@@ -265,111 +220,96 @@ export function EnvironmentRow({
   testID,
   onPress,
 }: EnvironmentRowProps) {
+  const t = useStrings();
   const theme = useDesignTheme();
   const segment = useContext(Segment);
   const colors = settingsColors(theme, SHEET_GROUP);
   const group = useSheetGroupFill(SHEET_GROUP);
-  const fill = selected === true ? colors.selected : group.fill;
-  const top = segment.first ? androidSettings.listRadius : androidSettings.innerRadius;
-  const bottom = segment.last ? androidSettings.listRadius : androidSettings.innerRadius;
-  const lines =
-    singleLine && !theme.largeText ? { maxLines: 1, overflow: 'ellipsis' as const } : {};
-  const label = accessibilityLabel ?? [title, detail].filter((part) => part).join(', ');
+  const [open, setOpen] = useState(false);
   const badge = glance === undefined ? undefined : hostRowBadge(glance);
-  const press =
-    onPress === undefined
-      ? []
-      : selected === undefined
-        ? [clickable(onPress)]
-        : [selectable(selected, onPress)];
-  const face =
-    tiles !== undefined ? (
-      <TileStack tiles={tiles} />
-    ) : tile === undefined ? null : (
-      <RNHostView matchContents>
-        <View importantForAccessibility="no-hide-descendants">{tile}</View>
-      </RNHostView>
-    );
-  const leading =
-    icon !== undefined ? (
-      <Icon source={ROW_ICON_SOURCES[icon]} size={ICON} />
-    ) : glance === undefined ? (
-      face
-    ) : badge === undefined ? (
-      tiles !== undefined ? (
-        <TileStack tiles={tiles} room />
-      ) : (
-        <Box modifiers={[BADGE_ROOM]}>{face}</Box>
-      )
-    ) : (
-      <BadgedBox modifiers={[BADGE_ROOM, testTag('drawer-host-badge')]}>
-        <BadgedBox.Badge>
-          <MaterialCountBadge count={badge.count} tone={badge.tone} />
-        </BadgedBox.Badge>
-        {face}
-      </BadgedBox>
-    );
-  const marks = [check, busy, disclosure, menu !== undefined].filter(Boolean).length;
-  const end =
-    marks === 0 ? null : marks === 1 && menu !== undefined ? (
-      <RowMenu menu={menu} />
-    ) : marks === 1 && check ? (
-      <Icon source={ROW_ICON_SOURCES.check} tint={theme.color.accent} size={ICON} />
-    ) : marks === 1 && disclosure ? (
-      <Icon source={ROW_ICON_SOURCES.chevron} size={ICON} />
-    ) : (
-      <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: space.x2 }}>
-        {check ? (
-          <Icon source={ROW_ICON_SOURCES.check} tint={theme.color.accent} size={ICON} />
-        ) : null}
-        {busy ? <InlineLoadingIndicator /> : null}
-        {disclosure ? <Icon source={ROW_ICON_SOURCES.chevron} size={ICON} /> : null}
-        {menu === undefined ? null : <RowMenu menu={menu} />}
-      </Row>
-    );
+  const symbols = (tiles ?? []).flatMap((entry, index) =>
+    entry.icon?.kind === 'symbol' ? [{ index, entry, id: entry.icon.id }] : [],
+  );
   return (
-    <ListItem
-      colors={{ containerColor: fill }}
-      modifiers={[
-        padding(INSET, segment.first ? 0 : androidSettings.segmentGap, INSET, 0),
-        clip(
-          Shapes.RoundedCorner({
-            topStart: top,
-            topEnd: top,
-            bottomStart: bottom,
-            bottomEnd: bottom,
-          }),
-        ),
-        ...press,
-        semantics({ contentDescription: label }),
-        ...(testID === undefined ? [] : [testTag(testID)]),
-      ]}
+    <NativeRow
+      title={title}
+      {...(detail === undefined ? {} : { detail })}
+      {...(detailDot === undefined ? {} : { dotColor: detailDot })}
+      singleLine={singleLine && !theme.largeText}
+      tiles={(tiles ?? []).map((entry) => nativeTile(theme, entry))}
+      {...(badge === undefined
+        ? {}
+        : { badge: { label: badgeCount(badge.count), ...badgeColors(theme, badge.tone) } })}
+      badgeRoom={glance !== undefined}
+      {...(icon === undefined ? {} : { leadingIcon: icon })}
+      check={check}
+      busy={busy}
+      busyLabel={t.loading}
+      chevron={disclosure}
+      {...(menu === undefined ? {} : { menuLabel: menu.label })}
+      {...(selected === undefined ? {} : { selected })}
+      enabled={onPress !== undefined}
+      accessibilityLabel={accessibilityLabel ?? [title, detail].filter((part) => part).join(', ')}
+      {...(testID === undefined ? {} : { rowTestID: testID })}
+      first={segment.first}
+      last={segment.last}
+      colors={{
+        fill: group.fill,
+        selectedFill: colors.selected,
+        selectedText: colors.selectedText,
+        muted: theme.color.muted,
+        accent: theme.color.accent,
+        busy: theme.color.accentText,
+      }}
+      metrics={{
+        outerRadius: androidSettings.listRadius,
+        innerRadius: androidSettings.innerRadius,
+        gap: androidSettings.segmentGap,
+        inset: INSET,
+        icon: ICON,
+        touch: theme.touch,
+        dot: space.x3,
+        dotGap: space.x3,
+        badgeRoom: space.x2,
+        overlap: workspaceStack.overlap,
+        busy: loadingIndicator.control,
+      }}
+      onRowPress={({ nativeEvent }) => {
+        if (nativeEvent.target === 'menu') setOpen(true);
+        else onPress?.();
+      }}
     >
-      <ListItem.HeadlineContent>
-        <Text
-          {...(selected === true ? { color: colors.selectedText } : {})}
-          {...lines}
-          style={{ typography: materialType.body, letterSpacing: 0 }}
-        >
-          {title}
-        </Text>
-      </ListItem.HeadlineContent>
-      {detail === undefined ? null : (
-        <ListItem.SupportingContent>
-          <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: space.x3 }}>
-            {detailDot === undefined ? null : (
-              <Box
-                modifiers={[size(space.x3, space.x3), clip(Shapes.Circle), background(detailDot)]}
+      {tiles === undefined && tile !== undefined ? (
+        <Slot slotName="tile">
+          <RNHostView matchContents>
+            <View importantForAccessibility="no-hide-descendants">{tile}</View>
+          </RNHostView>
+        </Slot>
+      ) : null}
+      {symbols.map(({ index, entry, id }) => (
+        <Slot key={index} slotName={`glyph-${index}`}>
+          <RNHostView matchContents>
+            <View importantForAccessibility="no-hide-descendants">
+              <SystemSymbol
+                name={HOST_SYMBOLS[id]}
+                size={Math.round(entry.size * 0.58)}
+                color={entry.ink}
               />
-            )}
-            <Text style={{ typography: materialType.support, letterSpacing: 0 }} {...lines}>
-              {detail}
-            </Text>
-          </Row>
-        </ListItem.SupportingContent>
-      )}
-      {leading === null ? null : <ListItem.LeadingContent>{leading}</ListItem.LeadingContent>}
-      {end === null ? null : <ListItem.TrailingContent>{end}</ListItem.TrailingContent>}
-    </ListItem>
+            </View>
+          </RNHostView>
+        </Slot>
+      ))}
+      {open && menu !== undefined ? (
+        <Slot slotName="menu">
+          <MaterialMenu
+            expanded
+            onDismissRequest={() => setOpen(false)}
+            trigger={<Box modifiers={[fillMaxSize()]} />}
+          >
+            <ActionMenuColumn actions={menu.actions} onChoose={() => setOpen(false)} />
+          </MaterialMenu>
+        </Slot>
+      ) : null}
+    </NativeRow>
   );
 }

@@ -20,7 +20,17 @@ vi.mock('../src/ui/design/theme', () => ({
     touch: 48,
     largeText: false,
     overlay: { fill: 'overlay' },
-    color: { muted: 'gray', fg: 'ink', accent: 'blue', elevated: 'elevated', field: 'field' },
+    color: {
+      muted: 'gray',
+      fg: 'ink',
+      accent: 'blue',
+      accentText: 'blue-ink',
+      onAccent: 'white',
+      warning: 'amber',
+      onWarning: 'black',
+      elevated: 'elevated',
+      field: 'field',
+    },
     layer: {
       raised: { fill: 'raised', pressed: 'pressed', divider: 'divider', chosen: 'chosen' },
       sheet: { divider: 'divider' },
@@ -66,17 +76,8 @@ vi.mock('../src/ui/primitives/system-symbol', () => ({
   SystemSymbol: ({ name }: { name: { android: string } }) =>
     createElement('i', { 'data-symbol': name.android }),
 }));
-vi.mock('../src/ui/primitives/row-icon-source.android', () => ({
-  ROW_ICON_SOURCES: { check: 'check', chevron: 'chevron', add: 'add', open: 'open', more: 'more' },
-}));
 vi.mock('../src/ui/primitives/loading-indicator', () => ({
   LoadingIndicator: () => createElement('progress', { 'aria-label': 'Loading' }),
-}));
-vi.mock('../src/ui/primitives/inline-loading-indicator.android', () => ({
-  InlineLoadingIndicator: () => createElement('progress'),
-}));
-vi.mock('../src/ui/primitives/count-badge.android', () => ({
-  MaterialCountBadge: ({ count }: { count: number }) => createElement('b', { 'data-count': count }),
 }));
 vi.mock('../src/ui/primitives/action-menu-button.android', () => ({
   ActionMenuColumn: ({ actions }: { actions: { label: string }[] }) =>
@@ -96,6 +97,52 @@ vi.mock('../src/ui/primitives/material-menu.android', () => ({
     trigger: ReactNode;
     children: ReactNode;
   }) => createElement('div', null, trigger, expanded ? children : null),
+}));
+type NativeRow = {
+  title: string;
+  detail?: string;
+  tiles: { text: string }[];
+  badge?: { label: string };
+  menuLabel?: string;
+  selected?: boolean;
+  enabled: boolean;
+  accessibilityLabel: string;
+  rowTestID?: string;
+  first: boolean;
+  last: boolean;
+  onRowPress(event: { nativeEvent: { target: string } }): void;
+  children?: ReactNode;
+};
+vi.mock('expo', () => ({
+  requireNativeView: (_module: string, name: string) =>
+    name === 'EnvironmentRowView'
+      ? (row: NativeRow) =>
+          createElement(
+            'li',
+            {
+              'data-native-row': 'true',
+              'data-testid': row.rowTestID,
+              'aria-label': row.accessibilityLabel,
+              'aria-selected': row.selected,
+              'data-badge': row.badge?.label,
+              'data-tiles': row.tiles.map((tile) => tile.text).join(','),
+              'data-segment': `${row.first ? 'first' : ''}${row.last ? 'last' : ''}`,
+              onClick: () => row.enabled && row.onRowPress({ nativeEvent: { target: 'row' } }),
+            },
+            row.title,
+            row.menuLabel === undefined
+              ? null
+              : createElement('button', {
+                  'aria-label': row.menuLabel,
+                  onClick: (event: Event) => {
+                    event.stopPropagation();
+                    row.onRowPress({ nativeEvent: { target: 'menu' } });
+                  },
+                }),
+            row.children,
+          )
+      : ({ slotName, children }: { slotName: string; children?: ReactNode }) =>
+          createElement('span', { 'data-slot': slotName }, children),
 }));
 vi.mock('@expo/ui/jetpack-compose/modifiers', () => {
   const none = () => ({});
@@ -282,21 +329,28 @@ const settle = () => {
   openTransitionEnds();
 };
 
-it('lays out every row, tile, badge and row menu in one Compose Host, not a Host per row', () => {
+it('mounts each row as one native Compose row view, with no expo-ui element per row part', () => {
   settle();
   expect(container.querySelectorAll('[data-host]')).toHaveLength(1);
+  expect(container.querySelectorAll('[data-native-row]')).toHaveLength(total);
+  expect(container.querySelector('[data-slot="headline"]')).toBeNull();
   const first = container.querySelector('[data-testid="drawer-host-host-0"]')!;
   expect(first.getAttribute('aria-label')).toBe('host-0, Online');
-  expect(first.querySelector('[data-testid="drawer-host-badge"] [data-count="2"]')).not.toBeNull();
-  expect(first.querySelector('[data-rn-host] [data-tile="host-0"]')).not.toBeNull();
+  expect(first.getAttribute('data-badge')).toBe('2');
+  expect(
+    first.querySelector('[data-slot="tile"] [data-rn-host] [data-tile="host-0"]'),
+  ).not.toBeNull();
   expect(
     container.querySelector('[data-testid="environment-all"]')?.getAttribute('aria-selected'),
   ).toBe('true');
+  expect(
+    container.querySelector('[data-testid="environment-all"]')?.getAttribute('data-segment'),
+  ).toBe('first');
 
   const more = first.querySelector<HTMLButtonElement>('button[aria-label="More for host-0"]')!;
-  expect(first.querySelector('menu')).toBeNull();
+  expect(first.querySelector('[data-slot="menu"]')).toBeNull();
   act(() => more.click());
-  expect(first.querySelector('menu')?.textContent).toBe('Customize');
+  expect(first.querySelector('[data-slot="menu"] menu')?.textContent).toBe('Customize');
   expect(choose).not.toHaveBeenCalled();
 
   act(() => (first as HTMLElement).click());
@@ -306,18 +360,19 @@ it('lays out every row, tile, badge and row menu in one Compose Host, not a Host
 it('draws no badge on a Host with nothing pending or unread', () => {
   settle();
   const quiet = container.querySelector('[data-testid="drawer-host-host-1"]')!;
-  expect(quiet.querySelector('[data-testid="drawer-host-badge"]')).toBeNull();
-  expect(quiet.querySelector('[data-badged]')).toBeNull();
-  expect(container.querySelectorAll('[data-badged]')).toHaveLength(1);
+  expect(quiet.hasAttribute('data-badge')).toBe(false);
+  expect(container.querySelectorAll('[data-badge]')).toHaveLength(1);
 });
 
-it('draws Host tiles in Compose, with an RN view only for a symbol glyph', () => {
+it('draws initial and emoji tiles natively and hosts only a symbol glyph in React Native', () => {
   settle();
-  const tileOf = (id: string) => container.querySelector(`[data-testid="drawer-host-${id}"]`)!;
-  expect(tileOf('host-1').querySelector('[data-rn-host]')).toBeNull();
-  expect(tileOf('host-1').querySelector('[data-slot="leading"]')?.textContent).toBe('H');
-  expect(tileOf('host-2').querySelector('[data-rn-host]')).toBeNull();
-  expect(tileOf('host-2').querySelector('[data-slot="leading"]')?.textContent).toBe('🏠');
-  expect(tileOf('host-3').querySelectorAll('[data-rn-host]')).toHaveLength(1);
-  expect(tileOf('host-3').querySelector('[data-rn-host] [data-symbol="laptop"]')).not.toBeNull();
+  const row = (id: string) => container.querySelector(`[data-testid="drawer-host-${id}"]`)!;
+  expect(row('host-1').getAttribute('data-tiles')).toBe('H');
+  expect(row('host-1').querySelector('[data-rn-host]')).toBeNull();
+  expect(row('host-2').getAttribute('data-tiles')).toBe('🏠');
+  expect(row('host-2').querySelector('[data-rn-host]')).toBeNull();
+  expect(row('host-3').querySelectorAll('[data-rn-host]')).toHaveLength(1);
+  expect(
+    row('host-3').querySelector('[data-slot="glyph-0"] [data-rn-host] [data-symbol="laptop"]'),
+  ).not.toBeNull();
 });
