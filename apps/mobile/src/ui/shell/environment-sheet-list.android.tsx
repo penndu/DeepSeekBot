@@ -190,7 +190,7 @@ export function EnvironmentSection({ title, footer, children }: EnvironmentSecti
           {child}
         </Segment>
       ))}
-      {footer === undefined ? null : (
+      {footer === undefined || rows.length < all.length ? null : (
         <Text
           color={theme.color.muted}
           style={{ typography: materialType.meta }}
@@ -263,29 +263,36 @@ function TileGlyph({ tile }: { tile: EnvironmentTile }) {
   );
 }
 
-function TileStack({ tiles }: { tiles: readonly EnvironmentTile[] }) {
+const BADGE_ROOM = padding(0, space.x2, space.x2, 0);
+
+function TileBox({ tile, room = false }: { tile: EnvironmentTile; room?: boolean }) {
   return (
-    <Row horizontalArrangement={{ spacedBy: -workspaceStack.overlap }}>
+    <Box
+      contentAlignment="center"
+      modifiers={[
+        ...(room ? [BADGE_ROOM] : []),
+        clip(Shapes.RoundedCorner(tile.corner)),
+        ...(tile.ring === undefined ? [] : [background(tile.ring)]),
+        padding(tile.inset, tile.inset, tile.inset, tile.inset),
+        size(tile.size, tile.size),
+        clip(Shapes.RoundedCorner(radius.md)),
+        background(tile.fill),
+      ]}
+    >
+      <TileGlyph tile={tile} />
+    </Box>
+  );
+}
+
+function TileStack({ tiles, room = false }: { tiles: readonly EnvironmentTile[]; room?: boolean }) {
+  if (tiles.length === 1) return <TileBox tile={tiles[0]!} room={room} />;
+  return (
+    <Row
+      horizontalArrangement={{ spacedBy: -workspaceStack.overlap }}
+      modifiers={room ? [BADGE_ROOM] : []}
+    >
       {tiles.map((tile) => (
-        <Box
-          key={tile.key}
-          modifiers={[
-            clip(Shapes.RoundedCorner(tile.corner)),
-            ...(tile.ring === undefined ? [] : [background(tile.ring)]),
-            padding(tile.inset, tile.inset, tile.inset, tile.inset),
-          ]}
-        >
-          <Box
-            contentAlignment="center"
-            modifiers={[
-              size(tile.size, tile.size),
-              clip(Shapes.RoundedCorner(radius.md)),
-              background(tile.fill),
-            ]}
-          >
-            <TileGlyph tile={tile} />
-          </Box>
-        </Box>
+        <TileBox key={tile.key} tile={tile} />
       ))}
     </Row>
   );
@@ -340,17 +347,28 @@ export function EnvironmentRow({
     ) : glance === undefined ? (
       face
     ) : badge === undefined ? (
-      <Box modifiers={[padding(0, space.x2, space.x2, 0)]}>{face}</Box>
+      tiles !== undefined ? (
+        <TileStack tiles={tiles} room />
+      ) : (
+        <Box modifiers={[BADGE_ROOM]}>{face}</Box>
+      )
     ) : (
-      <BadgedBox modifiers={[padding(0, space.x2, space.x2, 0), testTag('drawer-host-badge')]}>
+      <BadgedBox modifiers={[BADGE_ROOM, testTag('drawer-host-badge')]}>
         <BadgedBox.Badge>
           <MaterialCountBadge count={badge.count} tone={badge.tone} />
         </BadgedBox.Badge>
         {face}
       </BadgedBox>
     );
+  const marks = [check, busy, disclosure, menu !== undefined].filter(Boolean).length;
   const end =
-    check || busy || disclosure || menu !== undefined ? (
+    marks === 0 ? null : marks === 1 && menu !== undefined ? (
+      <RowMenu menu={menu} />
+    ) : marks === 1 && check ? (
+      <Icon source={ROW_ICON_SOURCES.check} tint={theme.color.accent} size={ICON} />
+    ) : marks === 1 && disclosure ? (
+      <Icon source={ROW_ICON_SOURCES.chevron} size={ICON} />
+    ) : (
       <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: space.x2 }}>
         {check ? (
           <Icon source={ROW_ICON_SOURCES.check} tint={theme.color.accent} size={ICON} />
@@ -359,7 +377,7 @@ export function EnvironmentRow({
         {disclosure ? <Icon source={ROW_ICON_SOURCES.chevron} size={ICON} /> : null}
         {menu === undefined ? null : <RowMenu menu={menu} />}
       </Row>
-    ) : null;
+    );
   return (
     <ListItem
       colors={{ containerColor: fill }}

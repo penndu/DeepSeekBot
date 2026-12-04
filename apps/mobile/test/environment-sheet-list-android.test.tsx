@@ -199,7 +199,7 @@ const menuOpen = vi.fn();
 function sheet() {
   return (
     <EnvironmentList header={<header>Environments</header>} testID="environment-sheet">
-      <EnvironmentSection title="Computers">
+      <EnvironmentSection title="Computers" footer="Pair more">
         <EnvironmentRow testID="environment-all" title="All" check selected onPress={choose} />
         {hosts.map((id, index) => (
           <EnvironmentRow
@@ -279,9 +279,11 @@ it('mounts one row per frame after the empty list, then every row', () => {
   act(() => root.render(sheet()));
   openTransitionEnds();
   const counts = [rows()];
+  const footer = () => container.querySelector('ul')?.textContent?.includes('Pair more') ?? false;
   while (counts.at(-1)! < total && counts.length < 40) {
     frame();
     counts.push(rows());
+    expect(footer()).toBe(counts.at(-1)! >= hosts.length + 1);
   }
   expect(counts.at(-1)).toBe(total);
   counts.slice(1).forEach((count, index) => expect(count - counts[index]!).toBeLessThanOrEqual(1));
