@@ -37,7 +37,6 @@ export function renderConversationTimeline({
   android,
   nativeSpacer,
   headerPadding,
-  listSafeArea,
   pullToCompose,
   markdownViewport,
   initialScroll,
@@ -61,7 +60,6 @@ export function renderConversationTimeline({
   android: boolean;
   nativeSpacer: boolean;
   headerPadding: number;
-  listSafeArea: number;
   pullToCompose: ChatKeyboardCompose;
   markdownViewport: ContextType<typeof MarkdownViewportContext>;
   initialScroll: ReturnType<typeof useChatInitialScroll>;
@@ -120,7 +118,7 @@ export function renderConversationTimeline({
     >
       <ChatKeyboardTimeline
         latest={latest}
-        chrome={{ headerOverlap, headerPadding, listSafeArea, nativeSpacer }}
+        chrome={{ headerOverlap, headerPadding, nativeSpacer }}
         composerHeight={composerHeight}
         viewportHeight={viewportHeight}
         ready={latest.ready || rows.length === 0}

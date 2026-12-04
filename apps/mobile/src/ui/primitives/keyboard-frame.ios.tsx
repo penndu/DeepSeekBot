@@ -4,7 +4,6 @@ import {
   KeyboardAvoidingView,
   KeyboardProvider,
   KeyboardStickyView,
-  useKeyboardState,
 } from 'react-native-keyboard-controller';
 
 import {
@@ -14,20 +13,6 @@ import {
   useChatBottom,
 } from './chat-keyboard';
 import type { KeyboardChatFrameProps } from './keyboard-frame';
-
-function usePaddedListBottomSafeArea(): number {
-  const bottom = useChatBottom().safe;
-  const open = useKeyboardState((state) => state.isVisible);
-  return open ? 0 : bottom;
-}
-
-function useStickyListBottomSafeArea(): number {
-  return useChatBottom().safe;
-}
-
-export const useListBottomSafeArea = nativeChatKeyboard
-  ? useStickyListBottomSafeArea
-  : usePaddedListBottomSafeArea;
 
 export function KeyboardRoot({ children }: { children: ReactNode }) {
   return <KeyboardProvider>{children}</KeyboardProvider>;

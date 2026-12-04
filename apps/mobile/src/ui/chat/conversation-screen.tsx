@@ -155,7 +155,7 @@ function ChatConversation({
     [routeFocusKey],
   );
   const navigation = useNavigationContainerRef();
-  const { headerOverlap, headerPadding, nativeSpacer, setMeasuredHeaderHeight, listSafeArea } =
+  const { headerOverlap, headerPadding, nativeSpacer, setMeasuredHeaderHeight } =
     useChatTimelineChrome();
   const insets = useSafeAreaInsets();
   const android = Platform.OS === 'android';
@@ -371,7 +371,6 @@ function ChatConversation({
     setProfileOpening,
     prepareProfile,
     windowWidth,
-    listSafeArea,
     tabRoot,
     leave,
     pullToCompose,

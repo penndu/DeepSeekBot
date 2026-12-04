@@ -5,11 +5,7 @@ import { Button } from '../primitives/button';
 import { LoadingIndicator } from '../primitives/loading-indicator';
 import { useStrings } from '../strings';
 import { edge, edgeFade, edgeFadeShape, space } from '../design/tokens';
-import {
-  KeyboardChatFrame,
-  useListBottomSafeArea,
-  type KeyboardChatFrameProps,
-} from '../primitives/keyboard-frame';
+import { KeyboardChatFrame, type KeyboardChatFrameProps } from '../primitives/keyboard-frame';
 import type { useChannelViewport } from './channel-viewport';
 import { ComposerFollower, ComposerPillContext, ComposerSpacer } from './composer-pill';
 import { composerFade } from './edge-fade';
@@ -38,11 +34,10 @@ export function useChatTimelineChrome() {
   const nativePadding = useHeaderPadding();
   const inlineHeight = useChatHeaderHeight();
   const [measuredHeight, setMeasuredHeaderHeight] = useState(0);
-  const listSafeArea = useListBottomSafeArea();
   const android = Platform.OS === 'android';
   const headerPadding = android ? measuredHeight || inlineHeight : nativePadding;
   const nativeSpacer = !android && LatestAnchor !== undefined;
-  return { headerOverlap, headerPadding, nativeSpacer, setMeasuredHeaderHeight, listSafeArea };
+  return { headerOverlap, headerPadding, nativeSpacer, setMeasuredHeaderHeight };
 }
 
 export { useChatInitialScroll } from './chat-initial-scroll';
@@ -50,7 +45,6 @@ export { useChatInitialScroll } from './chat-initial-scroll';
 export function chatTimelineListLayout({
   headerOverlap,
   headerPadding,
-  listSafeArea,
   nativeSpacer,
   viewportHeight,
   composerHeight,
@@ -59,7 +53,6 @@ export function chatTimelineListLayout({
 }: {
   headerOverlap: number;
   headerPadding: number;
-  listSafeArea: number;
   nativeSpacer: boolean;
   viewportHeight: number;
   composerHeight: number;
@@ -74,16 +67,16 @@ export function chatTimelineListLayout({
     pointerEvents: ready ? ('auto' as const) : ('none' as const),
     accessibilityElementsHidden: !ready,
     importantForAccessibility: ready ? ('auto' as const) : ('no-hide-descendants' as const),
-    contentInsetAdjustmentBehavior: 'automatic' as const,
-    contentInset: { bottom: -listSafeArea },
+    contentInsetAdjustmentBehavior: 'never' as const,
+    contentInset: { bottom: 0 },
     automaticallyAdjustsScrollIndicatorInsets: true,
     scrollToOverflowEnabled: true,
     contentContainerStyle: {
-      minHeight: Math.max(0, viewportHeight - headerOverlap + (android ? edge.hairline : 0)),
+      minHeight: Math.max(0, viewportHeight + (android ? edge.hairline : 0)),
       justifyContent: android ? ('flex-start' as const) : ('flex-end' as const),
       paddingTop: android
         ? composerHeight + islandFloor + edgeFade.bottom
-        : space.x3 + headerPadding,
+        : space.x3 + headerPadding + headerOverlap,
       paddingBottom: android
         ? space.x3 + headerPadding
         : nativeSpacer

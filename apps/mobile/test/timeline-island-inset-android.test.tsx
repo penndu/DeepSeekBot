@@ -71,7 +71,6 @@ function bottomInset(islandFloor: number): number {
   const layout = chatTimelineListLayout({
     headerOverlap: 0,
     headerPadding: 56,
-    listSafeArea: 0,
     nativeSpacer: false,
     viewportHeight: 800,
     composerHeight: 120,

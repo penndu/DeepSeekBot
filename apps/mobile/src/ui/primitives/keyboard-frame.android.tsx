@@ -7,10 +7,6 @@ import { useChatBottom } from './chat-keyboard';
 import { useIslandKeyboardLift } from './keyboard-chat-scroll';
 import type { KeyboardChatFrameProps } from './keyboard-frame';
 
-export function useListBottomSafeArea(): number {
-  return 0;
-}
-
 export function KeyboardRoot({ children }: { children: ReactNode }) {
   return (
     <KeyboardProvider statusBarTranslucent navigationBarTranslucent>

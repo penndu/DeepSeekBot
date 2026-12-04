@@ -104,7 +104,7 @@ export function useConversationTimeline({
     list,
     visible,
     playback?.setFollowing,
-    headerOverlap,
+    0,
     snapshot.status === 'live' && visible.length === 0,
     android ? 0 : chronological[0]?.kind === 'separator' ? 1 : 0,
     android,
