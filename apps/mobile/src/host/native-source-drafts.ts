@@ -29,4 +29,7 @@ function restoreFile(saved: SavedFile) {
   };
 }
 export const composerDrafts = createComposerDrafts(sourceDrafts, restoreFile);
-export const { useSourceDraft, useComposerExtras } = createDraftHooks(sourceDrafts, composerDrafts);
+export const { useSourceDraft, useComposerExtras, useSavedDraft } = createDraftHooks(
+  sourceDrafts,
+  composerDrafts,
+);

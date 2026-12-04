@@ -12,4 +12,7 @@ export const composerDrafts = createComposerDrafts(sourceDrafts, (file) => ({
   ...file,
   read: async () => new Blob(),
 }));
-export const { useSourceDraft, useComposerExtras } = createDraftHooks(sourceDrafts, composerDrafts);
+export const { useSourceDraft, useComposerExtras, useSavedDraft } = createDraftHooks(
+  sourceDrafts,
+  composerDrafts,
+);
