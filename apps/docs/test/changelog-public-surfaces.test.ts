@@ -97,9 +97,9 @@ describe("built release and Development status surfaces", () => {
       expect(english180).toContain("One Host can now be shared like a workspace.");
       expect(chinese180).toContain("一台 Host 现在可以像工作区一样多人使用。");
       expect(english180).toContain(
-        "The phone build ships later through TestFlight and the app stores.",
+        "The phone apps ship separately later (iOS via TestFlight first).",
       );
-      expect(chinese180).toContain("手机端将另行通过 TestFlight 和应用商店发布。");
+      expect(chinese180).toContain("手机版稍后单独发布（iOS 先通过 TestFlight）。");
       expect(englishRss).toContain("/changelog/development/");
       expect(chineseRss).toContain("/zh/changelog/development/");
 

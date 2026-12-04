@@ -45,7 +45,7 @@ Pages and rows that depend on a permission appear or leave as soon as the Owner 
 
 #### Phone app (iOS and Android, coming later)
 
-The phone build ships later through TestFlight and the app stores. These phone changes are the ones included in the desktop candidate source.
+The phone apps ship separately later (iOS via TestFlight first). These phone changes are the ones included in the desktop candidate source.
 
 - See which engine and subscription account are running a session in the phone’s session list and header ([#5620](https://github.com/BotHarness/BotHarness/pull/5620)).
 - On Android, Back and tap targets work correctly when you open a session from Activity, and the session follows your tab bar setting ([#5631](https://github.com/BotHarness/BotHarness/pull/5631)).

@@ -45,7 +45,7 @@ Tobs 1.8.0 修复了 QQ 热修 Profile 的升级和重启后的限时问题恢�
 
 #### 手机端（iOS 和 Android，稍后发布）
 
-手机端将另行通过 TestFlight 和应用商店发布。以下是截至桌面候选版本已合入的手机端变更。
+手机版稍后单独发布（iOS 先通过 TestFlight）。以下是截至桌面候选版本已合入的手机端变更。
 
 - 手机上的会话列表和顶部会显示该会话正在使用的引擎和订阅账号（[#5620](https://github.com/BotHarness/BotHarness/pull/5620)）。
 - 修复 Android 从活动打开会话后的返回和点击操作，会话也会遵循标签栏设置（[#5631](https://github.com/BotHarness/BotHarness/pull/5631)）。
