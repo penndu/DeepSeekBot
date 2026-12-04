@@ -51,6 +51,30 @@ describe('M11 private-content audit', () => {
     }
   }, 45_000);
 
+  it('refuses an audited private open during exclusive Memory work before recording the audit', async () => {
+    const f = await fixture();
+    const bot = f.targets[0];
+    if (!bot) throw new Error('Missing private Bot fixture');
+    let releaseOperation = () => {};
+    const held = new Promise<void>((resolve) => (releaseOperation = resolve));
+    const runGit = gitSteps.asyncGitSteps;
+    const git = vi.spyOn(gitSteps, 'asyncGitSteps').mockImplementation(async (steps) => {
+      await held;
+      return runGit(steps);
+    });
+    const operation = f.core.memory.pendingCommitsAsync(bot.objectId);
+    try {
+      await expect(createTeamBridge(owner, f.team).privateContentOpen(bot)).resolves.toMatchObject({
+        ok: false,
+      });
+      expect(f.log().records).toHaveLength(0);
+    } finally {
+      releaseOperation();
+      await operation;
+      git.mockRestore();
+    }
+  }, 45_000);
+
   it('lists ordered current owner display names without member-management permission, content or audit records', async () => {
     const f = await fixture();
     const viewer = f.team.roles.create(owner, 'Picker viewer', ['privateContent.view']).role;

@@ -163,6 +163,7 @@ export interface MemoryAcceptance {
     preserveObservation?: boolean;
   }): MemoryAcceptedCommit[];
   abortTurn(botSlug: string, sessionId: string, preserveObservation?: boolean): void;
+  assertWorktreeReadable(botSlug: string): void;
   snapshot(botSlug: string): MemoryAcceptedSnapshot;
   readAccepted(
     botSlug: string,

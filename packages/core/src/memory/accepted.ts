@@ -53,6 +53,9 @@ export function createMemoryAcceptance(options: {
     if (isObserving(botSlug))
       throw new MemoryAcceptError('memory-conflict', 'Memory observation is in progress');
   };
+  const assertWorktreeReadable = (botSlug: string): void => {
+    if (operations.get(botSlug) !== 'scan') assertIdle(botSlug);
+  };
   const runAsync = async <T>(
     botSlug: string,
     steps: GitSteps<T>,
@@ -139,9 +142,7 @@ export function createMemoryAcceptance(options: {
   });
   const reads = createMemoryReads({
     assertIdle,
-    assertWorktreeReadable: (botSlug) => {
-      if (operations.get(botSlug) !== 'scan') assertIdle(botSlug);
-    },
+    assertWorktreeReadable,
     graphRepository,
     readRepository,
     pendingRepair,
@@ -193,6 +194,7 @@ export function createMemoryAcceptance(options: {
     preparedObservation: turn.preparedObservation,
     reconcileTurn,
     abortTurn: turn.abortTurn,
+    assertWorktreeReadable,
     snapshot: ledger.snapshot,
     markdownImageFile: reads.markdownImageFile,
     imageFile: reads.imageFile,
