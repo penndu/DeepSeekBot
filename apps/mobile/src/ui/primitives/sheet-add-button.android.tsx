@@ -7,19 +7,33 @@ import {
   width,
 } from '@expo/ui/jetpack-compose/modifiers';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { hostTheme } from '../design/material-tokens';
 import { useDesignTheme } from '../design/theme';
 import { materialMenu } from '../design/tokens';
 import { MaterialMenu, MaterialMenuGroup } from './material-menu.android';
-import { useSheetContent } from './sheet-content';
+import { useMounted } from '../mounted';
 import { MenuIcon } from './menu-icon';
 import type { SheetAddButtonProps } from './sheet-add-button';
+
+function useFramesAfterMount(frames: number) {
+  const [ready, setReady] = useState(false);
+  const mount = useMounted<ViewInstance>(() => {
+    let left = frames;
+    let request = requestAnimationFrame(function tick() {
+      left -= 1;
+      if (left <= 0) setReady(true);
+      else request = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(request);
+  }, [frames]);
+  return { ready, mount };
+}
 
 export function SheetAddButton({ label, actions, testID }: SheetAddButtonProps) {
   const theme = useDesignTheme();
   const [open, setOpen] = useState(false);
-  const { ready, mount } = useSheetContent();
+  const { ready, mount } = useFramesAfterMount(2);
   const press = () => (actions.length === 1 ? actions[0]!.run() : setOpen(true));
   return (
     <View ref={mount} collapsable={false} style={{ minWidth: theme.touch, minHeight: theme.touch }}>

@@ -36,7 +36,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,6 +74,8 @@ import androidx.compose.ui.text.font.Typeface as ComposeTypeface
  * chevron and an anchored ⋯ menu, and section footers. React Native mounts this one view instead
  * of a view per row element, so the list mounts and lays out in one short frame.
  */
+private const val REVEAL_PER_FRAME = 2
+
 @Composable
 fun EnvironmentList(
   list: EnvironmentListProps,
@@ -80,6 +85,13 @@ fun EnvironmentList(
 ) {
   val symbols = symbolFamily(list.symbolFont)
   val entries = remember(list.sections) { listEntries(list.sections) }
+  var shown by remember { mutableIntStateOf(0) }
+  LaunchedEffect(entries.size) {
+    while (shown < entries.size) {
+      shown = nextShown(shown, entries.size, REVEAL_PER_FRAME)
+      withFrameNanos {}
+    }
+  }
   val metrics = list.metrics
   LazyColumn(
     modifier = modifier
@@ -88,7 +100,7 @@ fun EnvironmentList(
       .then(list.listTestID?.let { Modifier.testTag(it) } ?: Modifier),
     contentPadding = PaddingValues(bottom = metrics.bottom.dp),
   ) {
-    items(entries, key = { it.key }) { entry ->
+    items(entries.take(shown), key = { it.key }) { entry ->
       when (entry) {
         is ListEntry.Heading -> Heading(entry.title, list)
         is ListEntry.Footer -> Text(
@@ -240,6 +252,7 @@ private fun leading(row: RowRecord, list: EnvironmentListProps, symbols: FontFam
           modifier = room.testTag("drawer-host-badge"),
           badge = {
             Badge(
+              modifier = Modifier.defaultMinSize(minWidth = badge.minSize.dp, minHeight = badge.minSize.dp),
               containerColor = badge.container.composeOrNull ?: MaterialTheme.colorScheme.error,
               contentColor = badge.content.composeOrNull ?: MaterialTheme.colorScheme.onError,
             ) { BadgeLabel(badge) }

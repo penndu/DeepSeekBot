@@ -1,25 +1,9 @@
 // @vitest-environment jsdom
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const sheetContent = vi.hoisted(() => ({ ready: false, listeners: new Set<() => void>() }));
 vi.mock('react-native', async () => import('./react-native-shim'));
-vi.mock('../src/ui/primitives/sheet-content', async () => {
-  const { useSyncExternalStore } = await import('react');
-  return {
-    useSheetContent: () => ({
-      ready: useSyncExternalStore(
-        (listener) => {
-          sheetContent.listeners.add(listener);
-          return () => sheetContent.listeners.delete(listener);
-        },
-        () => sheetContent.ready,
-      ),
-      mount: () => {},
-    }),
-  };
-});
 vi.mock('../src/ui/design/theme', () => ({
   useDesignTheme: () => ({
     touch: 48,
@@ -54,12 +38,16 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const container = document.createElement('div');
 const root = createRoot(container);
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+});
 afterEach(() => {
   act(() => root.render(null));
-  sheetContent.ready = false;
+  vi.useRealTimers();
 });
+const frame = () => act(() => void vi.advanceTimersToNextFrame());
 
-it('creates the Compose add button only after the sheet has opened', () => {
+it('creates the Compose add button two frames after the sheet mounts, off the tap path and the list frame', () => {
   act(() =>
     root.render(
       <SheetAddButton
@@ -73,10 +61,9 @@ it('creates the Compose add button only after the sheet has opened', () => {
     ),
   );
   expect(container.querySelector('[data-host]')).toBeNull();
+  frame();
   expect(container.querySelector('[data-filled-icon-button]')).toBeNull();
-
-  sheetContent.ready = true;
-  act(() => sheetContent.listeners.forEach((listener) => listener()));
+  frame();
   expect(container.querySelectorAll('[data-host]')).toHaveLength(1);
   expect(container.querySelector('[data-filled-icon-button]')).not.toBeNull();
   expect(container.querySelector('menu')).toBeNull();

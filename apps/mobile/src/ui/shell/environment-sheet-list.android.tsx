@@ -62,7 +62,13 @@ type NativeRow = {
   tiles: NativeTile[];
   leadingSymbol?: string;
   leadingIcon?: 'add' | 'open';
-  badge?: { label: string; container: string; content: string; fontSize: number };
+  badge?: {
+    label: string;
+    container: string;
+    content: string;
+    fontSize: number;
+    minSize: number;
+  };
   badgeRoom: boolean;
   check: boolean;
   busy: boolean;
@@ -172,8 +178,8 @@ function nativeRow(theme: DesignTheme, row: EnvironmentRowModel): NativeRow {
           badge: {
             label: badgeCount(badge.count),
             ...badgeColors(theme, badge.tone),
-            fontSize:
-              cornerBadge.materialLabel * Math.min(theme.fontScale, cornerBadge.maxTextScale),
+            fontSize: cornerBadge.materialLabel * theme.fontScale,
+            minSize: cornerBadge.materialSize * theme.fontScale,
           },
         }),
     badgeRoom: row.glance !== undefined,
@@ -293,7 +299,8 @@ export function EnvironmentList({ header, testID, blocks }: EnvironmentListProps
                 StyleSheet.absoluteFill,
                 {
                   alignItems: 'center',
-                  justifyContent: 'center',
+                  justifyContent: 'flex-start',
+                  paddingTop: space.x6,
                   backgroundColor: theme.overlay.fill,
                 },
               ]}

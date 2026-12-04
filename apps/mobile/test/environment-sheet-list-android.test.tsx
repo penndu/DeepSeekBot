@@ -243,6 +243,7 @@ it('describes tiles, badges, menus and controls as data the native list draws', 
     container: 'amber',
     content: 'black',
     fontSize: 11,
+    minSize: 16,
   });
   expect(row('host-1')['badge']).toBeUndefined();
   expect(row('host-1').tiles[0]).toMatchObject({ text: 'H', symbol: false });
@@ -304,12 +305,18 @@ it('creates the native list empty behind the loader during the open transition, 
   expect([...new Set(control.renders)]).toEqual([0, 2]);
 });
 
-it('grows the count badge with the system font size up to the corner-badge limit', () => {
+it('grows the count badge, label and circle, with the system font size', () => {
   control.fontLoaded = true;
   control.fontScale = 2;
   render();
   openTransitionEnds();
-  expect(row('host-0')['badge']).toMatchObject({ label: '2', fontSize: 11 * 1.2 });
+  expect(row('host-0')['badge']).toMatchObject({ label: '2', fontSize: 22, minSize: 32 });
+});
+
+it('shows the loading indicator at the top of the list area, where a half-height sheet shows it', () => {
+  render();
+  const loader = container.querySelector('[data-testid="environment-sheet-loading"]')!;
+  expect(loader.getAttribute('data-style')).toContain('"justifyContent":"flex-start"');
 });
 
 it('exposes each native menu item as a button', () => {

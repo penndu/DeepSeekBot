@@ -34,6 +34,7 @@ data class BadgeRecord(
   @Field val container: Color? = null,
   @Field val content: Color? = null,
   @Field val fontSize: Float = 0f,
+  @Field val minSize: Float = 0f,
 ) : Record
 
 @OptimizedRecord
