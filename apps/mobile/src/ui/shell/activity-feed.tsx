@@ -593,6 +593,7 @@ const ActivityPage = memo(function ActivityPage({
   searchFocused: boolean;
   dismissSearch(): void;
 }) {
+  const shown = useIsFocused();
   const t = useStrings();
   const theme = useDesignTheme();
   const bottom = useFloatingTabInset();
@@ -822,7 +823,7 @@ const ActivityPage = memo(function ActivityPage({
               paddingBottom: bottom + space.x6,
             }}
             renderScrollComponent={(props) => (
-              <KeyboardFormScroll {...props} enabled={!searchFocused} />
+              <KeyboardFormScroll {...props} enabled={shown && !searchFocused} />
             )}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"

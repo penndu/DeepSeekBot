@@ -1,5 +1,5 @@
 import { HostRow } from '../../../src/ui/chat/host-conversation-row';
-import { renderKeyboardFormScroll } from '../../../src/ui/primitives/keyboard-form';
+import { KeyboardFormScroll } from '../../../src/ui/primitives/keyboard-form';
 import {
   Redirect,
   Stack,
@@ -9,7 +9,7 @@ import {
   useNavigationContainerRef,
 } from 'expo-router';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, View, type ScrollViewProps } from 'react-native';
 import Animated, { useSharedValue } from 'react-native-reanimated';
 import {
   refreshQuietChannels,
@@ -126,6 +126,11 @@ const HomeContent = memo(function HomeContent({
   const t = useStrings();
   const router = useRouter();
   const navigation = useNavigationContainerRef();
+  const shown = useIsFocused();
+  const renderChatsScroll = useCallback(
+    (props: ScrollViewProps) => <KeyboardFormScroll {...props} enabled={shown} />,
+    [shown],
+  );
   const prepared = useRef<typeof client>(undefined);
   const pairingOffered = useRef(false);
   useFocusEffect(useCallback(() => closeSwipeRow, []));
@@ -690,7 +695,7 @@ const HomeContent = memo(function HomeContent({
                     automaticallyAdjustsScrollIndicatorInsets: true,
                   }
                 : {})}
-              renderScrollComponent={renderKeyboardFormScroll}
+              renderScrollComponent={renderChatsScroll}
               scrollEventThrottle={1}
               contentContainerStyle={{
                 paddingBottom: bottom + space.x6,

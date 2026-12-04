@@ -360,6 +360,10 @@ vi.mock('../src/ui/chat/header-chrome', () => ({
     <span data-edge={edge} data-height={height} />
   ),
 }));
+vi.mock('react-native-keyboard-controller', () => ({
+  KeyboardController: { isVisible: () => false },
+  KeyboardEvents: { addListener: () => ({ remove() {} }) },
+}));
 vi.mock('../src/ui/primitives/keyboard-frame', () => ({
   useListBottomSafeArea: () => 0,
   KeyboardChatFrame: ({

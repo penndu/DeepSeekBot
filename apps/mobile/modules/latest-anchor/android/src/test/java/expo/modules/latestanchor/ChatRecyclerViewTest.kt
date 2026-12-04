@@ -87,6 +87,32 @@ class ChatRecyclerViewTest {
     assertEquals(120, recycler.paddingTop)
     assertEquals(rested + 120, box.top)
     assertFalse(list.isLayoutRequested)
+    assertFalse(root.isLayoutRequested)
+    controller.pause().stop().destroy()
+  }
+  @Test fun keyboardFramesTellJavaScriptTheSettledMetricsOnce() {
+    val controller = Robolectric.buildActivity(Activity::class.java).setup().visible()
+    val activity = controller.get()
+    val react = BridgeReactContext(activity)
+    val modules = object : ModulesProvider { override fun getModulesMap(): Map<Class<out Module>, String?> = emptyMap() }
+    val app = AppContext(modules, ModuleRegistry(emptyList(), emptyList()), WeakReference(react))
+    val root = FrameLayout(activity)
+    val list = ChatRecyclerView(react, app)
+    root.addView(list)
+    activity.setContentView(root)
+    list.register(ChatRecyclerCell(react, app).apply { rowKey = "message" }, 0)
+    list.setRows(listOf("message"))
+    list.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY))
+    list.layout(0, 0, 300, 500)
+    shadowOf(Looper.getMainLooper()).idle()
+    val scrolls = { TargetEventBridge.events.count { (it as? Map<*, *>)?.containsKey("contentOffset") == true } }
+
+    list.imeStarted()
+    val before = scrolls()
+    for (ime in listOf(40, 80, 120)) list.imeProgress(ime)
+    assertEquals(before, scrolls())
+    list.imeEnded()
+    assertEquals(before + 1, scrolls())
     controller.pause().stop().destroy()
   }
   @Test fun cellsRemovedByReactStayDrawnUntilTheScreenTransitionEnds() {

@@ -255,6 +255,13 @@ export function mockHeaderChrome() {
   };
 }
 
+export function mockKeyboardController() {
+  return {
+    KeyboardController: { isVisible: () => false },
+    KeyboardEvents: { addListener: () => ({ remove() {} }) },
+  };
+}
+
 export function mockKeyboardFrame() {
   return {
     useListBottomSafeArea: () => 34,

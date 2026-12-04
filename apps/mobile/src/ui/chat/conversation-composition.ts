@@ -51,6 +51,7 @@ import type { useStrings } from '../strings';
 import type { useConversationSource } from './conversation-source';
 import type { useConversationMessageState } from './conversation-message-actions';
 import type { useConversationTimeline } from './conversation-timeline';
+import { useKeyboardSettled } from './keyboard-settled';
 
 export function useConversationDraft({
   place,
@@ -236,7 +237,8 @@ export function useConversationComposer({
     });
     return flight;
   }, []);
-  const [typing, setTyping] = useState(false);
+  const [typing, setTypingNow] = useState(false);
+  const setTyping = useKeyboardSettled(setTypingNow);
   const clipboard = useClipboardImage(typing && files.length < MAX_PICKED);
   const online = host.connection.status === 'connected';
   const composable = !botDm && conversation !== undefined && online;

@@ -108,6 +108,7 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   private var imeTarget = 0
   private var keyboardFloor = 0
   private var animatingIme = false
+  private var imeLayout = false
   private var lastWindow = ""
   private var lastContent = -1
   private var jump: Pair<String, Double>? = null
@@ -228,7 +229,7 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
       insets
     }
     ViewCompat.setWindowInsetsAnimationCallback(recycler, object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
-      override fun onPrepare(animation: WindowInsetsAnimationCompat) { animatingIme = true }
+      override fun onPrepare(animation: WindowInsetsAnimationCompat) = imeStarted()
       override fun onStart(animation: WindowInsetsAnimationCompat, bounds: WindowInsetsAnimationCompat.BoundsCompat): WindowInsetsAnimationCompat.BoundsCompat {
         imeTarget = bounds.upperBound.bottom
         return bounds
@@ -237,10 +238,7 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
         imeProgress(insets.getInsets(WindowInsetsCompat.Type.ime()).bottom)
         return insets
       }
-      override fun onEnd(animation: WindowInsetsAnimationCompat) {
-        animatingIme = false
-        onKeyboardInset(mapOf("height" to ime / density))
-      }
+      override fun onEnd(animation: WindowInsetsAnimationCompat) = imeEnded()
     })
   }
 
@@ -334,13 +332,24 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   fun setTop(value: Double) { contentTop = (value * density).roundToInt(); applyPadding() }
   fun setBottom(value: Double) { contentBottom = (value * density).roundToInt(); applyPadding() }
   fun setKeyboardFloor(value: Double) { keyboardFloor = (value * density).roundToInt(); applyPadding() }
+  internal fun imeStarted() { animatingIme = true }
+  internal fun imeEnded() {
+    animatingIme = false
+    publish()
+    onKeyboardInset(mapOf("height" to ime / density))
+  }
   /** One inset-animation frame: padding and layout land in this frame, before its traversal, like the Composer. */
   internal fun imeProgress(next: Int) {
     if (next == ime) return
     ime = next
-    applyPadding()
+    imeLayout = true
+    try { applyPadding() } finally { imeLayout = false }
     removeCallbacks(layoutChildren)
-    layoutChildren.run()
+    if (width <= 0 || height <= 0) return
+    recycler.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+    recycler.layout(0, 0, width, height)
+    positionJump()
+    publish()
   }
   private fun applyPadding() {
     val anchor = anchor()
@@ -528,12 +537,14 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
       lastWindow = window
       onWindow(mapOf("start" to start, "end" to end, "width" to width / density))
     }
+    placeAvatars()
+    // While the keyboard moves an idle list only changes padding; JS hears the settled metrics once, at the end.
+    if (animatingIme && recycler.scrollState == RecyclerView.SCROLL_STATE_IDLE) return
     val size = total()
     if (lastContent != size) {
       lastContent = size
       onContentSize(mapOf("width" to width / density, "height" to size / density))
     }
-    placeAvatars()
     onScroll(metrics())
     onVisible(mapOf("indices" to (first..minOf(last, keys.lastIndex)).filter { heights.containsKey(keys[it]) && jump?.first != keys[it] }))
   }
@@ -557,6 +568,8 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
     }
   }
   override fun requestLayout() {
+    // An inset-animation frame lays the list out itself, so the window skips a full measure pass.
+    if (imeLayout) return
     super.requestLayout()
     // RecyclerView requests native relayout; Fabric owns only this outer frame.
     if (isAttachedToWindow) { removeCallbacks(layoutChildren); post(layoutChildren) }
