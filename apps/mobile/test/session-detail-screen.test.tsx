@@ -552,3 +552,20 @@ it('adds no space under the newest Session row beyond its bubble, the same rest 
     expect(row.props.style).toEqual({ paddingTop: timelineRowGap });
   }
 });
+
+it('gives a finished turn no row, so no empty gap rests between the newest reply and the Composer', async () => {
+  const at = '2026-11-22T00:00:00Z';
+  await open({
+    role: 'native',
+    transcript: () => ({
+      displayTitle: 'Short Session',
+      items: [
+        { kind: 'input', source: 'user', at, turn: 1, text: 'Hi', envelope: { kind: 'human-dm' } },
+        { kind: 'reply', text: 'Hello', at },
+        { kind: 'turn-end', state: 'done', at },
+      ],
+    }),
+  });
+  const rows = (transcriptList.props?.data ?? []) as { item: { kind: string } }[];
+  expect(rows.map((row) => row.item.kind).sort()).toEqual(['input', 'reply']);
+});

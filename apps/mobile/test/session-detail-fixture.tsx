@@ -384,7 +384,12 @@ export async function open({
   beforeArchive?: () => Promise<void>;
   Body?: typeof SessionDetailBody;
   fresh?: boolean;
-  transcript?: () => { displayTitle?: string; titleFallback?: true; cwd?: string };
+  transcript?: () => {
+    displayTitle?: string;
+    titleFallback?: true;
+    cwd?: string;
+    items?: SessionTranscriptItem[];
+  };
 } = {}) {
   const view = document.createElement('div');
   root = createRoot(view);
