@@ -22,7 +22,7 @@ import { readZip, writeZip, type ZipEntry } from '../bots/zip-archive.js';
 import {
   mountOperationalDatabase,
   validateOperationalSnapshot,
-  withOperationalBackup,
+  withOperationalSnapshot,
   type OperationalDatabaseOwner,
 } from '../database/owner.js';
 import { BOT_HARNESS_SCHEMA_PLAN } from '../database/schema-plan.js';
@@ -46,10 +46,12 @@ import {
 import { createProfileRecovery } from './recovery.js';
 import {
   digest,
+  collectManagedFile,
   fixedFile,
   physicalDirectory,
   portablePath,
   ProfileBackupError,
+  sameManagedFile,
   treeFiles,
 } from './files.js';
 export const PROFILE_BACKUP_LIMITS = { maxEntries: 60_000, maxTotalBytes: 512 * 1024 * 1024 };
@@ -267,7 +269,7 @@ export function inspectProfileBackup(archive: Buffer): {
   }
 }
 
-export function profileBackupPreview(source: ProfileBackupSource) {
+function profileBackupPlan(source: ProfileBackupSource) {
   if (source.database.mode !== 'ready')
     throw new ProfileBackupError(
       'source-unavailable',
@@ -289,23 +291,39 @@ export function profileBackupPreview(source: ProfileBackupSource) {
         legacy.add(match[0]);
       fixed.verify();
     }
-  const files = [
-    ...memoryFiles,
-    ...profileAttachmentFiles(source.database, source.attachments, [...legacy]),
-  ];
+  const attachments = profileAttachmentFiles(source.database, source.attachments, [...legacy]);
   const quarantine = join(dirname(source.registry.rootDir), 'recovery-git');
-  if (lstatSync(quarantine, { throwIfNoEntry: false })) files.push(...treeFiles(quarantine));
+  const recoveryFiles = () =>
+    lstatSync(quarantine, { throwIfNoEntry: false }) ? treeFiles(quarantine) : [];
+  const recovery = recoveryFiles();
+  const candidates = [
+    ...memories.flatMap((memory) =>
+      memory.files.map((file) => ({
+        path: file.path,
+        local: memory.repository + '/' + file.local,
+      })),
+    ),
+    ...attachments,
+    ...recovery.map((file) => ({ path: file.path, local: 'recovery-git/' + file.local })),
+  ];
+  const uniqueFiles = new Map<string, (typeof candidates)[number]>();
+  for (const file of candidates)
+    if (!uniqueFiles.has(file.local)) uniqueFiles.set(file.local, file);
+  const files = [...uniqueFiles.values()].map((file) => ({
+    ...file,
+    stats: lstatSync(file.path),
+  }));
   const diagnostics = source.database.diagnostics();
   const estimatedBytes =
     diagnostics.databaseBytes +
     diagnostics.walBytes +
-    files.reduce((sum, file) => sum + statSync(file.path).size, 0);
+    files.reduce((sum, file) => sum + file.stats.size, 0);
   if (
-    files.length >= PROFILE_BACKUP_LIMITS.maxEntries ||
+    files.length >= PROFILE_BACKUP_LIMITS.maxEntries - 1 ||
     estimatedBytes > PROFILE_BACKUP_LIMITS.maxTotalBytes
   )
     throw new ProfileBackupError('too-large', 'Profile exceeds package resource bound');
-  return {
+  const preview = {
     bots: memories.length,
     files: files.length + 1,
     estimatedBytes,
@@ -313,6 +331,17 @@ export function profileBackupPreview(source: ProfileBackupSource) {
     sessions: { status: 'unsupported', count: source.sessionCount() },
     limits: PROFILE_BACKUP_LIMITS,
   };
+  const unchanged = () =>
+    JSON.stringify(attachments) ===
+      JSON.stringify(profileAttachmentFiles(source.database, source.attachments, [...legacy])) &&
+    JSON.stringify(memories) ===
+      JSON.stringify(profileMemoryFiles(source.registry, source.deletions)) &&
+    JSON.stringify(recovery) === JSON.stringify(recoveryFiles());
+  return { preview, memories, files, unchanged };
+}
+
+export function profileBackupPreview(source: ProfileBackupSource) {
+  return profileBackupPlan(source).preview;
 }
 
 function space(path: string, required: number, available?: (path: string) => number): void {
@@ -338,6 +367,8 @@ function removeStage(path: string, parent: string): void {
   rmSync(path, { force: true, recursive: true });
 }
 
+export type BackupCollectProgress = { filesDone: number; filesTotal: number; bytes: number };
+
 export async function exportProfileBackup(
   profileWorkspaceDependencies: (
     database: OperationalDatabaseOwner,
@@ -347,7 +378,7 @@ export async function exportProfileBackup(
   options: {
     signal?: AbortSignal;
     availableBytes?: (path: string) => number;
-    barrierMilliseconds?: number;
+    onProgress?: (progress: BackupCollectProgress | null) => void;
     captured?: () => void;
   } = {},
 ) {
@@ -366,7 +397,7 @@ export async function exportProfileBackup(
   try {
     options.signal?.throwIfAborted();
     const runtime = await source.runtimeVersions();
-    const preview = profileBackupPreview(source);
+    const { preview, memories, files, unchanged } = profileBackupPlan(source);
     step = 'write';
     target = 'destination';
     parent = physicalDirectory(destinationDirectory);
@@ -381,160 +412,202 @@ export async function exportProfileBackup(
     log('capture');
     const snapshotPath = join(stage, 'database.sqlite');
     const entries: ZipEntry[] = [];
-    const cutoff = performance.now();
-    const manifest = source.purge.withCheckpoint((checkpoint) =>
-      withOperationalBackup(source.database, snapshotPath, () => {
-        const checks: (() => void)[] = [];
-        const names = new Set<string>();
-        let bytes = 0;
-        const capture = (path: string, local: string) => {
-          if (names.has(local)) return entries.find((entry) => entry.path === local)!.data;
-          names.add(local);
-          if (performance.now() - cutoff > (options.barrierMilliseconds ?? 5000))
-            throw new ProfileBackupError(
-              'backup-collect-timeout',
-              'Backup Barrier time bound exceeded; retry',
-            );
-          const fixed = fixedFile(path, PROFILE_BACKUP_LIMITS.maxTotalBytes - bytes);
-          if (/\/\.git\/config(?:\.worktree)?$/iu.test(local))
-            fixed.data = Buffer.from(
-              '[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tlogallrefupdates = true\n',
-            );
-          bytes += fixed.data.length;
+    const collectStarted = performance.now();
+    let lastAdvance = collectStarted;
+    let lastYield = collectStarted;
+    const idleLimit = 90_000;
+    const overallLimit = 120_000 + Math.ceil(preview.estimatedBytes / (1024 * 1024)) * 1000;
+    const checkTime = () => {
+      options.signal?.throwIfAborted();
+      const now = performance.now();
+      if (now - lastAdvance >= idleLimit || now - collectStarted >= overallLimit)
+        throw new ProfileBackupError(
+          'backup-collect-timeout',
+          now - lastAdvance >= idleLimit
+            ? 'Backup collection stopped making progress; retry'
+            : 'Backup collection exceeded the time allowed for this size; retry',
+        );
+      return now;
+    };
+    const advance = () => {
+      lastAdvance = checkTime();
+    };
+    const yieldToHost = async () => {
+      if (checkTime() - lastYield < 50) return;
+      await setImmediate();
+      lastYield = checkTime();
+    };
+    const progress = (bytes: number) =>
+      options.onProgress?.({ filesDone: entries.length, filesTotal: preview.files, bytes });
+    progress(0);
+    let copiedDatabaseBytes = 0;
+    const databaseProgress = (copied: number) => {
+      checkTime();
+      if (copied <= copiedDatabaseBytes) return;
+      advance();
+      copiedDatabaseBytes = copied;
+      progress(copied);
+    };
+    const manifest = await source.purge.withCheckpoint((checkpoint) =>
+      withOperationalSnapshot(
+        source.database,
+        snapshotPath,
+        databaseProgress,
+        async (databaseUnchanged) => {
+          let bytes = 0;
+          let readBytes = 0;
+          const checks = [];
+          let shownBytes = copiedDatabaseBytes;
+          const inventory = [
+            { path: snapshotPath, local: 'database.sqlite', stats: lstatSync(snapshotPath) },
+            ...files,
+          ];
+          for (const file of inventory) {
+            await yieldToHost();
+            path = file.path;
+            if (file.stats.size > PROFILE_BACKUP_LIMITS.maxTotalBytes - bytes)
+              throw new ProfileBackupError(
+                'too-large',
+                'Profile exceeds this version’s documented resource bound',
+              );
+            const data = Buffer.allocUnsafe(file.stats.size);
+            const hash = await collectManagedFile(file.path, file.stats, data, (size) => {
+              advance();
+              readBytes += size;
+              if (readBytes > shownBytes) {
+                shownBytes = readBytes;
+                progress(shownBytes);
+              }
+            });
+            const archived = /\/\.git\/config(?:\.worktree)?$/iu.test(file.local)
+              ? Buffer.from(
+                  '[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tlogallrefupdates = true\n',
+                )
+              : data;
+            bytes += archived.length;
+            if (bytes > PROFILE_BACKUP_LIMITS.maxTotalBytes)
+              throw new ProfileBackupError('too-large', 'Profile exceeds package resource bound');
+            entries.push({ path: portablePath(file.local), data: archived });
+            checks.push({ file, hash });
+            advance();
+            progress(shownBytes);
+          }
+          options.captured?.();
+          const verificationBuffer = Buffer.allocUnsafe(1024 * 1024);
+          for (const { file, hash } of checks) {
+            await yieldToHost();
+            path = file.path;
+            if (
+              (await collectManagedFile(file.path, file.stats, verificationBuffer, advance)) !==
+              hash
+            )
+              throw new ProfileBackupError(
+                'snapshot-changed',
+                'Managed file changed during capture; retry',
+              );
+            advance();
+          }
+          path = source.database.databasePath;
           if (
-            bytes > PROFILE_BACKUP_LIMITS.maxTotalBytes ||
-            entries.length >= PROFILE_BACKUP_LIMITS.maxEntries - 1
+            !unchanged() ||
+            !files.every((file) =>
+              sameManagedFile(file.stats, lstatSync(file.path, { throwIfNoEntry: false })),
+            ) ||
+            !databaseUnchanged()
           )
             throw new ProfileBackupError(
-              'too-large',
-              'Profile exceeds this version’s documented resource bound',
+              'snapshot-changed',
+              'Profile changed during capture; retry',
             );
-          entries.push({ path: portablePath(local), data: fixed.data });
-          checks.push(fixed.verify);
-          return fixed.data;
-        };
-        capture(snapshotPath, 'database.sqlite');
-        const memories = profileMemoryFiles(source.registry, source.deletions);
-        const legacy = new Set<string>();
-        for (const memory of memories)
-          for (const file of memory.files) {
-            const data = capture(file.path, memory.repository + '/' + file.local);
-            if (/\.(md|json|txt)$/iu.test(file.local))
-              for (const match of data.toString('utf8').matchAll(/sha256:[0-9a-f]{64}/gu))
-                legacy.add(match[0]);
-          }
-        const attachmentFiles = profileAttachmentFiles(source.database, source.attachments, [
-          ...legacy,
-        ]);
-        for (const file of attachmentFiles) capture(file.path, file.local);
-        const quarantine = join(dirname(source.registry.rootDir), 'recovery-git');
-        if (lstatSync(quarantine, { throwIfNoEntry: false }))
-          for (const file of treeFiles(quarantine))
-            capture(file.path, 'recovery-git/' + file.local);
-        options.captured?.();
-        step = 'verify';
-        for (const verify of checks) verify();
-        if (performance.now() - cutoff > (options.barrierMilliseconds ?? 5000))
-          throw new ProfileBackupError(
-            'backup-collect-timeout',
-            'Backup Barrier time bound exceeded; retry',
+          checkTime();
+          source.log?.(
+            `profile-backup initiator=human operation=${id} phase=collect-complete durationMs=${Math.round(performance.now() - collectStarted)} files=${entries.length} bytes=${readBytes}`,
           );
-        if (
-          JSON.stringify(attachmentFiles) !==
-          JSON.stringify(profileAttachmentFiles(source.database, source.attachments, [...legacy]))
-        )
-          throw new ProfileBackupError(
-            'snapshot-changed',
-            'Attachment file set changed during capture',
-          );
-        const latest = profileMemoryFiles(source.registry, source.deletions);
-        if (JSON.stringify(latest) !== JSON.stringify(memories))
-          throw new ProfileBackupError(
-            'snapshot-changed',
-            'Memory file set changed during capture',
-          );
-        const dependencies: ProfileBackupManifest['dependencies'] = [
-          ...profileMessagingDependencies(source.database),
-          ...profileWorkspaceDependencies(source.database),
-          {
-            kind: 'runtime',
-            scope: 'core',
-            reference: 'botharness-core',
-            required: true,
-            contract: 'botharness-core/1',
-          },
-        ];
-        for (const bot of source.registry.listHistorical()) {
-          if (bot.modelPlan) {
-            for (const [role, route] of [
-              ['orchestrator', bot.modelPlan.orchestrator],
-              ['assignment', bot.modelPlan.assignmentDefault],
-            ] as const) {
-              if (route === undefined) continue;
+          options.onProgress?.(null);
+          step = 'verify';
+          const dependencies: ProfileBackupManifest['dependencies'] = [
+            ...profileMessagingDependencies(source.database),
+            ...profileWorkspaceDependencies(source.database),
+            {
+              kind: 'runtime',
+              scope: 'core',
+              reference: 'botharness-core',
+              required: true,
+              contract: 'botharness-core/1',
+            },
+          ];
+          for (const bot of source.registry.listHistorical()) {
+            if (bot.modelPlan) {
+              for (const [role, route] of [
+                ['orchestrator', bot.modelPlan.orchestrator],
+                ['assignment', bot.modelPlan.assignmentDefault],
+              ] as const) {
+                if (route === undefined) continue;
+                dependencies.push({
+                  kind: 'model',
+                  scope: bot.slug + '/' + role,
+                  reference: JSON.stringify(route),
+                  required: true,
+                  contract: 'model-route/1',
+                });
+              }
+              for (const option of bot.modelPlan.assignmentModels ?? [])
+                dependencies.push({
+                  kind: 'model',
+                  scope: bot.slug + '/assignment-option',
+                  reference: JSON.stringify(option),
+                  required: false,
+                  contract: 'assignment-model-option/1',
+                });
+            } else
               dependencies.push({
                 kind: 'model',
-                scope: bot.slug + '/' + role,
-                reference: JSON.stringify(route),
+                scope: bot.slug + '/orchestrator',
+                reference: bot.model ?? 'source-native-default-unresolved',
                 required: true,
                 contract: 'model-route/1',
               });
-            }
-            for (const option of bot.modelPlan.assignmentModels ?? [])
+            for (const workspace of bot.workspaces)
               dependencies.push({
-                kind: 'model',
-                scope: bot.slug + '/assignment-option',
-                reference: JSON.stringify(option),
+                kind: 'workspace',
+                scope: bot.slug,
+                reference: workspace,
                 required: false,
-                contract: 'assignment-model-option/1',
+                contract: 'workspace-grant/1',
               });
-          } else
-            dependencies.push({
-              kind: 'model',
-              scope: bot.slug + '/orchestrator',
-              reference: bot.model ?? 'source-native-default-unresolved',
-              required: true,
-              contract: 'model-route/1',
-            });
-          for (const workspace of bot.workspaces)
-            dependencies.push({
-              kind: 'workspace',
-              scope: bot.slug,
-              reference: workspace,
-              required: false,
-              contract: 'workspace-grant/1',
-            });
-        }
-        return manifestSchema.parse({
-          format: 'botharness-backup',
-          version: 2,
-          id,
-          createdAt: new Date().toISOString(),
-          schemaGeneration: source.database.generation,
-          producer: {
-            botharness: source.version,
-            dsh: runtime.host,
-            dshTools: runtime.tools,
-          },
-          sessions: {
-            status: 'unsupported',
-            count: source.sessionCount(),
-            reason: 'No portable Session Persistence adapter',
-          },
-          memories: memories.map(({ slug, repository, disposition }) => ({
-            slug,
-            repository,
-            disposition,
-          })),
-          dependencies,
-          purge: checkpoint,
-          files: entries.map((entry) => ({
-            path: entry.path,
-            bytes: entry.data.length,
-            sha256: digest(entry.data),
-          })),
-          counts: { bots: memories.length, files: entries.length, bytes },
-        });
-      }),
+          }
+          return manifestSchema.parse({
+            format: 'botharness-backup',
+            version: 2,
+            id,
+            createdAt: new Date().toISOString(),
+            schemaGeneration: source.database.generation,
+            producer: {
+              botharness: source.version,
+              dsh: runtime.host,
+              dshTools: runtime.tools,
+            },
+            sessions: {
+              status: 'unsupported',
+              count: source.sessionCount(),
+              reason: 'No portable Session Persistence adapter',
+            },
+            memories: memories.map(({ slug, repository, disposition }) => ({
+              slug,
+              repository,
+              disposition,
+            })),
+            dependencies,
+            purge: checkpoint,
+            files: entries.map((entry) => ({
+              path: entry.path,
+              bytes: entry.data.length,
+              sha256: digest(entry.data),
+            })),
+            counts: { bots: memories.length, files: entries.length, bytes },
+          });
+        },
+      ),
     );
     step = 'write';
     target = 'destination';

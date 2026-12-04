@@ -2584,6 +2584,8 @@ The `profile-backup-*` commands use the same Profile Backup owner as Settings. O
 
 Preview and export refusals include `error.code` and `error.details.step` (`collect`, `write`, or `verify`) when the backup operation reports a failure. Filesystem failures include the available `errno`, `syscall`, and redacted `path`. The details also identify the Tobs version and operating system that reported the failure. A local CLI destination can fail independently of Host staging.
 
+A successful export reports `counts.files` and `counts.bytes` for the archived contents. The top-level `bytes` is the size of the downloaded archive. A stalled collection reports `backup-collect-timeout` at `collect`.
+
 ```bash
 tobs profile-backup-preview --host http://127.0.0.1:31967 --out confirmation.json
 tobs profile-backup-export --host http://127.0.0.1:31967 --confirmation-file confirmation.json --out environment.botharness-backup
