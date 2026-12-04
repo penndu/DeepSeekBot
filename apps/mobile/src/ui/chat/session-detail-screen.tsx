@@ -2,7 +2,6 @@ import type { HostSessionProject } from '@botharness/host-protocol/host-sessions
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Platform, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import Animated from 'react-native-reanimated';
 import { stopSession } from '@botharness/host-client/bot-control';
 import { archiveHostSession, stopHostSession } from '@botharness/host-client/host-sessions';
 import { errorText } from '../refusal-text';
@@ -26,7 +25,6 @@ import { loadAssignmentTimeline, type AssignmentTimeline } from '../../host/assi
 import { useDesignTheme } from '../design/theme';
 import { rowGlyph, space } from '../design/tokens';
 import { ChatList, type ChatListHandle } from '../primitives/chat-list';
-import { useTimelineIslandFloor } from '../primitives/chat-scroll';
 import { confirmAppDialog } from '../primitives/app-dialog';
 import { ReadFailure } from '../primitives/read-failure';
 import { Text } from '../primitives/text';
@@ -57,17 +55,13 @@ import { SessionTitleMenu } from './session-title-menu';
 import { useChannelViewport } from './channel-viewport';
 import {
   ChatTimelineFrame,
-  ChatTimelineLoading,
-  ChatTimelineOverlays,
   chatLatestSpacer,
   chatStackOptions,
-  chatTimelineListLayout,
   useChatInitialScroll,
   useChatTimelineChrome,
 } from './chat-timeline-chrome';
+import { ChatKeyboardTimeline } from './chat-keyboard-timeline';
 import { Composer, type ComposerInput } from './composer';
-import { usePullToCompose } from './pull-to-compose';
-import { PullToComposeHint } from './pull-to-compose-hint';
 import { ConversationTopBar } from './conversation-top-bar';
 import {
   SessionModelLogo,
@@ -393,7 +387,6 @@ export function SessionDetailBody({
   });
   const modelMenuLabel = useSessionModelMenuLabel(model);
   const chrome = useChatTimelineChrome();
-  const islandFloor = useTimelineIslandFloor();
   const { headerOverlap, headerPadding, nativeSpacer, setMeasuredHeaderHeight } = chrome;
   const android = Platform.OS === 'android';
   const rows = useMemo(
@@ -538,14 +531,6 @@ export function SessionDetailBody({
     }
   }
 
-  const pull = usePullToCompose({
-    enabled: online && role !== undefined && busy === undefined,
-    inverted: android,
-    onCompose: () => {
-      jumpToLatest();
-      composerInput.current?.focus();
-    },
-  });
   const stop = () => void run({ kind: 'stop' });
   const canStop = (slug !== null && view.running) || native.stop;
   const archiveNative = () =>
@@ -718,83 +703,61 @@ export function SessionDetailBody({
           />
         }
       >
-        <Animated.View style={{ flex: 1 }} onLayout={latest.onViewportLayout}>
-          <ChatList
-            key={key}
-            {...initialScrollProps}
-            ref={attachList}
-            testID="session-transcript"
-            data={data}
-            keyExtractor={(row) => row.id}
-            renderScrollComponent={latest.renderScrollComponent}
-            {...chatTimelineListLayout({
-              ...chrome,
-              viewportHeight,
-              composerHeight,
-              islandFloor,
-              ready: latest.ready || rows.length === 0,
-            })}
-            {...latest.listProps}
-            onScrollBeginDrag={(event: ScrollEvent) => {
-              pull.onScrollBeginDrag(event);
-              latest.listProps.onScrollBeginDrag();
-            }}
-            onScroll={(event: ScrollEvent) => {
-              latest.listProps.onScroll(event);
-              pull.onScroll(event);
-            }}
-            onScrollEndDrag={(event: ScrollEvent) => {
-              latest.listProps.onScrollEndDrag(event);
-              pull.onScrollEndDrag(event);
-            }}
-            onScrollToIndexFailed={latest.retry}
-            scrollEventThrottle={android && !latest.ready ? 16 : 32}
-            ListHeaderComponent={android ? newest : oldest}
-            ListFooterComponent={android ? oldest : newest}
-            renderItem={({ item: row }) => (
-              <View style={{ paddingBottom: space.x3 }}>
-                <SessionTranscriptRow
-                  item={row.item}
-                  id={`${id}:${row.index}`}
-                  catalog={model.catalog}
-                  native={role === 'native'}
-                />
-              </View>
-            )}
-          />
-          <Animated.View
-            pointerEvents="box-none"
-            style={[
-              { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-              latest.overlayStyle,
-            ]}
-          >
-            {!latest.ready && rows.length > 0 ? (
-              <ChatTimelineLoading
-                latest={latest}
-                headerPadding={headerPadding}
-                composerHeight={composerHeight}
-              />
-            ) : null}
-            <ChatTimelineOverlays
-              color={theme.color.base}
-              headerOverlap={headerOverlap}
-              headerPadding={headerPadding}
-              nativeSpacer={nativeSpacer}
-              latest={latest}
-              composerHeight={composerHeight}
-              islandFloor={islandFloor}
-            >
-              {online && role !== undefined && !android ? (
-                <PullToComposeHint
-                  progress={pull.progress}
-                  ready={pull.ready}
-                  bottom={composerHeight + space.x3}
-                />
-              ) : null}
-            </ChatTimelineOverlays>
-          </Animated.View>
-        </Animated.View>
+        <ChatKeyboardTimeline
+          latest={latest}
+          chrome={chrome}
+          composerHeight={composerHeight}
+          viewportHeight={viewportHeight}
+          ready={latest.ready || rows.length === 0}
+          loading={!latest.ready && rows.length > 0}
+          fadeColor={theme.color.base}
+          compose={{
+            enabled: online && role !== undefined && busy === undefined,
+            hint: online && role !== undefined,
+            onCompose: () => {
+              jumpToLatest();
+              composerInput.current?.focus();
+            },
+          }}
+          list={(layout, pull) => (
+            <ChatList
+              key={key}
+              {...initialScrollProps}
+              ref={attachList}
+              testID="session-transcript"
+              data={data}
+              keyExtractor={(row) => row.id}
+              {...layout}
+              {...latest.listProps}
+              onScrollBeginDrag={(event: ScrollEvent) => {
+                pull.onScrollBeginDrag(event);
+                latest.listProps.onScrollBeginDrag();
+              }}
+              onScroll={(event: ScrollEvent) => {
+                latest.listProps.onScroll(event);
+                pull.onScroll(event);
+              }}
+              onScrollEndDrag={(event: ScrollEvent) => {
+                latest.listProps.onScrollEndDrag(event);
+                pull.onScrollEndDrag(event);
+              }}
+              onScrollToIndexFailed={latest.retry}
+              scrollEventThrottle={android && !latest.ready ? 16 : 32}
+              ListHeaderComponent={android ? newest : oldest}
+              ListFooterComponent={android ? oldest : newest}
+              renderItem={({ item: row }) => (
+                <View style={{ paddingBottom: space.x3 }}>
+                  <SessionTranscriptRow
+                    item={row.item}
+                    id={`${id}:${row.index}`}
+                    catalog={model.catalog}
+                    native={role === 'native'}
+                  />
+                </View>
+              )}
+            />
+          )}
+        />
       </ChatTimelineFrame>
       <SessionHeader
         title={sessionTitle}
