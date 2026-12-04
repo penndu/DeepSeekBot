@@ -15,10 +15,12 @@ function logicalRevision(database: DatabaseSync): string {
       'SELECT type, name, sql, rootpage FROM sqlite_schema ORDER BY type, name',
     );
     for (const { type, name, sql, rootpage } of schema.iterate()) {
+      if (typeof type !== 'string' || typeof name !== 'string')
+        throw new Error('Invalid SQLite schema row');
       append(type);
       append(name);
-      append(sql);
-      if (type !== 'table' || typeof name !== 'string' || Number(rootpage) === 0) continue;
+      append(sql ?? null);
+      if (type !== 'table' || Number(rootpage) === 0) continue;
       const rows = database.prepare(`SELECT * FROM "${name.replaceAll('"', '""')}"`);
       rows.setReadBigInts(true);
       for (const row of rows.iterate()) {
