@@ -24,7 +24,6 @@ import { MessageIdentities } from './message-identities';
 import { useHostLook } from '../../host/native-host-look';
 import { shownHostName } from '@botharness/host-client/ui/design/host-look';
 import { AccentProvider, useDesignTheme } from '../design/theme';
-import { pullToCompose } from '../design/tokens';
 import { navigateChannel } from '../shell/channel-navigation';
 import { leaveScreen } from '../shell/leave-screen';
 import { Text } from '../primitives/text';
@@ -217,8 +216,6 @@ function ChatConversation({
   const pull = usePullToCompose({
     inverted: android,
     enabled: composable,
-    threshold: pullToCompose.threshold,
-    flick: Platform.OS === 'android' ? pullToCompose.flick : undefined,
     onCompose: compose,
   });
   const markdownViewport = useMemo(

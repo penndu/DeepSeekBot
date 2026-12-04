@@ -15,6 +15,7 @@ import {
   buttons,
   approval,
   chatTimelineListLayout,
+  transcriptList,
 } from './session-detail-fixture';
 
 const { seedCreatedSession } = await import('../src/ui/chat/use-session-transcript');
@@ -518,4 +519,26 @@ it('never marks an opened existing Session title as pending', async () => {
   const capsule = view.querySelector<HTMLElement>('[data-testid="session-header-title"]')!;
   expect(capsule.textContent).toBe('Release');
   expect(capsule.dataset['pending']).toBe('false');
+});
+
+it('focuses the Session composer only for an upward overscroll past the newest row', async () => {
+  await open({ role: 'native', running: false, live: true });
+  transcriptList.focus.mockClear();
+  const at = (offset: number) => ({
+    nativeEvent: {
+      contentOffset: { x: 0, y: offset },
+      contentSize: { height: 300 },
+      layoutMeasurement: { height: 800 },
+    },
+  });
+  const drag = (to: number) =>
+    act(() => {
+      transcriptList.props?.onScrollBeginDrag?.(at(0));
+      transcriptList.props?.onScroll?.(at(to));
+      transcriptList.props?.onScrollEndDrag?.(at(to));
+    });
+  drag(-120);
+  expect(transcriptList.focus).not.toHaveBeenCalled();
+  drag(60);
+  expect(transcriptList.focus).toHaveBeenCalledTimes(1);
 });
