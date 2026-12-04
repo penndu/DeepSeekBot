@@ -11,7 +11,6 @@ import { AppState, Platform, PlatformColor, View, type ViewInstance } from 'reac
 import { useHostSession, useHostAvailability } from '../../host/host-session';
 import { botCreation, useBotCreation } from '../../host/native-bot-creation';
 import { enterBotCreation, type CreationEntrySource } from '../../host/bot-creation-entry';
-import { hostUnavailable } from '../../host/host-glance';
 import {
   submittedDraft,
   type BotCreationDraft,
@@ -25,8 +24,8 @@ import {
   sourceFlow,
   type CreationFlow,
 } from '../../host/bot-creation-steps';
-import { botCreationTargets } from '../../host/bot-creation-targets';
 import { createCreationVisibility } from '../../host/bot-creation-visibility';
+import { CreationEnvironments } from './creation-environments';
 import { hostLooks } from '../../host/native-host-look';
 import { shownHostName } from '@botharness/host-client/ui/design/host-look';
 import { space } from '../design/tokens';
@@ -42,7 +41,6 @@ import { Text } from '../primitives/text';
 import { CardField } from '../primitives/card-field';
 import { CreationTagsField } from '../primitives/creation-tags-field';
 import { editCreationTags } from '@botharness/host-client/bot-creation-tags';
-import { EnvironmentList } from '../primitives/environment-list';
 import { StepBar, type StepBarProps } from '../primitives/step-bar';
 import { creationCopy as copy, creationError } from './bot-creation-copy';
 import { CreationAvatar } from './creation-avatar';
@@ -644,29 +642,11 @@ function CreationStepContent({ index }: { index: number }) {
               </CreationItem>
             ) : (
               <>
-                <EnvironmentList
+                <CreationEnvironments
                   title={copy.destination}
+                  choices={choices}
                   value={draft.hostId}
                   disabled={locked}
-                  options={botCreationTargets(
-                    hosts.map((host) => ({ hostId: host.hostId, name: hostName(host.hostId) })),
-                  ).map((option) => {
-                    const status =
-                      choices.find((choice) => choice.hostId === option.value)?.status ??
-                      'checking';
-                    return {
-                      ...option,
-                      detail:
-                        status === 'online'
-                          ? t.hostOnline
-                          : status === 'offline'
-                            ? t.hostOffline
-                            : status === 'refused'
-                              ? t.hostRefused
-                              : t.hostChecking,
-                      disabled: hostUnavailable(status),
-                    };
-                  })}
                   onChange={(hostId) => edit({ hostId })}
                 />
                 <CreationItem>

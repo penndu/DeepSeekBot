@@ -17,7 +17,6 @@ import { TabScreen } from '../shell/tab-island-screen-context';
 import { useHistoryChrome } from './history-chrome';
 import { HistoryChromeContext } from './history-chrome-context';
 import { nativeChatRecycler } from '../primitives/chat-list';
-import { usePullToCompose } from './pull-to-compose';
 import { chatHref, useRecentChat } from '../shell/recent-chats';
 import { useMarkRead } from './mark-read';
 import { MessageIdentities } from './message-identities';
@@ -47,7 +46,6 @@ import {
   conversationNotice,
 } from './conversation-header';
 import { renderConversation } from './conversation-layout';
-import { useTimelineIslandFloor } from '../primitives/chat-scroll';
 
 export type { ChatPlace } from './chat-place';
 
@@ -213,11 +211,10 @@ function ChatConversation({
     if (paging) paging.leaveChat();
     else leaveScreen(router);
   }, [router, paging]);
-  const pull = usePullToCompose({
-    inverted: android,
-    enabled: composable,
-    onCompose: compose,
-  });
+  const pullToCompose = useMemo(
+    () => ({ enabled: composable, onCompose: compose }),
+    [composable, compose],
+  );
   const markdownViewport = useMemo(
     () => ({
       scroll,
@@ -354,10 +351,8 @@ function ChatConversation({
     timelineRows,
     profile,
   });
-  const islandFloor = useTimelineIslandFloor();
   const screenTree = renderConversation({
     focused,
-    islandFloor,
     t,
     theme,
     paging,
@@ -379,7 +374,7 @@ function ChatConversation({
     listSafeArea,
     tabRoot,
     leave,
-    pull,
+    pullToCompose,
     markdownViewport,
     screenRef,
     ios,
