@@ -53,3 +53,4 @@ Use the designated [shared device QA runner](../../../../docs/agents/device-qa.m
 
 - Landing runs from the tab bar press, so a long-press tab menu choice opens its own target and counts as the first entry.
 - Sessions opened outside the Sessions tab (Chats, notifications) are not remembered as the Last Session.
+- Drive the Android drawer swipes in step 7 as slow finger pans (`agent-device` `gesture pan`, small move steps), not `adb shell input swipe`: its first move jumps past touch slop and hid #6140. With the drawer closed, a slow left pan on a wide block scrolls it and a slow left pan elsewhere stays with the page; a slow right pan on a scrolled block scrolls it back, and from its leading edge opens the drawer.

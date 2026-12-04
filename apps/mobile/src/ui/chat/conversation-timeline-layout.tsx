@@ -2,11 +2,9 @@ import type { useProfilePaging } from './profile-paging';
 import type { HistoryChrome } from './history-chrome-context';
 import { Platform, type NativeScrollEvent, type NativeSyntheticEvent, View } from 'react-native';
 import { chatLatestSpacer, type useChatInitialScroll } from './chat-timeline-chrome';
-import { ChatKeyboardTimeline } from './chat-keyboard-timeline';
+import { ChatKeyboardTimeline, type ChatKeyboardCompose } from './chat-keyboard-timeline';
 import { ChatList } from '../primitives/chat-list';
-import type { usePullToCompose } from './pull-to-compose';
 import { SwipeOpen } from '../shell/swipe-open';
-import { PullToComposeHint } from './pull-to-compose-hint';
 import { HumanAvatarClientContext } from '../../host/human-profile';
 import { SpeakerAnchor } from './speaker-anchor';
 import { SPEAKER_VIEWPORT } from './speaker-span';
@@ -40,7 +38,7 @@ export function renderConversationTimeline({
   nativeSpacer,
   headerPadding,
   listSafeArea,
-  pull,
+  pullToCompose,
   markdownViewport,
   initialScroll,
   fadeColor,
@@ -64,7 +62,7 @@ export function renderConversationTimeline({
   nativeSpacer: boolean;
   headerPadding: number;
   listSafeArea: number;
-  pull: ReturnType<typeof usePullToCompose>;
+  pullToCompose: ChatKeyboardCompose;
   markdownViewport: ContextType<typeof MarkdownViewportContext>;
   initialScroll: ReturnType<typeof useChatInitialScroll>;
   fadeColor: string;
@@ -137,16 +135,8 @@ export function renderConversationTimeline({
         onOverlayLayout={() => {
           viewportLayout.value += 1;
         }}
-        overlayChildren={
-          composable && Platform.OS === 'ios' ? (
-            <PullToComposeHint
-              progress={pull.progress}
-              ready={pull.ready}
-              bottom={composerHeight + space.x3}
-            />
-          ) : null
-        }
-        list={(layout) => (
+        compose={pullToCompose}
+        list={(layout, pull) => (
           <MarkdownViewportContext.Provider value={markdownViewport}>
             <SpeakerStageContext.Provider value={dm ? undefined : stage}>
               <HumanAvatarClientContext.Provider value={client}>

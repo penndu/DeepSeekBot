@@ -28,7 +28,7 @@ import { DraftSaveNotice } from './draft-save-notice';
 import { ClipboardImageOffer } from './clipboard-image';
 import { humanInitial } from '../shell/human-avatar-initial';
 import { floatingHeader, headerIslands } from './native-header';
-import type { usePullToCompose } from './pull-to-compose';
+import type { ChatKeyboardCompose } from './chat-keyboard-timeline';
 import { ProfileSwipePreview } from './profile-swipe-preview';
 import { ReplyBar } from './reply-bar';
 import { ImageViewer } from './image-viewer';
@@ -93,7 +93,7 @@ export function renderConversation({
   listSafeArea,
   tabRoot,
   leave,
-  pull,
+  pullToCompose,
   markdownViewport,
   screenRef,
   ios,
@@ -137,7 +137,7 @@ export function renderConversation({
   listSafeArea: number;
   tabRoot: boolean;
   leave: () => void;
-  pull: ReturnType<typeof usePullToCompose>;
+  pullToCompose: ChatKeyboardCompose;
   markdownViewport: ContextType<typeof MarkdownViewportContext>;
   screenRef: (node: unknown) => void;
   ios: boolean;
@@ -538,7 +538,7 @@ export function renderConversation({
                       nativeSpacer,
                       headerPadding,
                       listSafeArea,
-                      pull,
+                      pullToCompose,
                       markdownViewport,
                       initialScroll,
                       fadeColor,

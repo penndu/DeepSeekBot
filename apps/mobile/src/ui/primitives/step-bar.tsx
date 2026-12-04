@@ -88,10 +88,13 @@ export function StepBar({ primary, back, step, note, error }: StepBarProps) {
             overflow: 'hidden',
           })}
         >
-          {primary.busy ? <LoadingIndicator size="control" color={colors.label} /> : null}
-          <Text strong style={{ color: colors.label, textAlign: 'center' }}>
-            {stepBarLabel(primary.label, step)}
-          </Text>
+          {primary.busy ? (
+            <LoadingIndicator size="control" color={colors.label} />
+          ) : (
+            <Text strong style={{ color: colors.label, textAlign: 'center' }}>
+              {stepBarLabel(primary.label, step)}
+            </Text>
+          )}
         </Pressable>
       </View>
     </View>

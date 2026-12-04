@@ -17,14 +17,12 @@ import { TabScreen } from '../shell/tab-island-screen-context';
 import { useHistoryChrome } from './history-chrome';
 import { HistoryChromeContext } from './history-chrome-context';
 import { nativeChatRecycler } from '../primitives/chat-list';
-import { usePullToCompose } from './pull-to-compose';
 import { chatHref, useRecentChat } from '../shell/recent-chats';
 import { useMarkRead } from './mark-read';
 import { MessageIdentities } from './message-identities';
 import { useHostLook } from '../../host/native-host-look';
 import { shownHostName } from '@botharness/host-client/ui/design/host-look';
 import { AccentProvider, useDesignTheme } from '../design/theme';
-import { pullToCompose } from '../design/tokens';
 import { navigateChannel } from '../shell/channel-navigation';
 import { leaveScreen } from '../shell/leave-screen';
 import { Text } from '../primitives/text';
@@ -213,13 +211,10 @@ function ChatConversation({
     if (paging) paging.leaveChat();
     else leaveScreen(router);
   }, [router, paging]);
-  const pull = usePullToCompose({
-    inverted: android,
-    enabled: composable,
-    threshold: pullToCompose.threshold,
-    flick: Platform.OS === 'android' ? pullToCompose.flick : undefined,
-    onCompose: compose,
-  });
+  const pullToCompose = useMemo(
+    () => ({ enabled: composable, onCompose: compose }),
+    [composable, compose],
+  );
   const markdownViewport = useMemo(
     () => ({
       scroll,
@@ -379,7 +374,7 @@ function ChatConversation({
     listSafeArea,
     tabRoot,
     leave,
-    pull,
+    pullToCompose,
     markdownViewport,
     screenRef,
     ios,

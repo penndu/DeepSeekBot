@@ -1,6 +1,13 @@
 import type { ReactElement, ReactNode, Ref } from 'react';
-import type { LayoutChangeEvent, ScrollViewProps, ViewInstance } from 'react-native';
+import {
+  Platform,
+  type LayoutChangeEvent,
+  type ScrollViewProps,
+  type ViewInstance,
+} from 'react-native';
 import Animated from 'react-native-reanimated';
+
+import { space } from '../design/tokens';
 
 import { useTimelineIslandFloor } from '../primitives/chat-scroll';
 import type { useChannelViewport } from './channel-viewport';
@@ -9,6 +16,8 @@ import {
   ChatTimelineOverlays,
   chatTimelineListLayout,
 } from './chat-timeline-chrome';
+import { usePullToCompose, type PullToCompose } from './pull-to-compose';
+import { PullToComposeHint } from './pull-to-compose-hint';
 
 type ChatViewport = ReturnType<typeof useChannelViewport>;
 
@@ -23,6 +32,10 @@ export type ChatKeyboardListLayout = ReturnType<typeof chatTimelineListLayout> &
   renderScrollComponent: ((props: ScrollViewProps) => ReactElement) | undefined;
 };
 
+export type ChatKeyboardCompose = { enabled: boolean; hint?: boolean; onCompose(): void };
+
+const noCompose: ChatKeyboardCompose = { enabled: false, onCompose: () => {} };
+
 export function ChatKeyboardTimeline({
   latest,
   chrome,
@@ -35,6 +48,7 @@ export function ChatKeyboardTimeline({
   overlayNativeID,
   onOverlayLayout,
   overlayChildren,
+  compose = noCompose,
   list,
 }: {
   latest: Pick<
@@ -59,22 +73,32 @@ export function ChatKeyboardTimeline({
   overlayNativeID?: string;
   onOverlayLayout?: (event: LayoutChangeEvent) => void;
   overlayChildren?: ReactNode;
-  list(layout: ChatKeyboardListLayout): ReactNode;
+  compose?: ChatKeyboardCompose;
+  list(layout: ChatKeyboardListLayout, pull: PullToCompose): ReactNode;
 }) {
   const islandFloor = useTimelineIslandFloor();
+  const android = Platform.OS === 'android';
+  const pull = usePullToCompose({
+    enabled: compose.enabled,
+    inverted: android,
+    onCompose: compose.onCompose,
+  });
   const { headerOverlap, headerPadding, nativeSpacer } = chrome;
   return (
     <Animated.View style={{ flex: 1 }} onLayout={latest.onViewportLayout}>
-      {list({
-        renderScrollComponent: latest.renderScrollComponent,
-        ...chatTimelineListLayout({
-          ...chrome,
-          viewportHeight,
-          composerHeight,
-          islandFloor,
-          ready,
-        }),
-      })}
+      {list(
+        {
+          renderScrollComponent: latest.renderScrollComponent,
+          ...chatTimelineListLayout({
+            ...chrome,
+            viewportHeight,
+            composerHeight,
+            islandFloor,
+            ready,
+          }),
+        },
+        pull,
+      )}
       <Animated.View
         ref={overlayRef}
         nativeID={overlayNativeID}
@@ -102,6 +126,13 @@ export function ChatKeyboardTimeline({
           composerHeight={composerHeight}
           islandFloor={islandFloor}
         >
+          {!android && (compose.hint ?? compose.enabled) ? (
+            <PullToComposeHint
+              progress={pull.progress}
+              ready={pull.ready}
+              bottom={composerHeight + space.x3}
+            />
+          ) : null}
           {overlayChildren}
         </ChatTimelineOverlays>
       </Animated.View>

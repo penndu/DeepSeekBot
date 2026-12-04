@@ -37,7 +37,7 @@ class ChatRecyclerCell(context: Context, app: AppContext) : ExpoView(context, ap
  * A native text row at full width. It owns its swipe left like a React row's ReplySwipe, so the
  * end drawer opens only from blank chat space, and a swipe that starts beside the bubble replies.
  */
-internal class TextRowBox(context: Context, private val bubble: TextBubbleView) : FrameLayout(context) {
+internal class TextRowBox(context: Context, val bubble: TextBubbleView) : FrameLayout(context) {
   init {
     clipChildren = false
     setTag(com.facebook.react.R.id.view_tag_native_id, HORIZONTAL_SWIPE_OWNER)
@@ -144,6 +144,9 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   }
   private val avatars = mutableMapOf<String, ChatRecyclerCell>()
   private var speakerSlots = emptyMap<String, SpeakerSlot>()
+  /** The row each run's avatar sits beside, whose swipe to reply the avatar follows. */
+  private val besides = mutableMapOf<String, String>()
+  private val followSwipes = android.view.ViewTreeObserver.OnPreDrawListener { followRowSwipes(); true }
 
   private inner class Holder(val box: FrameLayout, val bubble: TextBubbleView? = null) : RecyclerView.ViewHolder(box)
   private val adapter = object : RecyclerView.Adapter<Holder>() {
@@ -409,6 +412,7 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
       val known = runs[slot.group]
       runs[slot.group] = if (known == null) position..position else minOf(known.first, position)..maxOf(known.last, position)
     }
+    besides.clear()
     for ((group, cell) in avatars) {
       val run = runs[group]
       val last = run?.let { speakerSlots[keys[it.first]] }
@@ -421,11 +425,45 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
       }
       if (top == null) cell.visibility = INVISIBLE
       else {
+        val center = top + size / 2f
+        val rows = run!!.filter { speakerSlots[keys[it]]?.group == group }.map { keys[it] to visualTop(it)..(visualTop(it) + heightAt(it)) }
+        SpeakerPlacement.besideRow(rows, center)?.let { besides[group] = it }
         cell.visibility = VISIBLE
-        cell.translationX = style.rowInset * density
+        cell.translationX = style.rowInset * density + swipeOffset(besides[group])
         cell.translationY = top
       }
     }
+  }
+
+  /** Moves each avatar with the swipe to reply of the row it sits beside, so the whole row moves together. */
+  private fun followRowSwipes() {
+    if (avatars.isEmpty()) return
+    val inset = (textStyle ?: return).rowInset * density
+    for ((group, cell) in avatars) {
+      val key = besides[group] ?: continue
+      val x = inset + swipeOffset(key)
+      if (cell.translationX != x) cell.translationX = x
+    }
+  }
+
+  /** How far the row of [key] is swiped toward reply: a native row's bubble, or a React row's ReplySwipe content. */
+  private fun swipeOffset(key: String?): Float {
+    val row = key?.let(positions::get)?.let(manager::findViewByPosition) ?: return 0f
+    if (row is TextRowBox) return row.bubble.swipeOffset
+    val owner = findSwipeOwner(row) ?: return 0f
+    return if (owner.childCount == 0) 0f else owner.getChildAt(owner.childCount - 1).translationX
+  }
+
+  private fun findSwipeOwner(view: View, depth: Int = 0): ViewGroup? {
+    if (view !is ViewGroup || depth > 6) return null
+    if (view.getTag(com.facebook.react.R.id.view_tag_native_id) == HORIZONTAL_SWIPE_OWNER) return view
+    for (index in 0 until view.childCount) findSwipeOwner(view.getChildAt(index), depth + 1)?.let { return it }
+    return null
+  }
+
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    viewTreeObserver.addOnPreDrawListener(followSwipes)
   }
   private fun refresh(key: String) {
     val position = positions[key] ?: return
@@ -539,6 +577,7 @@ class ChatRecyclerView(context: Context, app: AppContext) : ExpoView(context, ap
   override fun onDetachedFromWindow() {
     recycler.stopScroll()
     removeCallbacks(layoutChildren)
+    viewTreeObserver.removeOnPreDrawListener(followSwipes)
     jump = null
     super.onDetachedFromWindow()
   }

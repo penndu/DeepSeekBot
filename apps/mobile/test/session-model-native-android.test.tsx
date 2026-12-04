@@ -13,6 +13,7 @@ type Modifier = {
   selected?: boolean;
   label?: string;
   id?: string;
+  fill?: string;
 };
 
 vi.mock('react-native', () => ({
@@ -29,7 +30,9 @@ vi.mock('../src/ui/design/theme', () => ({
     type: { title: { line: 22 } },
   }),
 }));
-vi.mock('../src/ui/design/material-tokens', () => ({ hostTheme: () => ({}) }));
+vi.mock('../src/ui/design/material-tokens', () => ({
+  hostTheme: () => ({ colorOverrides: { surfaceContainerLow: 'sheet' } }),
+}));
 vi.mock('../src/ui/chat/model-target-icon', () => ({
   ModelTargetIcon: ({ target }: { target: { brand?: string } }) =>
     createElement('i', { 'data-brand': target.brand }),
@@ -78,7 +81,7 @@ vi.mock('@expo/ui/jetpack-compose/modifiers', () => {
   const none = () => ({});
   return {
     Shapes: { Circle: {} },
-    background: none,
+    background: (fill: string) => ({ fill }),
     border: none,
     clip: none,
     defaultMinSize: none,
@@ -105,6 +108,7 @@ vi.mock('@expo/ui/jetpack-compose', () => {
   const attrs = (modifiers?: Modifier[]) => ({
     'aria-label': modifiers?.find((m) => m.label !== undefined)?.label,
     'data-testid': modifiers?.find((m) => m.id !== undefined)?.id,
+    'data-fill': modifiers?.find((m) => m.fill !== undefined)?.fill,
     'aria-selected': modifiers?.find((m) => m.select !== undefined)?.selected,
     onClick:
       modifiers?.find((m) => m.click ?? m.select)?.click ??
@@ -118,7 +122,16 @@ vi.mock('@expo/ui/jetpack-compose', () => {
     (name: string) =>
     ({ children }: { children?: ReactNode }) =>
       createElement('span', { 'data-slot': name }, children);
-  const ListItem = Object.assign(box('li'), {
+  const item = ({
+    children,
+    modifiers,
+    colors,
+  }: {
+    children?: ReactNode;
+    modifiers?: Modifier[];
+    colors?: { containerColor?: string };
+  }) => createElement('li', { ...attrs(modifiers), 'data-fill': colors?.containerColor }, children);
+  const ListItem = Object.assign(item, {
     HeadlineContent: slot('headline'),
     SupportingContent: slot('supporting'),
     LeadingContent: slot('leading'),
@@ -164,7 +177,7 @@ vi.mock('@expo/ui/jetpack-compose', () => {
       onClick(): void;
       modifiers?: Modifier[];
     }) => createElement('button', { ...attrs(modifiers), onClick }, children),
-    Text: ({ children }: { children?: ReactNode }) => createElement('span', null, children),
+    Text: box('span'),
   };
 });
 
@@ -386,4 +399,23 @@ it('puts the loading indicator at the top of the body so the half-open sheet sho
       .querySelector('[data-testid="session-model-loading"]')
       ?.parentElement?.getAttribute('data-align'),
   ).toBe('topCenter');
+});
+
+it('draws the loader under an opaque list so the first drawn rows cover it at once', () => {
+  render({
+    note: 'This turn keeps its model.',
+    effort: { key: 'default', current: '', options: [{ id: '', name: 'Default' }] },
+  });
+  const loader = container.querySelector('[data-testid="session-model-loading"]')!;
+  const list = container.querySelector('ul')!;
+  expect(loader.parentElement).toBe(list.parentElement);
+  expect(loader.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const items = [...list.children];
+  expect(items.length).toBeGreaterThan(3);
+  for (const node of items) {
+    const fill =
+      node.getAttribute('data-fill') ??
+      node.querySelector('[data-fill]')?.getAttribute('data-fill');
+    expect(fill, node.outerHTML.slice(0, 80)).toBe('sheet');
+  }
 });

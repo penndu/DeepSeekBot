@@ -28,4 +28,8 @@ object SpeakerPlacement {
     if (runBottom <= 0f || runTop >= viewport) return null
     return max(min(runBottom, floor), runTop + size) - size
   }
+
+  /** The row whose vertical span holds [center], the avatar's middle; null when none does. */
+  fun besideRow(rows: List<Pair<String, ClosedFloatingPointRange<Float>>>, center: Float): String? =
+    rows.firstOrNull { center in it.second }?.first
 }

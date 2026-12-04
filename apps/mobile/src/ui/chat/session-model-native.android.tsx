@@ -45,7 +45,6 @@ import { ModelFilterGlyph } from './session-model-filter-strip';
 import type { SessionModelSheetProps, SessionModelSheetRow } from './session-model-native';
 import { SHEET_GROUP } from './sheet';
 
-const CLEAR = 'transparent';
 const ICON = space.x6;
 const CLOSE = require('../../../assets/toolbar/close.png');
 
@@ -97,6 +96,7 @@ export function NativeSessionModelSheet({
   if ((!visible || loading) && placed) setPlaced(false);
   if (!visible) return null;
   const layer = theme.layer[SHEET_GROUP];
+  const fill = hostTheme(theme).colorOverrides.surfaceContainerLow;
   const glyph = theme.type.title.line;
   const checked = (key: string) =>
     selected === undefined ? current === key : selected.includes(key);
@@ -117,6 +117,7 @@ export function NativeSessionModelSheet({
         contentPadding={{ start: space.x5, end: space.x5, top: space.x2, bottom: space.x2 }}
         modifiers={[
           fillMaxWidth(),
+          background(fill),
           testID('model-family-filters'),
           semantics({ contentDescription: filterLabel }),
         ]}
@@ -162,7 +163,7 @@ export function NativeSessionModelSheet({
     return (
       <ListItem
         key={`${item.key}:${on ? 'on' : 'off'}:${busy ? 'busy' : 'idle'}`}
-        colors={{ containerColor: CLEAR }}
+        colors={{ containerColor: fill }}
         modifiers={[
           ...(off
             ? []
@@ -223,7 +224,7 @@ export function NativeSessionModelSheet({
         onDismissRequest={() => setEffortOpen(false)}
         trigger={
           <ListItem
-            colors={{ containerColor: CLEAR }}
+            colors={{ containerColor: fill }}
             modifiers={[
               ...(saving === undefined ? [clickable(() => setEffortOpen(true))] : []),
               testID('session-model-effort'),
@@ -268,6 +269,11 @@ export function NativeSessionModelSheet({
       </Column>
     ) : (
       <Box contentAlignment="topCenter" modifiers={[fillMaxWidth(), weight(1)]}>
+        {pending ? (
+          <Box modifiers={[padding(0, space.x6, 0, 0), testID('session-model-loading')]}>
+            <InlineLoadingIndicator size="page" accessibilityLabel={refreshingLabel} />
+          </Box>
+        ) : null}
         {loading ? null : (
           <LazyColumn contentPadding={{ bottom: space.x6 }} modifiers={[fillMaxSize()]}>
             {note === undefined ? null : (
@@ -275,7 +281,11 @@ export function NativeSessionModelSheet({
                 key="note"
                 color={theme.color.muted}
                 style={{ typography: 'bodyMedium' }}
-                modifiers={[padding(space.x6, space.x2, space.x6, space.x2)]}
+                modifiers={[
+                  fillMaxWidth(),
+                  background(fill),
+                  padding(space.x6, space.x2, space.x6, space.x2),
+                ]}
               >
                 {note}
               </Text>
@@ -289,7 +299,11 @@ export function NativeSessionModelSheet({
                       key={`${section.id}:title`}
                       color={theme.color.accentText}
                       style={{ typography: 'labelLarge' }}
-                      modifiers={[padding(space.x6, space.x5, space.x6, space.x2)]}
+                      modifiers={[
+                        fillMaxWidth(),
+                        background(fill),
+                        padding(space.x6, space.x5, space.x6, space.x2),
+                      ]}
                     >
                       {section.title}
                     </Text>,
@@ -302,11 +316,6 @@ export function NativeSessionModelSheet({
             ])}
           </LazyColumn>
         )}
-        {pending ? (
-          <Box modifiers={[padding(0, space.x6, 0, 0), testID('session-model-loading')]}>
-            <InlineLoadingIndicator size="page" accessibilityLabel={refreshingLabel} />
-          </Box>
-        ) : null}
       </Box>
     );
 
