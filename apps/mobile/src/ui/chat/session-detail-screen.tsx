@@ -2,7 +2,6 @@ import type { HostSessionProject } from '@botharness/host-protocol/host-sessions
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
-import Animated from 'react-native-reanimated';
 import { stopSession } from '@botharness/host-client/bot-control';
 import { archiveHostSession, stopHostSession } from '@botharness/host-client/host-sessions';
 import { errorText } from '../refusal-text';
@@ -26,7 +25,6 @@ import { loadAssignmentTimeline, type AssignmentTimeline } from '../../host/assi
 import { useDesignTheme } from '../design/theme';
 import { rowGlyph, space } from '../design/tokens';
 import { ChatList, type ChatListHandle } from '../primitives/chat-list';
-import { useTimelineIslandFloor } from '../primitives/chat-scroll';
 import { confirmAppDialog } from '../primitives/app-dialog';
 import { ReadFailure } from '../primitives/read-failure';
 import { Text } from '../primitives/text';
@@ -57,14 +55,12 @@ import { SessionTitleMenu } from './session-title-menu';
 import { useChannelViewport } from './channel-viewport';
 import {
   ChatTimelineFrame,
-  ChatTimelineLoading,
-  ChatTimelineOverlays,
   chatLatestSpacer,
   chatStackOptions,
-  chatTimelineListLayout,
   useChatInitialScroll,
   useChatTimelineChrome,
 } from './chat-timeline-chrome';
+import { ChatKeyboardTimeline } from './chat-keyboard-timeline';
 import { Composer } from './composer';
 import { ConversationTopBar } from './conversation-top-bar';
 import {
@@ -391,7 +387,6 @@ export function SessionDetailBody({
   });
   const modelMenuLabel = useSessionModelMenuLabel(model);
   const chrome = useChatTimelineChrome();
-  const islandFloor = useTimelineIslandFloor();
   const { headerOverlap, headerPadding, nativeSpacer, setMeasuredHeaderHeight } = chrome;
   const android = Platform.OS === 'android';
   const rows = useMemo(
@@ -706,63 +701,41 @@ export function SessionDetailBody({
           />
         }
       >
-        <Animated.View style={{ flex: 1 }} onLayout={latest.onViewportLayout}>
-          <ChatList
-            key={key}
-            {...initialScrollProps}
-            ref={attachList}
-            testID="session-transcript"
-            data={data}
-            keyExtractor={(row) => row.id}
-            renderScrollComponent={latest.renderScrollComponent}
-            {...chatTimelineListLayout({
-              ...chrome,
-              viewportHeight,
-              composerHeight,
-              islandFloor,
-              ready: latest.ready || rows.length === 0,
-            })}
-            {...latest.listProps}
-            onScrollToIndexFailed={latest.retry}
-            scrollEventThrottle={android && !latest.ready ? 16 : 32}
-            ListHeaderComponent={android ? newest : oldest}
-            ListFooterComponent={android ? oldest : newest}
-            renderItem={({ item: row }) => (
-              <View style={{ paddingBottom: space.x3 }}>
-                <SessionTranscriptRow
-                  item={row.item}
-                  id={`${id}:${row.index}`}
-                  catalog={model.catalog}
-                  native={role === 'native'}
-                />
-              </View>
-            )}
-          />
-          <Animated.View
-            pointerEvents="box-none"
-            style={[
-              { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-              latest.overlayStyle,
-            ]}
-          >
-            {!latest.ready && rows.length > 0 ? (
-              <ChatTimelineLoading
-                latest={latest}
-                headerPadding={headerPadding}
-                composerHeight={composerHeight}
-              />
-            ) : null}
-            <ChatTimelineOverlays
-              color={theme.color.base}
-              headerOverlap={headerOverlap}
-              headerPadding={headerPadding}
-              nativeSpacer={nativeSpacer}
-              latest={latest}
-              composerHeight={composerHeight}
-              islandFloor={islandFloor}
+        <ChatKeyboardTimeline
+          latest={latest}
+          chrome={chrome}
+          composerHeight={composerHeight}
+          viewportHeight={viewportHeight}
+          ready={latest.ready || rows.length === 0}
+          loading={!latest.ready && rows.length > 0}
+          fadeColor={theme.color.base}
+          list={(layout) => (
+            <ChatList
+              key={key}
+              {...initialScrollProps}
+              ref={attachList}
+              testID="session-transcript"
+              data={data}
+              keyExtractor={(row) => row.id}
+              {...layout}
+              {...latest.listProps}
+              onScrollToIndexFailed={latest.retry}
+              scrollEventThrottle={android && !latest.ready ? 16 : 32}
+              ListHeaderComponent={android ? newest : oldest}
+              ListFooterComponent={android ? oldest : newest}
+              renderItem={({ item: row }) => (
+                <View style={{ paddingBottom: space.x3 }}>
+                  <SessionTranscriptRow
+                    item={row.item}
+                    id={`${id}:${row.index}`}
+                    catalog={model.catalog}
+                    native={role === 'native'}
+                  />
+                </View>
+              )}
             />
-          </Animated.View>
-        </Animated.View>
+          )}
+        />
       </ChatTimelineFrame>
       <SessionHeader
         title={sessionTitle}

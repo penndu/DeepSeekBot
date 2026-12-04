@@ -21,6 +21,7 @@ import { mobileRowFill } from './ui-rule-mobile-row-fill.mjs';
 import { mobileActionScale, mobileIconScale } from './ui-rule-mobile-icon-scale.mjs';
 import { mobileLabelIcon } from './ui-rule-mobile-label-icon.mjs';
 import { mobileLoadingIndicator } from './ui-rule-mobile-loading.mjs';
+import { mobileComposerKeyboard } from './ui-rule-mobile-composer-keyboard.mjs';
 import { mobileHostTheme, mobileMaterialRole } from './ui-rule-mobile-material.mjs';
 import { mobileSheetChoice, mobileSheetSurface } from './ui-rule-mobile-sheet.mjs';
 import { mobileSystemSurface } from './ui-rule-mobile-surface.mjs';
@@ -174,6 +175,10 @@ export const RULES = {
   materialRole: {
     help: 'read a semantic token (theme.tone, theme.color or theme.layer) instead of a raw Material role; map a new role in src/ui/design',
     section: 'apps/mobile/DESIGN.md § Android colour',
+  },
+  composerKeyboard: {
+    help: 'render a chat history ChatList through ChatKeyboardTimeline (its list prop) and put a Composer inside ChatTimelineFrame or KeyboardChatFrame, so every composer screen moves its list, fades and island floor with the keyboard on one curve',
+    section: 'apps/mobile/DESIGN.md § Tabs (#6137, #6170)',
   },
   loadingIndicator: {
     help: 'show waiting with LoadingIndicator from primitives/loading-indicator (InlineLoadingIndicator inside a Compose tree), so every wait is the Material 3 Expressive indicator on Android; a circular indicator is only for measured progress',
@@ -358,6 +363,9 @@ export function scan(fix = false) {
           ...(/\bhuman\b/u.test(source) ? mobileBubbleTone(file, ast) : []),
           ...(/@expo\/ui/u.test(source) ? mobileHostTheme(file, ast) : []),
           ...(/useMaterial|materialScheme/u.test(source) ? mobileMaterialRole(file, ast) : []),
+          ...(MOBILE.test(file) && /\b(?:ChatList|Composer)\b/u.test(source)
+            ? mobileComposerKeyboard(file, ast)
+            : []),
           ...(/Circular\w*ProgressIndicator|ActivityIndicator|RefreshControl/u.test(source)
             ? mobileLoadingIndicator(file, ast)
             : []),
@@ -429,6 +437,7 @@ export const ZERO_BASELINE = new Set([
   'sheetChoice',
   'hostTheme',
   'loadingIndicator',
+  'composerKeyboard',
 ]);
 
 export function compare(found, baseline) {

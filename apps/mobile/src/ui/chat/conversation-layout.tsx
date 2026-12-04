@@ -72,7 +72,6 @@ import { systemGlass } from '../surface/system-surface';
 
 export function renderConversation({
   focused,
-  islandFloor,
   t,
   theme,
   paging,
@@ -115,7 +114,6 @@ export function renderConversation({
   notice,
   history,
 }: {
-  islandFloor: number;
   history: HistoryChrome;
   focused: boolean;
   t: ReturnType<typeof useStrings>;
@@ -532,7 +530,6 @@ export function renderConversation({
                   ) : (
                     renderConversationTimeline({
                       t,
-                      islandFloor,
                       paging,
                       focus,
                       focusRequest,
