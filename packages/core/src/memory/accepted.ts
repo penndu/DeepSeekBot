@@ -124,7 +124,6 @@ export function createMemoryAcceptance(options: {
     assertIdle,
     pendingRepair,
     inFlight,
-    bootstrapSteps,
     scanChangesSteps,
     repositoryIdentity,
     warn,

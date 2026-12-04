@@ -355,7 +355,23 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
           return imCommandServices;
         },
       }),
-      { nativeSessions: () => hostNativeSessions, externalSessions },
+      {
+        nativeSessions: () => hostNativeSessions,
+        externalSessions,
+        scheduleMemoryObservation(start: () => void) {
+          const ready = ctx.get('appReady');
+          if (
+            typeof ready === 'object' &&
+            ready !== null &&
+            'onReady' in ready &&
+            typeof ready.onReady === 'function'
+          ) {
+            ctx.effect(() => ready.onReady(start), 'botharness: startup Memory observation');
+          } else {
+            start();
+          }
+        },
+      },
     ),
   );
   bindEngineHost();
@@ -377,13 +393,15 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
   };
   ctx.effect(
     () => async () => {
-      await core.tob.close();
+      const stopped = await Promise.allSettled([core.tob.close(), core.runtime.close()]);
       await core.registry.settled();
       await core.contentPurge.memberSettled().catch(() => {});
       core.contentPurge.close();
       core.operationalDatabase.close();
+      const failure = stopped.find((result) => result.status === 'rejected');
+      if (failure !== undefined) throw failure.reason;
     },
-    'botharness: purge ledger and operational database',
+    'botharness: Bot runtime, purge ledger and operational database',
   );
   ctx.inject(['workspaceRegistry'], (workspaceCtx) => {
     if (core.operationalDatabase.mode !== 'ready') return;
@@ -442,7 +460,6 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
       });
     return () => controller.abort();
   }, 'botharness: retained attachment migration');
-  ctx.effect(() => () => core.runtime.close(), 'botharness: bot runtime');
   forEachHostFeature(featureContributions, (hooks) =>
     hooks.afterRuntimeCleanupRegistration?.(ctx, core),
   );

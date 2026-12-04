@@ -1,13 +1,68 @@
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { createBridgeMethods } from '../src/bridge/methods.js';
 import { attachOperationalModule } from '../src/database/owner.js';
+import * as gitSteps from '../src/memory/git-steps.js';
 import { createCore } from '../src/plugin.js';
 import type { BotAgentAdapter, OrchestratorAgentRun } from '../src/runtime/bot-runtime.js';
 import { createTempRoot } from './helpers.js';
+
+describe('Host startup Memory budget', () => {
+  it('hydrates 25 Bots without synchronous Memory Git and reports a broken Bot in background', async () => {
+    const home = createTempRoot('botharness-startup-budget-');
+    const seeded = createCore({ dshHome: home });
+    expect(seeded.registry.create({ slug: 'healthy', displayName: 'Healthy' }).ok).toBe(true);
+    const seed = seeded.registry.get('healthy');
+    const memoryDir = seeded.registry.memoryDirFor('healthy');
+    if (!seed || !memoryDir) throw new Error('Memory seed failed');
+    await seeded.runtime.close();
+    attachOperationalModule(seeded.operationalDatabase, 'startup-budget-test').transaction((db) => {
+      const insert = db.prepare('INSERT INTO persona_bots (slug, body) VALUES (?, ?)');
+      for (let n = 1; n <= 24; n++) {
+        const slug = `startup-${n}`;
+        insert.run(
+          slug,
+          JSON.stringify({
+            ...seed,
+            slug,
+            memoryDir: join(home, slug, 'missing-memory'),
+          }),
+        );
+      }
+    });
+    seeded.operationalDatabase.close();
+
+    const syncGit = vi.spyOn(gitSteps, 'syncGitSteps');
+    const warn = vi.fn();
+    let start: (() => void) | undefined;
+    const core = createCore({
+      dshHome: home,
+      warn,
+      scheduleMemoryObservation(callback) {
+        start = callback;
+      },
+    });
+    try {
+      expect(core.registry.list()).toHaveLength(25);
+      expect(syncGit).not.toHaveBeenCalled();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(warn).not.toHaveBeenCalledWith(
+        expect.stringContaining('memory-observation-failed phase=startup'),
+      );
+      if (start === undefined) throw new Error('Memory observation did not register for startup');
+      start();
+      await core.runtime.whenIdle();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('bot=startup-1'));
+    } finally {
+      syncGit.mockRestore();
+      await core.runtime.close();
+      core.operationalDatabase.close();
+    }
+  });
+});
 
 describe('Human DM selected contact context', () => {
   it('gives the owner current bounded Bot identities without waking the selected contacts', async () => {
@@ -235,6 +290,7 @@ describe('Human DM selected contact context', () => {
 
       writeFileSync(join(memoryDir, 'offline.md'), 'Edited while Host was closed\n');
       core = createCore({ dshHome: home, agents });
+      await core.runtime.whenIdle();
       const pending = core.attention
         .list({ botSlug: 'ada' })
         .items.filter((item) => item.reason === 'memory-change');
@@ -304,12 +360,12 @@ describe('Human DM selected contact context', () => {
     try {
       core.registry.create({ slug: 'ada', displayName: 'Ada' });
       const memoryDir = core.registry.memoryDirFor('ada')!;
-      core.runtime.reconcileMemoryChangesOnStartup?.();
+      await core.runtime.reconcileMemoryChangesOnStartup?.();
       writeFileSync(join(memoryDir, 'z-first.md'), 'First observation\n');
-      core.runtime.reconcileMemoryChangesOnStartup?.();
+      await core.runtime.reconcileMemoryChangesOnStartup?.();
       writeFileSync(join(memoryDir, 'a-second.md'), 'Second observation\n');
-      core.runtime.reconcileMemoryChangesOnStartup?.();
-      core.runtime.reconcileMemoryChangesOnStartup?.();
+      await core.runtime.reconcileMemoryChangesOnStartup?.();
+      await core.runtime.reconcileMemoryChangesOnStartup?.();
 
       const dm = core.channels.getOrCreateDm(OWNER_HUMAN_CONTEXT, 'ada', 'Ada')!;
       const body = 'What changed?';
@@ -342,7 +398,7 @@ describe('Human DM selected contact context', () => {
     const core = createCore({ dshHome: createTempRoot('botharness-memory-atomic-') });
     try {
       core.registry.create({ slug: 'ada', displayName: 'Ada' });
-      core.runtime.reconcileMemoryChangesOnStartup?.();
+      await core.runtime.reconcileMemoryChangesOnStartup?.();
       const memoryDir = core.registry.memoryDirFor('ada')!;
       const port = attachOperationalModule(core.operationalDatabase, 'memory-atomic-test');
       const checkpoint = () =>
@@ -361,7 +417,7 @@ describe('Human DM selected contact context', () => {
         BEGIN SELECT RAISE(ABORT, 'simulated admission failure'); END;
       `),
       );
-      core.runtime.reconcileMemoryChangesOnStartup?.();
+      await core.runtime.reconcileMemoryChangesOnStartup?.();
       expect(checkpoint().observation_json).toBe(before);
       expect(
         core.attention
@@ -369,7 +425,7 @@ describe('Human DM selected contact context', () => {
           .items.filter((item) => item.reason === 'memory-change'),
       ).toHaveLength(0);
       port.transaction((db) => db.exec('DROP TRIGGER reject_memory_admission'));
-      core.runtime.reconcileMemoryChangesOnStartup?.();
+      await core.runtime.reconcileMemoryChangesOnStartup?.();
       expect(checkpoint().observation_json).not.toBe(before);
       expect(
         core.attention

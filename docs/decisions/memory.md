@@ -62,11 +62,13 @@ Enforced by: the `MemoryDocument` type in `memory/front-matter.ts` has no visibi
 <a id="adr-0092"></a>
 _Formerly ADR-0092._
 
-The Memory Service compares the branch, HEAD and bounded per-path fingerprints with a per-Bot checkpoint at Host start, before each Orchestrator turn, and before steering input into an active turn. A net change becomes one `memory-change` Source Event and Bot Inbox Admission in the same transaction that advances the checkpoint. The event carries a path and status summary, never file bodies and never a guess at who made the change. Startup scans do not wake the Bot; the next turn picks the change up.
+The Memory Service compares the branch, HEAD and bounded per-path fingerprints with a per-Bot checkpoint before eligible Orchestrator turns and before steering input into an active turn. A net change becomes one `memory-change` Source Event and Bot Inbox Admission in the same transaction that advances the checkpoint. The event carries a path and status summary, never file bodies and never a guess at who made the change.
+
+After the DSH launcher signals application readiness, the Bot Runtime observes idle Bots in the background, one at a time. A turn that needs Memory waits only for a scan already running on its Bot, then uses the ordinary pre-turn observation. A startup scan can record a pending Admission without waking the Bot. A failed scan logs the affected Bot and leaves the checkpoint available for retry. Shutdown stops scheduling new scans and waits for the active scan before closing the database. (#6193)
 
 Why: a Human edits Memory with external tools, sometimes while the Host is stopped, and the Bot must learn about it without file bodies being preloaded and without the prefix changing (§3). Reusing the Inbox gives retry, restart durability and no second wake path.
 
-Enforced by: `bot-memory-cli.test.ts` (`memory-changes`), `memory-service.test.ts`. TB6 of #4296 adds a model-based test: no duplicate Admission for an unchanged scan, and the checkpoint advances only with its Admission.
+Enforced by `bot-memory-cli.test.ts` (`memory-changes`), `memory-service.test.ts`, and `human-dm-contact.test.ts` (startup work budget, offline edits, and atomic Inbox admission).
 
 ## 6. Recovery: checkpoints, and Restore as a new commit
 

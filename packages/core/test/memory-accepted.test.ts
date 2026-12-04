@@ -91,6 +91,30 @@ function makeExternalRepository(home: string) {
 }
 
 describe('current Git working tree is Memory', () => {
+  it('records the accepted seed once even when a scan and later reads see the same repository', () => {
+    const { database, memory, root } = fixture();
+    const port = attachOperationalModule(database, 'memory-test');
+    const seeds = () =>
+      port.read((db) =>
+        db
+          .prepare(
+            "SELECT sha FROM memory_accepted_commits WHERE bot_slug = ? AND cause_kind = 'repository-init'",
+          )
+          .all('atlas'),
+      );
+    try {
+      const sha = git(root, 'rev-parse', 'HEAD');
+      expect(seeds()).toEqual([]);
+      expect(memory.snapshot('atlas').head).toBe(sha);
+      expect(seeds()).toEqual([{ sha }]);
+      memory.scanChanges('atlas');
+      expect(memory.history('atlas')).toHaveLength(1);
+      expect(seeds()).toEqual([{ sha }]);
+    } finally {
+      database.close();
+    }
+  });
+
   it('migrates an older recorded main checkpoint to branch-scoped storage', () => {
     const home = createTempRoot('botharness-memory-migration-');
     const previousPlan = defineSchemaPlan(

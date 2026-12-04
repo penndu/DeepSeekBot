@@ -144,18 +144,21 @@ export function createAcceptedLedger({
     );
   };
 
-  function* bootstrapSteps(botSlug: string, root: string): GitSteps<string> {
-    const branch = yield* branchOfSteps(root);
-    const sha = yield* headSteps(root);
-    if (acceptedHead(botSlug, branch) !== null) return sha;
+  function* bootstrapSteps(
+    botSlug: string,
+    root: string,
+    observed?: { branch: string; head: string },
+  ): GitSteps<void> {
+    const branch = observed?.branch ?? (yield* branchOfSteps(root));
+    const sha = observed?.head ?? (yield* headSteps(root));
+    if (branch !== 'main' || acceptedHead(botSlug, branch) !== null) return;
     if (
-      branch !== 'main' ||
       (yield* outputSteps(root, ['rev-list', '--parents', '-n', '1', sha])).split(' ').length !==
         1 ||
       (yield* outputSteps(root, ['show', '-s', '--format=%s', sha])) !==
         'Initialize memory repository'
     )
-      return sha;
+      return;
     accept(
       botSlug,
       branch,
@@ -172,12 +175,11 @@ export function createAcceptedLedger({
       ],
       null,
     );
-    return sha;
   }
 
-  const bootstrap = (botSlug: string, root: string): string => {
+  const bootstrap = (botSlug: string, root: string): void => {
     assertIdle(botSlug);
-    return syncGitSteps(bootstrapSteps(botSlug, root));
+    syncGitSteps(bootstrapSteps(botSlug, root));
   };
 
   const methods: Pick<MemoryAcceptance, 'snapshot' | 'sourceReferences' | 'history' | 'diff'> = {

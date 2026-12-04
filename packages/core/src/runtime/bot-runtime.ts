@@ -591,8 +591,8 @@ class BotRuntimeImplementation implements BotRuntime {
     );
   }
 
-  reconcileMemoryChangesOnStartup(): void {
-    this.#features.reconcileMemoryChangesOnStartup();
+  reconcileMemoryChangesOnStartup(): Promise<void> {
+    return this.#features.reconcileMemoryChangesOnStartup();
   }
 }
 
