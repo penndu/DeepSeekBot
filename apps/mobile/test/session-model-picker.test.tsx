@@ -7,6 +7,7 @@ import type { HostCall } from '@botharness/host-client/host-answer';
 import type { SessionModelState } from '@botharness/host-protocol/session-model';
 import type { SettingsRowProps } from '../src/ui/primitives/settings-row-model';
 import type { SheetFrameProps } from '../src/ui/chat/sheet-frame';
+import { progressFeedback } from '../src/ui/design/tokens';
 
 vi.mock('../src/ui/primitives/preference-row', async () => {
   const { useState } = await import('react');
@@ -202,6 +203,12 @@ function ComposerModel({ host, fresh = false }: { host: HostCall; fresh?: boolea
   );
 }
 
+async function held() {
+  await act(
+    async () => new Promise((resolve) => setTimeout(resolve, progressFeedback.minimum + 50)),
+  );
+}
+
 async function settle() {
   await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
 }
@@ -384,6 +391,25 @@ it('reloads the catalog from the refresh button and keeps the rows while it load
   expect(container.querySelector('[data-testid="session-model-refresh"]')).toBeNull();
   expect(button('session-model-option-model-0').textContent).toContain('API');
   await act(async () => release());
+  await held();
+  expect(button('session-model-refresh')).toBeDefined();
+});
+
+it('asks the Host for the catalog and holds the refresh progress when the answer is instant', async () => {
+  const call = vi.fn(async (method: string, _payload?: unknown) =>
+    method === 'modelCatalog' ? catalog : defaultState,
+  );
+  await act(async () => root.render(<ComposerModel host={{ call }} />));
+  await openSheet();
+  const catalogCalls = () => call.mock.calls.filter(([method]) => method === 'modelCatalog');
+  const before = catalogCalls().length;
+
+  await act(async () => button('session-model-refresh').click());
+  expect(catalogCalls()).toHaveLength(before + 1);
+  expect(catalogCalls().at(-1)?.[1]).toEqual({ includeRoutingGroupEngines: true });
+  await settle();
+  expect(container.querySelector('[data-testid="session-model-refresh"]')).toBeNull();
+  await held();
   expect(button('session-model-refresh')).toBeDefined();
 });
 

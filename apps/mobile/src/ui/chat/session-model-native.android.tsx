@@ -21,6 +21,8 @@ import {
   defaultMinSize,
   fillMaxSize,
   fillMaxWidth,
+  matchParentSize,
+  onSizeChanged,
   padding,
   selectable,
   semantics,
@@ -38,7 +40,6 @@ import { useDesignTheme } from '../design/theme';
 import { InlineLoadingIndicator } from '../primitives/inline-loading-indicator.android';
 import { MaterialMenu, MaterialMenuGroup } from '../primitives/material-menu.android';
 import { ROW_ICON_SOURCES } from '../primitives/row-icon-source.android';
-import { RefreshIcon } from '../shell/icons';
 import { ModelTargetIcon } from './model-target-icon';
 import { ModelFilterGlyph } from './session-model-filter-strip';
 import type { SessionModelSheetProps, SessionModelSheetRow } from './session-model-native';
@@ -92,11 +93,15 @@ export function NativeSessionModelSheet({
 }: SessionModelSheetProps) {
   const theme = useDesignTheme();
   const [effortOpen, setEffortOpen] = useState(false);
+  const [placed, setPlaced] = useState(false);
+  if ((!visible || loading) && placed) setPlaced(false);
   if (!visible) return null;
   const layer = theme.layer[SHEET_GROUP];
   const glyph = theme.type.title.line;
   const checked = (key: string) =>
     selected === undefined ? current === key : selected.includes(key);
+  const firstKey = sections.find((section) => section.data.length > 0)?.data[0]?.key;
+  const pending = loading || (firstKey !== undefined && !placed);
   const ids = sections.map((section) => section.id);
   const stripAfter = ids.includes('presets')
     ? 'presets'
@@ -126,9 +131,6 @@ export function NativeSessionModelSheet({
                 size(theme.touch, theme.touch),
                 clip(Shapes.Circle),
                 background(picked ? layer.chosen : layer.fill),
-                selectable(picked, () => onFilter(picked ? undefined : entry.key), 'tab'),
-                semantics({ contentDescription: entry.accessible }),
-                testID(`session-model-filter-${entry.key}`),
               ]}
             >
               <Glyph box={glyph}>
@@ -139,6 +141,14 @@ export function NativeSessionModelSheet({
                   size={glyph}
                 />
               </Glyph>
+              <Box
+                modifiers={[
+                  matchParentSize(),
+                  selectable(picked, () => onFilter(picked ? undefined : entry.key), 'tab'),
+                  semantics({ contentDescription: entry.accessible }),
+                  testID(`session-model-filter-${entry.key}`),
+                ]}
+              />
             </Box>
           );
         })}
@@ -165,6 +175,9 @@ export function NativeSessionModelSheet({
               ]),
           semantics({ contentDescription: item.accessible }),
           testID(item.testID ?? `model-sheet-option-${sectionId}-${index}`),
+          ...(item.key === firstKey && !placed
+            ? [onSizeChanged((box) => box.height > 0 && setPlaced(true))]
+            : []),
         ]}
       >
         <ListItem.HeadlineContent>
@@ -253,43 +266,48 @@ export function NativeSessionModelSheet({
           <Text>{retryLabel}</Text>
         </TextButton>
       </Column>
-    ) : loading ? (
-      <Box contentAlignment="center" modifiers={[fillMaxWidth(), weight(1)]}>
-        <InlineLoadingIndicator size="page" accessibilityLabel={refreshingLabel} />
-      </Box>
     ) : (
-      <LazyColumn contentPadding={{ bottom: space.x6 }} modifiers={[fillMaxWidth(), weight(1)]}>
-        {note === undefined ? null : (
-          <Text
-            key="note"
-            color={theme.color.muted}
-            style={{ typography: 'bodyMedium' }}
-            modifiers={[padding(space.x6, space.x2, space.x6, space.x2)]}
-          >
-            {note}
-          </Text>
-        )}
-        {stripAfter === undefined ? strip : null}
-        {sections.flatMap((section) => [
-          ...(section.title === '' || section.data.length === 0
-            ? []
-            : [
-                <Text
-                  key={`${section.id}:title`}
-                  color={theme.color.accentText}
-                  style={{ typography: 'labelLarge' }}
-                  modifiers={[padding(space.x6, space.x5, space.x6, space.x2)]}
-                >
-                  {section.title}
-                </Text>,
+      <Box contentAlignment="topCenter" modifiers={[fillMaxWidth(), weight(1)]}>
+        {loading ? null : (
+          <LazyColumn contentPadding={{ bottom: space.x6 }} modifiers={[fillMaxSize()]}>
+            {note === undefined ? null : (
+              <Text
+                key="note"
+                color={theme.color.muted}
+                style={{ typography: 'bodyMedium' }}
+                modifiers={[padding(space.x6, space.x2, space.x6, space.x2)]}
+              >
+                {note}
+              </Text>
+            )}
+            {stripAfter === undefined ? strip : null}
+            {sections.flatMap((section) => [
+              ...(section.title === '' || section.data.length === 0
+                ? []
+                : [
+                    <Text
+                      key={`${section.id}:title`}
+                      color={theme.color.accentText}
+                      style={{ typography: 'labelLarge' }}
+                      modifiers={[padding(space.x6, space.x5, space.x6, space.x2)]}
+                    >
+                      {section.title}
+                    </Text>,
+                  ]),
+              ...section.data.flatMap((item, index) => [
+                row(item, section.id, index),
+                ...(effort !== undefined && effort.key === item.key ? [effortRow] : []),
               ]),
-          ...section.data.flatMap((item, index) => [
-            row(item, section.id, index),
-            ...(effort !== undefined && effort.key === item.key ? [effortRow] : []),
-          ]),
-          ...(section.id === stripAfter ? [strip] : []),
-        ])}
-      </LazyColumn>
+              ...(section.id === stripAfter ? [strip] : []),
+            ])}
+          </LazyColumn>
+        )}
+        {pending ? (
+          <Box modifiers={[padding(0, space.x6, 0, 0), testID('session-model-loading')]}>
+            <InlineLoadingIndicator size="page" accessibilityLabel={refreshingLabel} />
+          </Box>
+        ) : null}
+      </Box>
     );
 
   return (
@@ -320,9 +338,7 @@ export function NativeSessionModelSheet({
                   testID('session-model-refresh'),
                 ]}
               >
-                <Glyph box={glyph}>
-                  <RefreshIcon color={theme.color.fg} size={glyph} />
-                </Glyph>
+                <Icon source={ROW_ICON_SOURCES.refresh} tint={theme.color.fg} size={glyph} />
               </IconButton>
             )}
             {confirm === undefined ? null : (

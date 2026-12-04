@@ -156,6 +156,7 @@ vi.mock('../src/ui/shell/recent-chats', () => ({
 vi.mock('../src/host/native-source-drafts', async () => {
   const { useRef, useState } = await import('react');
   return {
+    ...(await import('./composer-extras-shim')),
     useSourceDraft: () => {
       const [value, setValue] = useState('');
       const live = useRef(value);

@@ -24,6 +24,7 @@ const place = vi.hoisted(() => ({
   dismissTo: vi.fn(),
 }));
 
+vi.mock('../src/host/native-source-drafts', () => import('./native-source-drafts-shim'));
 vi.mock('../src/ui/primitives/preference-row', () => ({ PreferenceRow: () => null }));
 vi.mock('../src/ui/primitives/system-symbol', () => ({ SystemSymbol: () => null }));
 vi.mock('../src/host/native-model-catalog', () => ({

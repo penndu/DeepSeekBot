@@ -86,9 +86,10 @@ it('keeps the newest Android row above the Composer and the island while the key
   expect(bottomInset(floor(104, false))).toBe(120 + 104 + edgeFade.bottom);
 });
 
-it('lets the open keyboard absorb the island, and adds nothing without one', () => {
-  expect(floor(104, true)).toBe(0);
-  expect(bottomInset(floor(104, true))).toBe(120 + edgeFade.bottom);
+it('keeps the same floor while the keyboard opens, so no relayout lands after the animation', () => {
+  expect(floor(104, true)).toBe(104);
+  expect(bottomInset(floor(104, true))).toBe(bottomInset(floor(104, false)));
+  expect(floor(0, true)).toBe(0);
   expect(floor(0, false)).toBe(0);
 });
 

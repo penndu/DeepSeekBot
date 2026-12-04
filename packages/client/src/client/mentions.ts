@@ -4,11 +4,12 @@ export type SelectedMention = {
   start: number;
   end: number;
 } & (
-  | { botSlug: string; kind?: never; preview?: never }
+  | { botSlug: string; kind?: never; preview?: never; quotedFrom?: string }
   | {
       kind: 'all-bots';
       preview: AllBotPreview;
       botSlug?: never;
+      quotedFrom?: never;
     }
 );
 
@@ -106,6 +107,7 @@ export function quoteMention(
   mentions: readonly SelectedMention[],
   botSlug: string,
   label: string,
+  quotedFrom?: string,
 ): { value: string; mentions: SelectedMention[]; caret: number } {
   if (mentions.some((item) => item.botSlug === botSlug))
     return { value, mentions: [...mentions], caret: value.length };
@@ -114,7 +116,13 @@ export function quoteMention(
   return {
     value: next,
     mentions: [
-      { botSlug, label, start: 0, end: label.length + 1 },
+      {
+        botSlug,
+        label,
+        start: 0,
+        end: label.length + 1,
+        ...(quotedFrom === undefined ? {} : { quotedFrom }),
+      },
       ...mentions.map((item) => ({
         ...item,
         start: item.start + prefix.length,
@@ -123,6 +131,29 @@ export function quoteMention(
     ],
     caret: next.length,
   };
+}
+
+export function dropQuotedMentions(
+  value: string,
+  mentions: readonly SelectedMention[],
+  kept: (messageId: string) => boolean,
+): { value: string; mentions: SelectedMention[] } {
+  let next = value;
+  let remaining = [...mentions];
+  for (const orphan of [...mentions].sort((a, b) => b.start - a.start)) {
+    if (orphan.quotedFrom === undefined || kept(orphan.quotedFrom)) continue;
+    const end = orphan.end + (next[orphan.end] === ' ' ? 1 : 0);
+    const removed = end - orphan.start;
+    next = next.slice(0, orphan.start) + next.slice(end);
+    remaining = remaining.flatMap((item) =>
+      item === orphan
+        ? []
+        : item.start >= end
+          ? [{ ...item, start: item.start - removed, end: item.end - removed }]
+          : [item],
+    );
+  }
+  return { value: next, mentions: remaining };
 }
 
 export function mentionRuns(

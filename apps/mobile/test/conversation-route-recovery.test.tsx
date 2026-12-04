@@ -67,7 +67,8 @@ vi.mock('../src/ui/shell/recent-chats', () => ({
   useRecentChat: () => visibility.recent,
 }));
 
-vi.mock('../src/host/native-source-drafts', () => ({
+vi.mock('../src/host/native-source-drafts', async () => ({
+  ...(await import('./composer-extras-shim')),
   useSourceDraft: () => ['', () => {}, { loaded: true, failed: false, retry: async () => true }],
 }));
 

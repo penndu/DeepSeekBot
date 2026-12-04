@@ -94,12 +94,14 @@ function parseVersion(raw: string): Version {
   };
   const mentions = tokens(saved['mentions'], '@').flatMap((token): SelectedMention[] => {
     if (token['kind'] === 'all-bots') return [];
+    const quotedFrom = token['quotedFrom'] === undefined ? undefined : string(token['quotedFrom']);
     return [
       {
         botSlug: string(token['botSlug']),
         label: string(token['label']),
         start: number(token['start']),
         end: number(token['end']),
+        ...(quotedFrom === undefined ? {} : { quotedFrom }),
       },
     ];
   });

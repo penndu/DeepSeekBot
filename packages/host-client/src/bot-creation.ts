@@ -6,6 +6,7 @@ export {
   normalizedBlankInput,
   parseCreationRecord,
   repositoryName,
+  submittedDraft,
   zipImportSource,
 } from './bot-creation-parsing';
 export {

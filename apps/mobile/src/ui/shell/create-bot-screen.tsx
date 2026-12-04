@@ -11,7 +11,11 @@ import { AppState, Platform, PlatformColor, View, type ViewInstance } from 'reac
 import { useHostSession, useHostAvailability } from '../../host/host-session';
 import { botCreation, useBotCreation } from '../../host/native-bot-creation';
 import { enterBotCreation, type CreationEntrySource } from '../../host/bot-creation-entry';
-import type { BotCreationDraft } from '@botharness/host-client/bot-creation';
+import {
+  submittedDraft,
+  type BotCreationDraft,
+  type CreationSnapshot,
+} from '@botharness/host-client/bot-creation';
 import {
   creationStepReady,
   creationSteps,
@@ -47,6 +51,20 @@ import { useStrings } from '../strings';
 import { useDesignTheme } from '../design/theme';
 
 const SLOW_MS = 5000;
+
+function unsent(snapshot: CreationSnapshot) {
+  return (
+    snapshot.loaded &&
+    !snapshot.busy &&
+    !snapshot.receipt &&
+    snapshot.record.kind === 'submitted' &&
+    !snapshot.record.mutationStarted &&
+    snapshot.error !== 'git-source-changed' &&
+    snapshot.error !== 'creation-identity-unavailable' &&
+    snapshot.error !== 'storage-invalid' &&
+    snapshot.error !== 'storage-write'
+  );
+}
 
 function entryFlow(source: CreationEntrySource): CreationFlow {
   return source;
@@ -129,6 +147,13 @@ export function useCreationModel({
   const ready = useRef(presented && !entering);
   const choicesRef = useRef(choices);
   choicesRef.current = choices;
+  const [opening, setOpening] = useState(false);
+  const open = (stillHere: () => boolean) => {
+    setOpening(true);
+    void openCreatedBot(stillHere).then((opened) => {
+      if (!opened) setOpening(false);
+    });
+  };
   const mounted = useMounted<ViewInstance>(() => {
     if (!presented) return;
     let live = true;
@@ -137,13 +162,14 @@ export function useCreationModel({
     );
     const off = botCreation.subscribe(() => {
       const current = botCreation.getSnapshot();
+      if (ready.current && unsent(current)) void botCreation.editBeforeSend({ keepError: true });
       if (
         ready.current &&
         current.receipt?.status === 'created' &&
         !current.busy &&
         visibility.takeAutoOpen()
       )
-        void openCreatedBot(visibility.lease());
+        open(visibility.lease());
     });
     if (!entering) {
       ready.current = true;
@@ -201,17 +227,19 @@ export function useCreationModel({
   );
   const draft = state.record.kind === 'draft' ? state.record.draft : undefined;
   const submitted = state.record.kind === 'submitted';
+  const form =
+    draft ?? (state.record.kind === 'submitted' ? submittedDraft(state.record) : undefined);
   const source =
     draft?.source ??
     (state.record.kind === 'submitted' ? state.record.operation.source : undefined);
   const flow =
     routeFlow ?? (entryReady ? (sourceFlow(source) ?? entryFlow(initialSource)) : initialSource);
   const steps = creationSteps(flow);
-  const position = Math.min(index, steps.length - 1);
+  const position = submitted ? steps.length - 1 : Math.min(index, steps.length - 1);
   const step = steps[position]!;
   const last = position === steps.length - 1;
   const importing = flow !== 'blank';
-  const gitSource = draft?.source?.kind === 'git' ? draft.source : undefined;
+  const gitSource = form?.source?.kind === 'git' ? form.source : undefined;
   const targetId =
     state.record.kind === 'submitted' ? state.record.operation.hostId : state.record.draft.hostId;
   const target = hosts.find((host) => host.hostId === targetId);
@@ -280,7 +308,7 @@ export function useCreationModel({
       working.current = false;
     }
   };
-  const openResult = () => openCreatedBot(visibility.lease());
+  const locked = state.busy || opening || submitted;
   const title =
     flow === 'git' && gitSource?.origin === 'marketplace' ? copy.importTitle : flowTitle(flow);
   const error = state.error
@@ -347,13 +375,13 @@ export function useCreationModel({
                         label: copy.newAfterUnavailable,
                         onPress: () => void botCreation.newAfterUnavailable(),
                       }
-                    : state.receipt?.status === 'created'
+                    : state.receipt?.status === 'created' && !state.busy && !opening
                       ? {
                           testID: 'create-bot-open',
                           label: copy.open,
-                          onPress: () => void openResult(),
+                          onPress: () => open(visibility.lease()),
                         }
-                      : state.busy
+                      : state.busy || opening
                         ? {
                             testID: 'create-bot-submit',
                             label: busyLabel,
@@ -368,7 +396,18 @@ export function useCreationModel({
                                 : copy.retryShort,
                             onPress: () => void submit(),
                           },
-              note: slow ? copy.slow : undefined,
+              note: slow
+                ? copy.slow
+                : state.error === 'git-source-changed' ||
+                    state.error === 'creation-identity-unavailable'
+                  ? copy.previousKept
+                  : state.busy || opening || state.error || state.receipt?.status === 'created'
+                    ? undefined
+                    : state.receipt
+                      ? copy.accepted
+                      : state.record.kind === 'submitted' && state.record.mutationStarted
+                        ? copy.uncertain
+                        : undefined,
               error,
             }
           : undefined;
@@ -377,6 +416,8 @@ export function useCreationModel({
     theme,
     state,
     draft,
+    form,
+    locked,
     entryReady,
     flow,
     steps,
@@ -550,7 +591,8 @@ function CreationStepContent({ index }: { index: number }) {
   const {
     t,
     state,
-    draft,
+    form: draft,
+    locked,
     entryReady,
     flow,
     importing,
@@ -560,11 +602,10 @@ function CreationStepContent({ index }: { index: number }) {
     hostName,
     edit,
     source,
-    target,
-    targetId,
   } = model;
   const steps = creationSteps(flow);
-  const position = Math.min(index, steps.length - 1);
+  const position =
+    state.record.kind === 'submitted' ? steps.length - 1 : Math.min(index, steps.length - 1);
   const step = steps[position]!;
   const last = position === steps.length - 1;
   return (
@@ -605,7 +646,7 @@ function CreationStepContent({ index }: { index: number }) {
                   title={copy.destination}
                   choices={choices}
                   value={draft.hostId}
-                  disabled={state.busy}
+                  disabled={locked}
                   onChange={(hostId) => edit({ hostId })}
                 />
                 <CreationItem>
@@ -625,7 +666,7 @@ function CreationStepContent({ index }: { index: number }) {
               accessibilityLabel={copy.gitUrl}
               value={gitSource.gitUrl}
               onChangeText={(gitUrl) => edit({ source: { kind: 'git', gitUrl } })}
-              editable={!state.busy}
+              editable={!locked}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
@@ -646,7 +687,7 @@ function CreationStepContent({ index }: { index: number }) {
                 label={draft.source?.kind === 'zip' ? copy.chooseAnotherZip : copy.chooseZip}
                 testID="import-bot-zip-pick"
                 tone={draft.source?.kind === 'zip' ? 'secondary' : 'primary'}
-                disabled={state.busy}
+                disabled={locked}
                 onPress={() => void botCreation.beginZip()}
               />
               {state.transfer ? (
@@ -661,7 +702,7 @@ function CreationStepContent({ index }: { index: number }) {
               avatar={draft.avatar}
               name={draft.displayName.trim()}
               imported={importing}
-              disabled={state.busy}
+              disabled={locked}
               onChange={(avatar) => edit({ avatar })}
             >
               <CardField
@@ -669,7 +710,7 @@ function CreationStepContent({ index }: { index: number }) {
                 accessibilityLabel={copy.name}
                 value={draft.displayName}
                 onChangeText={(displayName) => edit({ displayName })}
-                editable={!state.busy}
+                editable={!locked}
                 maxLength={120}
               />
             </CreationAvatar>
@@ -682,7 +723,7 @@ function CreationStepContent({ index }: { index: number }) {
                 <Button
                   label={t.marketplace.refreshListing}
                   testID="import-bot-refresh-listing"
-                  disabled={state.busy}
+                  disabled={locked}
                   onPress={() =>
                     leave(() => {
                       model.exit();
@@ -715,7 +756,7 @@ function CreationStepContent({ index }: { index: number }) {
                 value={draft.persona}
                 onChangeText={(persona) => edit({ persona })}
                 multiline
-                editable={!state.busy}
+                editable={!locked}
               />
             </>
           ) : null}
@@ -737,7 +778,7 @@ function CreationStepContent({ index }: { index: number }) {
                 value={draft.description}
                 onChangeText={(description) => edit({ description })}
                 multiline
-                editable={!state.busy}
+                editable={!locked}
               />
               <CreationTagsField
                 value={draft}
@@ -747,7 +788,7 @@ function CreationStepContent({ index }: { index: number }) {
                     ...editCreationTags(current, action),
                   }))
                 }
-                disabled={state.busy}
+                disabled={locked}
               />
               <CreationItem>
                 <Text variant="support" tone="muted">
@@ -763,69 +804,20 @@ function CreationStepContent({ index }: { index: number }) {
               </Text>
             </CreationItem>
           ) : null}
-        </>
-      ) : state.record.kind === 'submitted' ? (
-        <CreationItem gap={space.x5}>
-          <Text variant="title" strong>
-            {state.record.operation.input.displayName}
-          </Text>
-          {source ? (
-            <Text selectable>{source.kind === 'zip' ? source.fileName : source.gitUrl}</Text>
-          ) : null}
-          {state.transfer ? (
-            <Text accessibilityLiveRegion="polite">
-              {copy.zipProgress(state.transfer.bytes, state.transfer.total)}
-            </Text>
-          ) : null}
-          <Text
-            selectable
-          >{`${copy.destination}: ${target ? hostName(target.hostId) : copy.targetUnavailable}`}</Text>
-          <Text variant="support" tone="muted">
-            {state.record.mutationStarted ? copy.targetFixed : copy.beforeSend}
-          </Text>
-          {state.receipt || state.record.mutationStarted ? (
-            <Text accessibilityLiveRegion="polite">
-              {state.busy
-                ? importing
-                  ? copy.importing
-                  : copy.creating
-                : state.receipt?.status === 'created'
-                  ? copy.completed
-                  : state.receipt
-                    ? copy.accepted
-                    : copy.uncertain}
-            </Text>
-          ) : null}
           {source?.kind === 'zip' &&
           (state.error === 'zip-file-missing' ||
             state.error === 'zip-file-changed' ||
             state.error === 'zip-file-read') ? (
-            <Button
-              label={copy.restoreZip}
-              testID="import-bot-zip-restore"
-              disabled={state.busy}
-              onPress={() => void botCreation.restoreZip()}
-            />
+            <CreationItem>
+              <Button
+                label={copy.restoreZip}
+                testID="import-bot-zip-restore"
+                disabled={state.busy}
+                onPress={() => void botCreation.restoreZip()}
+              />
+            </CreationItem>
           ) : null}
-          {state.error === 'git-source-changed' ||
-          state.error === 'creation-identity-unavailable' ? (
-            <Text>{copy.previousKept}</Text>
-          ) : null}
-          {state.receipt?.status === 'created' ? (
-            <Button
-              label={source ? copy.importAnother : copy.another}
-              testID="create-bot-another"
-              onPress={() => void botCreation.another(targetId)}
-            />
-          ) : null}
-          {!state.record.mutationStarted && !state.receipt && !state.busy ? (
-            <Button
-              label={copy.edit}
-              testID="create-bot-edit"
-              onPress={() => void botCreation.editBeforeSend()}
-            />
-          ) : null}
-        </CreationItem>
+        </>
       ) : null}
     </CreationForm>
   );

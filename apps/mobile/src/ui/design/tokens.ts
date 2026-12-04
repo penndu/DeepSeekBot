@@ -458,6 +458,8 @@ export const swipeRow = {
 
 export const undoBar = { duration: 5000 } as const;
 
+export const progressFeedback = { minimum: 600 } as const;
+
 export const snackbar = { minHeight: 64, attempts: 20, retry: 50 } as const;
 
 export const PRESS_TINT = 0.12;
