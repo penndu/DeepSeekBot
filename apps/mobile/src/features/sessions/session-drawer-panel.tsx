@@ -184,7 +184,11 @@ export function SessionDrawerPanel({
           <SessionDrawerEnvironmentChip title={title} hostId={environmentHostId} />
         </View>
         {query.canQuery ? (
-          <SessionOptionsMenu active={query.optionsActive} groups={query.groups} />
+          <SessionOptionsMenu
+            active={query.optionsActive}
+            groups={query.groups}
+            onReset={query.reset}
+          />
         ) : null}
         {page && canCreate ? (
           <HeaderCircleButton label={t.create} testID="session-list-new" onPress={onNew}>
