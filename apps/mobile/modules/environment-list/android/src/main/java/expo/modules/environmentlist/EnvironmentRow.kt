@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,7 +36,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,7 +56,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontFamily
@@ -69,15 +76,32 @@ import androidx.compose.ui.text.font.Typeface as ComposeTypeface
  * chevron and an anchored ⋯ menu, and section footers. React Native mounts this one view instead
  * of a view per row element, so the list mounts and lays out in one short frame.
  */
+private const val REVEAL_PER_FRAME = 1
+
 @Composable
 fun EnvironmentList(
   list: EnvironmentListProps,
   onRowPress: (String) -> Unit,
   onMenuAction: (String, Int) -> Unit,
+  onRevealed: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val symbols = symbolFamily(list.symbolFont)
   val entries = remember(list.sections) { listEntries(list.sections) }
+  var shown by remember { mutableIntStateOf(0) }
+  var announced by remember { mutableStateOf(false) }
+  val revealed by rememberUpdatedState(onRevealed)
+  LaunchedEffect(entries.size) {
+    while (shown < entries.size) {
+      shown = nextShown(shown, entries.size, REVEAL_PER_FRAME)
+      withFrameNanos {}
+      if (!announced) {
+        withFrameNanos {}
+        announced = true
+        revealed()
+      }
+    }
+  }
   val metrics = list.metrics
   LazyColumn(
     modifier = modifier
@@ -86,7 +110,9 @@ fun EnvironmentList(
       .then(list.listTestID?.let { Modifier.testTag(it) } ?: Modifier),
     contentPadding = PaddingValues(bottom = metrics.bottom.dp),
   ) {
-    items(entries, key = { it.key }) { entry ->
+    itemsIndexed(entries, key = { _, entry -> entry.key }) { index, entry ->
+      val visible by remember(index) { derivedStateOf { index < shown } }
+      if (!visible) return@itemsIndexed
       when (entry) {
         is ListEntry.Heading -> Heading(entry.title, list)
         is ListEntry.Footer -> Text(
@@ -238,14 +264,25 @@ private fun leading(row: RowRecord, list: EnvironmentListProps, symbols: FontFam
           modifier = room.testTag("drawer-host-badge"),
           badge = {
             Badge(
+              modifier = Modifier.defaultMinSize(minWidth = badge.minSize.dp, minHeight = badge.minSize.dp),
               containerColor = badge.container.composeOrNull ?: MaterialTheme.colorScheme.error,
               contentColor = badge.content.composeOrNull ?: MaterialTheme.colorScheme.onError,
-            ) { Text(badge.label) }
+            ) { BadgeLabel(badge) }
           },
         ) { Tiles(row.tiles, metrics.overlap, symbols) }
       }
     }
   }
+}
+
+@Composable
+private fun BadgeLabel(badge: BadgeRecord) {
+  if (badge.fontSize <= 0f) {
+    Text(badge.label)
+    return
+  }
+  val fontSize = with(LocalDensity.current) { badge.fontSize.dp.toSp() }
+  Text(badge.label, fontSize = fontSize, lineHeight = fontSize)
 }
 
 @Composable
@@ -367,7 +404,9 @@ private fun RowMenu(
             },
             leadingIcon = symbols?.let { family -> { Symbol(item.symbol, family, tint, metrics.menuIcon) } },
             colors = if (item.destructive) MenuDefaults.itemColors(textColor = tint) else MenuDefaults.itemColors(),
-            modifier = item.testTag?.let { Modifier.testTag(it) } ?: Modifier,
+            modifier = Modifier
+              .semantics { role = Role.Button }
+              .then(item.testTag?.let { Modifier.testTag(it) } ?: Modifier),
           )
         }
       }
