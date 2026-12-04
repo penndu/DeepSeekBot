@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { ModelCatalog } from '../models/catalog.js';
+import type { BackupStep } from '@botharness/host-protocol/profile-backup-error';
 import { validateOperationalSnapshot } from '../database/owner.js';
 import { digest, ProfileBackupError } from './files.js';
+import { backupCauseStack, classifyBackupFailure } from './failure.js';
 import {
   type exportProfileBackup,
   inspectProfileBackup,
@@ -37,6 +39,17 @@ async function body(request: Request, limit: number): Promise<Buffer> {
   }
   return Buffer.concat(chunks);
 }
+
+async function jsonBody(request: Request): Promise<Record<string, unknown>> {
+  const input = (await body(request, 4096)).toString('utf8');
+  try {
+    const value = JSON.parse(input);
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+  throw new ProfileBackupError('invalid-input', 'Expected a JSON request object');
+}
 export function createProfileBackupHttp(
   exportBackup: (
     source: ProfileBackupSource,
@@ -62,6 +75,16 @@ export function createProfileBackupHttp(
         : ['/inspect', '/recovery', '/authorize', '/activate'].includes(action)
           ? action.slice(1)
           : 'request';
+    let step: BackupStep = operation === 'inspect' ? 'verify' : 'collect';
+    let target: 'source' | 'destination' | 'archive' =
+      operation === 'inspect' ? 'archive' : 'source';
+    const makeStage = () => {
+      step = 'write';
+      target = 'destination';
+      mkdirSync(stagingRoot, { recursive: true });
+      stage = mkdtempSync(join(stagingRoot, 'operation-'));
+      return stage;
+    };
     try {
       if (request.method === 'GET' && action === '/recovery')
         return Response.json(await recovery.status(catalog), { headers });
@@ -75,7 +98,7 @@ export function createProfileBackupHttp(
       }
       if (request.method !== 'POST') return new Response(null, { status: 405, headers });
       if (action === '/authorize' || action === '/activate') {
-        const value = JSON.parse((await body(request, 4096)).toString('utf8'));
+        const value = await jsonBody(request);
         if (typeof value.slug !== 'string')
           throw new ProfileBackupError('invalid-input', 'Bot identity is required');
         if (action === '/authorize') await recovery.authorizeModel(value.slug, catalog);
@@ -88,16 +111,16 @@ export function createProfileBackupHttp(
         }
         return Response.json(await recovery.status(catalog), { headers });
       }
-      mkdirSync(stagingRoot, { recursive: true });
-      stage = mkdtempSync(join(stagingRoot, 'operation-'));
       if (action === '/inspect') {
         const archive = await body(request, PROFILE_BACKUP_LIMITS.maxTotalBytes);
         const { manifest, entries } = inspectProfileBackup(archive);
-        const database = join(stage, 'inspection.sqlite');
+        const database = join(makeStage(), 'inspection.sqlite');
         writeFileSync(database, entries.find((entry) => entry.path === 'database.sqlite')!.data, {
           flag: 'wx',
           mode: 0o600,
         });
+        step = 'verify';
+        target = 'archive';
         if (validateOperationalSnapshot(database) !== manifest.schemaGeneration)
           throw new ProfileBackupError(
             'package-invalid',
@@ -114,8 +137,9 @@ export function createProfileBackupHttp(
         );
       }
       if (action !== '') return new Response(null, { status: 404, headers });
-      const value = JSON.parse((await body(request, 4096)).toString('utf8'));
-      const plan = plans.get(value.token);
+      const value = await jsonBody(request);
+      const token = typeof value.token === 'string' ? value.token : '';
+      const plan = plans.get(token);
       if (!plan || plan.expires < Date.now() || plan.signature !== JSON.stringify(preview()))
         throw new ProfileBackupError(
           'preview-stale',
@@ -123,11 +147,13 @@ export function createProfileBackupHttp(
         );
       if (exporting)
         throw new ProfileBackupError('operation-busy', 'A Profile export is already running');
-      plans.delete(value.token);
+      plans.delete(token);
       exporting = true;
       try {
-        const destination = join(stage, 'environment.botharness-backup');
+        const destination = join(makeStage(), 'environment.botharness-backup');
         const result = await exportBackup(source, destination, { signal: request.signal });
+        step = 'verify';
+        target = 'archive';
         return new Response(new Uint8Array(readFileSync(destination)), {
           headers: {
             ...headers,
@@ -141,29 +167,42 @@ export function createProfileBackupHttp(
         exporting = false;
       }
     } catch (error) {
-      const code = request.signal.aborted
-        ? 'cancelled'
-        : error instanceof ProfileBackupError
-          ? error.code
-          : 'operation-failed';
+      const failure = classifyBackupFailure(error, {
+        step,
+        target,
+        version: source.version,
+        profile: dirname(dirname(source.database.databasePath)),
+        databasePath: source.database.databasePath,
+        destination: stagingRoot,
+        cancelled: request.signal.aborted,
+      });
       source.log?.(
-        `profile-backup initiator=human operation=${operation} phase=refused reason=${code}`,
+        `profile-backup initiator=human operation=${operation} phase=refused reason=${failure.code} step=${failure.details.step} cause=${JSON.stringify(backupCauseStack(error))}`,
       );
       return Response.json(
         {
           error: {
-            code,
+            code: failure.code,
             operation,
             message:
-              error instanceof ProfileBackupError
-                ? error.message
-                : 'Environment operation failed; inspect developer diagnostics',
+              failure.code === 'integrity-failed'
+                ? 'The backup database failed its integrity check.'
+                : failure.message,
+            details: failure.details,
           },
         },
         { status: 400, headers },
       );
     } finally {
-      if (stage && existsSync(stage)) rmSync(stage, { recursive: true, force: true });
+      if (stage && existsSync(stage)) {
+        try {
+          rmSync(stage, { recursive: true, force: true });
+        } catch (error) {
+          source.log?.(
+            `profile-backup operation=${operation} phase=cleanup-failed cause=${JSON.stringify(backupCauseStack(error))}`,
+          );
+        }
+      }
     }
   };
 }

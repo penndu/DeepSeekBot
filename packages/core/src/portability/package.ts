@@ -13,7 +13,6 @@ import {
   rmSync,
   statfsSync,
   statSync,
-  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -34,6 +33,8 @@ import { restoreProfileRegistry } from '../bots/profile-restore.js';
 import { createAttachmentStore, type AttachmentStore } from '../attachments/store.js';
 import { profileAttachmentFiles } from './attachment-files.js';
 import { profileMemoryFiles } from './memory-files.js';
+import { backupCauseStack, classifyBackupFailure } from './failure.js';
+import type { BackupStep } from '@botharness/host-protocol/profile-backup-error';
 import { purgeCheckpointSchema, type ContentPurge } from '../purge/contracts.js';
 import { mountContentPurge } from '../purge/owner.js';
 import { createSessionOwnership } from '../sessions/ownership.js';
@@ -293,7 +294,7 @@ export function profileBackupPreview(source: ProfileBackupSource) {
     ...profileAttachmentFiles(source.database, source.attachments, [...legacy]),
   ];
   const quarantine = join(dirname(source.registry.rootDir), 'recovery-git');
-  if (existsSync(quarantine)) files.push(...treeFiles(quarantine));
+  if (lstatSync(quarantine, { throwIfNoEntry: false })) files.push(...treeFiles(quarantine));
   const diagnostics = source.database.diagnostics();
   const estimatedBytes =
     diagnostics.databaseBytes +
@@ -350,14 +351,12 @@ export async function exportProfileBackup(
     captured?: () => void;
   } = {},
 ) {
-  const parent = physicalDirectory(dirname(resolve(destination)));
-  if (lstatSync(destination, { throwIfNoEntry: false }))
-    throw new ProfileBackupError('destination-exists', 'Choose a new backup filename');
-  options.signal?.throwIfAborted();
-  const runtime = await source.runtimeVersions();
-  const preview = profileBackupPreview(source);
-  space(parent, preview.estimatedBytes * 3, options.availableBytes);
-  const stage = mkdtempSync(join(parent, '.botharness-backup-'));
+  const destinationDirectory = dirname(resolve(destination));
+  let parent = destinationDirectory;
+  let stage: string | undefined;
+  let step: BackupStep = 'collect';
+  let target: 'source' | 'destination' | 'archive' = 'source';
+  let path: string | undefined;
   const started = performance.now();
   const id = randomUUID();
   const log = (phase: string, reason?: string) =>
@@ -365,6 +364,20 @@ export async function exportProfileBackup(
       `profile-backup initiator=human operation=${id} phase=${phase} durationMs=${Math.round(performance.now() - started)}${reason ? ' reason=' + reason : ''}`,
     );
   try {
+    options.signal?.throwIfAborted();
+    const runtime = await source.runtimeVersions();
+    const preview = profileBackupPreview(source);
+    step = 'write';
+    target = 'destination';
+    parent = physicalDirectory(destinationDirectory);
+    if (lstatSync(destination, { throwIfNoEntry: false }))
+      throw new ProfileBackupError('destination-exists', 'Choose a new backup filename');
+    path = parent;
+    space(parent, preview.estimatedBytes * 3, options.availableBytes);
+    stage = mkdtempSync(join(parent, '.botharness-backup-'));
+    step = 'collect';
+    target = 'source';
+    path = source.database.databasePath;
     log('capture');
     const snapshotPath = join(stage, 'database.sqlite');
     const entries: ZipEntry[] = [];
@@ -379,7 +392,7 @@ export async function exportProfileBackup(
           names.add(local);
           if (performance.now() - cutoff > (options.barrierMilliseconds ?? 5000))
             throw new ProfileBackupError(
-              'snapshot-changed',
+              'backup-collect-timeout',
               'Backup Barrier time bound exceeded; retry',
             );
           const fixed = fixedFile(path, PROFILE_BACKUP_LIMITS.maxTotalBytes - bytes);
@@ -415,14 +428,15 @@ export async function exportProfileBackup(
         ]);
         for (const file of attachmentFiles) capture(file.path, file.local);
         const quarantine = join(dirname(source.registry.rootDir), 'recovery-git');
-        if (existsSync(quarantine))
+        if (lstatSync(quarantine, { throwIfNoEntry: false }))
           for (const file of treeFiles(quarantine))
             capture(file.path, 'recovery-git/' + file.local);
         options.captured?.();
+        step = 'verify';
         for (const verify of checks) verify();
         if (performance.now() - cutoff > (options.barrierMilliseconds ?? 5000))
           throw new ProfileBackupError(
-            'snapshot-changed',
+            'backup-collect-timeout',
             'Backup Barrier time bound exceeded; retry',
           );
         if (
@@ -522,6 +536,8 @@ export async function exportProfileBackup(
         });
       }),
     );
+    step = 'write';
+    target = 'destination';
     log('package');
     await setImmediate();
     options.signal?.throwIfAborted();
@@ -530,29 +546,48 @@ export async function exportProfileBackup(
       ...entries,
     ]);
     const packaged = join(stage, 'verified.botharness-backup');
+    path = parent;
     space(parent, archive.length, options.availableBytes);
+    path = packaged;
     durableFile(packaged, archive);
+    step = 'verify';
+    target = 'archive';
     inspectProfileBackup(readFileSync(packaged));
+    path = snapshotPath;
     if (validateOperationalSnapshot(snapshotPath) !== manifest.schemaGeneration)
       throw new ProfileBackupError('package-invalid', 'Database schema does not match manifest');
     await setImmediate();
     options.signal?.throwIfAborted();
+    step = 'write';
+    target = 'destination';
+    path = destination;
+    const receipt = { id, bytes: archive.length, sha256: digest(archive), manifest };
     linkSync(packaged, destination);
-    unlinkSync(packaged);
     log('published');
-    return { id, bytes: archive.length, sha256: digest(archive), manifest };
+    return receipt;
   } catch (error) {
-    log(
-      'refused',
-      error instanceof ProfileBackupError
-        ? error.code
-        : options.signal?.aborted
-          ? 'cancelled'
-          : 'capture-failed',
-    );
-    throw error;
+    const failure = classifyBackupFailure(error, {
+      step,
+      target,
+      path,
+      version: source.version,
+      profile: dirname(dirname(source.database.databasePath)),
+      destination: destinationDirectory,
+      cancelled: options.signal?.aborted,
+    });
+    log('refused', failure.code);
+    throw failure;
   } finally {
-    removeStage(stage, parent);
+    if (stage !== undefined) {
+      try {
+        removeStage(stage, parent);
+      } catch (error) {
+        log('cleanup-failed');
+        source.log?.(
+          `profile-backup operation=${id} phase=cleanup cause=${JSON.stringify(backupCauseStack(error))}`,
+        );
+      }
+    }
   }
 }
 export async function restoreProfileBackup(

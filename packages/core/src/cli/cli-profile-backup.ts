@@ -9,12 +9,15 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
+import type { BackupStep } from '@botharness/host-protocol/profile-backup-error';
 import type { BotCreateCliIo } from './bot-create-cli.js';
 import { CliLiveError } from './cli-live-error.js';
 import type { connectLiveHost } from './cli-live.js';
 import { inspectProfileBackup, PROFILE_BACKUP_LIMITS } from '../portability/package.js';
 import { restoreProfileBackup } from '../features/profile-storage/backup.js';
 import { digest, ProfileBackupError } from '../portability/files.js';
+import { classifyBackupFailure } from '../portability/failure.js';
+import { readReleaseIdentity } from '../release/identity.js';
 
 const PATH = '/api/botharness/profile-backup';
 export const PROFILE_BACKUP_COMMANDS = [
@@ -64,6 +67,15 @@ type Values = {
 function usage(message: string): never {
   throw new CliLiveError('usage', message);
 }
+function cliBackupError(failure: ReturnType<typeof classifyBackupFailure>): CliLiveError {
+  const error = new CliLiveError(failure.code, failure.message);
+  error.details = failure.details;
+  return error;
+}
+function cliVersion(): string {
+  const identity = readReleaseIdentity(import.meta.url);
+  return identity.kind === 'release' ? identity.version : identity.kind;
+}
 async function readConfirmation(values: Values, io: BotCreateCliIo): Promise<string> {
   const file = values['confirmation-file'];
   if ((file === undefined) === (values['confirmation-stdin'] !== true))
@@ -98,10 +110,21 @@ async function preview(
       'The Host returned a preview without an export confirmation; update the Host.',
     );
   if (!destination) return { ...review, confirmation: null };
-  writeFileSync(destination, JSON.stringify({ ...review, token }) + '\n', {
-    flag: 'wx',
-    mode: 0o600,
-  });
+  try {
+    writeFileSync(destination, JSON.stringify({ ...review, token }) + '\n', {
+      flag: 'wx',
+      mode: 0o600,
+    });
+  } catch (error) {
+    throw cliBackupError(
+      classifyBackupFailure(error, {
+        step: 'write',
+        target: 'destination',
+        destination: dirname(destination),
+        version: cliVersion(),
+      }),
+    );
+  }
   return { ...review, confirmation: { path: destination } };
 }
 function readArchive(file: string | undefined): Buffer {
@@ -128,6 +151,10 @@ export async function runProfileBackupCommand(
     usage(
       'Resolve possible duplicate execution on the source Profile and pass --acknowledge-risk.',
     );
+  let step: BackupStep = 'collect';
+  let failureTarget: 'destination' | 'archive' = 'archive';
+  let path: string | undefined;
+  let destinationDirectory: string | undefined;
   try {
     if (command === 'profile-backup-restore') {
       if (!values['new-home']) usage('Pass --new-home <new stopped Profile directory>.');
@@ -137,11 +164,12 @@ export async function runProfileBackupCommand(
       const cancel = () => controller.abort();
       process.once('SIGINT', cancel);
       try {
-        const receipt = await restoreProfileBackup(
-          readArchive(values.file),
-          resolve(values['new-home']),
-          { signal: controller.signal },
-        );
+        const archive = readArchive(values.file);
+        path = resolve(values['new-home']);
+        destinationDirectory = dirname(path);
+        step = 'write';
+        failureTarget = 'destination';
+        const receipt = await restoreProfileBackup(archive, path, { signal: controller.signal });
         return {
           id: receipt.id,
           home: receipt.destinationHome,
@@ -157,21 +185,29 @@ export async function runProfileBackupCommand(
       if (!values.out) usage('Pass --out <new file>.');
       const token = await readConfirmation(values, io);
       const destination = resolve(values.out);
+      step = 'write';
+      failureTarget = 'destination';
+      path = destination;
+      destinationDirectory = dirname(destination);
       if (lstatSync(destination, { throwIfNoEntry: false }))
-        throw new CliLiveError('destination-exists', 'Choose a new backup filename.');
-      const stage = mkdtempSync(join(dirname(destination), '.backup-download-'));
+        throw new ProfileBackupError('destination-exists', 'Choose a new backup filename.');
+      const stage = mkdtempSync(join(destinationDirectory, '.backup-download-'));
       try {
         const host = await connect();
         const { bytes, response } = await host.http(PATH, { token });
+        step = 'verify';
+        failureTarget = 'archive';
         const archive = Buffer.from(bytes);
         const { manifest } = inspectProfileBackup(archive);
         const sha256 = digest(archive);
         if (sha256 !== response.headers.get('x-backup-sha256'))
-          throw new CliLiveError(
+          throw new ProfileBackupError(
             'package-invalid',
             'Downloaded backup did not match the Host checksum.',
           );
         const file = join(stage, 'verified.botharness-backup');
+        step = 'write';
+        failureTarget = 'destination';
         writeFileSync(file, archive, { flag: 'wx', mode: 0o600 });
         linkSync(file, destination);
         return {
@@ -182,7 +218,11 @@ export async function runProfileBackupCommand(
           producer: manifest.producer,
         };
       } finally {
-        rmSync(stage, { recursive: true, force: true });
+        try {
+          rmSync(stage, { recursive: true, force: true });
+        } catch {
+          io.stderr('tobs: Could not remove the temporary backup files.');
+        }
       }
     }
     if (command === 'profile-backup-inspect') {
@@ -211,18 +251,17 @@ export async function runProfileBackupCommand(
     const failure =
       error instanceof CliLiveError
         ? error
-        : error instanceof ProfileBackupError
-          ? new CliLiveError(error.code, error.message)
-          : error instanceof Error && error.name === 'AbortError'
-            ? new CliLiveError('cancelled', 'Backup operation was cancelled.')
-            : error instanceof Error && 'code' in error && error.code === 'EEXIST'
-              ? new CliLiveError('destination-exists', 'Choose a new backup filename or directory.')
-              : error instanceof SyntaxError
-                ? new CliLiveError('usage', 'Expected valid JSON.')
-                : new CliLiveError(
-                    'backup-io-failed',
-                    'Could not read or save the backup. Check the file and directory access.',
-                  );
+        : error instanceof SyntaxError
+          ? new CliLiveError('usage', 'Expected valid JSON.')
+          : cliBackupError(
+              classifyBackupFailure(error, {
+                step,
+                target: failureTarget,
+                destination: destinationDirectory,
+                path,
+                version: cliVersion(),
+              }),
+            );
     failure.operation = command.slice('profile-backup-'.length);
     throw failure;
   }
