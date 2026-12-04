@@ -7,7 +7,7 @@ import { useDesignTheme } from '../design/theme';
 import { radius, space } from '../design/tokens';
 import { useStrings } from '../strings';
 import { SheetGrabber } from './sheet-grabber';
-import { BottomSheet } from './sheet-header';
+import { BottomSheet } from './bottom-sheet-context';
 import { SystemSheet } from './system-sheet';
 import { attachedBars, sheetFill } from '../surface/system-surface';
 

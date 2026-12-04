@@ -4,13 +4,12 @@ import { Platform, View } from 'react-native';
 
 import { useDesignTheme } from '../design/theme';
 import { space } from '../design/tokens';
+import { BottomSheet } from './bottom-sheet-context';
 import { DrawerHeader, type DrawerHeaderProps } from './drawer-header';
 import { SystemSheet } from './system-sheet';
 import { sheetFill } from '../surface/system-surface';
 
 export const SheetFramed = createContext(false);
-
-export const BottomSheet = createContext(false);
 
 export function SheetHeader({ fill, onClose, ...props }: DrawerHeaderProps & { fill?: string }) {
   const theme = useDesignTheme();
