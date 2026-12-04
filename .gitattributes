@@ -7,3 +7,9 @@ apps/mobile/modules/local-computer-video/android/src/main/assets/local-computer-
 # pnpm parses patches byte for byte; keep them LF on Windows checkouts.
 patches/*.patch text eol=lf
 docs/research/patches/dsh-desktop-window-capture.patch text eol=lf
+# Viewer source maps embed workspace sources. Keep inputs and tracked bundles byte-stable.
+packages/browser/src/** text eol=lf
+packages/client/src/** text eol=lf
+packages/computer/src/** text eol=lf
+packages/browser/lib/client.js text eol=lf
+packages/computer/lib/client.js text eol=lf
