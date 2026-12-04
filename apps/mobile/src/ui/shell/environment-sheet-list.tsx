@@ -10,31 +10,29 @@ import { SettingsForm, SettingsFormItem } from '../primitives/settings-form';
 import { SettingsRow, SettingsSection } from '../primitives/settings-row';
 import { useStrings } from '../strings';
 import { hostRowBadge } from './host-drawer-model';
-import type {
-  EnvironmentListProps,
-  EnvironmentNoteProps,
-  EnvironmentRowProps,
-  EnvironmentSectionProps,
-} from './environment-sheet-list-model';
+import type { EnvironmentListProps, EnvironmentRowProps } from './environment-sheet-list-model';
 
-export function EnvironmentList({ header, testID, children }: EnvironmentListProps) {
+export function EnvironmentList({ header, testID, blocks }: EnvironmentListProps) {
   return (
     <SettingsForm header={header} testID={testID}>
-      {children}
+      {blocks.map((block) =>
+        block.kind === 'note' ? (
+          <SettingsFormItem key={block.key}>{block.node}</SettingsFormItem>
+        ) : (
+          <SettingsSection
+            key={block.key}
+            {...(block.title === undefined ? {} : { title: block.title })}
+            footer={block.footer}
+            on={SHEET_GROUP}
+          >
+            {block.rows.map(({ key, ...row }) => (
+              <EnvironmentRow key={key} {...row} />
+            ))}
+          </SettingsSection>
+        ),
+      )}
     </SettingsForm>
   );
-}
-
-export function EnvironmentSection({ title, footer, children }: EnvironmentSectionProps) {
-  return (
-    <SettingsSection {...(title === undefined ? {} : { title })} footer={footer} on={SHEET_GROUP}>
-      {children}
-    </SettingsSection>
-  );
-}
-
-export function EnvironmentNote({ children }: EnvironmentNoteProps) {
-  return <SettingsFormItem>{children}</SettingsFormItem>;
 }
 
 function BadgedHostTile({ glance, children }: { glance: HostGlance; children: ReactNode }) {
@@ -63,7 +61,7 @@ function BadgedHostTile({ glance, children }: { glance: HostGlance; children: Re
   );
 }
 
-export function EnvironmentRow({
+function EnvironmentRow({
   title,
   detail,
   detailDot,
