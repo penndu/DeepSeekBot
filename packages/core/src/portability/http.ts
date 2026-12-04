@@ -1,15 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import type { ModelCatalog } from '../models/catalog.js';
 import type { BackupStep } from '@botharness/host-protocol/profile-backup-error';
 import { validateOperationalSnapshot } from '../database/owner.js';
@@ -24,6 +15,7 @@ import {
   type ProfileBackupSource,
 } from './package.js';
 import type { ProfileRecovery } from './recovery.js';
+import { watchBackupDatabase } from './review-database.js';
 
 export const PROFILE_BACKUP_PATH = '/api/botharness/profile-backup';
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
@@ -36,29 +28,6 @@ type Plan = {
   expired: NodeJS.Timeout;
   review?: Reviewed;
 };
-
-function watchBackupDatabase(path: string) {
-  const database = new DatabaseSync(path, { readOnly: true });
-  try {
-    const version = database.prepare('PRAGMA data_version');
-    const initial = version.get()?.data_version;
-    const identity = lstatSync(path);
-    return {
-      unchanged: () => {
-        const current = lstatSync(path, { throwIfNoEntry: false });
-        return (
-          current?.ino === identity.ino &&
-          current.dev === identity.dev &&
-          version.get()?.data_version === initial
-        );
-      },
-      close: () => database.close(),
-    };
-  } catch (error) {
-    database.close();
-    throw error;
-  }
-}
 
 async function body(request: Request, limit: number): Promise<Buffer> {
   const chunks: Uint8Array[] = [];

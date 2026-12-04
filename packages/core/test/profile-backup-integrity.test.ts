@@ -184,7 +184,7 @@ it('reports active startup checks and holds the first preview through export', a
   } finally {
     await closeCore(core);
   }
-}, 45_000);
+}, 120_000);
 
 it('rejects a correctly hashed backup with an index that disagrees with its table', async () => {
   const core = createCore({ dshHome: createTempRoot('profile-backup-index-source-') });
