@@ -1130,6 +1130,9 @@ The phone apps ship separately later (iOS via TestFlight first). The iOS TestFli
 - On a computer, when a quoted message disappears, the automatic mention it added is cleared too ([#6153](https://github.com/BotHarness/DeepSeekBot/issues/6153), [#6157](https://github.com/BotHarness/BotHarness/pull/6157)).
 
 - The approval reviewer setting becomes available or unavailable as soon as your permission changes, even while Settings is open ([#6036](https://github.com/BotHarness/BotHarness/pull/6036)).
+- Large environment backups keep exporting while files are being collected. The backup panel shows the file count and bytes collected ([#6202](https://github.com/BotHarness/BotHarness/issues/6202)).
+- Welcome to Tobs waits until you close open dialogs and return to Bot mode ([#6205](https://github.com/BotHarness/DeepSeekBot/issues/6205)).
+- Environment Backup keeps the reviewed preview valid when startup finds unchanged Bot Memory or Live Activity finds nothing to clean up. Audited private Bot views can open while the startup scan runs ([#6200](https://github.com/BotHarness/DeepSeekBot/issues/6200)).
 
 ### Documentation
 
