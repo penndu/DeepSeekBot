@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import type { HostIcon } from '@botharness/host-client/ui/design/host-look';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -28,7 +30,7 @@ vi.mock('../src/ui/design/theme', () => ({
       field: 'field',
     },
     layer: { raised: { fill: 'raised', pressed: 'pressed', divider: 'divider', chosen: 'chosen' } },
-    fontScale: 1,
+    fontScale: control.fontScale,
     type: { title: { size: 20 } },
   }),
 }));
@@ -46,6 +48,8 @@ vi.mock('../src/ui/primitives/loading-indicator', () => ({
 }));
 
 const control = vi.hoisted(() => ({
+  fontScale: 1,
+  renders: [] as number[],
   ready: false,
   listeners: new Set<() => void>(),
   fontLoaded: false,
@@ -84,6 +88,7 @@ vi.mock('@expo/ui/jetpack-compose', () => ({
 vi.mock('expo', () => ({
   requireNativeView: () => (props: Record<string, unknown>) => {
     control.list = props;
+    control.renders.push((props['sections'] as unknown[]).length);
     return createElement('div', { 'data-native-list': 'true' });
   },
 }));
@@ -109,13 +114,19 @@ const tile = (name: string, icon?: HostIcon) => ({
 });
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+  control.fontScale = 1;
+  control.renders = [];
   control.ready = false;
   control.fontLoaded = false;
   control.font = undefined;
   control.list = undefined;
   vi.clearAllMocks();
 });
-afterEach(() => act(() => root.render(null)));
+afterEach(() => {
+  act(() => root.render(null));
+  vi.useRealTimers();
+});
 
 const blocks: EnvironmentBlock[] = [
   {
@@ -227,7 +238,12 @@ it('describes tiles, badges, menus and controls as data the native list draws', 
   control.fontLoaded = true;
   render();
   openTransitionEnds();
-  expect(row('host-0')['badge']).toEqual({ label: '2', container: 'amber', content: 'black' });
+  expect(row('host-0')['badge']).toEqual({
+    label: '2',
+    container: 'amber',
+    content: 'black',
+    fontSize: 11,
+  });
   expect(row('host-1')['badge']).toBeUndefined();
   expect(row('host-1').tiles[0]).toMatchObject({ text: 'H', symbol: false });
   expect(row('host-2').tiles[0]).toMatchObject({ text: '🏠', symbol: false });
@@ -267,4 +283,42 @@ it('still shows the list, without symbols, when the symbol font fails to load', 
   await act(async () => control.font?.reject());
   expect(container.querySelectorAll('[data-native-list]')).toHaveLength(1);
   expect(control.list?.['symbolFont']).toBeUndefined();
+});
+
+const frame = () => act(() => void vi.advanceTimersToNextFrame());
+
+it('creates the native list empty behind the loader during the open transition, then sends every row at once', async () => {
+  render();
+  expect(container.querySelector('[data-native-list]')).toBeNull();
+  frame();
+  expect(container.querySelectorAll('[data-native-list]')).toHaveLength(1);
+  expect(sections()).toEqual([]);
+  expect(
+    container.querySelector('[data-testid="environment-sheet-loading"] progress'),
+  ).not.toBeNull();
+
+  openTransitionEnds();
+  await act(async () => control.font?.resolve());
+  expect(container.querySelector('[data-testid="environment-sheet-loading"]')).toBeNull();
+  expect(control.renders.filter((count) => count > 0)[0]).toBe(2);
+  expect([...new Set(control.renders)]).toEqual([0, 2]);
+});
+
+it('grows the count badge with the system font size up to the corner-badge limit', () => {
+  control.fontLoaded = true;
+  control.fontScale = 2;
+  render();
+  openTransitionEnds();
+  expect(row('host-0')['badge']).toMatchObject({ label: '2', fontSize: 11 * 1.2 });
+});
+
+it('exposes each native menu item as a button', () => {
+  const kotlin = readFileSync(
+    join(
+      __dirname,
+      '../modules/environment-list/android/src/main/java/expo/modules/environmentlist/EnvironmentRow.kt',
+    ),
+    'utf8',
+  );
+  expect(kotlin).toMatch(/DropdownMenuItem\((?:(?!DropdownMenuItem)[\s\S])*role = Role\.Button/);
 });

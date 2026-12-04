@@ -24,8 +24,10 @@ one props object, so React Native creates one view and Compose composes the list
   JavaScript loads it with `expo-font`; the font's ligatures turn the symbol's name into its glyph.
   Without the font the symbols are left out.
 - **Menu.** The ⋯ `IconButton` opens a Material `DropdownMenu` anchored to it, entirely in Compose:
-  ordinary actions first, destructive ones after a divider in the error colour. Opening it sends
-  nothing to JavaScript.
+  ordinary actions first, destructive ones after a divider in the error colour; each item is a
+  TalkBack button. Opening it sends nothing to JavaScript.
+- **Staged mount.** JavaScript creates this view with no sections one frame after the sheet mounts, behind the loader, and sends every section in one update once the sheet is open and the symbol font is loaded, so the frame that shows the rows does not also pay for the view's creation.
+- **Badge.** `badge.fontSize` (dp, not scaled again) is the corner-badge label size, which grows with the system font up to its limit.
 - **Events.** `onRowPress` (`rowKey`) for an enabled row, `onMenuAction` (`rowKey`, `index`) for a
   chosen menu item.
 - **Accessibility.** Each row is one TalkBack element with its label, a button, or a selectable

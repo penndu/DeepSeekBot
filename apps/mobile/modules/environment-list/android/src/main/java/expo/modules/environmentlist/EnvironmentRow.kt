@@ -51,7 +51,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontFamily
@@ -240,12 +242,22 @@ private fun leading(row: RowRecord, list: EnvironmentListProps, symbols: FontFam
             Badge(
               containerColor = badge.container.composeOrNull ?: MaterialTheme.colorScheme.error,
               contentColor = badge.content.composeOrNull ?: MaterialTheme.colorScheme.onError,
-            ) { Text(badge.label) }
+            ) { BadgeLabel(badge) }
           },
         ) { Tiles(row.tiles, metrics.overlap, symbols) }
       }
     }
   }
+}
+
+@Composable
+private fun BadgeLabel(badge: BadgeRecord) {
+  if (badge.fontSize <= 0f) {
+    Text(badge.label)
+    return
+  }
+  val fontSize = with(LocalDensity.current) { badge.fontSize.dp.toSp() }
+  Text(badge.label, fontSize = fontSize, lineHeight = fontSize)
 }
 
 @Composable
@@ -367,7 +379,9 @@ private fun RowMenu(
             },
             leadingIcon = symbols?.let { family -> { Symbol(item.symbol, family, tint, metrics.menuIcon) } },
             colors = if (item.destructive) MenuDefaults.itemColors(textColor = tint) else MenuDefaults.itemColors(),
-            modifier = item.testTag?.let { Modifier.testTag(it) } ?: Modifier,
+            modifier = Modifier
+              .semantics { role = Role.Button }
+              .then(item.testTag?.let { Modifier.testTag(it) } ?: Modifier),
           )
         }
       }
