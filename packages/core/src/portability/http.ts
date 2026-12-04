@@ -28,7 +28,7 @@ import type { ProfileRecovery } from './recovery.js';
 export const PROFILE_BACKUP_PATH = '/api/botharness/profile-backup';
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
 type ActiveExport = { token: string; progress: BackupCollectProgress | null };
-type StartupPause = { remaining(): number; release(): void };
+type StartupPause = { remaining(): number; drained(): Promise<void>; release(): void };
 type Reviewed = ReturnType<typeof profileBackupReview> & { unchanged(): boolean; close(): void };
 type Plan = {
   pause: StartupPause | undefined;
@@ -151,7 +151,8 @@ export function createProfileBackupHttp(
             headers,
           });
         request.signal.throwIfAborted();
-        const continuation = request.headers.get('x-backup-prepare');
+        const prepare = request.headers.get('x-backup-prepare');
+        const continuation = prepare === 'start' ? null : prepare;
         const token = continuation ?? randomUUID();
         let plan = plans.get(token);
         if (continuation !== null && !plan) throw stale();
@@ -167,9 +168,14 @@ export function createProfileBackupHttp(
           plans.set(token, plan);
         }
         try {
+          if (prepare === null && plan.starting > 0) {
+            await plan.pause?.drained();
+            request.signal.throwIfAborted();
+            if (!plans.has(token)) throw stale();
+          }
           if (plan.review)
             return Response.json(
-              { ...plan.review.preview, token, collectProgress: true },
+              { ...plan.review.preview, token, collectProgress: true, cancelPreview: true },
               { headers },
             );
           const remaining = plan.pause?.remaining() ?? 0;
@@ -184,7 +190,10 @@ export function createProfileBackupHttp(
           plan.review = { ...review, ...watchBackupDatabase(source.database.databasePath) };
           clearTimeout(plan.expired);
           plan.expired = setTimeout(() => release(token), 5 * 60_000).unref();
-          return Response.json({ ...review.preview, token, collectProgress: true }, { headers });
+          return Response.json(
+            { ...review.preview, token, collectProgress: true, cancelPreview: true },
+            { headers },
+          );
         } catch (error) {
           release(token);
           throw error;

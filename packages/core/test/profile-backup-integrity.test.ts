@@ -149,7 +149,9 @@ it('reports active startup checks and holds the first preview through export', a
   const dshHome = createTempRoot('profile-backup-startup-pause-');
   const core = createCore({ dshHome, scheduleMemoryObservation: () => undefined });
   try {
-    expect(core.registry.create({ slug: 'keeper', displayName: 'Keeper' }).ok).toBe(true);
+    const slugs = Array.from({ length: 5 }, (_, index) => `keeper-${index}`);
+    for (const slug of slugs)
+      expect(core.registry.create({ slug, displayName: slug }).ok).toBe(true);
     const scanning = core.runtime.reconcileMemoryChangesOnStartup?.();
     await new Promise<void>((resolve) => setImmediate(resolve));
     const handler = createProfileBackupHttp(
@@ -159,10 +161,14 @@ it('reports active startup checks and holds the first preview through export', a
       catalog,
       () => core.runtime.pauseStartupMemoryScans?.(),
     );
-    const pending = await handler(new Request(backupUrl));
+    const pending = await handler(
+      new Request(backupUrl, { headers: { 'x-backup-prepare': 'start' } }),
+    );
     expect(pending.status).toBe(202);
-    const { token } = await pending.json();
-    await core.runtime.startupMemoryScanFor?.('keeper');
+    const { token, startupChecks } = await pending.json();
+    expect(startupChecks).toEqual({ done: 0, total: 4 });
+    await Promise.all(slugs.map((slug) => core.runtime.startupMemoryScanFor?.(slug)));
+    expect(core.runtime.startupMemoryScanFor?.('keeper-4')).toBeUndefined();
     const preview = await handler(
       new Request(backupUrl, { headers: { 'x-backup-prepare': token } }),
     );
@@ -173,7 +179,7 @@ it('reports active startup checks and holds the first preview through export', a
     expect(response.headers.get('content-type')).toBe('application/octet-stream');
     expect(
       inspectProfileBackup(Buffer.from(await response.arrayBuffer())).manifest.counts.bots,
-    ).toBe(1);
+    ).toBe(5);
     await scanning;
   } finally {
     await closeCore(core);

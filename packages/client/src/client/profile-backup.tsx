@@ -114,6 +114,7 @@ interface Preview {
   estimatedBytes: number;
   token: string;
   collectProgress?: true;
+  cancelPreview?: true;
   sessions: { count: number };
 }
 type CollectProgress = { filesDone: number; filesTotal: number; bytes: number };
@@ -290,17 +291,19 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
       reviewedToken.current = undefined;
       setPreview(undefined);
       let token: string | undefined;
+      let cancellable = false;
       try {
         for (;;) {
           const response = await fetch(PATH, {
-            ...(token === undefined ? {} : { headers: { 'x-backup-prepare': token } }),
+            headers: { 'x-backup-prepare': token ?? 'start' },
             signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
           });
           if (response.status !== 202) {
             const value = await result<Preview>(response);
             token = value.token;
+            cancellable = value.cancelPreview === true;
             if (!signal.aborted) {
-              reviewedToken.current = token;
+              if (cancellable) reviewedToken.current = token;
               setPreview(value);
               setBytes(undefined);
             }
@@ -308,12 +311,13 @@ export function ProfileBackupSettings({ t }: ProfileBackupSettingsProps): ReactE
           }
           const pending = await result<{ token: string; startupChecks: StartupChecks }>(response);
           token = pending.token;
+          cancellable = true;
           if (!signal.aborted) setStartupChecks(pending.startupChecks);
           await new Promise<void>((resolve) => setTimeout(resolve, 500));
           signal.throwIfAborted();
         }
       } finally {
-        if (token && reviewedToken.current !== token) cancelBackupPreview(token);
+        if (token && cancellable && reviewedToken.current !== token) cancelBackupPreview(token);
         if (mounted.current) setStartupChecks(undefined);
       }
     });

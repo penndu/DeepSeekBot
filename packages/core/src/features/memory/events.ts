@@ -218,6 +218,9 @@ export function createMemoryEvents({
       let released = false;
       return {
         remaining: () => activeStartupScans.size,
+        async drained() {
+          await Promise.all(activeStartupScans.values());
+        },
         release: () => {
           if (released) return;
           released = true;

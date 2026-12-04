@@ -105,23 +105,15 @@ async function preview(
   let host = await connect();
   let token: string | undefined;
   let saved = false;
+  let cancellable = false;
   try {
     let lastProgress = '';
     for (;;) {
-      const response =
-        token === undefined
-          ? await host.http(PATH)
-          : await host
-              .stream(PATH, { headers: { 'x-backup-prepare': token } })
-              .then(async (response) => ({
-                response,
-                bytes: new Uint8Array(await response.arrayBuffer()),
-              }));
-      const value = JSON.parse(Buffer.from(response.bytes).toString('utf8')) as Record<
-        string,
-        unknown
-      >;
-      const { token: received, ...review } = value;
+      const response = await host.stream(PATH, {
+        headers: { 'x-backup-prepare': token ?? 'start' },
+      });
+      const value = (await response.json()) as Record<string, unknown>;
+      const { token: received, cancelPreview, ...review } = value;
       if (
         typeof received !== 'string' ||
         received === '' ||
@@ -133,7 +125,8 @@ async function preview(
           'The Host returned a preview without an export confirmation; update the Host.',
         );
       token = received;
-      if (response.response.status === 202) {
+      cancellable = cancelPreview === true || response.status === 202;
+      if (response.status === 202) {
         const progress = z
           .object({ done: z.number().int().nonnegative(), total: z.number().int().positive() })
           .safeParse(review.startupChecks);
@@ -169,7 +162,8 @@ async function preview(
       return { ...review, confirmation: { path: destination } };
     }
   } finally {
-    if (token && !saved) await host.http(PATH, { token, cancel: true }).catch(() => undefined);
+    if (token && cancellable && !saved)
+      await host.http(PATH, { token, cancel: true }).catch(() => undefined);
   }
 }
 function readArchive(file: string | undefined): Buffer {
