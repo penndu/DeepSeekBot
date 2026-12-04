@@ -3,6 +3,7 @@ import type { ConversationMessage } from '@botharness/host-client/conversation';
 import { createSourceDrafts, hostDraftKey } from '../src/host/source-drafts';
 import {
   createComposerDrafts,
+  keepFileReference,
   replyTargetLost,
   withoutReply,
   type ComposerExtras,
@@ -39,7 +40,14 @@ function disk() {
 async function open(storage: ReturnType<typeof disk>) {
   const texts = createSourceDrafts(storage);
   await texts.ready;
-  return { texts, extras: createComposerDrafts(texts, restoreFile) };
+  return {
+    texts,
+    extras: createComposerDrafts(texts, {
+      keep: keepFileReference,
+      restore: restoreFile,
+      sweep() {},
+    }),
+  };
 }
 
 const key = hostDraftKey('host', 'channel', 'group');
