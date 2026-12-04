@@ -96,10 +96,13 @@ export function StepBar({ primary, back, step, note, error }: StepBarProps) {
               spacing={space.x3}
               modifiers={[frame({ maxWidth: Infinity, minHeight: label })]}
             >
-              {primary.busy ? <ProgressView /> : null}
-              <Text modifiers={[font({ textStyle: 'body', weight: 'semibold' })]}>
-                {stepBarLabel(primary.label, accessibilityText ? undefined : step)}
-              </Text>
+              {primary.busy ? (
+                <ProgressView />
+              ) : (
+                <Text modifiers={[font({ textStyle: 'body', weight: 'semibold' })]}>
+                  {stepBarLabel(primary.label, accessibilityText ? undefined : step)}
+                </Text>
+              )}
             </HStack>
           </Button>
         </HStack>

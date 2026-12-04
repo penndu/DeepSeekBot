@@ -12,7 +12,7 @@ const fixture = vi.hoisted(() => ({
   routeReady: true,
   params: { entry: 'resume' } as Record<string, string>,
   android: false,
-  open: vi.fn(),
+  open: vi.fn(async () => true),
   screen: vi.fn(),
   create: vi.fn(),
   lookup: vi.fn(async () => null),
@@ -233,8 +233,9 @@ it.each([false, true])(
     expect(fixture.create).toHaveBeenCalledWith(
       expect.objectContaining({ hostId: 'B', input: { displayName: 'My helper' } }),
     );
-    expect(labelled(t.botCreation.open)).toBeDefined();
-    expect(labelled(t.botCreation.importAnother)).toBeDefined();
+    expect(fixture.open).toHaveBeenCalledTimes(1);
+    expect(labelled(t.botCreation.importAnother)).toBeUndefined();
+    expect(element.textContent).toContain(t.botCreation.prompt.importDetails);
   },
 );
 
@@ -358,7 +359,7 @@ it('does not submit after leaving while the source check is pending', async () =
   expect(controller.getSnapshot().record.kind).toBe('draft');
 });
 
-it('offers Retry and editing for a saved pre-send failure without claiming an unknown result', async () => {
+it('returns a saved pre-send failure to the editable Import form without claiming an unknown result', async () => {
   await controller.another('A');
   await controller.beginImport({ gitUrl: 'https://github.com/a/b', displayName: 'My helper' });
   await controller.preview();
@@ -372,8 +373,10 @@ it('offers Retry and editing for a saved pre-send failure without claiming an un
   document.body.append(element);
   root = createRoot(element);
   await act(async () => root.render(<CreateBotScreen initialSource="git" />));
-  expect(labelled(t.botCreation.retryShort)).toBeDefined();
-  expect(labelled(t.botCreation.edit)).toBeDefined();
+  expect(controller.getSnapshot().record.kind).toBe('draft');
+  expect(element.textContent).toContain(t.botCreation.prompt.environment);
+  expect(labelled(t.botCreation.retryShort)).toBeUndefined();
+  expect(labelled(t.botCreation.edit)).toBeUndefined();
   expect(element.textContent).not.toContain(t.botCreation.retry);
   expect(element.textContent).not.toContain(t.botCreation.uncertain);
 });

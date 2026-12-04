@@ -77,8 +77,16 @@ export function StepBar({ primary, back, step, note, error }: StepBarProps) {
             ]}
           >
             <Row horizontalArrangement={{ spacedBy: space.x3 }} verticalAlignment="center">
-              {primary.busy ? <InlineLoadingIndicator /> : null}
-              <Text style={{ typography: 'labelLarge' }}>{stepBarLabel(primary.label, step)}</Text>
+              {primary.busy ? (
+                <InlineLoadingIndicator
+                  size="label"
+                  accessibilityLabel={stepBarAccessibilityLabel(t, primary.label, step)}
+                />
+              ) : (
+                <Text style={{ typography: 'labelLarge' }}>
+                  {stepBarLabel(primary.label, step)}
+                </Text>
+              )}
             </Row>
           </Button>
         </Row>

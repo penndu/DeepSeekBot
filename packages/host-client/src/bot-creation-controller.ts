@@ -6,6 +6,7 @@ import {
   parseCreationRecord,
   repositoryName,
   sourceDraft,
+  submittedDraft,
   zipImportSource,
 } from './bot-creation-parsing';
 import {
@@ -578,7 +579,8 @@ export function createBotCreationController(options: {
           );
       }, 'recover');
     },
-    editBeforeSend() {
+    editBeforeSend(options: { keepError?: boolean } = {}) {
+      const kept = options.keepError ? snapshot.error : undefined;
       return run(async () => {
         await ready;
         const previous = snapshot.record;
@@ -589,26 +591,10 @@ export function createBotCreationController(options: {
           snapshot.receipt
         )
           return;
-        const { hostId, input } = previous.operation;
-        const record: CreationRecord = {
-          kind: 'draft',
-          draft: {
-            hostId,
-            displayName: input.displayName,
-            persona: input.persona ?? '',
-            description: input.description ?? '',
-            tags: input.roles?.join(', ') ?? '',
-            ...(previous.avatar ? { avatar: previous.avatar } : {}),
-            ...(previous.operation.source
-              ? {
-                  source: sourceDraft(previous.operation.source),
-                }
-              : {}),
-          },
-        };
+        const record: CreationRecord = { kind: 'draft', draft: submittedDraft(previous) };
         try {
           await save(record);
-          publish({ record, error: undefined });
+          publish({ record, error: kept });
         } catch {
           publish({ error: 'storage-write' });
         }
