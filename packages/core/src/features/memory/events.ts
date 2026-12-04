@@ -76,6 +76,18 @@ export function createMemoryEvents({
   }
 
   function recordMemoryObservation(botSlug: string, scan: MemoryChangeScan): void {
+    if (
+      scan.change === undefined &&
+      database.read((db) =>
+        db
+          .prepare(
+            `SELECT 1 FROM memory_change_checkpoints
+             WHERE bot_slug = ? AND repository_root = ? AND repository_identity = ? AND observation_json = ?`,
+          )
+          .get(botSlug, scan.repositoryRoot, scan.repositoryIdentity, scan.observationJson),
+      ) !== undefined
+    )
+      return;
     const sourceEventId = scan.change === undefined ? undefined : createEventId();
     database.transaction(
       (database) => {

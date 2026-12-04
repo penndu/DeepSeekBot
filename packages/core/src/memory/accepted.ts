@@ -47,15 +47,22 @@ export function createMemoryAcceptance(options: {
   const { registry, ownership, database } = options;
   const now = options.now ?? (() => new Date());
   const warn = options.warn;
-  const operations = new Set<string>();
+  const operations = new Map<string, 'scan' | 'exclusive'>();
   const isObserving = (botSlug: string): boolean => operations.has(botSlug);
   const assertIdle = (botSlug: string): void => {
     if (isObserving(botSlug))
       throw new MemoryAcceptError('memory-conflict', 'Memory observation is in progress');
   };
-  const runAsync = async <T>(botSlug: string, steps: GitSteps<T>): Promise<T> => {
+  const assertWorktreeReadable = (botSlug: string): void => {
+    if (operations.get(botSlug) !== 'scan') assertIdle(botSlug);
+  };
+  const runAsync = async <T>(
+    botSlug: string,
+    steps: GitSteps<T>,
+    mode: 'scan' | 'exclusive' = 'exclusive',
+  ): Promise<T> => {
     assertIdle(botSlug);
-    operations.add(botSlug);
+    operations.set(botSlug, mode);
     try {
       return await asyncGitSteps(steps);
     } catch (error) {
@@ -135,6 +142,7 @@ export function createMemoryAcceptance(options: {
   });
   const reads = createMemoryReads({
     assertIdle,
+    assertWorktreeReadable,
     graphRepository,
     readRepository,
     pendingRepair,
@@ -186,6 +194,7 @@ export function createMemoryAcceptance(options: {
     preparedObservation: turn.preparedObservation,
     reconcileTurn,
     abortTurn: turn.abortTurn,
+    assertWorktreeReadable,
     snapshot: ledger.snapshot,
     markdownImageFile: reads.markdownImageFile,
     imageFile: reads.imageFile,

@@ -330,14 +330,24 @@ describe('ADR-0186 direct private-tool approval origin', () => {
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const state = await fixture({ onLaterTurn: () => held, releaseTurn: release });
+    const enteredGroupTurn = vi.fn();
+    const state = await fixture({
+      onLaterTurn: () => {
+        enteredGroupTurn();
+        return held;
+      },
+      releaseTurn: release,
+    });
     const controller = new AbortController();
     let request: ReturnType<NonNullable<typeof state.core.runtime.runDirectBotTool>> | undefined;
     try {
+      const bob = humanContext('bob');
       const group = state.core.channels.createGroup(OWNER_HUMAN_CONTEXT, {
         name: 'Active Group',
         members: ['helper'],
+        humanIds: [bob.humanId],
       });
+      expect(state.core.team.bots.canRead('helper', group)).toBe(true);
       await state.core.channels.appendMessage(OWNER_HUMAN_CONTEXT, group.id, {
         id: 'group-turn',
         at: new Date().toISOString(),
@@ -346,10 +356,8 @@ describe('ADR-0186 direct private-tool approval origin', () => {
         mentions: [{ botSlug: 'helper', label: 'Helper', start: 0, end: 7 }],
       });
       state.core.runtime.admitGroupMessage(group.id, 'group-turn');
-      await vi.waitFor(() =>
-        expect(state.core.runtime.askChannel?.(state.sessionId)).toBe(group.id),
-      );
-      const bob = humanContext('bob');
+      await vi.waitFor(() => expect(enteredGroupTurn).toHaveBeenCalledOnce(), { timeout: 10_000 });
+      expect(state.core.runtime.askChannel?.(state.sessionId)).toBe(group.id);
       const dm = state.core.channels.getOrCreateDm(bob, 'helper', 'Helper')!;
       request = state.core.runtime.runDirectBotTool!(
         'helper',

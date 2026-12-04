@@ -598,6 +598,10 @@ class BotRuntimeImplementation implements BotRuntime {
   startupMemoryScanFor(botSlug: string): Promise<void> | undefined {
     return this.#features.startupMemoryScanFor(botSlug);
   }
+
+  settleStartupMemoryScans(): Promise<void> {
+    return this.#features.settleStartupMemoryScans();
+  }
 }
 
 export function createBotRuntime(

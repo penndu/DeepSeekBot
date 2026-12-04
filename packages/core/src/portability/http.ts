@@ -60,6 +60,7 @@ export function createProfileBackupHttp(
   stagingRoot: string,
   recovery: ProfileRecovery,
   catalog: ModelCatalog,
+  settleStartupMemoryScans?: () => Promise<void> | undefined,
 ) {
   let exporting = false;
   const plans = new Map<string, { signature: string; expires: number }>();
@@ -89,6 +90,8 @@ export function createProfileBackupHttp(
       if (request.method === 'GET' && action === '/recovery')
         return Response.json(await recovery.status(catalog), { headers });
       if (request.method === 'GET' && action === '') {
+        await settleStartupMemoryScans?.();
+        request.signal.throwIfAborted();
         const value = preview();
         const token = randomUUID();
         for (const [id, plan] of plans) if (plan.expires < Date.now()) plans.delete(id);
