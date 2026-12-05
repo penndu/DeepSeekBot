@@ -43,6 +43,7 @@ For the Web document's large-text journey, use Harness Settings → General → 
 - `reactions` adds the Human's emoji reaction from the hover bar picker, the long-press menu on narrow screens, or a chip under the bubble; Bots react through `bot_send_message` `react_to` + `reaction` (empty `body` for a reaction only); chips update live through `channel/reaction` and Bots read them in `channel_read`. The group avatar stays level with the bubble's bottom edge, not the chips.
 - `search` opens with Ctrl/⌘+F, lists matches newest first and jumps to one with `openAround`.
 - `member-mention` offers icon + label actions in the Channel sidebar member menu. Right-click, Shift+F10, and the member's ellipsis button all offer Mention, which appends one structured Bot mention to the current draft and focuses the composer without opening a DM.
+- `mention-marker` labels incoming desktop Group messages that target the signed-in Human with “Mentioned you” / “提及你”. The marker stays after reading and reopening the Group. Create an isolated Group with `deepseekbot group-create`, set the Bot's Group wake to Silent, and send a Human message as the reply target. Use `bot-tool <bot-id> bot_send_message --args-stdin` with `channel_id`, `reply_to`, and `mention_human_ids` containing the ID returned by `human-identity`. Verify the target through `channel-messages` and open the read Group in both themes and locales. An ordinary reply containing the same @name has no label.
 
 ## How to get to it (user POV)
 
