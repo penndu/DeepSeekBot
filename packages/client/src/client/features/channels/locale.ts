@@ -165,7 +165,7 @@ export const zh = {
   'messages.unseen': '{count} 条新消息 · 跳到最新',
   'messages.unseenOne': '{count} 条新消息 · 跳到最新',
   'messages.newDivider': '以下为新消息',
-  'messages.groupReplyPause': 'Bot 之间的对话已暂停（本条消息已达 {limit} 次唤醒上限）',
+  'messages.groupReplyPause': 'Bot 自动回复已暂停（本条消息已达 {limit} 次自动唤醒上限）',
   'message.fold.expand': '展开全部',
   'messageFold.row.title': '自动折叠长消息',
   'messageFold.row.description': '长消息先显示部分内容，点击“展开全部”查看完整内容',
@@ -611,7 +611,7 @@ export const en = {
   'messages.unseen': '{count} new messages · Jump to latest',
   'messages.unseenOne': '{count} new message · Jump to latest',
   'messages.newDivider': 'New messages',
-  'messages.groupReplyPause': 'Bots paused: this message reached the {limit}-wake limit',
+  'messages.groupReplyPause': 'Automatic Bot replies paused at {limit} wakes for this message',
   'message.fold.expand': 'Show all',
   'messageFold.row.title': 'Auto-collapse long messages',
   'messageFold.row.description':

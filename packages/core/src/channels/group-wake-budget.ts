@@ -1,6 +1,13 @@
 import type { DatabaseSync } from 'node:sqlite';
+import type { ChannelMessage } from './channel.js';
 
 export const GROUP_REPLY_WAKE_LIMIT = 16;
+export const blockedGroupWakeBotIds = Symbol('blockedGroupWakeBotIds');
+
+export function getBlockedGroupWakeBotIds(message: ChannelMessage): readonly string[] | undefined {
+  const tagged: ChannelMessage & { [blockedGroupWakeBotIds]?: readonly string[] } = message;
+  return tagged[blockedGroupWakeBotIds];
+}
 
 export const GROUP_REPLY_WAKE_COUNT_SQL = `
   SELECT COUNT(*) AS used FROM (
@@ -11,7 +18,8 @@ export const GROUP_REPLY_WAKE_COUNT_SQL = `
       AND e.channel_id = ?
       AND json_extract(e.payload_json, '$.botCausation.rootSourceEventId') IS NOT NULL
       AND json_extract(e.payload_json, '$.botCausation.rootSourceEventId') = ?
-      AND (a.reason = 'group-mention' OR (a.reason = 'group-ordinary' AND a.wake_count IS NOT NULL))
+      AND a.reason = 'group-ordinary'
+      AND a.wake_count IS NOT NULL
     LIMIT ?
   )
 `;

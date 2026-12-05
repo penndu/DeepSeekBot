@@ -966,7 +966,7 @@ printf '{"channel_id":"dm-<bot-id>","body":"检查已通过。"}' | deepseekbot 
 
 `channel_action` 通过同一 `bot-tool` 执行表情与草稿动作：明确指定 `channel_id`，`action` 使用 `inspect`、`drop` 或 `react`，并提供相应草稿或消息引用。它不能发送正文。模型仅看到 `bot_send_message` 发送入口，旧发送名仅供直接 CLI 兼容。主动联系同事使用 `bot_id`；可达外部会话使用 `binding_id` 与 `conversation_id`，均与其他目标形式互斥。
 
-向本机 `bot_id` 发送时，可在 `attachments` 中传入最多十个由 `channel_attachment_import` 返回的引用。只发送文件时将 `body` 设为空字符串。导入上限为每个文件 25 MiB。远端 Bot 私聊仅支持文本。`committed` 回执若包含 `notWoken`，表示消息已保存，但列出的 Bot 没有收到 Inbox 条目。同一轮中没有执行其他工作、连续向同一目标发送三次后，再发送会被 `send-streak` 拒绝并结束该轮。`collaboration-hop-limit` 会返回尝试的跳数和当前深度上限。人类发送新的私信或 @ 提及可启动新的协作链。用 `diagnostic-logs --kind error` 查看 `bot-send-message` 的原因和相关上限。
+向本机 `bot_id` 发送时，可在 `attachments` 中传入最多十个由 `channel_attachment_import` 返回的引用。只发送文件时将 `body` 设为空字符串。导入上限为每个文件 25 MiB。远端 Bot 私聊仅支持文本。群消息因 16 次自动唤醒上限而拦截唤醒时，`committed` 回执会包含 `notWoken` 和提示。通过 @ 点名唤醒 Bot 时仍遵守跳数上限。同一轮中没有执行其他工作、连续向同一目标发送三次后，再发送会被 `send-streak` 拒绝并结束该轮。`collaboration-hop-limit` 会返回尝试的跳数和当前深度上限。人类发送新的私信或 @ 提及可启动新的协作链。用 `diagnostic-logs --kind error` 查看 `bot-send-message` 的原因和相关上限。
 
 `bot-tools` 列出可直接调用的工具及其输入 schema。`bot-tool` 从标准输入读取参数 JSON 对象，执行与 Bot 回合中完全相同的工具代码，保留工具自身的参数校验、成员资格和权限检查，返回 `{slug, tool, sessionId: "direct", result}`。直接调用没有入站 Channel，回合中默认使用入站 Channel 的地方要显式传 `channel_id`。直接读取不会把 Inbox 条目标为已读。Bot 之间发送时，使用 `--cause-event <source-event-id>` 指定本 Bot 已接收的真实 Source Event；Host 检查接收归属、当前 Channel 成员资格及来源副作用限制。缺少来源仍会拒绝；其他 Bot 的来源返回 `source-unavailable`。该参数独立于工具的唯一发送目标。失败时以非零退出并给出错误码：只能在 Bot 回合内运行的工具（等待 Assignment、提问卡片、切换 Memory 分支、申请工作区授权、交给模型的图片）返回 `tool-not-direct`，此外还有 `invalid-args`、`unknown-bot`、`bot-paused`，以及带工具原始消息的 `tool-failed`。每次调用都记入 Host 的近期直接调用记录，`bot-trace --session direct` 可读取，Host 重启后清空。
 

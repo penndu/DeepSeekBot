@@ -21,7 +21,7 @@ A PersonaBot in a Group mentions a colleague, the colleague shows as a mention b
 
 - `mention by ID`: `bot_send_message` with `mention_bot_ids`.
 - `mention by name`: `bot_send_message` whose body has `@` and a joined colleague's exact display name. The Host turns it into the same mention.
-- `wake`: the mentioned Bot gets a `group-mention` Inbox Admission and a run, subject to the existing hop limit and the Group's shared wake budget.
+- `wake`: the mentioned Bot gets a `group-mention` Inbox Admission and a run within the existing hop limit.
 
 ## How to get to it (user POV)
 
@@ -39,4 +39,4 @@ Preconditions: `launch` reported a model credential and `doctor` passes.
 
 - The model's wording varies; assert on `mentions` and `deliveries`, never on the reply text.
 - Two members with the same display name make a typed `@Name` fail the send with both IDs; the Bot is told to retry with `mention_bot_ids`.
-- A local Group shares 16 wake-eligible Bot-to-Bot Admissions per causal root across mentions and ordinary delivery. At the limit the Group still shows committed messages. The first blocked wake adds one localized pause line for the root, with no delivery record. The last messages have no further wake-eligible deliveries, and a new Human message can wake Bots again. Use the Group timeline plus `channelMessages` to distinguish a visible message from an admitted wake.
+- A local Group shares 16 automatic Bot-to-Bot wakes per originating message. To exercise the limit, send one Human greeting to five Bots with the all-message wake policy and let them reply. Use the Group timeline and `channelMessages` to check that later posts still appear and the first blocked ordinary wake adds one localized pause line with no delivery. Count `group-ordinary` Admissions with a wake policy on Bot posts for that root. Check that explicit `group-mention` Admissions can continue after the pause and that a new Human message starts a fresh root.

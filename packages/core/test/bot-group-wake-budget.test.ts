@@ -1,3 +1,5 @@
+import { ToolCallId } from '@deepseek-ai/dsh-llm';
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -7,6 +9,7 @@ import {
 import { attachOperationalModule } from '../src/database/owner.js';
 import { OWNER_HUMAN_CONTEXT } from '../src/humans/context.js';
 import { createCore } from '../src/plugin.js';
+import { createBotMessageTool } from '../src/runtime/bot-message-tool.js';
 import { createTempRoot } from './helpers.js';
 
 describe('automatic Group collaboration', () => {
@@ -18,6 +21,8 @@ describe('automatic Group collaboration', () => {
       let attempts = 0;
       let followUp = false;
       let groupId = '';
+      const receipts: Array<Record<string, unknown>> = [];
+      const retries: Array<{ original: unknown; repeated: unknown }> = [];
       const core = createCore({
         dshHome: createTempRoot('bh-group-wake-budget-'),
         agents: {
@@ -29,12 +34,20 @@ describe('automatic Group collaboration', () => {
               return;
             }
             if (attempts > safetyStop) return;
-            const next = members[(members.indexOf(run.bot.slug) + 1) % members.length]!;
-            await run.channels.send({
-              channelId: groupId,
-              body: 'I have another idea for the team',
-              mentionBotIds: [next],
-            });
+            const tool = createBotMessageTool(() => run);
+            const args = { channel_id: groupId, body: 'I have another idea for the team' };
+            const context = {
+              callId: ToolCallId(`reply-${attempts}`),
+              signal: new AbortController().signal,
+              concludeTurn() {},
+            } as ToolRunContext;
+            const result = await tool.execute(args, context);
+            if (typeof result !== 'string') throw new Error('Missing Group send receipt');
+            const receipt = JSON.parse(result);
+            receipts.push(receipt);
+            if ('notWoken' in receipt) {
+              retries.push({ original: result, repeated: await tool.execute(args, context) });
+            }
           },
           async runAssignment() {},
           requestAssignment() {
@@ -98,9 +111,26 @@ describe('automatic Group collaboration', () => {
         await core.runtime.whenIdle();
         expect(attempts).toBe(settledAttempts);
         expect(attempts).toBeLessThan(safetyStop);
-        expect(
-          posts.some((message) => message.mentions?.length && !message.deliveries?.length),
-        ).toBe(true);
+        expect(receipts).toHaveLength(posts.length);
+        for (const receipt of receipts) {
+          const post = posts.find(({ id }) => id === receipt['messageId']);
+          if (post?.author.kind !== 'bot') throw new Error('Missing committed Group reply');
+          const sender = post.author.slug;
+          const blocked = members.filter(
+            (slug) => slug !== sender && !post.deliveries?.some(({ botSlug }) => botSlug === slug),
+          );
+          if (blocked.length === 0) {
+            expect(receipt).not.toHaveProperty('notWoken');
+            expect(receipt).not.toHaveProperty('notice');
+          } else {
+            expect(receipt['notWoken']).toEqual(
+              blocked.map((botId) => ({ botId, reason: 'not-admitted' })),
+            );
+            expect(receipt['notice']).toEqual(expect.any(String));
+          }
+        }
+        expect(retries.length).toBeGreaterThan(0);
+        for (const { original, repeated } of retries) expect(repeated).toBe(original);
 
         const root = posts[0]?.botCausation?.rootSourceEventId;
         if (root === undefined) throw new Error('Missing causal root');
@@ -148,7 +178,7 @@ describe('automatic Group collaboration', () => {
   );
 
   it(
-    'keeps the last wake for a direct mention before a digest and remembers it after restart',
+    'keeps admitting explicit mentions after the ordinary budget is spent and remembers it after restart',
     async () => {
       const home = createTempRoot('bh-group-wake-budget-restart-');
       const core = createCore({ dshHome: home });
@@ -185,6 +215,11 @@ describe('automatic Group collaboration', () => {
           count: 5,
           intervalSeconds: 30,
         });
+        core.channels.setGroupWakePolicy(groupId, digest, {
+          mode: 'digest',
+          count: 5,
+          intervalSeconds: 30,
+        });
         for (let n = 0; n < GROUP_REPLY_WAKE_LIMIT - 1; n++)
           await core.channels.appendMessage(
             OWNER_HUMAN_CONTEXT,
@@ -198,11 +233,25 @@ describe('automatic Group collaboration', () => {
         );
         expect(
           core.channels.message(groupId, 'last-wake')?.deliveries?.map(({ botSlug }) => botSlug),
+        ).toEqual(expect.arrayContaining([direct, digest]));
+        expect(core.channels.message(groupId, 'last-wake')?.deliveries).toHaveLength(2);
+        expect(
+          core.channels
+            .readMessages(groupId)
+            .filter((message) => message.groupReplyPause !== undefined),
+        ).toHaveLength(0);
+        await core.channels.appendMessage(
+          OWNER_HUMAN_CONTEXT,
+          groupId,
+          post('first-block', sender, true),
+        );
+        expect(
+          core.channels.message(groupId, 'first-block')?.deliveries?.map(({ botSlug }) => botSlug),
         ).toEqual([direct]);
         const pause = core.channels
           .readMessages(groupId)
           .find((message) => message.groupReplyPause !== undefined);
-        const finalWake = core.channels.message(groupId, 'last-wake');
+        const finalWake = core.channels.message(groupId, 'first-block');
         expect(pause?.groupReplyPause).toBe(16);
         expect(pause?.channelRevision).toBe(finalWake!.channelRevision! + 1);
       } finally {
@@ -220,7 +269,11 @@ describe('automatic Group collaboration', () => {
         expect(restarted.channels.message(groupId, 'budget-spent')?.body).toBe(
           '@review Review this',
         );
-        expect(restarted.channels.message(groupId, 'budget-spent')?.deliveries).toBeUndefined();
+        expect(
+          restarted.channels
+            .message(groupId, 'budget-spent')
+            ?.deliveries?.map(({ botSlug }) => botSlug),
+        ).toEqual([direct]);
         expect(
           restarted.channels
             .readMessages(groupId)
