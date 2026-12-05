@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { resetSendStreak } from './send-streak.js';
 import { TeamError } from '../team-policy/error.js';
 import { NativeQuestionSessionMissing } from '../channels/user-questions.js';
+import { ACTIVE_FIBER_STATE } from '../kernel/cordis-fiber-state.js';
 import {
   executeNativeTool,
   installNativeModelSelection,
@@ -636,12 +637,38 @@ export async function orchestratorHandle(
     assembled: undefined as ModelSelection | undefined,
   };
   const borrowedDisposers: Array<() => void | Promise<void>> = [];
+  const disposeBorrowed = async () => {
+    const errors: unknown[] = [];
+    for (const dispose of borrowedDisposers.splice(0).reverse()) {
+      try {
+        await dispose();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length > 0) throw new AggregateError(errors, 'Borrowed Orchestrator cleanup failed');
+  };
   const setup = async (agentCtx: Context, agent: Agent, borrowed = false): Promise<void> => {
     adapter.admitSession?.(agent);
-    adapter.onAgentSetup?.(agentCtx, agent, {
-      botSlug: run.bot.slug,
-      rootRole: 'orchestrator',
-    });
+    if (adapter.onAgentSetup !== undefined) {
+      let contributionCtx = agentCtx;
+      if (borrowed) {
+        const contributions = agentCtx.plugin({
+          name: 'botharness-borrowed-orchestrator-contributions',
+          inject: ['tools'],
+          apply() {},
+        });
+        borrowedDisposers.push(() => contributions.dispose());
+        await contributions.await();
+        if (contributions.state !== ACTIVE_FIBER_STATE)
+          throw new Error('Borrowed Orchestrator contribution Fiber did not activate');
+        contributionCtx = contributions.ctx;
+      }
+      adapter.onAgentSetup(contributionCtx, agent, {
+        botSlug: run.bot.slug,
+        rootRole: 'orchestrator',
+      });
+    }
     if (!borrowed || resumedAgent !== undefined) {
       await adapter.composePreset(agentCtx, agent, run, borrowed);
     }
@@ -746,19 +773,28 @@ export async function orchestratorHandle(
         bridgeDisposers = undefined;
         return;
       }
-      const disposers = featurePrompts.flatMap((section) =>
-        section.placement === 'system' && section.condition === 'external-messaging-connected'
-          ? [
-              agentCtx.systemPrompt.section({
-                name: section.name,
-                order: section.order,
-                text: section.text,
-              }),
-            ]
-          : [],
-      );
-      for (const tool of bridgeTools) disposers.push(agentCtx.tools.register(tool));
+      const disposers: Array<() => void> = [];
       bridgeDisposers = disposers;
+      try {
+        for (const section of featurePrompts) {
+          if (
+            section.placement !== 'system' ||
+            section.condition !== 'external-messaging-connected'
+          )
+            continue;
+          disposers.push(
+            agentCtx.systemPrompt.section({
+              name: section.name,
+              order: section.order,
+              text: section.text,
+            }),
+          );
+        }
+        for (const tool of bridgeTools) disposers.push(agentCtx.tools.register(tool));
+      } catch (error) {
+        listBridgeTools(false);
+        throw error;
+      }
     };
     listBridgeTools(run.externalMessaging?.connected() ?? false);
     if (borrowed) borrowedDisposers.push(() => listBridgeTools(false));
@@ -787,14 +823,22 @@ export async function orchestratorHandle(
       run.tobCliTurn?.signal.throwIfAborted();
       adapter.assertOpen();
     } catch (error) {
-      for (const dispose of borrowedDisposers.reverse()) await dispose();
+      try {
+        await disposeBorrowed();
+      } catch (cleanupError) {
+        throw new AggregateError(
+          [error, cleanupError],
+          'Borrowed Orchestrator setup and cleanup failed',
+          {
+            cause: cleanupError,
+          },
+        );
+      }
       throw error;
     }
     const borrowed: AgentHandle = {
       agent: live,
-      dispose: async () => {
-        for (const dispose of borrowedDisposers.reverse()) await dispose();
-      },
+      dispose: disposeBorrowed,
     };
     adapter.borrowedOrchestrators.add(borrowed);
     adapter.handles.set(run.sessionId, borrowed);

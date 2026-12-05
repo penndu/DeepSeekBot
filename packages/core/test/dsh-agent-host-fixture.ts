@@ -13,6 +13,7 @@ import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools';
 
 import { executeFixtureNativeTool } from './fixtures/native-tools.js';
 import type { DirectNativeCall } from '../src/runtime/native-agent-compat.js';
+import { ACTIVE_FIBER_STATE } from '../src/kernel/cordis-fiber-state.js';
 
 import type { PersonaBotRecord } from '../src/bots/persona-bot.js';
 import type { DshAgentHost } from '../src/runtime/dsh-bot-agent-adapter.js';
@@ -287,6 +288,33 @@ export class FakeAgentHost implements DshAgentHost {
         },
       },
     };
+    Object.assign(fakeContext, {
+      plugin: () => {
+        const disposers: Array<() => void> = [];
+        const own = (dispose: () => void) => {
+          disposers.push(dispose);
+          return dispose;
+        };
+        const dispose = () => {
+          for (const release of disposers.splice(0).reverse()) release();
+        };
+        return {
+          ctx: {
+            ...fakeContext,
+            effect: (setup: () => () => void) => own(setup()),
+            on: (...args: Parameters<typeof fakeContext.on>) => own(fakeContext.on(...args)),
+            tools: {
+              ...fakeContext.tools,
+              register: (...args: Parameters<typeof fakeContext.tools.register>) =>
+                own(fakeContext.tools.register(...args)),
+            },
+          },
+          state: ACTIVE_FIBER_STATE,
+          await: async () => undefined,
+          dispose: async () => dispose(),
+        };
+      },
+    });
     Object.assign(fakeAgent, { ctx: fakeContext });
     await setup?.(fakeContext as unknown as Context, fakeAgent as unknown as Agent);
     this.scopes.set(sessionId, scope);
