@@ -51,6 +51,36 @@ dispatch 都不会发布。
 tag 固定了源码，发布期间 main 上的合并不会影响发布。tag 就是发布记录；只有在发布 job
 从未开始时，才删除并重建 tag。
 
+## 本地发布（GitHub Actions 停用期间）
+
+2026-11-29 起 GitHub 组织没有 Actions，发布 workflow 跑不了。1.8.0 在 BEAR-PC 的 WSL 里发布，
+也就是打包和验收产物的那份 checkout。这条路径没有 npm provenance；GitHub Release 说明里要写明，
+并附上下面的 registry 完整性核对结果。有了支持 OIDC 的 CI 后恢复 Trusted Publishing：直接用令牌
+发包到 2027 年 1 月就停止了。
+
+**令牌。** 运行 `scripts/release/npm-token-wizard.sh`（需要有人在浏览器上操作）。它带你在
+`botharness` 账号下建一个细粒度 npm 令牌：对整个 `@botharness` scope 和 `deepseekbot` 有
+Read and write、绕过两步验证、选 npm 允许的最长期限（写入令牌最长 90 天）。令牌和到期日保存为
+`~/.config/botharness/npm-release.env` 里的 `NPM_TOKEN` 和 `NPM_TOKEN_EXPIRES`（目录 700，文件
+600），并核对登录身份和令牌的写入范围。到期前重新运行一次。
+
+**发布。** 发布负责人批准后，在冻结提交的 checkout 里运行：
+
+```sh
+node scripts/npm-prerelease.mjs verify --artifacts <已验收产物> \
+  --version <v> --source-sha <sha> --plan-sha256 <plan>
+( NPM_TOKEN="$(. ~/.config/botharness/npm-release.env && printf %s "$NPM_TOKEN")" \
+  node scripts/npm-prerelease.mjs publish --artifacts <已验收产物> \
+  --version <v> --source-sha <sha> --plan-sha256 <plan> --confirm "publish <v> to latest" )
+```
+
+先看 `NPM_TOKEN_EXPIRES`，离到期不足 14 天就先换令牌。令牌只在这个子 shell 里读取，不要 export，
+也不要打印。脚本不读任何 `.npmrc`，发布顺序和跳过规则与 workflow 相同。
+
+**发布后。** 逐个用 `npm view <包>@<v> dist.integrity` 对比已验收 tarball 的 SHA-512，然后给冻结
+提交打 tag，开 PR 运行 `pnpm install:sync`（同时在 `scripts/published-product-provider.json`
+记录已发布的 Provider），从 npm 装进全新 Profile 验收，最后建 GitHub Release。
+
 ## 一次性设置
 
 - **Environment**：在仓库 **Settings → Environments** 新建 `npm-release`，把发布负责人设为
