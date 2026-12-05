@@ -24,12 +24,17 @@ type NativeShellToolName = keyof typeof NATIVE_SHELL_TOOLS;
 
 export function presetShells(agentCtx: Context, agent: Agent): NativeShellToolName[] {
   const tools = agentCtx.get('tools') as
-    | { schemas(agent: Agent): Array<{ name: string }> }
+    | {
+        get?(name: string, agent: Agent): unknown;
+        schemas?(agent: Agent): readonly { name: string }[];
+      }
     | undefined;
-  const visible = new Set((tools?.schemas(agent) ?? []).map((tool) => tool.name));
-  return (Object.keys(NATIVE_SHELL_TOOLS) as NativeShellToolName[]).filter((name) =>
-    visible.has(name),
-  );
+  const names = Object.keys(NATIVE_SHELL_TOOLS) as NativeShellToolName[];
+  const lookup = tools?.get;
+  if (typeof lookup === 'function')
+    return names.filter((name) => lookup.call(tools, name, agent) !== undefined);
+  const visible = tools?.schemas?.(agent) ?? [];
+  return names.filter((name) => visible.some((tool) => tool.name === name));
 }
 
 export function pluginShellTools(ctx: Context, shells: readonly NativeShellToolName[]) {

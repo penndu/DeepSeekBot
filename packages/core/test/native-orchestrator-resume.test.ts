@@ -5,6 +5,7 @@ import {
   type StreamChunk,
 } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
+import { defineTool } from '@deepseek-ai/dsh-tools';
 import { expect, it } from 'vitest';
 import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
 import { installNativeSubagentWake } from '../src/runtime/native-subagent-wake.js';
@@ -26,6 +27,61 @@ class CapturingModel extends LlmAdapter {
     yield { type: 'finish', reason: { kind: 'stop' } };
   }
 }
+
+it('rolls back contributed tools when setup fails on a borrowed Agent', async () => {
+  const cwd = createTempRoot('orchestrator-setup-retry-');
+  const runtime = await nativeRuntime(new CapturingModel());
+  const testTool = (name: string) =>
+    defineTool({
+      name,
+      description: 'Verify Agent Scope registration ownership',
+      parameters: {},
+      output: {
+        schema: { type: 'string' },
+        render: (_args, value) => [{ type: 'text', text: value }],
+      },
+      execute: async () => 'ok',
+    });
+  const native = await runtime.agents.create({
+    sessionId: SessionId(reportRun.sessionId),
+    agentOptions: API,
+    meta: { cwd },
+    setup: (ctx) => {
+      ctx.tools.register(testTool('native_tool'));
+    },
+  });
+  const setupError = new Error('Orchestrator file setup failed');
+  let failSetup = true;
+  const adapter = createDshBotAgentAdapter({
+    agents: runtime.agents,
+    defaultModel: { currentSelection: () => API },
+    orchestratorCwd: () => cwd,
+    onAgentSetup: (ctx) => {
+      ctx.tools.register(testTool('ask_secret'));
+    },
+    onOrchestratorFileSetup: async () => {
+      if (failSetup) throw setupError;
+      return async () => undefined;
+    },
+  });
+  const attach = () => adapter.attachResumedOrchestrator(native.agent, reportRun);
+  const registered = (name: string) => native.agent.ctx.tools.get(name, native.agent);
+  try {
+    await expect(attach()).rejects.toBe(setupError);
+    const leakedOnFailure = registered('ask_secret') !== undefined;
+    expect(registered('native_tool')).toBeDefined();
+    failSetup = false;
+    await attach();
+    expect(leakedOnFailure).toBe(false);
+    expect(registered('ask_secret')).toBeDefined();
+    await adapter.close();
+    expect(registered('ask_secret')).toBeUndefined();
+    expect(registered('native_tool')).toBeDefined();
+  } finally {
+    await adapter.close();
+    await native.dispose();
+  }
+});
 
 it.each(['bare', 'with preset'] as const)(
   'keeps the Bot prompt and tools on the first native wake after restarting a long %s Session',
