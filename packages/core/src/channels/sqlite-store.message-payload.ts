@@ -2,6 +2,7 @@ import { projectBridgeMessage } from './bridge-message.js';
 import type { ExternalSource } from '../messaging/inbound.js';
 import { durableQuotes } from './quotes.js';
 import { isChannelMessage, type ChannelMessage } from './channel.js';
+import { blockedGroupWakeBotIds } from './group-wake-budget.js';
 
 export function parseMessage(
   value: string,
@@ -22,7 +23,16 @@ export function parseMessage(
           ? parsed
           : { ...(parsed as object), body };
     const candidate = messageId === undefined ? payload : { ...(payload as object), id: messageId };
-    return isChannelMessage(candidate) ? candidate : undefined;
+    if (!isChannelMessage(candidate)) return undefined;
+    if ('blockedGroupWakeBotIds' in candidate) {
+      const { blockedGroupWakeBotIds: blocked, ...message } = candidate;
+      if (Array.isArray(blocked) && blocked.every((id) => typeof id === 'string')) {
+        const tagged = { ...message, [blockedGroupWakeBotIds]: blocked };
+        return tagged;
+      }
+      return message;
+    }
+    return candidate;
   } catch {
     return undefined;
   }
@@ -49,7 +59,9 @@ export function rawMessage(message: ChannelMessage): ChannelMessage {
   return result;
 }
 
-export function eventPayload(message: ChannelMessage): string {
+export function eventPayload(message: ChannelMessage, blocked?: readonly string[]): string {
   const { body: _body, ...envelope } = rawMessage(message);
-  return JSON.stringify(envelope);
+  return JSON.stringify(
+    blocked === undefined ? envelope : { ...envelope, blockedGroupWakeBotIds: blocked },
+  );
 }

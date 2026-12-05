@@ -8,6 +8,11 @@ import { assertGenuiMessage } from './genui-message.js';
 import { assertQuoteTargets, quoteIds, sameQuoteIntent } from './quotes.js';
 import { assertGrantRequestReply, grantRequester } from './grant-request.js';
 import { assertAssignmentHumanReply, AssignmentReplyTargetError } from './assignment-reply.js';
+import {
+  blockedGroupWakeBotIds,
+  GROUP_REPLY_WAKE_LIMIT,
+  groupReplyWakesRemaining,
+} from './group-wake-budget.js';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { OperationalDatabaseError, type OperationalDatabaseModulePort } from '../database/owner.js';
@@ -147,6 +152,7 @@ export function createChannelAppender({
   projectPostPreview: ReturnType<typeof createChannelPlacements>['projectPostPreview'];
   sql: {
     insertSourceEvent: (sourceHumanIdentity: () => boolean) => string;
+    insertSystemSourceEvent: string;
     insertPlacement: string;
     insertOrdinaryAdmission: string;
     insertActionSourceEvent: string;
@@ -384,6 +390,8 @@ export function createChannelAppender({
         : undefined;
     const traceRevision = traceChannel === undefined ? undefined : revisionOf(traceChannel.id) + 1;
     let refused = false;
+    let pause: ChannelMessage | undefined;
+    let blockedBotIds: string[] | undefined;
     try {
       database.transaction(
         (db) => {
@@ -446,35 +454,6 @@ export function createChannelAppender({
             )
               throw new Error('Mentioned Human must be a current Group Human member');
           }
-          db.prepare(sql.insertSourceEvent(sourceHumanIdentity)).run(
-            sourceEventId,
-            sourceKind(durable),
-            durable.author.kind === 'bot'
-              ? durable.author.slug
-              : channel.type === 'dm' && durable.author.kind === 'human'
-                ? (channel.botSlug ?? null)
-                : null,
-            id,
-            durable.id,
-            durable.body,
-            durable.at,
-            eventPayload(durable),
-            ...(sourceHumanIdentity()
-              ? [durable.author.kind === 'human' ? human.humanId : null]
-              : []),
-          );
-          db.prepare(sql.insertPlacement).run(id, revision, sourceEventId, durable.id);
-          if (origin !== undefined && durable.author.kind === 'bot')
-            db.prepare(`INSERT INTO channel_output_origins
-              (source_event_id, session_id, request_source_event_id)
-              SELECT ?, owner.session_id,
-                (SELECT source_event_id FROM source_events WHERE source_event_id = ?)
-              FROM session_ownership owner WHERE owner.session_id = ? AND owner.bot_slug = ?`).run(
-              sourceEventId,
-              origin.sourceEventId ?? null,
-              origin.sessionId,
-              durable.author.slug,
-            );
           const takeoverRequester =
             durable.takeoverResolution === undefined || durable.takeoverResolution.by === 'bot'
               ? undefined
@@ -554,14 +533,70 @@ export function createChannelAppender({
             const policy = channel.wakePolicies?.[botSlug] ?? defaultGroupWakePolicy(sourceRule);
             return [{ botSlug, policy, sourceRule }];
           });
-          for (const recipient of recipients)
+          const root = durable.botCausation?.rootSourceEventId;
+          let wakesRemaining =
+            channel.type === 'group' &&
+            senderSlug !== undefined &&
+            root !== undefined &&
+            (recipients.length > 0 ||
+              ordinary.some(({ policy }) => policy.mode === 'all' || policy.mode === 'digest'))
+              ? groupReplyWakesRemaining(db, id, root)
+              : Infinity;
+          const admittedRecipients = recipients.filter(({ botSlug }) => {
+            if (wakesRemaining > 0) {
+              wakesRemaining--;
+              return true;
+            }
+            (blockedBotIds ??= []).push(botSlug);
+            return false;
+          });
+          const admittedOrdinary = ordinary.filter(({ botSlug, policy }) => {
+            if (policy.mode !== 'all' && policy.mode !== 'digest') return true;
+            if (wakesRemaining > 0) {
+              wakesRemaining--;
+              return true;
+            }
+            (blockedBotIds ??= []).push(botSlug);
+            return false;
+          });
+          db.prepare(sql.insertSourceEvent(sourceHumanIdentity)).run(
+            sourceEventId,
+            sourceKind(durable),
+            durable.author.kind === 'bot'
+              ? durable.author.slug
+              : channel.type === 'dm' && durable.author.kind === 'human'
+                ? (channel.botSlug ?? null)
+                : null,
+            id,
+            durable.id,
+            durable.body,
+            durable.at,
+            eventPayload(durable, blockedBotIds),
+            ...(sourceHumanIdentity()
+              ? [durable.author.kind === 'human' ? human.humanId : null]
+              : []),
+          );
+          db.prepare(sql.insertPlacement).run(id, revision, sourceEventId, durable.id);
+          if (origin !== undefined && durable.author.kind === 'bot')
+            db.prepare(`INSERT INTO channel_output_origins
+              (source_event_id, session_id, request_source_event_id)
+              SELECT ?, owner.session_id,
+                (SELECT source_event_id FROM source_events WHERE source_event_id = ?)
+              FROM session_ownership owner WHERE owner.session_id = ? AND owner.bot_slug = ?`).run(
+              sourceEventId,
+              origin.sourceEventId ?? null,
+              origin.sessionId,
+              durable.author.slug,
+            );
+          for (const recipient of admittedRecipients) {
             insertSourceAdmission(
               db,
               sourceEventId,
               recipient.botSlug,
               recipient.reason as BotSourceClass,
             );
-          for (const recipient of ordinary)
+          }
+          for (const recipient of admittedOrdinary) {
             db.prepare(sql.insertOrdinaryAdmission).run(
               sourceEventId,
               recipient.botSlug,
@@ -580,6 +615,33 @@ export function createChannelAppender({
               recipient.sourceRule.revision,
               recipient.sourceRule.wake,
             );
+          }
+          if (blockedBotIds !== undefined && root !== undefined) {
+            const pauseEventId = `group-reply-pause-${id}-${root}`;
+            const existingPause = db
+              .prepare('SELECT 1 FROM source_events WHERE source_event_id = ?')
+              .get(pauseEventId);
+            if (existingPause === undefined) {
+              const pauseId = randomUUID();
+              pause = {
+                id: pauseId,
+                at: durable.at,
+                author: { kind: 'system' },
+                body: '',
+                groupReplyPause: GROUP_REPLY_WAKE_LIMIT,
+                channelRevision: revision + 1,
+              };
+              db.prepare(sql.insertSystemSourceEvent).run(
+                pauseEventId,
+                id,
+                pauseId,
+                pause.body,
+                pause.at,
+                eventPayload(pause),
+              );
+              db.prepare(sql.insertPlacement).run(id, revision + 1, pauseEventId, pauseId);
+            }
+          }
           db.prepare('UPDATE channel_records SET record_json = ? WHERE channel_id = ?').run(
             JSON.stringify({ ...channel, updatedAt: now().toISOString() }),
             id,
@@ -659,14 +721,16 @@ export function createChannelAppender({
     const committed = project([...previous, durable], durable);
     const deliveries = admissionStatuses(sourceEventId);
     const humanReceipts = humanReceiptsFor(committed, revision, humanMembers(id));
-    const result = {
+    const result: ChannelMessage = {
       ...committed,
       channelRevision: revision,
+      ...(blockedBotIds === undefined ? {} : { [blockedGroupWakeBotIds]: blockedBotIds }),
       ...(deliveries === undefined ? {} : { deliveries }),
       ...(humanReceipts === undefined ? {} : { humanReceipts }),
     };
     for (const commit of [
       { channelId: id, message: result, revision, ...(origin === undefined ? {} : { origin }) },
+      ...(pause === undefined ? [] : [{ channelId: id, message: pause, revision: revision + 1 }]),
       ...(action === undefined || noticeChannel === undefined || actionRevision === undefined
         ? []
         : [{ channelId: noticeChannel.id, message: action, revision: actionRevision }]),

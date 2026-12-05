@@ -99,16 +99,18 @@ Why: automatic final-text delivery made every turn speak, even when silence or a
 
 Enforced by: `bot-message-tool.test.ts`.
 
-## 9. Bot messages wake colleagues on every round; the hop limit only stops runaways
+## 9. Bot collaboration has a depth limit and Group replies share a wake budget
 
 <a id="adr-0261"></a>
 _Formerly ADR-0261, which superseded the per-chain de-duplication of ADR-0036 and ADR-0206 ([Messaging decisions](messaging.md#adr-0206))._
 
-A direct Bot-to-Bot mention or Bot DM admits its recipient on every send within the trusted hop limit, and ordinary Group delivery follows each member's wake policy on every Bot message. The hop limit defaults to 128 (`DEFAULT_BOT_HOP_LIMIT`, configurable; ADR-0261 set 32, ADR-0036 started at 8). When a committed message does not wake a colleague it addressed, `bot_send_message` returns `notWoken` with each ID and reason. External IM Bot mentions carry no trusted causation, so after 16 Bot-sent messages in a row within an hour in one external conversation, further Bot mentions are kept as context without waking.
+A direct Bot-to-Bot mention or Bot DM admits its recipient within the trusted hop limit. The hop limit defaults to 128 (`DEFAULT_BOT_HOP_LIMIT`, configurable; ADR-0261 set 32, ADR-0036 started at 8). In a local Group, up to 16 wake-eligible Bot-to-Bot Admissions share one budget per causal root in that Group ([#5443](https://github.com/BotHarness/DeepSeekBot/issues/5443)). The SQLite message transaction counts existing direct and wake-eligible ordinary Admissions and gives explicit mentions first use of the remaining slots. It keeps the posted message visible even after the budget closes. The first blocked wake also commits one system line for that Group and causal root in the same transaction, without an Inbox Admission or external IM delivery. Desktop and mobile translate the line using the limit recorded on the message. Passive context does not spend a slot. A new Human message is a new root, and Human Admissions and Assignment lifecycle and report delivery do not spend this budget.
 
-Why: a reviewer sending work back is a normal workflow, and the per-chain de-duplication silently stopped it half done. Whether a Bot speaks is the Bot's choice, shaped by its Soul and Memory; the Host only stops loops.
+When a committed message does not wake a colleague it addressed, `bot_send_message` returns `notWoken` with each ID and reason. External IM Bot mentions carry no trusted causation, so after 16 Bot-sent messages in a row within an hour in one external conversation, further Bot mentions are kept as context without waking.
 
-Enforced by: `bot-hop-limit.test.ts`, `bot-hop-limit.property.test.ts` (any limit, Bot count and relay order where every Bot always relays: exactly the allowed hops commit, the next is refused undelivered), `bot-group-review-rounds.test.ts`, `bot-group-steered-causation.test.ts`.
+Why: a reviewer sending work back is normal, and the old per-chain de-duplication silently stopped it half done. But depth alone cannot bound the number of sibling wakes. The Group budget bounds that fan-out without reinstating per-pair de-duplication or cancelling active work.
+
+Enforced by: `bot-hop-limit.test.ts`, `bot-hop-limit.property.test.ts`, `bot-group-review-rounds.test.ts`, `bot-group-steered-causation.test.ts`, `bot-group-wake-budget.test.ts`.
 
 ## 10. Asks follow the Channel the task came from, and questions do not block the Bot
 

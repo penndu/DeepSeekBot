@@ -27,3 +27,22 @@ it('suppresses Session links on a purged Bot message while keeping the tombstone
   expect(purged.source?.message.sessionLinks).toBeUndefined();
   expect(shownInChat(purged)).toBe(true);
 });
+
+it('shows the localized Group pause event even though it has no plain-text body', () => {
+  const message = {
+    id: 'pause',
+    author: { kind: 'system' } as const,
+    at: '2026-11-22T00:00:00Z',
+    body: '',
+    groupReplyPause: 16,
+  };
+  const pause = present(
+    { channelId: 'group', revision: 2, message },
+    () => ({ uri: '', headers: {} }),
+    [],
+    undefined,
+  );
+  expect(shownInChat(pause)).toBe(true);
+  expect(pause.author).toBe('system');
+  expect(pause.source?.message.groupReplyPause).toBe(16);
+});

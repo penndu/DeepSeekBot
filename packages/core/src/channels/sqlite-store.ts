@@ -390,7 +390,7 @@ export function createSqliteChannelStore(options: SqliteChannelStoreOptions): Ch
     humanReceiptsFor: humans.humanReceiptsFor,
     humanMembers: humans.humanMembers,
     projectPostPreview: placements.projectPostPreview,
-    sql: appenderSql,
+    sql: { ...appenderSql, insertSystemSourceEvent: noticesSql.insertSystemSourceEvent },
   });
   const invitations = createGroupInvitations({
     readRecord: records.readRecord,

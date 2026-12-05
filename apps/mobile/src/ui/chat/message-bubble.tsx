@@ -612,16 +612,18 @@ export const MessageBubble = memo(function MessageBubble({
   const [shownReading, setShownReading] = useState(reading);
   if (reading.length > 0 && reading.join('\n') !== shownReading.join('\n'))
     setShownReading(reading);
-  if (message.author === 'system')
+  if (message.author === 'system') {
+    const pauseLimit = message.source?.message.groupReplyPause;
     return (
       <View
         style={{ paddingHorizontal: space.x6, paddingVertical: space.x2, alignItems: 'center' }}
       >
         <Text selectable variant="meta" tone="muted" style={{ textAlign: 'center' }}>
-          {message.body}
+          {pauseLimit === undefined ? message.body : t.groupReplyPause(pauseLimit)}
         </Text>
       </View>
     );
+  }
   const copyable = message.body.trim() !== '';
   const hasSessionLinks = visibleSessionLinks(message, onOpenSession) !== undefined;
   const androidFailed = Platform.OS === 'android' && failed;
