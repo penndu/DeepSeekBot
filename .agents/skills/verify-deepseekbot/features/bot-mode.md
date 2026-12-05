@@ -48,6 +48,7 @@ Preconditions: a fresh instance that passes `doctor`. For the qualified workspac
 - **Exit by hand.** Run `node scripts/verify-app.mjs shot exit --name <n> --bot-mode --click "Exit Bot mode" --wait "Plugins"`. The ARIA file has `button "Bot mode"` and `button "Plugins"` again.
 - **Tutorial.** Add `--keep-overlays`. The screenshot shows the `Get started with DeepSeekBot` checklist.
 - **Welcome dialog.** Use a fresh Profile. Dismiss Preview Notice and Get started, enter Bot mode, then open Bot settings while the onboarding read is pending. For a repeatable race, hold the real `/api/botharness/onboarding` response in the test browser and release it after opening settings. Confirm that settings stays usable while the response settles and that Welcome to Tobs appears once after closing settings. Repeat in both themes and check that Environment Backup can export while the welcome dialog is pending.
+- **View-switch walkthrough.** On a separate fresh Profile, close Welcome to Tobs and hold the real onboarding `start` response. Open Bot settings and Environment Backup before releasing the response. Confirm Preview export keeps focus, the backup remains usable, and the walkthrough waits until both dialogs close. Check the nested-dialog case in light and dark.
 
 ## Gotchas
 

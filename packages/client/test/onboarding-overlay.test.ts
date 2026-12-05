@@ -154,6 +154,30 @@ function welcomeDialog(): Element | null {
   return document.querySelector(`[role="dialog"][aria-label="${zhTranslate('intro.title')}"]`);
 }
 
+it('leaves focus in an open user dialog even if it does not declare aria-modal', async () => {
+  const { render } = harness('not-started', false, freshJourney);
+  const dialog = document.createElement('section');
+  dialog.setAttribute('role', 'dialog');
+  const button = document.createElement('button');
+  dialog.append(button);
+  Object.defineProperty(dialog, 'getClientRects', {
+    value: () => (dialog.hidden ? [] : [new DOMRect(0, 0, 200, 80)]),
+  });
+  document.body.append(dialog);
+  button.focus();
+  try {
+    await render();
+    expect(welcomeDialog()).toBeNull();
+    expect(document.activeElement).toBe(button);
+    await act(async () => {
+      dialog.hidden = true;
+    });
+    expect(welcomeDialog()).not.toBeNull();
+  } finally {
+    dialog.remove();
+  }
+});
+
 it('defers the welcome dialog until Bot settings and the last modal close', async () => {
   const { actions, render } = harness('not-started', false, freshJourney);
   const nativeDialog = document.createElement('dialog');

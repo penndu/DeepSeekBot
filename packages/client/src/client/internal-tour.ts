@@ -1,4 +1,5 @@
 import { driver } from 'driver.js';
+import { observeOnboardingDialogs, onboardingDialogOpen } from './onboarding-dialog.js';
 
 export interface InternalTourSpec {
   selector: string;
@@ -91,12 +92,12 @@ export function startInternalTour(
   const doc = typeof document === 'undefined' ? undefined : document;
   const first = specs[0];
   if (doc === undefined || first === undefined) return () => {};
-  const previous = doc.activeElement;
   let tour: ReturnType<typeof driver> | undefined;
   let observer: MutationObserver | undefined;
   let dialogs: MutationObserver | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let started = false;
+  let allowPartial = false;
   const stopWaiting = (): void => {
     observer?.disconnect();
     observer = undefined;
@@ -104,9 +105,10 @@ export function startInternalTour(
     timer = undefined;
   };
   const interrupted = (): void => (options.onInterrupted ?? options.onClosed)();
-  const attempt = (allowPartial: boolean): void => {
+  const attempt = (): void => {
     if (started) return;
     if (!allowPartial && doc.querySelector(first.selector) === null) return;
+    if (onboardingDialogOpen(doc)) return;
     const steps = resolveTourSteps(doc, specs);
     if (steps.length === 0) {
       if (allowPartial) {
@@ -117,8 +119,9 @@ export function startInternalTour(
     }
     started = true;
     stopWaiting();
+    const previous = doc.activeElement;
     const escape = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || onboardingDialogOpen(doc)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       options.onClosed();
@@ -208,33 +211,28 @@ export function startInternalTour(
         doc.removeEventListener('keydown', escape, true);
         dialogs?.disconnect();
         dialogs = undefined;
+        const focused = doc.activeElement;
         queueMicrotask(() => {
-          if (previous instanceof HTMLElement && previous.isConnected && previous !== doc.body)
-            previous.focus();
+          const target = onboardingDialogOpen(doc) ? focused : previous;
+          if (target instanceof HTMLElement && target.isConnected && target !== doc.body)
+            target.focus({ preventScroll: true });
         });
       },
     });
     doc.addEventListener('keydown', escape, true);
-    dialogs = new MutationObserver(() => {
-      const dialog = [...doc.querySelectorAll('[role="dialog"]')].find(
-        (node) => !node.classList.contains('driver-popover') && node.getClientRects().length > 0,
-      );
-      if (dialog === undefined) return;
+    dialogs = observeOnboardingDialogs(doc, () => {
+      if (!onboardingDialogOpen(doc)) return;
       interrupted();
       tour?.destroy();
     });
-    dialogs.observe(doc.body, { childList: true, subtree: true });
     tour.drive();
   };
-  if (doc.querySelector(first.selector) !== null) {
-    attempt(false);
-  } else {
-    observer = new MutationObserver(() => {
-      attempt(false);
-    });
-    observer.observe(doc.body, { childList: true, subtree: true });
+  attempt();
+  if (!started) {
+    observer = observeOnboardingDialogs(doc, attempt);
     timer = setTimeout(() => {
-      attempt(true);
+      allowPartial = true;
+      attempt();
     }, FIRST_STEP_TIMEOUT_MS);
   }
   return () => {
