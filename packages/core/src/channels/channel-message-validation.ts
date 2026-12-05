@@ -418,6 +418,15 @@ export function isChannelMessage(value: unknown): value is ChannelMessage {
     )
       return false;
   }
+  const groupReplyPause = message['groupReplyPause'];
+  if (
+    groupReplyPause !== undefined &&
+    ((message['author'] as ChannelMessageAuthor)?.kind !== 'system' ||
+      typeof groupReplyPause !== 'number' ||
+      !Number.isSafeInteger(groupReplyPause) ||
+      groupReplyPause < 1)
+  )
+    return false;
   const privateAccessNotice = message['privateAccessNotice'];
   const details = message['privateAccessNoticeDetails'];
   if (
@@ -530,6 +539,7 @@ export function isChannelMessage(value: unknown): value is ChannelMessage {
   } else if (
     (message['author'] as ChannelMessageAuthor)?.kind === 'system' &&
     message['managementGrant'] === undefined &&
+    groupReplyPause === undefined &&
     privateAccessNotice === undefined &&
     !(
       typeof message['onboardingWelcome'] === 'object' &&

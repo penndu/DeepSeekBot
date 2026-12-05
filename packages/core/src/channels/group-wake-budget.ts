@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-export const GROUP_REPLY_WAKE_LIMIT = 48;
+export const GROUP_REPLY_WAKE_LIMIT = 16;
 
 export const GROUP_REPLY_WAKE_COUNT_SQL = `
   SELECT COUNT(*) AS used FROM (

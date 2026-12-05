@@ -29,6 +29,7 @@ export function shownInChat(message: ConversationMessage): boolean {
   return (
     message.source?.message.contentPurge !== undefined ||
     message.source?.message.sessionFailure !== undefined ||
+    (message.author === 'system' && message.source?.message.groupReplyPause !== undefined) ||
     message.activity !== undefined ||
     message.body.trim() !== '' ||
     (message.sessionLinks?.length ?? 0) > 0 ||

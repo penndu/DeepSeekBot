@@ -122,6 +122,10 @@ export function renderTimelineGroup(
           t={t}
           switchToModel={switchToModel}
         />
+      ) : first.groupReplyPause !== undefined ? (
+        <div className="bh-member-departure" data-message-id={first.id}>
+          <span>{t('messages.groupReplyPause', { limit: first.groupReplyPause })}</span>
+        </div>
       ) : first.memberDeparture !== undefined ? (
         <div className="bh-member-departure" data-message-id={first.id}>
           <span>

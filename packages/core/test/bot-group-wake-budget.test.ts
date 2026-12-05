@@ -65,9 +65,8 @@ describe('automatic Group collaboration', () => {
         core.runtime.admitGroupMessage(groupId, 'greeting');
         await core.runtime.whenIdle();
 
-        const posts = core.channels
-          .readMessages(groupId)
-          .filter((message) => message.author.kind === 'bot');
+        const messages = core.channels.readMessages(groupId);
+        const posts = messages.filter((message) => message.author.kind === 'bot');
         const admissions = posts.reduce(
           (total, message) => total + (message.deliveries?.length ?? 0),
           0,
@@ -84,7 +83,20 @@ describe('automatic Group collaboration', () => {
             maxHop: Math.max(...posts.map((message) => message.botCausation?.hop ?? 0)),
             admissions,
           }),
-        ).toBe(GROUP_REPLY_WAKE_LIMIT);
+        ).toBe(16);
+        const pauses = messages.filter((message) => message.groupReplyPause !== undefined);
+        expect(pauses).toEqual([
+          expect.objectContaining({
+            author: { kind: 'system' },
+            groupReplyPause: 16,
+          }),
+        ]);
+        const pause = pauses[0]!;
+        expect(pause.deliveries).toBeUndefined();
+        const settledAttempts = attempts;
+        core.runtime.admitGroupMessage(groupId, pause.id);
+        await core.runtime.whenIdle();
+        expect(attempts).toBe(settledAttempts);
         expect(attempts).toBeLessThan(safetyStop);
         expect(
           posts.some((message) => message.mentions?.length && !message.deliveries?.length),
@@ -187,6 +199,12 @@ describe('automatic Group collaboration', () => {
         expect(
           core.channels.message(groupId, 'last-wake')?.deliveries?.map(({ botSlug }) => botSlug),
         ).toEqual([direct]);
+        const pause = core.channels
+          .readMessages(groupId)
+          .find((message) => message.groupReplyPause !== undefined);
+        const finalWake = core.channels.message(groupId, 'last-wake');
+        expect(pause?.groupReplyPause).toBe(16);
+        expect(pause?.channelRevision).toBe(finalWake!.channelRevision! + 1);
       } finally {
         await core.runtime.close();
         core.operationalDatabase.close();
@@ -203,6 +221,11 @@ describe('automatic Group collaboration', () => {
           '@review Review this',
         );
         expect(restarted.channels.message(groupId, 'budget-spent')?.deliveries).toBeUndefined();
+        expect(
+          restarted.channels
+            .readMessages(groupId)
+            .filter((message) => message.groupReplyPause !== undefined),
+        ).toHaveLength(1);
       } finally {
         await restarted.runtime.close();
         restarted.operationalDatabase.close();

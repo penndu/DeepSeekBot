@@ -8,7 +8,7 @@ import { assertGenuiMessage } from './genui-message.js';
 import { assertQuoteTargets, quoteIds, sameQuoteIntent } from './quotes.js';
 import { assertGrantRequestReply, grantRequester } from './grant-request.js';
 import { assertAssignmentHumanReply, AssignmentReplyTargetError } from './assignment-reply.js';
-import { groupReplyWakesRemaining } from './group-wake-budget.js';
+import { GROUP_REPLY_WAKE_LIMIT, groupReplyWakesRemaining } from './group-wake-budget.js';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { OperationalDatabaseError, type OperationalDatabaseModulePort } from '../database/owner.js';
@@ -148,6 +148,7 @@ export function createChannelAppender({
   projectPostPreview: ReturnType<typeof createChannelPlacements>['projectPostPreview'];
   sql: {
     insertSourceEvent: (sourceHumanIdentity: () => boolean) => string;
+    insertSystemSourceEvent: string;
     insertPlacement: string;
     insertOrdinaryAdmission: string;
     insertActionSourceEvent: string;
@@ -385,6 +386,7 @@ export function createChannelAppender({
         : undefined;
     const traceRevision = traceChannel === undefined ? undefined : revisionOf(traceChannel.id) + 1;
     let refused = false;
+    let pause: ChannelMessage | undefined;
     try {
       database.transaction(
         (db) => {
@@ -564,8 +566,12 @@ export function createChannelAppender({
               ordinary.some(({ policy }) => policy.mode === 'all' || policy.mode === 'digest'))
               ? groupReplyWakesRemaining(db, id, root)
               : Infinity;
+          let blockedWake = false;
           for (const recipient of recipients) {
-            if (wakesRemaining === 0) break;
+            if (wakesRemaining === 0) {
+              blockedWake = true;
+              break;
+            }
             wakesRemaining--;
             insertSourceAdmission(
               db,
@@ -576,7 +582,10 @@ export function createChannelAppender({
           }
           for (const recipient of ordinary) {
             const wakes = recipient.policy.mode === 'all' || recipient.policy.mode === 'digest';
-            if (wakes && wakesRemaining === 0) continue;
+            if (wakes && wakesRemaining === 0) {
+              blockedWake = true;
+              continue;
+            }
             if (wakes) wakesRemaining--;
             db.prepare(sql.insertOrdinaryAdmission).run(
               sourceEventId,
@@ -596,6 +605,32 @@ export function createChannelAppender({
               recipient.sourceRule.revision,
               recipient.sourceRule.wake,
             );
+          }
+          if (blockedWake && root !== undefined) {
+            const pauseEventId = `group-reply-pause-${id}-${root}`;
+            const existingPause = db
+              .prepare('SELECT 1 FROM source_events WHERE source_event_id = ?')
+              .get(pauseEventId);
+            if (existingPause === undefined) {
+              const pauseId = randomUUID();
+              pause = {
+                id: pauseId,
+                at: durable.at,
+                author: { kind: 'system' },
+                body: '',
+                groupReplyPause: GROUP_REPLY_WAKE_LIMIT,
+                channelRevision: revision + 1,
+              };
+              db.prepare(sql.insertSystemSourceEvent).run(
+                pauseEventId,
+                id,
+                pauseId,
+                pause.body,
+                pause.at,
+                eventPayload(pause),
+              );
+              db.prepare(sql.insertPlacement).run(id, revision + 1, pauseEventId, pauseId);
+            }
           }
           db.prepare('UPDATE channel_records SET record_json = ? WHERE channel_id = ?').run(
             JSON.stringify({ ...channel, updatedAt: now().toISOString() }),
@@ -684,6 +719,7 @@ export function createChannelAppender({
     };
     for (const commit of [
       { channelId: id, message: result, revision, ...(origin === undefined ? {} : { origin }) },
+      ...(pause === undefined ? [] : [{ channelId: id, message: pause, revision: revision + 1 }]),
       ...(action === undefined || noticeChannel === undefined || actionRevision === undefined
         ? []
         : [{ channelId: noticeChannel.id, message: action, revision: actionRevision }]),
