@@ -1134,6 +1134,7 @@ The phone apps ship separately later (iOS via TestFlight first). The iOS TestFli
 - Welcome to Tobs waits until you close open dialogs and return to Bot mode ([#6205](https://github.com/BotHarness/DeepSeekBot/issues/6205)).
 - Environment Backup keeps the reviewed preview valid when startup finds unchanged Bot Memory or Live Activity finds nothing to clean up. Audited private Bot views can open while the startup scan runs ([#6200](https://github.com/BotHarness/DeepSeekBot/issues/6200)).
 - Environment Backup can prepare an export while startup checks are running, with progress in Settings and the CLI ([#6208](https://github.com/BotHarness/DeepSeekBot/issues/6208)).
+- Tobs waits for open dialogs to close before showing Welcome or starting a walkthrough ([#6211](https://github.com/BotHarness/BotHarness/issues/6211)).
 
 ### Documentation
 
