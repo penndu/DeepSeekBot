@@ -1,4 +1,5 @@
-import type { HostClient } from '@botharness/host-client/client';
+import { MethodRefused, type HostClient } from '@botharness/host-client/client';
+import { SessionHostsFailed } from '../src/features/sessions/session-host-failure';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   SESSION_PAGE_SIZE,
@@ -109,11 +110,35 @@ it('keeps the rows of the Hosts that answered and fails only when none did', asy
     undefined,
     signal,
   );
-  expect(page.failed).toBe(1);
+  expect(page.failures).toEqual([
+    { hostId: 'laptop', hostName: 'laptop', outdated: false, message: 'timeout' },
+  ]);
   expect(page.reads.map((read) => read.hostId)).toEqual(['studio']);
-  await expect(readSessionListPage([broken], options, undefined, signal)).rejects.toThrow(
-    'timeout',
+  const failed = readSessionListPage([broken], options, undefined, signal);
+  await expect(failed).rejects.toThrow('timeout');
+  await expect(failed).rejects.toBeInstanceOf(SessionHostsFailed);
+});
+
+it('marks a Host without the Session list as outdated and keeps the others (#6239)', async () => {
+  const studio = host('studio', () => ({ queryVersion: 1, sources: [], sessions: [row('s1', 1)] }));
+  const old = host('VPS-2c4g', () => {
+    throw new MethodRefused('gateway/method-not-found', 'Unknown method botharness/sessionList');
+  });
+  const page = await readSessionListPage(
+    [studio, old],
+    { ...options, search: 'deploy' },
+    undefined,
+    new AbortController().signal,
   );
+  expect(page.reads.map((read) => read.hostId)).toEqual(['studio']);
+  expect(page.failures).toEqual([
+    {
+      hostId: 'VPS-2c4g',
+      hostName: 'VPS-2c4g',
+      outdated: true,
+      message: 'gateway/method-not-found: Unknown method botharness/sessionList',
+    },
+  ]);
 });
 
 it('invalidates only the cached lists that include the Host whose Sessions changed', async () => {

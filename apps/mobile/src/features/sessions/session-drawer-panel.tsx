@@ -40,6 +40,7 @@ import { useFloatingTabInset } from '../../ui/shell/floating-tab-inset';
 import { NavigationAction } from '../../ui/shell/navigation-action';
 import { useWindowInsets } from '../../ui/shell/window-insets';
 import { useSessionQuery, type SessionQueryHost } from './use-session-query';
+import { sessionFailureNotice } from './session-host-failure';
 
 export type SessionDrawerPanelProps = {
   hosts: readonly SessionQueryHost[];
@@ -78,6 +79,7 @@ export function SessionDrawerPanel({
   const insets = useSafeAreaInsets();
   const windowInsets = useWindowInsets();
   const query = useSessionQuery(hosts, active);
+  const failure = sessionFailureNotice(query.failures, t, showHost);
   const [searching, setSearching] = useState(false);
   const floating = !page && edgeBars;
   const compactFooter = floating || Platform.OS === 'android';
@@ -244,9 +246,10 @@ export function SessionDrawerPanel({
                 </Text>
               )}
               ListHeaderComponent={
-                query.failed && query.rows !== undefined ? (
+                query.failed && (query.rows?.length ?? 0) > 0 ? (
                   <ReadFailure
-                    title={t.loadFailed}
+                    title={failure.title}
+                    detail={failure.detail}
                     onRetry={query.refresh}
                     busy={query.busy}
                     disabled={!query.online}
@@ -259,7 +262,12 @@ export function SessionDrawerPanel({
                     {t.offline}
                   </Text>
                 ) : query.failed && query.searchReady ? (
-                  <ReadFailure title={t.loadFailed} onRetry={query.refresh} busy={query.busy} />
+                  <ReadFailure
+                    title={failure.title}
+                    detail={failure.detail}
+                    onRetry={query.refresh}
+                    busy={query.busy}
+                  />
                 ) : query.rows === undefined ? (
                   <SheetLoading />
                 ) : (
