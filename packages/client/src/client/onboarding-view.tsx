@@ -36,7 +36,7 @@ import { openModelsSettings } from './bot-settings-open.js';
 import type { BotHarnessKey, BotHarnessTranslate } from './locale.js';
 import { useMountedResource } from './mounted-resource.js';
 import { onboardingFor, requestBotCreation } from './onboarding.js';
-import { webModalOpen } from './channel-shortcuts.js';
+import { observeOnboardingDialogs, onboardingDialogOpen } from './onboarding-dialog.js';
 import { store } from './store.js';
 import type { WindowCompanions } from './window-companions.js';
 import { startInternalTour, type InternalTourSpec } from './internal-tour.js';
@@ -609,16 +609,8 @@ export function OnboardingOverlay({
         if (!active || !entered || autoOpenHandled) return;
         const { receipt, intro, guideOpen } = controller.getSnapshot();
         if (!receipt) return;
-        if (store.getSnapshot().mode !== 'bot' || webModalOpen(doc)) {
-          if (!observer) {
-            observer = new MutationObserver(tryAutoOpen);
-            observer.observe(doc.body, {
-              subtree: true,
-              childList: true,
-              attributes: true,
-              attributeFilter: ['role', 'aria-modal', 'open'],
-            });
-          }
+        if (store.getSnapshot().mode !== 'bot' || onboardingDialogOpen(doc)) {
+          observer ??= observeOnboardingDialogs(doc, tryAutoOpen);
           return;
         }
         autoOpenHandled = true;

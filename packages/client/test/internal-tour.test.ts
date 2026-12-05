@@ -186,6 +186,40 @@ it('waits for the first anchor before driving the tour', async () => {
   expect(document.querySelector('.driver-popover-title')?.textContent).toBe('Welcome');
 });
 
+it('waits for Environment Backup to close when the view-switch anchor appears late', async () => {
+  const settings = document.createElement('dialog');
+  settings.open = true;
+  const backup = document.createElement('dialog');
+  backup.open = true;
+  backup.setAttribute('aria-label', 'Environment Backup');
+  const preview = document.createElement('button');
+  preview.textContent = 'Preview export';
+  backup.append(preview);
+  const views = document.createElement('section');
+  views.id = 'views';
+  const tourOptions = options({ onInterrupted: vi.fn() });
+  stop = startInternalTour(
+    [{ selector: '#views', title: 'Switch views', description: 'Choose a view' }],
+    tourOptions,
+  );
+
+  document.body.append(settings, backup);
+  preview.focus();
+  document.body.append(views);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(backup.open).toBe(true);
+  expect(document.activeElement).toBe(preview);
+  expect(document.querySelector('.driver-popover')).toBeNull();
+  expect(tourOptions.onInterrupted).not.toHaveBeenCalled();
+
+  backup.open = false;
+  await vi.advanceTimersByTimeAsync(50);
+  expect(document.querySelector('.driver-popover')).toBeNull();
+  settings.open = false;
+  await vi.advanceTimersByTimeAsync(50);
+  expect(document.querySelector('.driver-popover-title')?.textContent).toBe('Switch views');
+});
+
 it('pauses and restores the original control when Escape dismisses the tour', async () => {
   const trigger = document.createElement('button');
   document.body.append(trigger);
@@ -237,16 +271,21 @@ it('finishes through the Done action on the last step', async () => {
 it('pauses when a real dialog appears instead of covering it', async () => {
   const trigger = document.createElement('button');
   document.body.append(trigger);
+  trigger.focus();
   const tourOptions = options();
   stop = startInternalTour([{ selector: 'button', title: 'A', description: 'a' }], tourOptions);
   await vi.advanceTimersByTimeAsync(50);
   const dialog = document.createElement('section');
   dialog.setAttribute('role', 'dialog');
   Object.defineProperty(dialog, 'getClientRects', { value: () => [new DOMRect(0, 0, 200, 80)] });
+  const input = document.createElement('input');
+  dialog.append(input);
   document.body.append(dialog);
+  input.focus();
   await vi.advanceTimersByTimeAsync(50);
   expect(tourOptions.onClosed).toHaveBeenCalledOnce();
   expect(dialog.isConnected).toBe(true);
+  expect(document.activeElement).toBe(input);
   expect(document.querySelector('.driver-popover')).toBeNull();
 });
 
