@@ -280,6 +280,7 @@ export const GROUP_REPLY_WAKE_INDEX_MIGRATION: SchemaMigration = {
   migrate(database) {
     database.exec(`CREATE INDEX source_events_bot_reply_root
       ON source_events (channel_id, json_extract(payload_json, '$.botCausation.rootSourceEventId'))
-      WHERE source_kind = 'bot-message'`);
+      WHERE source_kind = 'bot-message'
+        AND json_extract(payload_json, '$.botCausation.rootSourceEventId') IS NOT NULL`);
   },
 };
