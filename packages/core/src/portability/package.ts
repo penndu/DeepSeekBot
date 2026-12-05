@@ -344,6 +344,35 @@ export function profileBackupPreview(source: ProfileBackupSource) {
   return profileBackupPlan(source).preview;
 }
 
+export function profileBackupReview(source: ProfileBackupSource) {
+  const plan = profileBackupPlan(source);
+  return { preview: plan.preview, signature: backupInventorySignature(plan) };
+}
+
+function backupInventorySignature({
+  preview,
+  memories,
+  files,
+}: ReturnType<typeof profileBackupPlan>) {
+  return digest(
+    Buffer.from(
+      JSON.stringify([
+        preview.sessions,
+        memories.map(({ slug, disposition }) => [slug, disposition]),
+        files.map(({ path, local, stats }) => [
+          path,
+          local,
+          stats.dev,
+          stats.ino,
+          stats.size,
+          stats.mtimeMs,
+          stats.ctimeMs,
+        ]),
+      ]),
+    ),
+  );
+}
+
 function space(path: string, required: number, available?: (path: string) => number): void {
   const fs = statfsSync(path);
   const free = available?.(path) ?? fs.bavail * fs.bsize;
@@ -380,6 +409,7 @@ export async function exportProfileBackup(
     availableBytes?: (path: string) => number;
     onProgress?: (progress: BackupCollectProgress | null) => void;
     captured?: () => void;
+    review?: { signature: string; unchanged(): boolean };
   } = {},
 ) {
   const destinationDirectory = dirname(resolve(destination));
@@ -397,7 +427,22 @@ export async function exportProfileBackup(
   try {
     options.signal?.throwIfAborted();
     const runtime = await source.runtimeVersions();
-    const { preview, memories, files, unchanged } = profileBackupPlan(source);
+    const plan = profileBackupPlan(source);
+    if (options.review) {
+      const sourceChanged = !options.review.unchanged()
+        ? 'database'
+        : options.review.signature !== backupInventorySignature(plan)
+          ? 'inventory'
+          : undefined;
+      if (sourceChanged !== undefined) {
+        log('review-changed', sourceChanged);
+        throw new ProfileBackupError(
+          'preview-stale',
+          'Environment changed; review a fresh preview',
+        );
+      }
+    }
+    const { preview, memories, files, unchanged } = plan;
     step = 'write';
     target = 'destination';
     parent = physicalDirectory(destinationDirectory);

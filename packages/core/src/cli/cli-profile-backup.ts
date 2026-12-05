@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import type { BackupStep } from '@botharness/host-protocol/profile-backup-error';
 import type { BotCreateCliIo } from './bot-create-cli.js';
@@ -95,37 +96,75 @@ async function readConfirmation(values: Values, io: BotCreateCliIo): Promise<str
 }
 async function preview(
   values: Values,
+  io: BotCreateCliIo,
   connect: () => ReturnType<typeof connectLiveHost>,
 ): Promise<unknown> {
   const destination = values.out === undefined ? undefined : resolve(values.out);
   if (destination && lstatSync(destination, { throwIfNoEntry: false }))
     throw new CliLiveError('destination-exists', 'Choose a new confirmation filename.');
-  const host = await connect();
-  const { bytes } = await host.http(PATH);
-  const value = JSON.parse(Buffer.from(bytes).toString('utf8')) as Record<string, unknown>;
-  const { token, ...review } = value;
-  if (typeof token !== 'string' || token === '' || token.length > 512)
-    throw new CliLiveError(
-      'host-protocol-error',
-      'The Host returned a preview without an export confirmation; update the Host.',
-    );
-  if (!destination) return { ...review, confirmation: null };
+  let host = await connect();
+  let token: string | undefined;
+  let saved = false;
+  let cancellable = false;
   try {
-    writeFileSync(destination, JSON.stringify({ ...review, token }) + '\n', {
-      flag: 'wx',
-      mode: 0o600,
-    });
-  } catch (error) {
-    throw cliBackupError(
-      classifyBackupFailure(error, {
-        step: 'write',
-        target: 'destination',
-        destination: dirname(destination),
-        version: cliVersion(),
-      }),
-    );
+    let lastProgress = '';
+    for (;;) {
+      const response = await host.stream(PATH, {
+        headers: { 'x-backup-prepare': token ?? 'start' },
+      });
+      const value = (await response.json()) as Record<string, unknown>;
+      const { token: received, cancelPreview, ...review } = value;
+      if (
+        typeof received !== 'string' ||
+        received === '' ||
+        received.length > 512 ||
+        (token !== undefined && token !== received)
+      )
+        throw new CliLiveError(
+          'host-protocol-error',
+          'The Host returned a preview without an export confirmation; update the Host.',
+        );
+      token = received;
+      cancellable = cancelPreview === true || response.status === 202;
+      if (response.status === 202) {
+        const progress = z
+          .object({ done: z.number().int().nonnegative(), total: z.number().int().positive() })
+          .safeParse(review.startupChecks);
+        if (!progress.success)
+          throw new CliLiveError(
+            'host-protocol-error',
+            'The Host returned invalid startup check progress.',
+          );
+        const message = `Preparing backup (startup checks ${progress.data.done}/${progress.data.total})`;
+        if (message !== lastProgress) io.stderr(message);
+        lastProgress = message;
+        await delay(500);
+        host = await connect();
+        continue;
+      }
+      if (!destination) return { ...review, confirmation: null };
+      try {
+        writeFileSync(destination, JSON.stringify({ ...review, token }) + '\n', {
+          flag: 'wx',
+          mode: 0o600,
+        });
+      } catch (error) {
+        throw cliBackupError(
+          classifyBackupFailure(error, {
+            step: 'write',
+            target: 'destination',
+            destination: dirname(destination),
+            version: cliVersion(),
+          }),
+        );
+      }
+      saved = true;
+      return { ...review, confirmation: { path: destination } };
+    }
+  } finally {
+    if (token && cancellable && !saved)
+      await host.http(PATH, { token, cancel: true }).catch(() => undefined);
   }
-  return { ...review, confirmation: { path: destination } };
 }
 function readArchive(file: string | undefined): Buffer {
   if (!file) usage('Pass --file <backup>.');
@@ -236,7 +275,7 @@ export async function runProfileBackupCommand(
       });
       return await response.json();
     }
-    if (command === 'profile-backup-preview') return await preview(values, connect);
+    if (command === 'profile-backup-preview') return await preview(values, io, connect);
     const host = await connect();
     if (activation) {
       const action = command === 'profile-backup-authorize' ? '/authorize' : '/activate';

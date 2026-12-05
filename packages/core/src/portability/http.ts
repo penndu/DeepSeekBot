@@ -10,15 +10,24 @@ import {
   type exportProfileBackup,
   type BackupCollectProgress,
   inspectProfileBackup,
-  profileBackupPreview,
+  profileBackupReview,
   PROFILE_BACKUP_LIMITS,
   type ProfileBackupSource,
 } from './package.js';
 import type { ProfileRecovery } from './recovery.js';
+import { watchBackupDatabase } from './review-database.js';
 
 export const PROFILE_BACKUP_PATH = '/api/botharness/profile-backup';
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
 type ActiveExport = { token: string; progress: BackupCollectProgress | null };
+type StartupPause = { remaining(): number; drained(): Promise<void>; release(): void };
+type Reviewed = ReturnType<typeof profileBackupReview> & { unchanged(): boolean; close(): void };
+type Plan = {
+  pause: StartupPause | undefined;
+  starting: number;
+  expired: NodeJS.Timeout;
+  review?: Reviewed;
+};
 
 async function body(request: Request, limit: number): Promise<Buffer> {
   const chunks: Uint8Array[] = [];
@@ -59,18 +68,28 @@ export function createProfileBackupHttp(
     options: {
       signal: AbortSignal;
       onProgress: (progress: BackupCollectProgress | null) => void;
+      review: Reviewed;
     },
   ) => ReturnType<typeof exportProfileBackup>,
   source: ProfileBackupSource,
   stagingRoot: string,
   recovery: ProfileRecovery,
   catalog: ModelCatalog,
-  settleStartupMemoryScans?: () => Promise<void> | undefined,
+  pauseStartupMemoryScans?: () => StartupPause | undefined,
 ) {
   let exporting: ActiveExport | undefined;
-  const plans = new Map<string, { signature: string; expires: number }>();
-  const preview = () => profileBackupPreview(source);
-  return async (request: Request): Promise<Response> => {
+  const plans = new Map<string, Plan>();
+  const release = (token: string) => {
+    const plan = plans.get(token);
+    if (!plan) return;
+    plans.delete(token);
+    clearTimeout(plan.expired);
+    plan.pause?.release();
+    plan.review?.close();
+  };
+  const stale = () =>
+    new ProfileBackupError('preview-stale', 'Environment changed; review a fresh preview');
+  const fetch = async (request: Request): Promise<Response> => {
     let stage: string | undefined;
     const action = new URL(request.url).pathname.slice(PROFILE_BACKUP_PATH.length);
     const operation =
@@ -100,14 +119,54 @@ export function createProfileBackupHttp(
           return Response.json(exporting?.token === progressToken ? exporting.progress : null, {
             headers,
           });
-        await settleStartupMemoryScans?.();
         request.signal.throwIfAborted();
-        const value = preview();
-        const token = randomUUID();
-        for (const [id, plan] of plans) if (plan.expires < Date.now()) plans.delete(id);
-        if (plans.size >= 32) plans.delete(plans.keys().next().value!);
-        plans.set(token, { signature: JSON.stringify(value), expires: Date.now() + 5 * 60_000 });
-        return Response.json({ ...value, token, collectProgress: true }, { headers });
+        const prepare = request.headers.get('x-backup-prepare');
+        const continuation = prepare === 'start' ? null : prepare;
+        const token = continuation ?? randomUUID();
+        let plan = plans.get(token);
+        if (continuation !== null && !plan) throw stale();
+        if (!plan) {
+          if (plans.size >= 32)
+            throw new ProfileBackupError('operation-busy', 'Too many Profile export previews');
+          const pause = pauseStartupMemoryScans?.();
+          plan = {
+            pause,
+            starting: pause?.remaining() ?? 0,
+            expired: setTimeout(() => release(token), 30_000).unref(),
+          };
+          plans.set(token, plan);
+        }
+        try {
+          if (prepare === null && plan.starting > 0) {
+            await plan.pause?.drained();
+            request.signal.throwIfAborted();
+            if (!plans.has(token)) throw stale();
+          }
+          if (plan.review)
+            return Response.json(
+              { ...plan.review.preview, token, collectProgress: true, cancelPreview: true },
+              { headers },
+            );
+          const remaining = plan.pause?.remaining() ?? 0;
+          if (remaining > 0) {
+            plan.expired.refresh();
+            return Response.json(
+              { token, startupChecks: { done: plan.starting - remaining, total: plan.starting } },
+              { status: 202, headers },
+            );
+          }
+          const review = profileBackupReview(source);
+          plan.review = { ...review, ...watchBackupDatabase(source.database) };
+          clearTimeout(plan.expired);
+          plan.expired = setTimeout(() => release(token), 5 * 60_000).unref();
+          return Response.json(
+            { ...review.preview, token, collectProgress: true, cancelPreview: true },
+            { headers },
+          );
+        } catch (error) {
+          release(token);
+          throw error;
+        }
       }
       if (request.method !== 'POST') return new Response(null, { status: 405, headers });
       if (action === '/authorize' || action === '/activate') {
@@ -152,21 +211,24 @@ export function createProfileBackupHttp(
       if (action !== '') return new Response(null, { status: 404, headers });
       const value = await jsonBody(request);
       const token = typeof value.token === 'string' ? value.token : '';
+      if (value.cancel === true) {
+        release(token);
+        return new Response(null, { status: 204, headers });
+      }
       const plan = plans.get(token);
-      if (!plan || plan.expires < Date.now() || plan.signature !== JSON.stringify(preview()))
-        throw new ProfileBackupError(
-          'preview-stale',
-          'Environment changed; review a fresh preview',
-        );
+      const review = plan?.review;
+      if (!plan || !review) throw stale();
       if (exporting)
         throw new ProfileBackupError('operation-busy', 'A Profile export is already running');
       plans.delete(token);
+      clearTimeout(plan.expired);
       const operation: ActiveExport = { token, progress: null };
       exporting = operation;
       try {
         const destination = join(makeStage(), 'environment.botharness-backup');
         const result = await exportBackup(source, destination, {
           signal: request.signal,
+          review,
           onProgress: (progress) => {
             operation.progress = progress;
           },
@@ -184,6 +246,8 @@ export function createProfileBackupHttp(
         });
       } finally {
         exporting = undefined;
+        plan.pause?.release();
+        review.close();
       }
     } catch (error) {
       const failure = classifyBackupFailure(error, {
@@ -224,4 +288,9 @@ export function createProfileBackupHttp(
       }
     }
   };
+  return Object.assign(fetch, {
+    dispose() {
+      for (const token of plans.keys()) release(token);
+    },
+  });
 }

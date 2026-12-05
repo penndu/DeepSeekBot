@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
 import { writeZip } from '../src/bots/zip-archive.js';
 import { attachOperationalModule, validateOperationalSnapshot } from '../src/database/owner.js';
@@ -53,15 +54,20 @@ it('keeps an unchanged Memory rescan from expiring the reviewed export', async (
   try {
     expect(seed.registry.create({ slug: 'keeper', displayName: 'Keeper' }).ok).toBe(true);
     await seed.runtime.reconcileMemoryChangesOnStartup?.();
+    const memoryDir = seed.registry.memoryDirFor('keeper');
+    if (memoryDir === undefined) throw new Error('Keeper has no Memory directory');
+    const earlier = new Date('2020-01-01T00:00:00Z');
+    utimesSync(join(memoryDir, '.gitattributes'), earlier, earlier);
   } finally {
     await closeCore(seed);
   }
 
   let start: (() => void) | undefined;
+  const logs: string[] = [];
   const core = createCore({ dshHome, scheduleMemoryObservation: (callback) => (start = callback) });
   try {
     const handler = createProfileBackupHttp(
-      backupSource(core),
+      { ...backupSource(core), log: (message) => logs.push(message) },
       dshHome,
       core.profileRecovery,
       catalog,
@@ -72,6 +78,9 @@ it('keeps an unchanged Memory rescan from expiring the reviewed export', async (
     await core.runtime.whenIdle();
     const response = await handler(
       new Request(backupUrl, { method: 'POST', body: JSON.stringify({ token: preview.token }) }),
+    );
+    expect(response.ok, response.ok ? undefined : [await response.text(), ...logs].join('\n')).toBe(
+      true,
     );
     expect(response.headers.get('content-type')).toBe('application/octet-stream');
     const { manifest } = inspectProfileBackup(Buffer.from(await response.arrayBuffer()));
@@ -116,6 +125,74 @@ it('keeps the reviewed export valid when Live Activity has nothing to prune', as
     await closeCore(core);
   }
 });
+
+it('keeps a reviewed export valid across an empty transaction and WAL checkpoint', async () => {
+  const dshHome = createTempRoot('profile-backup-noop-preview-');
+  const core = createCore({ dshHome });
+  try {
+    const handler = createProfileBackupHttp(
+      backupSource(core),
+      dshHome,
+      core.profileRecovery,
+      catalog,
+    );
+    const preview = await (await handler(new Request(backupUrl))).json();
+    const module = attachOperationalModule(core.operationalDatabase, 'test');
+    module.transaction(() => undefined);
+    using connection = new DatabaseSync(core.operationalDatabase.databasePath);
+    connection.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    const response = await handler(
+      new Request(backupUrl, { method: 'POST', body: JSON.stringify({ token: preview.token }) }),
+    );
+    expect(response.headers.get('content-type')).toBe('application/octet-stream');
+    expect(
+      inspectProfileBackup(Buffer.from(await response.arrayBuffer())).manifest.counts.bots,
+    ).toBe(0);
+  } finally {
+    await closeCore(core);
+  }
+});
+
+it('reports active startup checks and holds the first preview through export', async () => {
+  const dshHome = createTempRoot('profile-backup-startup-pause-');
+  const core = createCore({ dshHome, scheduleMemoryObservation: () => undefined });
+  try {
+    const slugs = Array.from({ length: 5 }, (_, index) => `keeper-${index}`);
+    for (const slug of slugs)
+      expect(core.registry.create({ slug, displayName: slug }).ok).toBe(true);
+    const scanning = core.runtime.reconcileMemoryChangesOnStartup?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const handler = createProfileBackupHttp(
+      backupSource(core),
+      dshHome,
+      core.profileRecovery,
+      catalog,
+      () => core.runtime.pauseStartupMemoryScans?.(),
+    );
+    const pending = await handler(
+      new Request(backupUrl, { headers: { 'x-backup-prepare': 'start' } }),
+    );
+    expect(pending.status).toBe(202);
+    const { token, startupChecks } = await pending.json();
+    expect(startupChecks).toEqual({ done: 0, total: 4 });
+    await Promise.all(slugs.map((slug) => core.runtime.startupMemoryScanFor?.(slug)));
+    expect(core.runtime.startupMemoryScanFor?.('keeper-4')).toBeUndefined();
+    const preview = await handler(
+      new Request(backupUrl, { headers: { 'x-backup-prepare': token } }),
+    );
+    expect(preview.status).toBe(200);
+    const response = await handler(
+      new Request(backupUrl, { method: 'POST', body: JSON.stringify({ token }) }),
+    );
+    expect(response.headers.get('content-type')).toBe('application/octet-stream');
+    expect(
+      inspectProfileBackup(Buffer.from(await response.arrayBuffer())).manifest.counts.bots,
+    ).toBe(5);
+    await scanning;
+  } finally {
+    await closeCore(core);
+  }
+}, 120_000);
 
 it('rejects a correctly hashed backup with an index that disagrees with its table', async () => {
   const core = createCore({ dshHome: createTempRoot('profile-backup-index-source-') });

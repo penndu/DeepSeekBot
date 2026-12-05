@@ -127,7 +127,7 @@ export interface BotRuntime {
   ): string | undefined;
   reconcileMemoryChangesOnStartup?(): Promise<void>;
   startupMemoryScanFor?(botSlug: string): Promise<void> | undefined;
-  settleStartupMemoryScans?(): Promise<void>;
+  pauseStartupMemoryScans?(): { remaining(): number; drained(): Promise<void>; release(): void };
   retryDmMessage?(channelId: string, messageId: string, human?: HumanContext): Promise<void>;
   recoverDmMessage?(
     input: {

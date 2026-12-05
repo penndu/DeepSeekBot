@@ -2450,6 +2450,8 @@ printf '%s' '{}' | deepseekbot bot-tool <slug> list_bot_subagent_models --sessio
 
 `profile-backup-*` 命令与 Settings 使用同一个 Profile Backup owner。在线命令沿用 `--host` / `DEEPSEEKBOT_HOST` 和私有 token 文件或环境凭证，每次在 stdout 输出一份 JSON；不导出凭证存储，但聊天和 Memory 中仍可能含有秘密。
 
+如果预览需要等待正在运行的启动检查，进度会显示在 stderr。导出、取消或预览过期后，启动检查会继续。
+
 ```bash
 tobs profile-backup-preview --host http://127.0.0.1:31967 --out confirmation.json
 tobs profile-backup-export --host http://127.0.0.1:31967 --confirmation-file confirmation.json --out environment.botharness-backup

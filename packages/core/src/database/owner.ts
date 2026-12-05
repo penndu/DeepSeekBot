@@ -535,6 +535,40 @@ export async function withOperationalSnapshot<T>(
   }
 }
 
+export function watchOperationalRevision(
+  owner: OperationalDatabaseOwner,
+  fingerprint: (database: DatabaseSync) => string,
+): { unchanged(): boolean; close(): void } {
+  const internal = requireInternal(owner);
+  const active = readyDatabase(internal);
+  const identity = lstatSync(owner.databasePath);
+  const reader = new DatabaseSync(owner.databasePath, { readOnly: true });
+  try {
+    const version = reader.prepare('PRAGMA data_version');
+    const initialVersion = version.get()?.data_version;
+    const initialFingerprint = fingerprint(reader);
+    return {
+      unchanged() {
+        const current = lstatSync(owner.databasePath, { throwIfNoEntry: false });
+        return (
+          reader.isOpen &&
+          owner.mode === 'ready' &&
+          internal.database === active &&
+          current?.isFile() === true &&
+          current.ino === identity.ino &&
+          current.dev === identity.dev &&
+          (version.get()?.data_version === initialVersion ||
+            fingerprint(reader) === initialFingerprint)
+        );
+      },
+      close: () => closeDatabase(reader),
+    };
+  } catch (error) {
+    closeDatabase(reader);
+    throw error;
+  }
+}
+
 export function validateOperationalSnapshot(
   path: string,
   check: PageIntegrityCheck = 'integrity_check',

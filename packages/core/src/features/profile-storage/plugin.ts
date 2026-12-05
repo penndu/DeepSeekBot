@@ -165,8 +165,9 @@ export function mountFetch(
     join(dshHome, 'botharness', 'backup-staging'),
     core.profileRecovery,
     modelCatalog,
-    () => core.runtime.settleStartupMemoryScans?.(),
+    () => core.runtime.pauseStartupMemoryScans?.(),
   );
+  connectionCtx.effect(() => profileBackupHttp.dispose, 'botharness: backup preview lifetime');
   for (const suffix of ['', '/inspect', '/recovery', '/authorize', '/activate'])
     connectionCtx.effect(
       () =>

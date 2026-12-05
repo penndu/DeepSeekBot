@@ -963,7 +963,7 @@ export function createBotRuntimeFeatures(
     now,
     closed,
     startupMemoryScanFor: memoryEvents.startupScanFor,
-    settleStartupMemoryScans: memoryEvents.settleStartupScans,
+    pauseStartupMemoryScans: memoryEvents.pauseStartupScans,
     reconcileMemoryChangesOnStartup: () =>
       memoryEvents.reconcileMemoryChangesOnStartup(
         closed,
