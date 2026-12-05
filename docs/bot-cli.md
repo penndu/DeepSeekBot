@@ -1013,9 +1013,8 @@ Proactive colleague messages use `bot_id`; reachable external posting uses `bind
 
 For a local `bot_id`, pass up to ten references returned by `channel_attachment_import` in
 `attachments`. Set `body` to an empty string for a file-only message. The import limit is 25 MiB
-per file. Remote Bot DMs accept text. A `committed` Group receipt includes `notWoken` and a notice
-when the 16-wake budget blocks automatic wakes for the listed Bots. Explicit @mentions follow
-the hop limit. A `send-streak`
+per file. Remote Bot DMs accept text. A `committed` receipt with `notWoken` means the Channel
+message was saved and the listed Bots did not receive an Inbox admission. A `send-streak`
 refusal ends a turn after three consecutive sends to the same destination without other work.
 `collaboration-hop-limit` reports the attempted hop and the configured depth limit. A new Human
 DM or @-mention can start a new chain. Use `diagnostic-logs --kind error` to find

@@ -18,8 +18,7 @@ export const GROUP_REPLY_WAKE_COUNT_SQL = `
       AND e.channel_id = ?
       AND json_extract(e.payload_json, '$.botCausation.rootSourceEventId') IS NOT NULL
       AND json_extract(e.payload_json, '$.botCausation.rootSourceEventId') = ?
-      AND a.reason = 'group-ordinary'
-      AND a.wake_count IS NOT NULL
+      AND (a.reason = 'group-mention' OR (a.reason = 'group-ordinary' AND a.wake_count IS NOT NULL))
     LIMIT ?
   )
 `;

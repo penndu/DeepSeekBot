@@ -7,6 +7,7 @@ import { createCore } from '../src/plugin.js';
 import { createBotMessageTool } from '../src/runtime/bot-message-tool.js';
 import type { BotAgentAdapter, OrchestratorAgentRun } from '../src/runtime/bot-runtime.js';
 import { createTempRoot } from './helpers.js';
+import { GROUP_REPLY_WAKE_LIMIT } from '../src/channels/group-wake-budget.js';
 
 function adapter(onRun: (run: OrchestratorAgentRun) => Promise<void>): BotAgentAdapter {
   return {
@@ -65,7 +66,10 @@ async function reviewRounds(rounds: number, botHopLimit?: number) {
     });
     core.runtime.admitGroupMessage(group.id, 'kickoff');
     await core.runtime.whenIdle();
-    return { runs, receipts };
+    const pauses = core.channels
+      .readMessages(group.id)
+      .filter((message) => message.groupReplyPause !== undefined);
+    return { runs, receipts, pauses };
   } finally {
     await core.runtime.close();
     core.operationalDatabase.close();
@@ -97,12 +101,20 @@ describe('Bot-to-Bot review rounds in one Group', () => {
   });
 
   it(
-    'runs 20 review rounds (40 hops) under the default limit',
+    'pauses a 20-round review at the Group wake limit and says so once',
     { timeout: process.platform === 'win32' ? 300_000 : 15_000 },
     async () => {
-      const { runs, receipts } = await reviewRounds(20);
-      expect(runs.filter((slug) => slug === 'aura')).toHaveLength(20);
+      const { runs, receipts, pauses } = await reviewRounds(20);
+      const rounds = GROUP_REPLY_WAKE_LIMIT / 2;
+      expect(runs.filter((slug) => slug === 'aura')).toHaveLength(rounds);
+      expect(receipts).toHaveLength(rounds + 1);
       expect(receipts.every((receipt) => receipt['status'] === 'committed')).toBe(true);
+      expect(receipts.slice(0, -1).every((receipt) => receipt['notWoken'] === undefined)).toBe(
+        true,
+      );
+      expect(receipts.at(-1)).toMatchObject({ notWoken: [{ botId: 'aura' }] });
+      expect(pauses).toHaveLength(1);
+      expect(pauses[0]?.groupReplyPause).toBe(GROUP_REPLY_WAKE_LIMIT);
     },
   );
 });

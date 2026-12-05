@@ -12,6 +12,7 @@ import { createCore } from '../src/plugin.js';
 import { createDshBotAgentAdapter } from '../src/agent-adapter.js';
 import { FakeAgentHost } from './dsh-agent-host-fixture.js';
 import { createTempRoot } from './helpers.js';
+import { GROUP_REPLY_WAKE_LIMIT } from '../src/channels/group-wake-budget.js';
 
 const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3ioAAAAASUVORK5CYII=',
@@ -300,12 +301,23 @@ describe('trusted Orchestrator attachment forwarding', () => {
       );
       expect(typeof parentSource).toBe('string');
       const ids = Array.from({ length: 20 }, (_, index) => 'peer-' + index);
-      const ack = await send(f, {
-        body: '',
-        source_event_id: parentSource,
-        attachments: [f.image],
-        mention_bot_ids: ids,
-      });
+      const ack = JSON.parse(
+        String(
+          await call(f.tools, 'bot_send_message', {
+            body: '',
+            source_event_id: parentSource,
+            attachments: [f.image],
+            mention_bot_ids: ids,
+          }),
+        ),
+      );
+      expect(ack.status).toBe('committed');
+      expect(ack.notWoken).toHaveLength(ids.length - GROUP_REPLY_WAKE_LIMIT);
+      expect(
+        (ack.notWoken as Array<{ botId: string; reason: string }>).every(
+          ({ botId, reason }) => ids.includes(botId) && reason === 'not-admitted',
+        ),
+      ).toBe(true);
       expect(f.core.channels.message(f.groupId, ack.messageId)).toMatchObject({
         replyTo: 'group-parent',
       });

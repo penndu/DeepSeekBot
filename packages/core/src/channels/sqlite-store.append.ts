@@ -538,9 +538,18 @@ export function createChannelAppender({
             channel.type === 'group' &&
             senderSlug !== undefined &&
             root !== undefined &&
-            ordinary.some(({ policy }) => policy.mode === 'all' || policy.mode === 'digest')
+            (recipients.length > 0 ||
+              ordinary.some(({ policy }) => policy.mode === 'all' || policy.mode === 'digest'))
               ? groupReplyWakesRemaining(db, id, root)
               : Infinity;
+          const admittedRecipients = recipients.filter(({ botSlug }) => {
+            if (wakesRemaining > 0) {
+              wakesRemaining--;
+              return true;
+            }
+            (blockedBotIds ??= []).push(botSlug);
+            return false;
+          });
           const admittedOrdinary = ordinary.filter(({ botSlug, policy }) => {
             if (policy.mode !== 'all' && policy.mode !== 'digest') return true;
             if (wakesRemaining > 0) {
@@ -579,7 +588,7 @@ export function createChannelAppender({
               origin.sessionId,
               durable.author.slug,
             );
-          for (const recipient of recipients) {
+          for (const recipient of admittedRecipients) {
             insertSourceAdmission(
               db,
               sourceEventId,

@@ -60,7 +60,7 @@ const CLOSED_SOURCE_NOTICE =
   'Not sent: this request was closed after repeated messages in a row. Do not reply to it or finish it; answer only new messages.';
 
 const NOT_WOKEN_NOTICE =
-  'The message was saved. These colleagues did not wake because the original message reached the automatic Group wake limit. Do not resend the same message.';
+  'The message was saved. These colleagues did not wake because the original message reached the Group wake limit for Bot replies. Do not resend the same message.';
 
 const HOP_LIMIT_NOTICE =
   'Not sent: the next Bot-to-Bot hop exceeds the chain depth limit. A new Human DM or @-mention can start a fresh chain. Humans can change the limit in Settings → Messaging. Do not retry from the same source.';
