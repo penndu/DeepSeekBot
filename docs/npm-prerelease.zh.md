@@ -58,7 +58,7 @@ tag 固定了源码，发布期间 main 上的合并不会影响发布。tag 就
 并附上下面的 registry 完整性核对结果。有了支持 OIDC 的 CI 后恢复 Trusted Publishing：直接用令牌
 发包到 2027 年 1 月就停止了。
 
-**令牌。** 运行 `scripts/release/npm-token-wizard.sh`（需要有人在浏览器上操作）。它带你在
+**令牌。** 运行 `scripts/npm-release-token-wizard.sh`（需要有人在浏览器上操作）。它带你在
 `botharness` 账号下建一个细粒度 npm 令牌：对整个 `@botharness` scope 和 `deepseekbot` 有
 Read and write、绕过两步验证、选 npm 允许的最长期限（写入令牌最长 90 天）。令牌和到期日保存为
 `~/.config/botharness/npm-release.env` 里的 `NPM_TOKEN` 和 `NPM_TOKEN_EXPIRES`（目录 700，文件
