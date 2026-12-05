@@ -1471,7 +1471,7 @@ deepseekbot connection-host <host-id> order-routes default --client-id <id> --co
 
 For a private route, first use `plan-stop-route` and pass its configuration revision unchanged with `--expected-route-revision`. Re-plan after a configuration change or Host restart; never substitute a newly inspected revision for the one confirmed. The Host atomically refuses a changed configuration before stopping it. A mismatched, absent or legacy unqualified revision cannot settle an uncertain private stop.
 
-Stopping LAN closes its sockets. Stopping a private route can leave established peer connections open. Use `connection-host … revoke-device` to disconnect a device immediately on every route.
+Stopping LAN closes its sockets. On Hosts running Tobs 1.8.1 or later, stopping a private route also closes direct peer connections negotiated through that route. On older Hosts, these peers may stay open. Use `connection-host … revoke-device` to disconnect a device immediately on every route.
 
 An uncertain write is atomically recorded in a versioned execution index under the selected Client’s existing HostStorage owner before transmission and is never replayed. Reloading retains the guard. A shared Web Lock covers preparation, one write and acknowledgement; missing Web Locks refuse dangerous writes. `read-operation` fresh-reads the guard under the same lock, uses the same authenticated Host owner and clears only the matching generation after observing completion. For a pending self-revoke, a `device-revoked` refusal from the pinned Host for that exact grant confirms `outcome: "revoked"`. An unchanged result, an unrelated refusal, or a network failure remains unknown. Recover access through an already trusted route, then read back. `read-previous-operation` explicitly lets a new independent grant read the outcome of an older grant’s operation through the same pinned Host, without inheriting or resending it; a different Host key refuses. At most 32 unresolved execution records are retained before further writes refuse. Loaded Channels and messages stay available while offline. These Client operations do not stop foreign Tailscale mappings or unrelated Host processes.
 
@@ -2728,7 +2728,7 @@ Use `device-offer --route-id quick|custom --out <new-absolute-private-file>` for
 
 `private-route stop` optionally accepts `--expected-route-revision` from `list` for a configuration-bound stop; without it the explicit local-owner command retains its unconditional behavior. A changed revision refuses before mutation.
 
-Stopping or removing a private route, including a Cloudflare tunnel, custom relay, reverse proxy or public direct route, can leave established peer connections open. Use `device-revoke` to disconnect a device immediately on every route.
+Stopping or removing a private route closes its inbound connections and any direct peer connections negotiated through it. Restarting the route requires new connections. Other routes and device authorizations stay in place. Use `device-revoke` to disconnect a device immediately on every route.
 
 `private-route list` reads the Host's public `privateRoutes` projection. A Host supports `quick` plus one `custom` route (Named Tunnel or private HTTPS ingress):
 

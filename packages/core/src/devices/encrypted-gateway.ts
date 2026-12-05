@@ -23,9 +23,10 @@ import {
   VOICE_CALL_PATH,
   type VoiceCallResult,
 } from '../voice/call-contract.js';
-import { decodeDirectOffer, DIRECT_PATH, type DirectResult } from './direct.js';
+import { decodeDirectOffer, DIRECT_PATH, type DirectPeers, type DirectResult } from './direct.js';
 import { appVersionHeader } from './client-compat.js';
 import { ADDRESS_ROUTE_SOURCE, deviceIceRoute, noisePeerHeaders } from './route-context.js';
+import type { DirectIceRoute } from './direct-ice.js';
 import { createAdmissionSlots, type AdmissionSlot } from './admission-slots.js';
 import { createPendingPairs } from './pending-pairs.js';
 
@@ -80,13 +81,8 @@ export function createEncryptedGateway(options: {
     command: unknown;
     signal: AbortSignal;
   }) => Promise<LocalVideoResult>;
-  direct?: (input: {
-    deviceId: string;
-    offer: unknown;
-    iceServers: readonly string[];
-    signal: AbortSignal;
-  }) => Promise<DirectResult>;
-  directIce?: (route: ReturnType<typeof deviceIceRoute>) => DirectIceConfig;
+  direct?: DirectPeers['answer'];
+  directIce?: (route: DirectIceRoute | undefined) => DirectIceConfig;
   voiceCall?: (input: {
     deviceId: string;
     command: unknown;
@@ -132,6 +128,7 @@ export function createEncryptedGateway(options: {
       admitted = false;
     let channelHeaders: Record<string, string> = {};
     let directIce: DirectIceConfig = { kind: 'disabled' };
+    const directRoute = typeof iceRoute === 'object' ? iceRoute : undefined;
     let signInAttempt: 'none' | 'team-sign-in' | 'owner-sign-in' | 'password-sign-in' = 'none';
     let enrollmentOffer: { body: string; offer: string } | undefined;
     let detach: (() => void) | undefined;
@@ -415,6 +412,7 @@ export function createEncryptedGateway(options: {
         offer,
         iceServers: directIce.stunServers,
         signal: abort.signal,
+        ...(directRoute && { route: directRoute }),
       }).then(
         (result) => {
           if (requests.get(id) !== cancel) return;
@@ -820,7 +818,11 @@ export function createEncryptedGateway(options: {
         deviceId = admission.device.id;
         detach = options.pairing.attachStream(deviceId, revoked);
         if (options.direct && options.route !== 'lan') {
-          directIce = options.directIce?.(iceRoute) ?? DEFAULT_PRIVATE_ICE;
+          if (iceRoute !== 'invalid' && !directRoute?.signal.aborted)
+            directIce =
+              options.directIce?.(
+                directRoute?.kind ?? (iceRoute === 'connect' ? iceRoute : undefined),
+              ) ?? DEFAULT_PRIVATE_ICE;
           send({ type: 'admitted', directIce });
         } else send({ type: 'admitted' });
         return;

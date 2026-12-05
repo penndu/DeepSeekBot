@@ -25,7 +25,7 @@ import { isConnectZoneHost } from './routes.js';
 import type { DirectEdgeIssue, StartDirectEdge } from './private-direct.js';
 import {
   addressRouteHeader,
-  deviceIceRouteHeaders,
+  createDeviceIceRouteRun,
   DEVICE_ICE_ROUTE_HEADER,
   DEVICE_NOISE_PEER_HEADER,
   DEVICE_ROUTE_HEADER,
@@ -210,7 +210,11 @@ export function addressSignInAllowed(record: TunnelRecord): boolean {
   return record.mode === 'named' || (record.mode === 'ingress' && record.lan !== true);
 }
 
-type TunnelOrigin = Server & { upgraded: Set<Duplex>; addressed: Set<Duplex> };
+type TunnelOrigin = Server & {
+  upgraded: Set<Duplex>;
+  addressed: Set<Duplex>;
+  retireRoute(): void;
+};
 
 const DISCOVERY_HEADERS = ['content-type', 'cache-control', 'access-control-allow-origin'];
 const STRIPPED_UPGRADE_HEADERS = new Set([
@@ -239,7 +243,8 @@ export function createTunnelOrigin(options: {
 }): TunnelOrigin {
   const upgraded = new Set<Duplex>();
   const addressed = new Set<Duplex>();
-  const iceRouteHeader = Object.entries(deviceIceRouteHeaders(options.routeKind ?? 'ingress'))
+  const routeRun = createDeviceIceRouteRun(options.routeKind ?? 'ingress');
+  const iceRouteHeader = Object.entries(routeRun.binding.headers)
     .map(([name, value]) => `${name}: ${value}\r\n`)
     .join('');
   const addressSignIn = () => options.addressSignIn?.() === true;
@@ -312,6 +317,7 @@ export function createTunnelOrigin(options: {
           request.headers['sec-websocket-protocol'],
         );
     if (
+      routeRun.binding.signal.aborted ||
       request.method !== 'GET' ||
       request.url !== CONNECT_CHANNEL_PATH ||
       request.headers.cookie !== undefined ||
@@ -351,7 +357,8 @@ export function createTunnelOrigin(options: {
       upstream.destroy();
     });
   });
-  return Object.assign(server, { upgraded, addressed });
+  server.once('close', routeRun.close);
+  return Object.assign(server, { upgraded, addressed, retireRoute: routeRun.close });
 }
 
 const spawnTunnel: SpawnTunnel = (binary, args, env) =>
@@ -757,6 +764,7 @@ export function createPrivateTunnelRuntime(
     closeEdge = undefined;
     const closing = server;
     server = undefined;
+    closing?.retireRoute();
     backoff = RESTART_MIN_MS;
     if (closing?.listening) {
       closing.closeAllConnections();
@@ -799,6 +807,7 @@ export function createPrivateTunnelRuntime(
       ...(next.mode === 'direct' && next.origin ? { origin: next.origin } : {}),
     };
     if (bound === undefined) {
+      origin.retireRoute();
       status = { ...base, state: 'error', issue: 'origin-port-busy', originPort: next.originPort };
       record('origin-port-busy', `port=${String(next.originPort)}`);
       return undefined;

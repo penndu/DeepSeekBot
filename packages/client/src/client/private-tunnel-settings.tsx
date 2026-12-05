@@ -376,14 +376,14 @@ function PrivateTunnelRouteSettings({
                 variant="outline"
                 size="sm"
                 disabled={busy}
-                aria-description={t('connections.privateStopHint')}
+                aria-description={t('connections.privateLocalStopHint')}
                 onClick={() => void send({ action: 'disable' })}
               >
                 {t('privateTunnel.disable')}
               </Button>
             }
           >
-            {t('privateTunnel.panel.turnOffHint')} {t('connections.privateStopHint')}
+            {t('privateTunnel.panel.turnOffHint')} {t('connections.privateLocalStopHint')}
           </StatusFact>
         </StatusDisclosure>
       </StatusStack>
@@ -665,8 +665,10 @@ export function PrivateTunnelSettings(
                     variant="outline"
                     size="sm"
                     disabled={locked || busy || !fresh}
-                    title={route.enabled ? t('connections.privateStopHint') : undefined}
-                    aria-description={route.enabled ? t('connections.privateStopHint') : undefined}
+                    title={route.enabled ? t('connections.privateLocalStopHint') : undefined}
+                    aria-description={
+                      route.enabled ? t('connections.privateLocalStopHint') : undefined
+                    }
                     onClick={() => void change(route.enabled ? 'stop' : 'start', route.id)}
                   >
                     {t(route.enabled ? 'privateTunnel.routes.stop' : 'privateTunnel.routes.start')}
@@ -711,7 +713,7 @@ export function PrivateTunnelSettings(
           icon="info"
           tone="warning"
           title={t('privateTunnel.routes.remove')}
-          body={`${t('privateTunnel.routes.removeHint')} ${t('connections.privateStopHint')}`}
+          body={`${t('privateTunnel.routes.removeHint')} ${t('connections.privateLocalStopHint')}`}
           action={
             <>
               <Button variant="outline" disabled={busy} onClick={() => setRemove(undefined)}>

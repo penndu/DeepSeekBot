@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { credentialKey, type CredentialProvider } from '@deepseek-ai/dsh-credentials';
 import { WebSocket } from 'ws';
 import { CONNECT_CHANNEL_PATH } from '@botharness/host-protocol/noise/channel';
-import { deviceIceRouteHeaders } from './route-context.js';
+import { createDeviceIceRouteRun } from './route-context.js';
 import { isConnectZoneHost } from './routes.js';
 import type { PrivateAdmission } from '@botharness/host-protocol/host-encryption';
 import { PRIVATE_RELAY_V3, relationshipRelayToken } from '@botharness/host-protocol/private-relay';
@@ -114,6 +114,7 @@ export function createPrivateConnection(options: {
   let config: Configuration | undefined;
   let status: PrivateRelayStatus = { state: 'off' };
   let control: WebSocket | undefined;
+  let routeRun: ReturnType<typeof createDeviceIceRouteRun> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
   let busy = false;
@@ -133,6 +134,8 @@ export function createPrivateConnection(options: {
     probe = undefined;
     const socket = control;
     control = undefined;
+    routeRun?.close();
+    routeRun = undefined;
     protocol = undefined;
     sync = undefined;
     scopedKey?.fill(0);
@@ -255,6 +258,8 @@ export function createPrivateConnection(options: {
       if (probe === attempt) probe = undefined;
     }
     control = socket;
+    const run = createDeviceIceRouteRun('relay');
+    routeRun = run;
     let settle!: (connected: boolean) => void;
     const ready = new Promise<boolean>((resolve) => {
       settle = resolve;
@@ -402,6 +407,7 @@ export function createPrivateConnection(options: {
       }
     });
     socket.on('message', (data, binary) => {
+      if (control !== socket) return;
       try {
         if (binary) throw new Error();
         const input = JSON.parse(data.toString()) as { type?: string; id?: string; data?: string };
@@ -417,7 +423,7 @@ export function createPrivateConnection(options: {
         if (input.type === 'open') {
           if (peers.has(id) || peers.size >= 32) throw new Error();
           const local = new WebSocket(`ws://127.0.0.1:${options.port()}${CONNECT_CHANNEL_PATH}`, {
-            headers: deviceIceRouteHeaders('relay'),
+            headers: run.binding.headers,
             maxPayload: 70_000,
             handshakeTimeout: 10_000,
             followRedirects: false,
