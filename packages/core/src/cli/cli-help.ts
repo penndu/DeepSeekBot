@@ -383,7 +383,8 @@ Live Host:
 
 Stopping device routes:
   private-route stop, private-tunnel-disable, private-ingress-disable, private-direct-disable
-  and connection-host stop-route private-tunnel can leave existing peer connections open.
+  close connections negotiated through that route, including direct peers.
+  connection-host stop-route private-tunnel can leave direct peers open on older Hosts.
   phone-route-disable stops new connections through the managed Tailscale route.
   Existing peer connections may stay open.
   device-lan disable and connection-host stop-route lan close LAN sockets.

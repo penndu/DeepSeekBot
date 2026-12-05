@@ -71,6 +71,8 @@ After Tobs confirms public readiness, pair locally, compare the Host fingerprint
 
 After authentication, the phone can try a direct WebRTC data channel. If it opens, supported traffic can go straight to the Host. If it cannot open, traffic continues through the selected connection.
 
+Stopping a private route closes direct connections established through it. Other routes stay available, and paired devices keep their authorization. Revoke a device to disconnect it across all routes.
+
 Docker relay and your own HTTPS ingress use local network addresses for this attempt by default, with no STUN server. Official Tobs Connect and the built-in Quick and Named Tunnels continue to use Cloudflare and Google STUN for address discovery.
 
 On the Host, run `deepseekbot private-peer disable --confirm` to keep self-hosted traffic on the selected connection. Use `private-peer set-stun stun:ice.example.net:3478 --confirm` to enable address discovery through your own STUN service, or `private-peer clear-stun --confirm` to restore local-address attempts. Reopen the phone app to apply the setting. Update both the Host and phone app for these defaults. See the [CLI commands](bot-cli.md#self-hosted-phone-peer-settings) for details.

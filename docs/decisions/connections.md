@@ -68,6 +68,10 @@ Why: a person moves between home, office and mobile networks, so one Host needs 
 
 Enforced by: `packages/core/test/private-tunnel-address-sign-in.test.ts`, `packages/core/test/open-route-admission.test.ts`, `packages/core/test/private-tunnel-configuration-revisions.test.ts`, `packages/core/test/private-tunnel-dns-recovery.test.ts`, `packages/core/test/private-tunnel-managed-routes.test.ts`, `packages/core/test/private-tunnel-phone-admission.test.ts`, `packages/core/test/private-tunnel-public-probes.test.ts`, `private-relay.test.ts`, `private-browser-admission.test.ts`, `managed-tls-ingress.test.ts`, `ssh-tunnel.test.ts`, `bot-tailnet.test.ts`, `connect-health.test.ts`, `apps/mobile/test/route-preference.test.ts`, `learned-routes.test.ts`, `deploy/private-relay/conformance.mjs`.
 
+### Direct peers end with their private route
+
+A direct WebRTC peer inherits the private route run that negotiated it, even after its traffic leaves the route's listener. The Host stamps that run on the local gateway hop. The route runtime retires the stamp and ends its pending and established peers when the tunnel origin stops or the private relay's control run ends. A resumed route has a new run and cannot adopt earlier peers. Other route runs and durable device grants are unchanged. Revoking a device still ends its connections across routes. Official Connect, LAN and managed Tailscale retain their own lifecycles. [#6006](https://github.com/BotHarness/DeepSeekBot/issues/6006)
+
 ### Public direct connection
 
 <a id="public-direct-connection"></a>

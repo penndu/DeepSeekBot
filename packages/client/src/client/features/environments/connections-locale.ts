@@ -27,6 +27,8 @@ export const zh = {
   'privateTunnel.routes.stop': '停止',
   'connections.privateStopHint':
     '已建立的点对点连接可能继续使用。撤销设备授权可断开该设备的所有连接。',
+  'connections.privateLocalStopHint':
+    '断开通过此线路建立的连接，包括点对点连接。其他线路不受影响。',
   'connections.lanStopHint': '关闭此线路会断开设备的局域网连接。',
   'connections.tailscaleStopWarning':
     '关闭后，手机不能再通过此线路新建连接。已建立的点对点连接可能继续使用。撤销设备授权可断开该设备的所有连接。',
@@ -398,6 +400,8 @@ export const en = {
   'privateTunnel.routes.stop': 'Stop',
   'connections.privateStopHint':
     'Existing peer connections may stay open. Revoke a device to disconnect it on every route.',
+  'connections.privateLocalStopHint':
+    'Disconnects devices using this route, including direct connections. Other routes stay open.',
   'connections.lanStopHint': 'Stopping this route disconnects devices using it.',
   'connections.tailscaleStopWarning':
     "Phones can't start new connections through this route. Existing peer connections may stay open. Revoke a device to disconnect it on every route.",

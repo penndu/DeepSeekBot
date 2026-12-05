@@ -62,6 +62,8 @@ Tobs Host 运行在具有公网 IP 的 Linux 机器上时，在 **连接 → 添
 
 身份验证通过后，手机可以尝试建立 WebRTC 数据通道。通道建立后，支持的流量可以直达 Host。直连失败时，流量继续走所选连接。
 
+停止私有线路也会断开通过该线路建立的点对点连接。其他线路和已配对设备的授权不受影响。要断开该设备在所有线路上的连接，请撤销设备授权。
+
 使用 Docker 私有中继或自有 HTTPS 入口时，默认只用本地网络地址尝试直连，无需 STUN 服务器。官方 Tobs Connect 和内置的 Quick Tunnel、Named Tunnel 继续使用 Cloudflare 和 Google 的 STUN 服务发现地址。
 
 在 Host 上运行 `deepseekbot private-peer disable --confirm`，可让自托管流量始终走所选连接。用 `private-peer set-stun stun:ice.example.net:3478 --confirm` 启用自己的 STUN 服务，或用 `private-peer clear-stun --confirm` 恢复只用本地地址尝试直连。重新打开手机 App 后生效。请同时更新 Host 和手机 App，以使用这些默认设置。详见 [CLI 命令](bot-cli.zh.md#自托管手机直连设置)。

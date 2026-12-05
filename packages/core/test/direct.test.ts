@@ -8,6 +8,7 @@ import { WebSocket } from 'ws';
 import { RTCPeerConnection, StunProtocol } from 'werift';
 import { createPrivateRelay } from '../../../deploy/private-relay/server.mjs';
 import { createPrivateConnection } from '../src/devices/private-relay.js';
+import { createPrivateTunnel } from '../src/devices/private-tunnel.js';
 import { createEncryptedGateway } from '../src/devices/encrypted-gateway.js';
 import { createDirectPeers, DIRECT_LABEL } from '../src/devices/direct.js';
 import { directIceForRoute } from '../src/devices/direct-ice.js';
@@ -19,8 +20,10 @@ import { BOT_HARNESS_SCHEMA_PLAN } from '../src/database/schema-plan.js';
 import { createTempRoot, trackTestOwner } from './helpers.js';
 import { redeemPairing } from '@botharness/host-client/pairing';
 import { encryptedCarrier } from '@botharness/host-client/encrypted-carrier';
+import type { SavedHost } from '@botharness/host-client/hosts';
 import type { HostCarrier } from '@botharness/host-protocol/carrier';
 import { requestListener } from './async-listener.js';
+import { memoryCredentials } from './private-tunnel-fixtures.js';
 
 const mapping = vi.hoisted(() => ({ relay: '' }));
 
@@ -37,7 +40,7 @@ vi.mock('ws', async (original) => {
 });
 
 it(
-  'upgrades a paired phone from the private relay to a direct DataChannel and enforces revoke on it',
+  'ends direct peers with their private route run without closing peers on another route',
   { timeout: 60_000 },
   async () => {
     const owner = trackTestOwner(
@@ -107,15 +110,34 @@ it(
         records.delete(key);
       },
     };
-    const connection = createPrivateConnection({
+    const connectionOptions = {
       credentials: () => credentials,
       port: () => port,
       log: () => {},
       relayBlockers: () => [],
+    };
+    const connection = createPrivateConnection(connectionOptions);
+    const restarted = createPrivateConnection(connectionOptions);
+    const customOrigin = 'https://private.example.com';
+    const customCredentials = memoryCredentials();
+    const customTunnel = createPrivateTunnel({
+      credentials: () => customCredentials,
+      port: () => port,
+      fetch: (input, init) => {
+        const { pathname } = new URL(String(input));
+        return realFetch(`${customUpstream().replace('ws:', 'http:')}${pathname}`, init);
+      },
     });
+    const customUpstream = () => {
+      const originPort = customTunnel.statuses().find((route) => route.id === 'custom')?.originPort;
+      if (!originPort) throw new Error('missing-custom-origin-port');
+      return `ws://127.0.0.1:${originPort}`;
+    };
     let carrier: HostCarrier | undefined;
     let directCarrier: HostCarrier | undefined;
     let directCarrier2: HostCarrier | undefined;
+    let customCarrier: HostCarrier | undefined;
+    let resumedCarrier: HostCarrier | undefined;
     const peers: RTCPeerConnection[] = [];
     const originalRequest = StunProtocol.prototype.request;
     const stun = vi.spyOn(StunProtocol.prototype, 'request').mockImplementation(function (
@@ -140,53 +162,65 @@ it(
       });
       await vi.waitFor(() => expect(connection.status().state).toBe('connected'));
       const admission = connection.admission()!;
-      const raw: HostCarrier = {
+      const rawFor = (
+        { origin, token }: { origin: string; token: string },
+        upstream = () => origin.replace('https:', 'wss:'),
+      ): HostCarrier => ({
         randomBytes: () => randomBytes(32),
         request: async () => {
           throw new Error('No plaintext or official requests permitted');
         },
         openSocket: (url, events, headers) => {
-          expect(url).toBe('wss://relay.example.com/botharness-device/channel');
+          const remote = origin.replace('https:', 'wss:');
+          expect(url).toBe(remote + '/botharness-device/channel');
           expect(headers).toEqual({
-            Authorization: 'Bearer ' + admission.token,
-            'X-BotHarness-Admission': admission.token,
+            Authorization: 'Bearer ' + token,
+            'X-BotHarness-Admission': token,
           });
-          const socket = new WebSocket(url, { headers });
+          const socket = new WebSocket(url.replace(remote, upstream()), { headers });
           socket.on('open', events.open);
           socket.on('message', (data) => events.message(data.toString()));
           socket.on('close', () => events.closed('closed'));
           socket.on('error', () => events.closed('error'));
           return { send: (text) => socket.send(text), close: () => socket.terminate() };
         },
-      };
-      const offer = pairing.createOffer();
-      const result = await redeemPairing({
-        deviceName: 'Private Phone',
-        carrier: raw,
-        payload: {
-          host: pairing.host(),
-          routes: [admission.origin],
-          offer: offer.offer,
-          expiresAt: offer.expiresAt,
-          encryption: {
-            protocol: 'connect-noise-xk-v1',
-            publicKey: Buffer.from(noisePublicKey(hostKey)).toString('hex'),
-            privateRelay: admission,
-          },
-        },
-        confirmFingerprint: async () => true,
-        onPending: () => {
-          const pending = pairing.pendingKeys().find((p) => p.receipt === offer.receipt);
-          if (pending) pairing.approveKey(pending.receipt, pending.publicKey);
-        },
       });
-      expect(result.ok).toBe(true);
-      if (!result.ok) throw new Error(result.code);
+      const raw = rawFor(admission);
+      const pairPhone = async (
+        privateRelay: { origin: string; token: string },
+        carrier: HostCarrier,
+        deviceName: string,
+      ) => {
+        const offer = pairing.createOffer();
+        const result = await redeemPairing({
+          deviceName,
+          carrier,
+          payload: {
+            host: pairing.host(),
+            routes: [privateRelay.origin],
+            offer: offer.offer,
+            expiresAt: offer.expiresAt,
+            encryption: {
+              protocol: 'connect-noise-xk-v1',
+              publicKey: Buffer.from(noisePublicKey(hostKey)).toString('hex'),
+              privateRelay,
+            },
+          },
+          confirmFingerprint: async () => true,
+          onPending: () => {
+            const pending = pairing.pendingKeys().find((p) => p.receipt === offer.receipt);
+            if (pending) pairing.approveKey(pending.receipt, pending.publicKey);
+          },
+        });
+        if (!result.ok) throw new Error(result.code);
+        return result.host;
+      };
+      const relayPhone = await pairPhone(admission, raw, 'Relay phone');
       carrier = encryptedCarrier({
         raw,
-        hostId: result.host.hostId,
-        credential: result.host.credential,
-        encryption: result.host.encryption!,
+        hostId: relayPhone.hostId,
+        credential: relayPhone.credential,
+        encryption: relayPhone.encryption!,
       });
       const request = () =>
         carrier!.request(
@@ -231,9 +265,9 @@ it(
       };
       directCarrier = encryptedCarrier({
         raw: direct,
-        hostId: result.host.hostId,
-        credential: result.host.credential,
-        encryption: result.host.encryption!,
+        hostId: relayPhone.hostId,
+        credential: relayPhone.credential,
+        encryption: relayPhone.encryption!,
       });
       const viaDirect = () =>
         directCarrier!.request(
@@ -248,35 +282,37 @@ it(
       });
       expect(JSON.parse(await refused.text())).toEqual({ ok: false, code: 'direct-invalid' });
       ice = { kind: 'enabled', stunServers: ['stun:stun.example.com:3480'] };
-      const upgraded = encryptedCarrier({
-        raw: {
-          ...raw,
-          openDirect: async (signal, iceServers) => {
-            expect(iceServers).toEqual(['stun:stun.example.com:3480']);
-            const pc = new RTCPeerConnection({ iceServers: [] });
-            peers.push(pc);
-            const dc = pc.createDataChannel(DIRECT_LABEL, { ordered: true });
-            await phoneOffer(pc);
-            await pc.setRemoteDescription({
-              type: 'answer',
-              sdp: await signal(pc.localDescription!.sdp),
-            });
-            if (dc.readyState !== 'open')
-              await dc.stateChanged.watch((state) => state === 'open', 10_000);
-            return (events) => {
-              dc.onMessage.subscribe((data) => events.message(String(data)));
-              dc.stateChanged.subscribe((state) => {
-                if (state === 'closed') events.closed('direct-closed');
+      const upgrade = (phone: SavedHost, raw: HostCarrier, stunServers: string[]) =>
+        encryptedCarrier({
+          raw: {
+            ...raw,
+            openDirect: async (signal, iceServers) => {
+              expect(iceServers).toEqual(stunServers);
+              const pc = new RTCPeerConnection({ iceServers: [] });
+              peers.push(pc);
+              const dc = pc.createDataChannel(DIRECT_LABEL, { ordered: true });
+              await phoneOffer(pc);
+              await pc.setRemoteDescription({
+                type: 'answer',
+                sdp: await signal(pc.localDescription!.sdp),
               });
-              queueMicrotask(events.open);
-              return { send: (text) => dc.send(text), close: () => dc.close() };
-            };
+              if (dc.readyState !== 'open')
+                await dc.stateChanged.watch((state) => state === 'open', 10_000);
+              return (events) => {
+                dc.onMessage.subscribe((data) => events.message(String(data)));
+                dc.stateChanged.subscribe((state) => {
+                  if (state === 'closed') events.closed('direct-closed');
+                });
+                queueMicrotask(events.open);
+                return { send: (text) => dc.send(text), close: () => dc.close() };
+              };
+            },
           },
-        },
-        hostId: result.host.hostId,
-        credential: result.host.credential,
-        encryption: result.host.encryption!,
-      });
+          hostId: phone.hostId,
+          credential: phone.credential,
+          encryption: phone.encryption!,
+        });
+      const upgraded = upgrade(relayPhone, raw, ['stun:stun.example.com:3480']);
       directCarrier2 = upgraded;
       const viaUpgraded = () =>
         upgraded.request(
@@ -310,18 +346,76 @@ it(
       ).toEqual(new Set(['stun.example.com']));
       await vi.waitFor(() => expect(directPeers.status()).toMatchObject({ peers: 1, open: 1 }));
       expect(await (await viaUpgraded()).text()).toBe('upgraded-sentinel');
-      pairing.revoke(result.host.deviceId);
-      await expect(viaUpgraded()).rejects.toThrow();
-      await expect(request()).rejects.toThrow();
+
+      expect(await customTunnel.add({ mode: 'ingress', origin: customOrigin })).toMatchObject({
+        ok: true,
+      });
+      await vi.waitFor(() => expect(customTunnel.admissions()).toHaveLength(1));
+      const customAdmission = customTunnel.admissions()[0]!;
+      const customRaw = rawFor(customAdmission, customUpstream);
+      const customPhone = await pairPhone(customAdmission, customRaw, 'Custom route phone');
+      customCarrier = upgrade(customPhone, customRaw, ['stun:stun.example.com:3480']);
+      const marker = (transport: HostCarrier, origin: string) =>
+        transport.request(origin + '/botharness-device/api/botharness/privateInputSubmit', {
+          method: 'POST',
+          body: 'route-sentinel',
+          signal: AbortSignal.timeout(3000),
+        });
+      expect(await (await marker(customCarrier, customOrigin)).text()).toBe('route-sentinel');
+      await vi.waitFor(() =>
+        expect(directPeers.status().devices).toEqual([relayPhone.deviceId, customPhone.deviceId]),
+      );
+      const original = answerDirect.mock.calls.find(
+        ([input]) => input.deviceId === relayPhone.deviceId && input.iceServers.length !== 0,
+      )?.[0];
+      const stoppedAt = performance.now();
+      connection.close();
+      await vi.waitFor(() => {
+        expect(
+          directPeers.status().devices,
+          JSON.stringify({
+            elapsedMs: Math.round(performance.now() - stoppedAt),
+            diagnostics,
+          }),
+        ).toEqual([customPhone.deviceId]);
+      });
+      expect(diagnostics.at(-1)).toMatch(
+        /^closed peer=2 cause=route-stopped initiator=host prior=open /u,
+      );
+      expect(await (await marker(customCarrier, customOrigin)).text()).toBe('route-sentinel');
+
+      await restarted.restore();
+      await vi.waitFor(() => expect(restarted.status().state).toBe('connected'));
+      expect(directPeers.status().devices).toEqual([customPhone.deviceId]);
+      resumedCarrier = upgrade(relayPhone, raw, ['stun:stun.example.com:3480']);
+      expect(await (await marker(resumedCarrier, admission.origin)).text()).toBe('route-sentinel');
+      await vi.waitFor(() =>
+        expect(directPeers.status().devices).toEqual([customPhone.deviceId, relayPhone.deviceId]),
+      );
+      if (!original?.route) throw new Error('missing-original-route-run');
+      expect(await directPeers.answer({ ...original })).toEqual({
+        ok: false,
+        code: 'direct-failed',
+      });
+
+      expect(await customTunnel.stop('custom')).toMatchObject({ ok: true });
+      expect(directPeers.status().devices).toEqual([relayPhone.deviceId]);
+      expect(await (await marker(resumedCarrier, admission.origin)).text()).toBe('route-sentinel');
+      pairing.revoke(relayPhone.deviceId);
+      await expect(marker(resumedCarrier, admission.origin)).rejects.toThrow();
       await vi.waitFor(() => expect(directPeers.status().open).toBe(0));
     } finally {
       stun.mockRestore();
       directCarrier?.close?.();
       directCarrier2?.close?.();
+      customCarrier?.close?.();
+      resumedCarrier?.close?.();
       for (const peer of peers) await peer.close();
       directPeers.close();
       carrier?.close?.();
       connection.close();
+      restarted.close();
+      await customTunnel.close();
       gateway.close();
       relay.close();
       http.closeAllConnections();
