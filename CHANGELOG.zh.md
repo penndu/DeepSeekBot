@@ -1133,6 +1133,7 @@ Tobs 1.8.0 修复了 QQ 热修 Profile 的升级和重启后的限时问题恢�
 - 大型环境备份在持续收集文件时可以完成导出，备份面板会显示已收集的文件数和数据量（[#6202](https://github.com/BotHarness/BotHarness/issues/6202)）。
 - 关闭已打开的对话框并返回 Bot 模式后，欢迎教程才会自动显示（[#6205](https://github.com/BotHarness/DeepSeekBot/issues/6205)）。
 - 启动时如果 Bot 记忆没有变化，或实时活动没有需要清理的记录，已经查看的环境备份预览仍然有效。启动扫描期间也可以通过审计查看私有 Bot（[#6200](https://github.com/BotHarness/DeepSeekBot/issues/6200)）。
+- 环境备份可在启动检查期间准备导出，设置和命令行都会显示进度（[#6208](https://github.com/BotHarness/DeepSeekBot/issues/6208)）。
 
 ### Documentation
 
