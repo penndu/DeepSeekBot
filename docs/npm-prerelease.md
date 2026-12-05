@@ -65,7 +65,7 @@ path has no npm provenance; say so in the GitHub release notes, with the registr
 check below. Trusted publishing returns when an OIDC-capable CI is available: direct token
 publishing ends in January 2027.
 
-**Token.** Run `scripts/release/npm-token-wizard.sh` (it needs a person at the browser). It walks
+**Token.** Run `scripts/npm-release-token-wizard.sh` (it needs a person at the browser). It walks
 through a granular npm token on the `botharness` account: Read and write on the whole `@botharness`
 scope plus `deepseekbot`, bypass 2FA, the longest expiry npm allows (90 days for write tokens).
 It saves `NPM_TOKEN` and `NPM_TOKEN_EXPIRES` to `~/.config/botharness/npm-release.env` (directory
