@@ -57,6 +57,40 @@ SemVer tag on main; nothing publishes from a branch, a PR or a manual dispatch.
 Because the tag fixes the source, merges to main during a release do not affect it. The tag is
 the release record; delete and recreate it only if the publish job never started.
 
+## Local publish (while GitHub Actions is off)
+
+Since 2026-11-29 the GitHub organization has no Actions, so the release workflow cannot run.
+1.8.0 was published from the BEAR-PC WSL checkout that packed and qualified the artifacts. This
+path has no npm provenance; say so in the GitHub release notes, with the registry integrity
+check below. Trusted publishing returns when an OIDC-capable CI is available: direct token
+publishing ends in January 2027.
+
+**Token.** Run `scripts/release/npm-token-wizard.sh` (it needs a person at the browser). It walks
+through a granular npm token on the `botharness` account: Read and write on the whole `@botharness`
+scope plus `deepseekbot`, bypass 2FA, the longest expiry npm allows (90 days for write tokens).
+It saves `NPM_TOKEN` and `NPM_TOKEN_EXPIRES` to `~/.config/botharness/npm-release.env` (directory
+700, file 600) and checks the identity and the token's write scope. Run it again before the
+token expires.
+
+**Publish.** Only after the release owner approves, from a checkout of the frozen commit:
+
+```sh
+node scripts/npm-prerelease.mjs verify --artifacts <qualified-artifacts> \
+  --version <v> --source-sha <sha> --plan-sha256 <plan>
+( NPM_TOKEN="$(. ~/.config/botharness/npm-release.env && printf %s "$NPM_TOKEN")" \
+  node scripts/npm-prerelease.mjs publish --artifacts <qualified-artifacts> \
+  --version <v> --source-sha <sha> --plan-sha256 <plan> --confirm "publish <v> to latest" )
+```
+
+Check `NPM_TOKEN_EXPIRES` first and renew the token if it is less than 14 days away. Read the
+token only inside that subshell; never export or print it. The script ignores any `.npmrc` and
+publishes in the same order and with the same skip rules as the workflow.
+
+**After publishing.** Compare `npm view <package>@<v> dist.integrity` for every package with the
+SHA-512 of the qualified tarball, then tag the frozen commit, run `pnpm install:sync` in a PR
+(also record the published Provider in `scripts/published-product-provider.json`), install from
+npm into a fresh Profile, and create the GitHub release.
+
 ## One-time setup
 
 - **Environment:** in repository **Settings → Environments**, create `npm-release`, add the
