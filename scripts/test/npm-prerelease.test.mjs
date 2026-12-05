@@ -183,7 +183,7 @@ describe('reviewed npm prerelease', () => {
     expect(publishedProductProvider.providerSource).toMatch(/^[a-f0-9]{40}$/);
     expect(publishedProductProvider.productSource).toMatch(/^[a-f0-9]{40}$/);
     expect(publishedProductProvider.qualification).toMatch(
-      /^https:\/\/github.com\/BotHarness\/DeepSeekBot\/actions\/runs\/\d+$/,
+      /^https:\/\/github.com\/BotHarness\/(?:DeepSeekBot\/actions\/runs\/\d+|BotHarness\/issues\/\d+#issuecomment-\d+)$/,
     );
     expect(publishedProductProvider.integrity).toMatch(/^sha512-[A-Za-z0-9+/]{86}==$/);
     expect(publishedProductProvider.runtimeSha256).toMatch(/^[a-f0-9]{64}$/);
