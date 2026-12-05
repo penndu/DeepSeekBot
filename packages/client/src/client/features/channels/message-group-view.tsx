@@ -320,6 +320,10 @@ export const MessageGroupView = memo(function MessageGroupView({
                   ? 'last'
                   : 'middle';
           const stamp = bubbleStamp(message);
+          const mentionsViewer =
+            channelType === 'group' &&
+            !human &&
+            message.humanMentions?.some((mention) => mention.humanId === self);
           return (
             <MessageBubbleWrap
               key={message.id}
@@ -331,6 +335,11 @@ export const MessageGroupView = memo(function MessageGroupView({
               <div
                 className={`bh-bubble-surface${message.failed === undefined ? '' : ' bh-bubble-surface-failed'}`}
               >
+                {mentionsViewer ? (
+                  <span {...hooked('bh-message-mention-marker', bubble.mentionMarker)}>
+                    {t('message.mentionedYou')}
+                  </span>
+                ) : null}
                 {human && message.pending === true && message.failed === undefined ? (
                   <PendingDelivery message={message} t={t} />
                 ) : null}
