@@ -681,7 +681,6 @@ export function useBotSidebar(
         commitPinDrop,
       })}
       {renderSidebarSections({
-        showSource,
         environmentChannels,
         renderChannelRow,
         sectionOfChannel,
