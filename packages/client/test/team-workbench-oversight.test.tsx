@@ -3,9 +3,10 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fakeTeamMode } from '../../host-client/test/reader-fixtures.js';
-import type { BridgeCall } from '../src/client/bridge.js';
+import { BridgeCallError, type BridgeCall } from '../src/client/bridge.js';
 import { zhTranslate } from '../src/client/locale.js';
 import { TeamWorkbench } from '../src/client/team-workbench.js';
+import { TeamOwnerPasswordDialog } from '../src/client/team-settings.js';
 import {
   resolveSection,
   visibleSections,
@@ -233,6 +234,40 @@ it('lets the Owner change the Owner password from member settings', async () => 
   await click('[data-team-member-settings-open]');
   await click('[data-team-owner-password]');
   expect(document.querySelectorAll('input[type="password"]').length).toBeGreaterThan(0);
+});
+
+it('keeps the Owner password form open and explains how to diagnose an unexpected failure', async () => {
+  const submit = vi.fn().mockRejectedValue(new BridgeCallError('internal', 'private host error'));
+  await act(async () => {
+    root.render(
+      <TeamOwnerPasswordDialog
+        t={zhTranslate}
+        hasPassword={false}
+        thenEnable
+        onCancel={vi.fn()}
+        onSubmit={submit}
+      />,
+    );
+  });
+  for (const input of document.querySelectorAll<HTMLInputElement>('input[type="password"]')) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+        input,
+        '482319760584',
+      );
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  await click('button[type="submit"]');
+  expect(submit).toHaveBeenCalledOnce();
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+    zhTranslate('team.password.saveFailed'),
+  );
+  expect(document.querySelector('summary')?.textContent).toBe(
+    zhTranslate('team.password.diagnosticDetails'),
+  );
+  expect(document.querySelector('details')?.textContent).toContain('internal');
+  expect(document.body.textContent).not.toContain('private host error');
 });
 
 it('lists every address members can sign in at', async () => {

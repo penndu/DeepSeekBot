@@ -1,5 +1,5 @@
 import { argon2id } from '@noble/hashes/argon2.js';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { ARGON2_PARAMS, nativeArgon2, verifyPassword } from '../src/team/password.js';
 
@@ -26,3 +26,24 @@ it.skipIf(nativeArgon2 === undefined)(
       expect((await nativeArgon2!(password, salt)).toString('hex')).toBe(nobleHash(password));
   },
 );
+
+it('sets and verifies a password when native Argon2 is present but unsupported', async () => {
+  vi.resetModules();
+  vi.doMock('node:crypto', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('node:crypto')>()),
+    argon2: () => {
+      throw Object.assign(new Error('Argon2 algorithm not supported'), {
+        code: 'ERR_CRYPTO_ARGON2_NOT_SUPPORTED',
+      });
+    },
+  }));
+  try {
+    const { hashPassword, verifyPassword: verify } = await import('../src/team/password.js');
+    const stored = await hashPassword('482319760584');
+    expect(await verify('482319760584', stored)).toBe(true);
+    expect(await verify('QaTeam482319', stored)).toBe(false);
+  } finally {
+    vi.doUnmock('node:crypto');
+    vi.resetModules();
+  }
+});

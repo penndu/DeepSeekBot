@@ -9,6 +9,7 @@ type OwnerPasswordDialogProps = {
   t: BotHarnessTranslate;
   busy: boolean;
   error: string | undefined;
+  diagnosticCode?: string | undefined;
   onCancel(): void;
 } & (
   | {
@@ -29,7 +30,7 @@ type OwnerPasswordDialogProps = {
 );
 
 export function OwnerPasswordDialog(props: OwnerPasswordDialogProps): ReactElement {
-  const { t, busy, error, onCancel } = props;
+  const { t, busy, error, diagnosticCode, onCancel } = props;
   const standalone = props.kind === 'standalone';
   const hasPassword = !standalone && props.hasPassword;
   const thenEnable = standalone || props.thenEnable;
@@ -39,7 +40,7 @@ export function OwnerPasswordDialog(props: OwnerPasswordDialogProps): ReactEleme
   const [confirmation, setConfirmation] = useState('');
   const [signOutOthers, setSignOutOthers] = useState(true);
   const normalizedUsername = username.trim();
-  const passwordTooLong = standalone && new TextEncoder().encode(password).length > 1024;
+  const passwordTooLong = new TextEncoder().encode(password).length > 1024;
   const passwordTooShort = password.length < TEAM_PASSWORD_MIN_LENGTH;
   const ready =
     (!standalone || validUsername(normalizedUsername)) &&
@@ -49,7 +50,7 @@ export function OwnerPasswordDialog(props: OwnerPasswordDialogProps): ReactEleme
     password === confirmation;
   const passwordError = passwordTooLong
     ? t('connections.ownerSignIn.passwordTooLong')
-    : !standalone && password.length > 0 && passwordTooShort
+    : password.length > 0 && passwordTooShort
       ? t('team.error.passwordWeak')
       : undefined;
   const fields = (
@@ -145,6 +146,12 @@ export function OwnerPasswordDialog(props: OwnerPasswordDialogProps): ReactEleme
       }}
     >
       {standalone ? fields : <FieldStack>{fields}</FieldStack>}
+      {diagnosticCode === undefined ? null : (
+        <details>
+          <summary>{t('team.password.diagnosticDetails')}</summary>
+          <p>{t('team.password.diagnosticHelp', { code: diagnosticCode })}</p>
+        </details>
+      )}
     </FormDialog>
   );
 }

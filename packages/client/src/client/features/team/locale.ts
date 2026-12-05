@@ -128,6 +128,11 @@ export const zh = {
   'team.password.confirm': '确认新密码',
   'team.password.rule': '至少 {min} 个字符。',
   'team.password.mismatch': '两次输入的密码不一致。',
+  'team.password.invalidInput': '请检查密码字段后再试。',
+  'team.password.saveFailed': '无法完成密码设置。',
+  'team.password.diagnosticDetails': '诊断信息',
+  'team.password.diagnosticHelp':
+    '错误代码：{code}。可在 Bot 设置中查看诊断日志，或在报告问题时附上此代码。',
   'team.password.submit': '更改密码',
   'team.save': '保存',
   'team.retry': '重试',
@@ -614,6 +619,11 @@ export const en = {
   'team.password.confirm': 'Confirm new password',
   'team.password.rule': 'At least {min} characters.',
   'team.password.mismatch': 'Passwords do not match.',
+  'team.password.invalidInput': 'Check the password fields and try again.',
+  'team.password.saveFailed': 'Could not finish password setup.',
+  'team.password.diagnosticDetails': 'Diagnostic details',
+  'team.password.diagnosticHelp':
+    'Error code: {code}. Check Diagnostic logs in Bot settings, or include this code when you report a problem.',
   'team.password.submit': 'Change password',
   'team.save': 'Save',
   'team.retry': 'Retry',

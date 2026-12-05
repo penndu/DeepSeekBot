@@ -634,11 +634,24 @@ export class TeamService {
     current?: string,
     options?: memberAuth.OwnerPasswordRotation,
   ): Promise<TeamModeView> {
-    await memberAuth.setOwnerPassword.call(this.#memberOperations, human, password, {
-      kind: 'settings',
-      current,
-      ...options,
-    });
+    try {
+      await memberAuth.setOwnerPassword.call(this.#memberOperations, human, password, {
+        kind: 'settings',
+        current,
+        ...options,
+      });
+    } catch (error) {
+      if (!(error instanceof TeamError)) {
+        this.log('owner-password-failed', {
+          initiator: 'owner',
+          reason:
+            error instanceof Error && error.message === 'password-hash-failed'
+              ? 'hash'
+              : 'unexpected',
+        });
+      }
+      throw error;
+    }
     return this.mode(human);
   }
 

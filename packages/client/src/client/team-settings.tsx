@@ -3,7 +3,7 @@ import { useRef, useState, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { MemberInvitationPanel } from './team-invitation.js';
 
-import type { BridgeCall } from './bridge.js';
+import { BridgeCallError, type BridgeCall } from './bridge.js';
 import { FieldStack, TextField } from './ds/field.js';
 import { FormDialog } from './ds/form-dialog.js';
 import { Note } from './ds/note.js';
@@ -329,7 +329,7 @@ export function TeamOwnerPasswordDialog({
   ): Promise<void>;
 }): ReactElement {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const [failure, setFailure] = useState<{ message: string; diagnosticCode?: string }>();
   return (
     <OwnerPasswordDialog
       kind="team"
@@ -337,13 +337,29 @@ export function TeamOwnerPasswordDialog({
       hasPassword={hasPassword}
       thenEnable={thenEnable}
       busy={busy}
-      error={error}
+      error={failure?.message}
+      diagnosticCode={failure?.diagnosticCode}
       onCancel={onCancel}
       onSubmit={(password, current, signOutOthers) => {
         setBusy(true);
-        setError(undefined);
+        setFailure(undefined);
         onSubmit(password, current, signOutOthers)
-          .catch((failure: unknown) => setError(teamErrorText(t, failure)))
+          .catch((error: unknown) => {
+            const refusal = teamRefusal(error);
+            if (refusal !== undefined) {
+              setFailure({ message: teamErrorText(t, error) });
+            } else if (error instanceof BridgeCallError && error.code === 'invalid-input') {
+              setFailure({ message: t('team.password.invalidInput') });
+            } else {
+              setFailure({
+                message: t('team.password.saveFailed'),
+                diagnosticCode:
+                  error instanceof BridgeCallError && /^[a-z0-9-]{1,64}$/u.test(error.code)
+                    ? error.code
+                    : 'unknown',
+              });
+            }
+          })
           .finally(() => setBusy(false));
       }}
     />

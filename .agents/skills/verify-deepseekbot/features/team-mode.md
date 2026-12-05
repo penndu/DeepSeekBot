@@ -69,6 +69,8 @@
 
 ## How to get to it (user POV)
 
+For first-time Owner setup on Windows Desktop (#6231), start with a clean Profile. Open Team → Internal members, turn on internal member mode, then submit a matching 12-character test password. Confirm the dialog closes and `deepseekbot team-mode status` reports both `enabled` and `ownerPasswordSet` as true. Check that an over-limit UTF-8 password shows a field error. For an unexpected refusal, expand Diagnostic details; it shows a bounded code and paths to logs and problem reporting, not the password or a raw exception.
+
 Owner: Team workbench › People › Internal members (Bot settings › Team links there). Member: open the address under Team › Sign-in › Address in a browser on another machine, sign in, choose a new password, then open the public channel from the list.
 
 ## Driving it with verify-app

@@ -48,11 +48,12 @@ export const nativeArgon2: ((password: string, salt: string) => Promise<Buffer>)
           memory: ARGON2_PARAMS.m,
           passes: ARGON2_PARAMS.t,
         },
-        (error, key) => (error ? reject(new Error('password-hash-failed')) : resolve(key)),
+        (error, key) => (error ? reject(error) : resolve(key)),
       ),
     ));
 
 let running = 0;
+let nativeUnavailable = false;
 const waiting: Array<() => void> = [];
 
 async function derive(password: string, salt: string): Promise<Buffer> {
@@ -61,7 +62,19 @@ async function derive(password: string, salt: string): Promise<Buffer> {
   else running += 1;
   let worker: Worker | undefined;
   try {
-    if (nativeArgon2) return await nativeArgon2(password, salt);
+    if (nativeArgon2 && !nativeUnavailable) {
+      try {
+        return await nativeArgon2(password, salt);
+      } catch (error) {
+        if (
+          !(error instanceof Error) ||
+          !('code' in error) ||
+          error.code !== 'ERR_CRYPTO_ARGON2_NOT_SUPPORTED'
+        )
+          throw new Error('password-hash-failed', { cause: error });
+        nativeUnavailable = true;
+      }
+    }
     worker = new Worker(
       `
     const { parentPort, workerData } = require('node:worker_threads');
