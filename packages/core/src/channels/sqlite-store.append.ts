@@ -8,6 +8,7 @@ import { assertGenuiMessage } from './genui-message.js';
 import { assertQuoteTargets, quoteIds, sameQuoteIntent } from './quotes.js';
 import { assertGrantRequestReply, grantRequester } from './grant-request.js';
 import { assertAssignmentHumanReply, AssignmentReplyTargetError } from './assignment-reply.js';
+import { groupReplyWakesRemaining } from './group-wake-budget.js';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { OperationalDatabaseError, type OperationalDatabaseModulePort } from '../database/owner.js';
@@ -554,14 +555,29 @@ export function createChannelAppender({
             const policy = channel.wakePolicies?.[botSlug] ?? defaultGroupWakePolicy(sourceRule);
             return [{ botSlug, policy, sourceRule }];
           });
-          for (const recipient of recipients)
+          const root = durable.botCausation?.rootSourceEventId;
+          let wakesRemaining =
+            channel.type === 'group' &&
+            senderSlug !== undefined &&
+            root !== undefined &&
+            (recipients.length > 0 ||
+              ordinary.some(({ policy }) => policy.mode === 'all' || policy.mode === 'digest'))
+              ? groupReplyWakesRemaining(db, id, root)
+              : Infinity;
+          for (const recipient of recipients) {
+            if (wakesRemaining === 0) break;
+            wakesRemaining--;
             insertSourceAdmission(
               db,
               sourceEventId,
               recipient.botSlug,
               recipient.reason as BotSourceClass,
             );
-          for (const recipient of ordinary)
+          }
+          for (const recipient of ordinary) {
+            const wakes = recipient.policy.mode === 'all' || recipient.policy.mode === 'digest';
+            if (wakes && wakesRemaining === 0) continue;
+            if (wakes) wakesRemaining--;
             db.prepare(sql.insertOrdinaryAdmission).run(
               sourceEventId,
               recipient.botSlug,
@@ -580,6 +596,7 @@ export function createChannelAppender({
               recipient.sourceRule.revision,
               recipient.sourceRule.wake,
             );
+          }
           db.prepare('UPDATE channel_records SET record_json = ? WHERE channel_id = ?').run(
             JSON.stringify({ ...channel, updatedAt: now().toISOString() }),
             id,

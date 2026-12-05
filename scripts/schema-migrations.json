@@ -878,5 +878,9 @@
   {
     "id": "channel-human-removal-receipts",
     "sha256": "4457d74a5d331c50ec5591cba84d05fcb558f875373837d66b559f97cc135002"
+  },
+  {
+    "id": "group-reply-wake-index",
+    "sha256": "22ec104ccfa0e40133b1680203c19adb951d79ab07f62f996b4797a51e0a876f"
   }
 ]
