@@ -154,18 +154,24 @@ export function sidebarRoster({
   })();
   const showSource = hostTabs && !member && remoteHostsState.tab === ALL_HOSTS;
   const environmentChannels = showSource
-    ? mixedEnvironmentChannels([...pinnedChannels, ...channels], remoteHostsState.hosts, query)
-    : [];
-  const visibleChannelIds = showSource
-    ? environmentChannels.flatMap((entry) => (entry.kind === 'local' ? [entry.channel.id] : []))
-    : [
-        ...pinnedChannels.map((channel) => channel.id),
-        ...flatBlocks.flatMap((block) =>
+    ? mixedEnvironmentChannels(
+        { pinned: pinnedChannels, unpinned: channels },
+        remoteHostsState.hosts,
+        query,
+      )
+    : undefined;
+  const visibleChannelIds = [
+    ...pinnedChannels.map((channel) => channel.id),
+    ...(environmentChannels !== undefined
+      ? environmentChannels.unpinned.flatMap((entry) =>
+          entry.kind === 'local' ? [entry.channel.id] : [],
+        )
+      : flatBlocks.flatMap((block) =>
           block.kind === 'section' && state.config.collapsed[block.section.id] === true
             ? []
             : block.channels.map((channel) => channel.id),
-        ),
-      ];
+        )),
+  ];
   const railPinnedChannels = pinnedChannelIds.flatMap((channelId) => {
     const channel = state.channels.find((candidate) => candidate.id === channelId);
     return channel === undefined ? [] : [channel];
@@ -189,9 +195,11 @@ export function sidebarRoster({
       ...(bot === undefined ? {} : { bot, activity: personaBotActivity(state, bot) }),
     };
   });
-  const visibleCount = showSource
-    ? environmentChannels.length
-    : pinnedChannels.length + flatBlocks.reduce((total, block) => total + block.channels.length, 0);
+  const visibleCount =
+    environmentChannels !== undefined
+      ? environmentChannels.pinned.length + environmentChannels.unpinned.length
+      : pinnedChannels.length +
+        flatBlocks.reduce((total, block) => total + block.channels.length, 0);
   const selectedBot =
     !remoteOpen && state.selection?.kind === 'bot' ? state.selection.slug : undefined;
   const selectedChannel =

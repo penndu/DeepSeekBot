@@ -312,17 +312,37 @@ describe('All Environment local row interactions', () => {
     }
   });
 
-  it('keeps pinned channels visible in All after the last remote is removed', async () => {
+  it('groups pinned channels in All and keeps them pinned when the last remote is removed', async () => {
     const { node, render, unmount } = await mountMixed();
     try {
-      expect(
-        node.querySelector('[data-environment-channel] [data-channel-id="c-flat"]'),
-      ).not.toBeNull();
+      const pinned = () =>
+        node.querySelector(`[role="region"][aria-label="${zhTranslate('pin.zone.label')}"]`);
+      expect(pinned()?.querySelector('[data-channel-id="c-flat"]')).toBeTruthy();
+      expect(node.querySelectorAll('[data-channel-id="c-flat"]')).toHaveLength(1);
 
       environmentProbe.snapshot = { ...environmentProbe.snapshot, hosts: [] };
       await render();
 
-      expect(node.querySelector('.bh-pin-zone [data-channel-id="c-flat"]')).not.toBeNull();
+      expect(pinned()?.querySelector('[data-channel-id="c-flat"]')).toBeTruthy();
+    } finally {
+      await unmount();
+    }
+  });
+  it('preserves the This Host pin order in All environments', async () => {
+    const { node, render, unmount } = await mountMixed();
+    try {
+      prefs.sortModes = { pinned: 'manual' };
+      await act(() => store.setRosterState({ pins: ['c-section', 'c-flat'] }));
+      const pinnedIds = () =>
+        [
+          ...node.querySelectorAll<HTMLElement>(
+            `[role="region"][aria-label="${zhTranslate('pin.zone.label')}"] [data-channel-id]`,
+          ),
+        ].map((row) => row.dataset.channelId);
+      expect(pinnedIds()).toEqual(['c-section', 'c-flat']);
+      environmentProbe.snapshot = { ...environmentProbe.snapshot, tab: 'local' };
+      await render();
+      expect(pinnedIds()).toEqual(['c-section', 'c-flat']);
     } finally {
       await unmount();
     }
@@ -353,15 +373,28 @@ describe('All Environment local row interactions', () => {
       await unmount();
     }
   });
-  it('offers Unpin for a pinned channel presented as a mixed row', async () => {
-    const { node, unmount } = await mountMixed();
+  it('moves a channel out of the Pinned group after Unpin without switching views', async () => {
+    const { node, unmount, actions } = await mountMixed();
+    const pin = vi.mocked(actions.setChannelPinned);
+    pin.mockImplementation(async () => {
+      store.setRosterState({ pins: [] });
+      return true;
+    });
     try {
       const row = node.querySelector('[data-channel-id="c-flat"]');
       if (!row) throw Error('missing pinned mixed row');
       await act(() =>
         row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
       );
-      expect(menuWithItem('unpin').items.some((item) => item['id'] === 'pin')).toBe(false);
+      const menu = menuWithItem('unpin');
+      expect(menu.items.some((item) => item['id'] === 'pin')).toBe(false);
+      await act(async () => menu.onSelect?.('unpin'));
+      expect(pin).toHaveBeenCalledWith('c-flat', false);
+      expect(
+        node.querySelector(`[role="region"][aria-label="${zhTranslate('pin.zone.label')}"]`),
+      ).toBeNull();
+      expect(node.querySelectorAll('[data-channel-id="c-flat"]')).toHaveLength(1);
+      expect(node.textContent).toContain('Remote QA Bot');
     } finally {
       await unmount();
     }

@@ -4,7 +4,7 @@ import { CHANNEL_LIST_AVATAR_SIZE } from './ds/roster-styles.js';
 import { hooked } from './ds/hooked.js';
 import { avatarFrameStyles } from './ds/avatar-frame.js';
 import { Button } from './ds/button.js';
-import { remoteChannelRows } from './environment-channels.js';
+import { remoteChannelRows, splitRemoteChannelPins } from './environment-channels.js';
 import { useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
@@ -503,22 +503,22 @@ export function RemoteHostRows({
   if (rowsOverride !== undefined) return list;
   if (!showSource) {
     const sections = remote.snapshot.roster?.arrangement?.sections ?? [];
-    const pins = new Set(remote.snapshot.roster?.arrangement?.pins ?? []);
-    if (sections.length === 0 && pins.size === 0) return list;
+    const { pinned, unpinned } = splitRemoteChannelPins(remote.snapshot.roster, visible);
+    if (sections.length === 0 && pinned.length === 0) return list;
     const channelId = (row: ReturnType<typeof remoteChannelRows>[number]) =>
       row.channelId ??
       remote.snapshot.roster?.bots.find((bot) => bot.slug === row.botSlug)?.dmChannelId;
     const sectioned = new Set(sections.flatMap((section) => section.channelIds));
     return (
       <>
-        {pins.size > 0 ? (
+        {pinned.length > 0 ? (
           <div className="bh-section">
             <NavGroupHeading label={t('pin.title')} first />
             <RemoteHostRows
               remote={remote}
               query={query}
               showSource={false}
-              rowsOverride={visible.filter((row) => pins.has(channelId(row) ?? ''))}
+              rowsOverride={pinned}
               onOpen={onOpen}
               t={t}
             />
@@ -528,9 +528,7 @@ export function RemoteHostRows({
           remote={remote}
           query={query}
           showSource={false}
-          rowsOverride={visible.filter(
-            (row) => !sectioned.has(channelId(row) ?? '') && !pins.has(channelId(row) ?? ''),
-          )}
+          rowsOverride={unpinned.filter((row) => !sectioned.has(channelId(row) ?? ''))}
           onOpen={onOpen}
           t={t}
         />
@@ -546,7 +544,7 @@ export function RemoteHostRows({
               query={query}
               showSource={false}
               rowsOverride={section.channelIds.flatMap((id) =>
-                pins.has(id) ? [] : visible.filter((row) => channelId(row) === id),
+                unpinned.filter((row) => channelId(row) === id),
               )}
               onOpen={onOpen}
               t={t}

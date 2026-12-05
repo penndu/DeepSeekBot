@@ -1,6 +1,7 @@
 import { RTCPeerConnection, type RTCDataChannel } from 'werift';
 import { WebSocket } from 'ws';
 import { CONNECT_CHANNEL_PATH } from '@botharness/host-protocol/noise/channel';
+import type { DeviceIceRouteBinding } from './route-context.js';
 
 export const DIRECT_PATH = '/direct';
 export const DIRECT_LABEL = 'botharness-direct-v1';
@@ -34,6 +35,7 @@ type DirectClose =
         | 'data-channel-closed'
         | 'signalling-aborted'
         | 'signalling-failed'
+        | 'route-stopped'
         | 'host-dispose';
     };
 
@@ -43,6 +45,7 @@ export interface DirectPeers {
     offer: unknown;
     iceServers: readonly string[];
     signal?: AbortSignal;
+    route?: DeviceIceRouteBinding;
   }): Promise<DirectResult>;
   status(): { peers: number; open: number; devices: string[] };
   close(): void;
@@ -63,8 +66,13 @@ export function createDirectPeers(options: {
   let ordinal = 0;
   let closed = false;
 
-  const bridge = (channel: RTCDataChannel, finish: (cause: BridgeCloseCause) => void) => {
+  const bridge = (
+    channel: RTCDataChannel,
+    finish: (cause: BridgeCloseCause) => void,
+    route: DeviceIceRouteBinding | undefined,
+  ) => {
     const local = new WebSocket(`ws://127.0.0.1:${options.port()}${CONNECT_CHANNEL_PATH}`, {
+      headers: route?.headers,
       maxPayload: FRAME_LIMIT,
       handshakeTimeout: 10_000,
       followRedirects: false,
@@ -103,8 +111,9 @@ export function createDirectPeers(options: {
   };
 
   return {
-    async answer({ deviceId, offer, iceServers, signal }) {
-      if (closed) return { ok: false, code: 'direct-failed' };
+    async answer({ deviceId, offer, iceServers, signal, route }) {
+      if (closed || signal?.aborted || route?.signal.aborted)
+        return { ok: false, code: 'direct-failed' };
       if (
         typeof offer !== 'string' ||
         offer.length === 0 ||
@@ -129,6 +138,7 @@ export function createDirectPeers(options: {
           if (done) return;
           done = true;
           clearTimeout(timer);
+          route?.signal.removeEventListener('abort', routeStopped);
           unbridge?.();
           if (peers.get(deviceId) === entry) peers.delete(deviceId);
           void pc.close().catch(() => {});
@@ -149,11 +159,13 @@ export function createDirectPeers(options: {
           );
         },
       };
+      const routeStopped = () => entry.close({ cause: 'route-stopped' });
       peers.set(deviceId, entry);
       const timer = setTimeout(() => {
         if (!entry.open) entry.close({ cause: 'open-timeout' });
       }, openTimeout);
       timer.unref?.();
+      route?.signal.addEventListener('abort', routeStopped, { once: true });
       pc.onDataChannel.subscribe((channel) => {
         if (channel.label !== DIRECT_LABEL || entry.open || done) {
           channel.close();
@@ -163,7 +175,7 @@ export function createDirectPeers(options: {
           if (entry.open || done) return;
           entry.open = true;
           clearTimeout(timer);
-          unbridge = bridge(channel, (cause) => entry.close({ cause }));
+          unbridge = bridge(channel, (cause) => entry.close({ cause }), route);
           log('open', `peer=${peer} elapsedMs=${elapsed()}`);
         };
         channel.stateChanged.subscribe((state) => {

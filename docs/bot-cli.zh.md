@@ -1412,7 +1412,7 @@ deepseekbot connection-host <host-id> order-routes default --client-id <id> --co
 
 停止私有线路前，先执行 `plan-stop-route`，将计划返回的配置代次原样传给 `--expected-route-revision`。配置变化或 Host 重启后须重新计划，不能用新读取的代次替换此前确认值。Host 在停止前原子拒绝配置不匹配；代次不匹配、缺失或没有代次的旧记录不能解除私有停止操作的未知结果。
 
-停止局域网线路会断开该线路上的连接。停止私有线路后，已建立的点对点连接可能继续使用。运行 `connection-host … revoke-device` 可立即断开该设备在所有线路上的连接。
+停止局域网线路会断开该线路上的连接。从 Tobs 1.8.1 起，停止私有线路也会关闭通过该线路建立的点对点连接。较早版本的主机可能继续保留这些连接。运行 `connection-host … revoke-device` 可立即断开该设备在所有线路上的连接。
 
 发送前，未知结果保护会原子写入所选 Client 已有 HostStorage 所有者下的带版本执行索引，重新加载后仍保留，不自动重放。共享 Web Lock 覆盖准备、一次写入和确认；缺少 Web Locks 时拒绝危险写入。`read-operation` 在同一锁内重新读取保护记录，通过同一已认证 Host 所有者回读，只在观察到完成后清除匹配代次；如果待确认的操作撤销的是当前 Client 自己的授权，并且同一固定 Host 对该授权返回 `device-revoked`，则返回 `outcome: "revoked"`。原值未变、收到其他拒绝或网络故障时，结果仍为未知。设备授权被撤销并重新登记后，用 `read-previous-operation` 通过同一固定 Host 的新授权明确读取旧操作结果；仅在确认完成后解除写入保护，Host 公钥变化时拒绝回读。旧设备授权的未确认事实独立保留，不继承或重发到新授权；最多保留 32 条未解决记录，达到上限后拒绝新增写入。通过已信任路由恢复连接后再回读。离线时保留已加载的频道和消息，不停止其他所有者的 Tailscale 映射或无关 Host 进程。
 
@@ -2592,7 +2592,7 @@ deepseekbot private-peer disable --confirm
 
 `private-route stop` 可选传入 `list` 返回的 `--expected-route-revision`，将停止绑定到该配置；省略时，明确的本地 owner 命令保留无条件行为。代次变化时在写入前拒绝。
 
-停止或移除 Cloudflare Tunnel、自有中继、反向代理或公网直连等私有线路后，已建立的点对点连接可能继续使用。运行 `device-revoke` 可立即断开该设备在所有线路上的连接。
+停止或移除私有线路会断开其入口连接，以及通过该线路建立的点对点连接。线路重启后需要重新连接。其他线路和设备授权不受影响。运行 `device-revoke` 可立即断开该设备在所有线路上的连接。
 
 `private-route list` 读取 Host 的公开 `privateRoutes` 状态。一台 Host 支持 `quick` 和一个 `custom` 连接（Named Tunnel 或自有 HTTPS 入口）：
 

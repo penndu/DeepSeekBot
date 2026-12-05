@@ -4,6 +4,8 @@ import { environmentAttention, environmentUnread } from '../src/client/environme
 import type { RemoteHost, RemoteHostsSnapshot } from '../src/client/remote-hosts.js';
 import type { ChannelSummary } from '../src/client/store.js';
 
+const noLocalRows = { pinned: [], unpinned: [] };
+
 function host(id: string, at: string, status: 'connected' | 'stopped' = 'connected'): RemoteHost {
   return {
     host: {
@@ -86,7 +88,7 @@ describe('Environment browsing', () => {
         },
       ]);
     }
-    const mixed = mixedEnvironmentChannels([], [a, b], 'other human');
+    const { unpinned: mixed } = mixedEnvironmentChannels(noLocalRows, [a, b], 'other human');
     expect(mixed.map((row) => (row.kind === 'remote' ? row.row.hostId : 'local'))).toEqual([
       'a',
       'b',
@@ -107,8 +109,8 @@ describe('Environment browsing', () => {
     expect(environmentUnread({ ...inbox, unread: {} })).toBe(0);
   });
   it('interleaves actual source Channels by latest message and retains source-qualified collisions', () => {
-    const result = mixedEnvironmentChannels(
-      [channel('2026-11-13T12:01:00Z')],
+    const { unpinned: result } = mixedEnvironmentChannels(
+      { pinned: [], unpinned: [channel('2026-11-13T12:01:00Z')] },
       [host('b', '2026-11-13T12:02:00Z'), host('a', '2026-11-13T12:00:00Z')],
       '',
     );
@@ -128,10 +130,66 @@ describe('Environment browsing', () => {
     const a = host('a', '', 'stopped');
     const b = host('b', '');
     const order = (hosts: RemoteHost[]) =>
-      mixedEnvironmentChannels([channel('')], hosts, '').map((entry) => entry.key);
+      mixedEnvironmentChannels({ pinned: [], unpinned: [channel('')] }, hosts, '').unpinned.map(
+        (entry) => entry.key,
+      );
     expect(order([b, a])).toEqual(order([a, b]));
-    expect(mixedEnvironmentChannels([], [a], '')[0]?.kind).toBe('remote');
-    expect(mixedEnvironmentChannels([], [a], 'missing')).toEqual([]);
+    expect(mixedEnvironmentChannels(noLocalRows, [a], '').unpinned[0]?.kind).toBe('remote');
+    expect(mixedEnvironmentChannels(noLocalRows, [a], 'missing')).toEqual({
+      pinned: [],
+      unpinned: [],
+    });
+  });
+  it('groups each Host’s pins once, keeping its own order even when IDs collide', () => {
+    const a = host('a', '2026-11-13T12:02:00Z');
+    const b = host('b', '2026-11-13T12:05:00Z');
+    const roster = a.snapshot.roster;
+    if (roster?.arrangement === undefined || b.snapshot.roster?.arrangement === undefined) {
+      throw new Error('missing fixture roster');
+    }
+    roster.bots = [
+      {
+        slug: 'ada',
+        displayName: 'Ada',
+        dmChannelId: 'dm-ada',
+        previewAt: '2026-11-13T12:03:00Z',
+        roles: [],
+        computerAccess: false,
+        browserAccess: false,
+        paused: false,
+        state: 'idle',
+      },
+    ];
+    roster.arrangement.pins = ['same-id', 'dm-ada', 'ada', 'same-id'];
+    roster.sorting = { sortMode: 'updated', sortModes: { pinned: 'manual' } };
+    b.snapshot.roster.arrangement.pins = ['same-id'];
+    const local = {
+      pinned: [
+        { ...channel('2026-11-13T12:00:00Z'), id: 'older-first' },
+        channel('2026-11-13T12:01:00Z'),
+      ],
+      unpinned: [],
+    };
+    const keys = ({ pinned, unpinned }: ReturnType<typeof mixedEnvironmentChannels>) => ({
+      pinned: pinned.map((row) => JSON.parse(row.key)),
+      unpinned: unpinned.map((row) => JSON.parse(row.key)),
+    });
+
+    expect(keys(mixedEnvironmentChannels(local, [b, a], ''))).toEqual({
+      pinned: [
+        ['local', 'older-first'],
+        ['local', 'same-id'],
+        ['a', 'channel:same-id'],
+        ['a', 'bot:ada'],
+        ['b', 'channel:same-id'],
+      ],
+      unpinned: [],
+    });
+    roster.arrangement.pins = ['dm-ada'];
+    expect(keys(mixedEnvironmentChannels(local, [a, b], '')).unpinned).toEqual([
+      ['a', 'channel:same-id'],
+    ]);
+    expect(keys(mixedEnvironmentChannels(noLocalRows, [a, b], 'missing')).pinned).toEqual([]);
   });
   it('counts the selected sources and reports incomplete/offline coverage', () => {
     const local = {

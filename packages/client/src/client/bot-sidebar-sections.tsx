@@ -1,5 +1,6 @@
 import * as stylex from '@stylexjs/stylex';
 import { GroupHeading } from './ds/group-heading.js';
+import { NavGroupHeading } from './ds/nav-item.js';
 import { IconButton } from './ds/icon-button.js';
 import { hooked } from './ds/hooked.js';
 import { rosterStyles } from './ds/roster-styles.js';
@@ -41,7 +42,7 @@ import {
   sectionMenuItems,
 } from './section-management.js';
 import { store, type BotSummary, type ChannelSummary } from './store.js';
-import type { EnvironmentChannel } from './environment-channels.js';
+import type { EnvironmentChannel, mixedEnvironmentChannels } from './environment-channels.js';
 import type {
   SidebarState,
   ChannelMenuRequest,
@@ -90,7 +91,6 @@ export function SectionContextMenu({
 }
 
 export function renderSidebarSections({
-  showSource,
   environmentChannels,
   renderChannelRow,
   sectionOfChannel,
@@ -121,8 +121,7 @@ export function renderSidebarSections({
   setCreateRequest,
   sectionCreateMenuItems,
 }: {
-  showSource: boolean;
-  environmentChannels: EnvironmentChannel[];
+  environmentChannels: ReturnType<typeof mixedEnvironmentChannels> | undefined;
   renderChannelRow: (channel: ChannelSummary, scopeId: ScopeId) => ReactElement;
   sectionOfChannel: (channelId: string) => string | undefined;
   query: string;
@@ -152,25 +151,37 @@ export function renderSidebarSections({
   setCreateRequest: Dispatch<SetStateAction<CreateRequest | undefined>>;
   sectionCreateMenuItems: SidebarControls['sectionCreateMenuItems'];
 }): ReactElement {
+  const renderEntry = (entry: EnvironmentChannel) => (
+    <div key={entry.key} data-environment-channel={entry.key}>
+      {entry.kind === 'local' ? (
+        renderChannelRow(entry.channel, sectionOfChannel(entry.channel.id))
+      ) : (
+        <RemoteHostRows
+          remote={entry.remote}
+          query={query}
+          showSource
+          onOpen={onOpenConversation}
+          rowsOverride={[entry.row]}
+          t={t}
+        />
+      )}
+    </div>
+  );
+  const renderEnvironmentRows = (groups: ReturnType<typeof mixedEnvironmentChannels>) => (
+    <>
+      {groups.pinned.length > 0 ? (
+        <div className="bh-section" role="region" aria-label={t('pin.zone.label')}>
+          <NavGroupHeading label={t('pin.title')} first />
+          {groups.pinned.map(renderEntry)}
+        </div>
+      ) : null}
+      {groups.unpinned.map(renderEntry)}
+    </>
+  );
   return (
     <div className="bh-roster-list">
-      {showSource
-        ? environmentChannels.map((entry) => (
-            <div key={entry.key} data-environment-channel={entry.key}>
-              {entry.kind === 'local' ? (
-                renderChannelRow(entry.channel, sectionOfChannel(entry.channel.id))
-              ) : (
-                <RemoteHostRows
-                  remote={entry.remote}
-                  query={query}
-                  showSource
-                  onOpen={onOpenConversation}
-                  rowsOverride={[entry.row]}
-                  t={t}
-                />
-              )}
-            </div>
-          ))
+      {environmentChannels !== undefined
+        ? renderEnvironmentRows(environmentChannels)
         : flatBlocks.map((block) => {
             if (block.kind === 'loose') {
               const key = `loose:${block.channels.map((channel) => channel.id).join(',')}`;
