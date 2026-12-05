@@ -44,7 +44,8 @@ export function apply({
       for (const slug of slugs) await runtime.stopBot(slug);
     },
     ensureTob: (human) => tob().ensure(human),
-    log: (phase, facts) => options.startupDiagnostic?.record('team', phase, facts),
+    log: (phase, facts, logOptions) =>
+      options.startupDiagnostic?.record('team', phase, facts, logOptions),
   });
   return team;
 }

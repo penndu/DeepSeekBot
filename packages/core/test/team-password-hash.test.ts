@@ -40,8 +40,33 @@ it('sets and verifies a password when native Argon2 is present but unsupported',
   try {
     const { hashPassword, verifyPassword: verify } = await import('../src/team/password.js');
     const stored = await hashPassword('482319760584');
+    expect(stored.hash).toBe(
+      Buffer.from(
+        argon2id('482319760584', Buffer.from(stored.salt, 'hex'), ARGON2_PARAMS),
+      ).toString('hex'),
+    );
     expect(await verify('482319760584', stored)).toBe(true);
     expect(await verify('QaTeam482319', stored)).toBe(false);
+  } finally {
+    vi.doUnmock('node:crypto');
+    vi.resetModules();
+  }
+});
+
+it('reports other native Argon2 failures instead of silently switching paths', async () => {
+  vi.resetModules();
+  vi.doMock('node:crypto', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('node:crypto')>()),
+    argon2: () => {
+      throw Object.assign(new Error('out of memory'), { code: 'ERR_OUT_OF_RANGE' });
+    },
+  }));
+  try {
+    const { hashPassword } = await import('../src/team/password.js');
+    await expect(hashPassword('482319760584')).rejects.toMatchObject({
+      message: 'password-hash-failed',
+      cause: { code: 'ERR_OUT_OF_RANGE' },
+    });
   } finally {
     vi.doUnmock('node:crypto');
     vi.resetModules();

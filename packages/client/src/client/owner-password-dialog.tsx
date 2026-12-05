@@ -1,7 +1,9 @@
 import { useState, type ReactElement } from 'react';
+import { Button } from './ds/button.js';
 import { Checkbox } from './ds/checkbox.js';
 import { FieldStack, TextField } from './ds/field.js';
 import { FormDialog } from './ds/form-dialog.js';
+import { Icon } from './ds/icon.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { TEAM_PASSWORD_MIN_LENGTH, validUsername } from './team-bridge.js';
 
@@ -9,7 +11,7 @@ type OwnerPasswordDialogProps = {
   t: BotHarnessTranslate;
   busy: boolean;
   error: string | undefined;
-  diagnosticCode?: string | undefined;
+  onDiagnose?: (() => void) | undefined;
   onCancel(): void;
 } & (
   | {
@@ -30,7 +32,7 @@ type OwnerPasswordDialogProps = {
 );
 
 export function OwnerPasswordDialog(props: OwnerPasswordDialogProps): ReactElement {
-  const { t, busy, error, diagnosticCode, onCancel } = props;
+  const { t, busy, error, onDiagnose, onCancel } = props;
   const standalone = props.kind === 'standalone';
   const hasPassword = !standalone && props.hasPassword;
   const thenEnable = standalone || props.thenEnable;
@@ -134,6 +136,14 @@ export function OwnerPasswordDialog(props: OwnerPasswordDialogProps): ReactEleme
       submitDisabled={!ready}
       busy={busy}
       error={error}
+      secondary={
+        onDiagnose === undefined ? undefined : (
+          <Button type="button" variant="ghost" disabled={busy} onClick={onDiagnose}>
+            <Icon name="info" size={16} />
+            {t('team.password.diagnose')}
+          </Button>
+        )
+      }
       onCancel={onCancel}
       onSubmit={() => {
         if (standalone) props.onSubmit(normalizedUsername, password);
@@ -146,12 +156,6 @@ export function OwnerPasswordDialog(props: OwnerPasswordDialogProps): ReactEleme
       }}
     >
       {standalone ? fields : <FieldStack>{fields}</FieldStack>}
-      {diagnosticCode === undefined ? null : (
-        <details>
-          <summary>{t('team.password.diagnosticDetails')}</summary>
-          <p>{t('team.password.diagnosticHelp', { code: diagnosticCode })}</p>
-        </details>
-      )}
     </FormDialog>
   );
 }

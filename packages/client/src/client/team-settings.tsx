@@ -4,6 +4,7 @@ import * as stylex from '@stylexjs/stylex';
 import { MemberInvitationPanel } from './team-invitation.js';
 
 import { BridgeCallError, type BridgeCall } from './bridge.js';
+import { ConnectionDiagnostics } from './connection-diagnostics.js';
 import { FieldStack, TextField } from './ds/field.js';
 import { FormDialog } from './ds/form-dialog.js';
 import { Note } from './ds/note.js';
@@ -329,7 +330,20 @@ export function TeamOwnerPasswordDialog({
   ): Promise<void>;
 }): ReactElement {
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<{ message: string; diagnosticCode?: string }>();
+  const [failure, setFailure] = useState<{ message: string; code?: string }>();
+  const [diagnosing, setDiagnosing] = useState(false);
+  if (diagnosing && failure?.code !== undefined)
+    return (
+      <ConnectionDiagnostics
+        failure={{
+          code: 'team-owner-password',
+          summary: t('team.password.possibleCause', { code: failure.code }),
+          observation: `Saving the Team mode Owner password (${hasPassword ? 'change' : 'first setup'}) failed with Host code "${failure.code}".`,
+        }}
+        onClose={() => setDiagnosing(false)}
+        t={t}
+      />
+    );
   return (
     <OwnerPasswordDialog
       kind="team"
@@ -338,32 +352,33 @@ export function TeamOwnerPasswordDialog({
       thenEnable={thenEnable}
       busy={busy}
       error={failure?.message}
-      diagnosticCode={failure?.diagnosticCode}
+      onDiagnose={failure?.code === undefined ? undefined : () => setDiagnosing(true)}
       onCancel={onCancel}
       onSubmit={(password, current, signOutOthers) => {
         setBusy(true);
         setFailure(undefined);
         onSubmit(password, current, signOutOthers)
-          .catch((error: unknown) => {
-            const refusal = teamRefusal(error);
-            if (refusal !== undefined) {
-              setFailure({ message: teamErrorText(t, error) });
-            } else if (error instanceof BridgeCallError && error.code === 'invalid-input') {
-              setFailure({ message: t('team.password.invalidInput') });
-            } else {
-              setFailure({
-                message: t('team.password.saveFailed'),
-                diagnosticCode:
-                  error instanceof BridgeCallError && /^[a-z0-9-]{1,64}$/u.test(error.code)
-                    ? error.code
-                    : 'unknown',
-              });
-            }
-          })
+          .catch((error: unknown) => setFailure(ownerPasswordFailure(t, error)))
           .finally(() => setBusy(false));
       }}
     />
   );
+}
+
+function ownerPasswordFailure(
+  t: BotHarnessTranslate,
+  error: unknown,
+): { message: string; code?: string } {
+  if (teamRefusal(error) !== undefined) return { message: teamErrorText(t, error) };
+  if (error instanceof BridgeCallError && error.code === 'invalid-input')
+    return { message: t('team.password.invalidInput') };
+  return {
+    message: t('team.password.saveFailed'),
+    code:
+      error instanceof BridgeCallError && /^[a-z0-9-]{1,64}$/u.test(error.code)
+        ? error.code
+        : 'unknown',
+  };
 }
 
 export function AddMemberDialog({

@@ -52,8 +52,11 @@ export const nativeArgon2: ((password: string, salt: string) => Promise<Buffer>)
       ),
     ));
 
+const argon2Unsupported = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && error.code === 'ERR_CRYPTO_ARGON2_NOT_SUPPORTED';
+
 let running = 0;
-let nativeUnavailable = false;
+let nativeSupported = nativeArgon2 !== undefined;
 const waiting: Array<() => void> = [];
 
 async function derive(password: string, salt: string): Promise<Buffer> {
@@ -62,17 +65,12 @@ async function derive(password: string, salt: string): Promise<Buffer> {
   else running += 1;
   let worker: Worker | undefined;
   try {
-    if (nativeArgon2 && !nativeUnavailable) {
+    if (nativeArgon2 && nativeSupported) {
       try {
         return await nativeArgon2(password, salt);
       } catch (error) {
-        if (
-          !(error instanceof Error) ||
-          !('code' in error) ||
-          error.code !== 'ERR_CRYPTO_ARGON2_NOT_SUPPORTED'
-        )
-          throw new Error('password-hash-failed', { cause: error });
-        nativeUnavailable = true;
+        if (!argon2Unsupported(error)) throw new Error('password-hash-failed', { cause: error });
+        nativeSupported = false;
       }
     }
     worker = new Worker(

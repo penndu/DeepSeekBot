@@ -236,8 +236,7 @@ it('lets the Owner change the Owner password from member settings', async () => 
   expect(document.querySelectorAll('input[type="password"]').length).toBeGreaterThan(0);
 });
 
-it('keeps the Owner password form open and explains how to diagnose an unexpected failure', async () => {
-  const submit = vi.fn().mockRejectedValue(new BridgeCallError('internal', 'private host error'));
+async function submitOwnerPassword(error: Error): Promise<void> {
   await act(async () => {
     root.render(
       <TeamOwnerPasswordDialog
@@ -245,7 +244,7 @@ it('keeps the Owner password form open and explains how to diagnose an unexpecte
         hasPassword={false}
         thenEnable
         onCancel={vi.fn()}
-        onSubmit={submit}
+        onSubmit={vi.fn().mockRejectedValue(error)}
       />,
     );
   });
@@ -259,15 +258,40 @@ it('keeps the Owner password form open and explains how to diagnose an unexpecte
     });
   }
   await click('button[type="submit"]');
-  expect(submit).toHaveBeenCalledOnce();
+}
+
+const diagnoseButton = () =>
+  [...document.querySelectorAll('button')].find(
+    (button) => button.textContent === zhTranslate('team.password.diagnose'),
+  );
+
+it('offers diagnostics instead of a bare retry when the Owner password save fails unexpectedly', async () => {
+  await submitOwnerPassword(new BridgeCallError('internal', 'private host error'));
   expect(document.querySelector('[role="alert"]')?.textContent).toBe(
     zhTranslate('team.password.saveFailed'),
   );
-  expect(document.querySelector('summary')?.textContent).toBe(
-    zhTranslate('team.password.diagnosticDetails'),
+  expect(document.body.textContent).not.toContain(zhTranslate('team.error.generic'));
+  await act(async () => diagnoseButton()?.click());
+  expect(document.body.textContent).toContain(zhTranslate('team.password.diagnoseTitle'));
+  expect(document.body.textContent).toContain(
+    zhTranslate('team.password.possibleCause', { code: 'internal' }),
   );
-  expect(document.querySelector('details')?.textContent).toContain('internal');
+  for (const key of [
+    'feedback.download',
+    'connectionDiagnostic.logs',
+    'connectionDiagnostic.prompt',
+    'connectionDiagnostic.report',
+  ] as const)
+    expect(document.body.textContent).toContain(zhTranslate(key));
   expect(document.body.textContent).not.toContain('private host error');
+});
+
+it('names the reason when the Host refuses the Owner password', async () => {
+  await submitOwnerPassword(new BridgeCallError('password-weak', 'weak'));
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+    zhTranslate('team.error.passwordWeak'),
+  );
+  expect(diagnoseButton()).toBeUndefined();
 });
 
 it('lists every address members can sign in at', async () => {
