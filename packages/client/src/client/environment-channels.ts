@@ -1,6 +1,10 @@
 import type { ChannelSummary } from './store.js';
 import type { RemoteHost, RemoteConversationTarget } from './remote-hosts.js';
 import type { RosterChannel, RosterView } from '@botharness/host-client/client';
+import {
+  DEFAULT_BOT_MODE_SORT,
+  PINNED_SORT_SCOPE_ID,
+} from '@botharness/host-client/shared/bot-mode-settings';
 import { parseChannelRecord } from './bridge.js';
 import { isHumanDmChannel } from './channel-kind.js';
 
@@ -75,29 +79,61 @@ export type EnvironmentChannel =
       row: ReturnType<typeof remoteChannelRows>[number];
     };
 
+export function splitRemoteChannelPins(
+  roster: RosterView | undefined,
+  rows: ReturnType<typeof remoteChannelRows>,
+) {
+  const pins = roster?.arrangement?.pins;
+  if (roster === undefined || pins === undefined || pins.length === 0) {
+    return { pinned: [], unpinned: rows };
+  }
+
+  const byId = new Map(rows.flatMap((row) => (row.channelId ? [[row.channelId, row]] : [])));
+  const bySlug = new Map(rows.flatMap((row) => (row.botSlug ? [[row.botSlug, row]] : [])));
+  for (const bot of roster.bots) {
+    const row = bySlug.get(bot.slug);
+    if (row !== undefined && bot.dmChannelId !== undefined) byId.set(bot.dmChannelId, row);
+  }
+  const saved = new Set(pins.flatMap((id) => byId.get(id) ?? bySlug.get(id) ?? []));
+  const mode =
+    roster.sorting?.sortModes[PINNED_SORT_SCOPE_ID] ??
+    roster.sorting?.sortMode ??
+    DEFAULT_BOT_MODE_SORT;
+  return {
+    pinned: mode === 'manual' ? [...saved] : rows.filter((row) => saved.has(row)),
+    unpinned: rows.filter((row) => !saved.has(row)),
+  };
+}
+
 export function mixedEnvironmentChannels(
-  local: readonly ChannelSummary[],
+  local: { pinned: readonly ChannelSummary[]; unpinned: readonly ChannelSummary[] },
   hosts: readonly RemoteHost[],
   query: string,
-): EnvironmentChannel[] {
+) {
   const needle = query.trim().toLocaleLowerCase();
-  return [
-    ...local.map((channel): EnvironmentChannel => ({
-      kind: 'local',
-      key: JSON.stringify(['local', channel.id]),
-      at: channel.latestMessage?.at ?? '',
-      channel,
-    })),
-    ...hosts.flatMap((remote) =>
-      remoteChannelRows(remote)
-        .filter((row) => !needle || row.title.toLocaleLowerCase().includes(needle))
-        .map((row): EnvironmentChannel => ({
-          kind: 'remote',
-          key: JSON.stringify([row.hostId, row.key]),
-          at: row.previewAt ?? '',
-          remote,
-          row,
-        })),
-    ),
-  ].sort((a, b) => b.at.localeCompare(a.at) || a.key.localeCompare(b.key));
+  const localEntry = (channel: ChannelSummary): EnvironmentChannel => ({
+    kind: 'local',
+    key: JSON.stringify(['local', channel.id]),
+    at: channel.latestMessage?.at ?? '',
+    channel,
+  });
+  const pinned = local.pinned.map(localEntry);
+  const unpinned = local.unpinned.map(localEntry);
+  for (const remote of [...hosts].sort((a, b) => a.host.hostId.localeCompare(b.host.hostId))) {
+    const rows = remoteChannelRows(remote).filter(
+      (row) => !needle || row.title.toLocaleLowerCase().includes(needle),
+    );
+    const remoteEntry = (row: (typeof rows)[number]): EnvironmentChannel => ({
+      kind: 'remote',
+      key: JSON.stringify([row.hostId, row.key]),
+      at: row.previewAt ?? '',
+      remote,
+      row,
+    });
+    const groups = splitRemoteChannelPins(remote.snapshot.roster, rows);
+    pinned.push(...groups.pinned.map(remoteEntry));
+    unpinned.push(...groups.unpinned.map(remoteEntry));
+  }
+  unpinned.sort((a, b) => b.at.localeCompare(a.at) || a.key.localeCompare(b.key));
+  return { pinned, unpinned };
 }
