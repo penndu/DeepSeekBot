@@ -225,7 +225,7 @@ systemctl is-active botharness-seo-tutorial.service
 ss -lntp '( sport = :31971 )'
 ```
 
-Verify the listener is loopback-only. The Host log contains a private Owner login URL: stop recording before inspecting it, protect it, and do not publish it. Use the installed Host's actual Owner token for login; do not disable authentication. For CLI use, store only that token in `home/dsh/owner-token`, owned by `bh-seo` with mode `0600`. Refresh it after a restart if this Host issues a new token. Do not put it in command arguments.
+Verify the listener is loopback-only. The Host log shows the `dsh web:` URL with `token=[redacted]`; the Host writes the private Owner login URL to `home/dsh/botharness/launch-url` (mode `0600`) instead. Stop recording before inspecting that file, protect it, and do not publish it. Use the installed Host's actual Owner token for login; do not disable authentication. For CLI use, store only that token in `home/dsh/owner-token`, owned by `bh-seo` with mode `0600`. Refresh it after a restart if this Host issues a new token. Do not put it in command arguments.
 
 ## 6. Open tailnet HTTPS and sign in
 

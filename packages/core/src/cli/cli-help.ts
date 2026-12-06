@@ -156,6 +156,8 @@ Usage:
   tobs share-draft-discard <bot-id>
   tobs data-reset-preview
   tobs data-reset-confirm --confirmation-stdin --confirm
+  tobs host revoke-browser-sessions --confirm
+    Human-only. Signs out every browser, including the one you use now, and restarts the Host.
   tobs telemetry-status
   tobs telemetry-set (--enabled | --disabled)
   tobs git-status

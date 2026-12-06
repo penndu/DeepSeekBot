@@ -363,6 +363,19 @@ export const zh = {
   'connections.manage.nearby': '附近电脑与 Bot 协作',
   'connections.phoneApp.ready': '我已安装 App，开始连接',
   'connections.host': 'Host：{name}',
+  'browserSessions.row.title': '已登录的浏览器',
+  'browserSessions.row.description': '让所有浏览器退出这个 Host。已配对的手机不受影响。',
+  'browserSessions.row.action': '全部退出…',
+  'browserSessions.title': '让所有浏览器退出？',
+  'browserSessions.lead':
+    '登录过这个 Host 的浏览器都会退出，包括现在这个。Host 会重启，正在运行的 Bot 会停止。',
+  'browserSessions.kept': '已配对的手机、API 密钥和其他已保存的凭据都保留。',
+  'browserSessions.confirm': '退出并重启',
+  'browserSessions.restarting': '浏览器已退出，Host 正在重启。',
+  'browserSessions.restartManual': '手动重启 Host 后，浏览器才会退出。',
+  'browserSessions.signIn':
+    '用新的登录链接重新登录：在 Host 的终端输出里；输出写入日志时在这个文件里：',
+  'browserSessions.error': '无法让浏览器退出。再试一次。',
 } as const;
 
 export const en = {
@@ -768,6 +781,19 @@ export const en = {
   'connections.manage.nearby': 'Nearby computers and Bot collaboration',
   'connections.phoneApp.ready': 'I’ve installed the app, start connecting',
   'connections.host': 'Host: {name}',
+  'browserSessions.row.title': 'Signed-in browsers',
+  'browserSessions.row.description': 'Sign out every browser on this Host. Paired phones stay.',
+  'browserSessions.row.action': 'Sign out all…',
+  'browserSessions.title': 'Sign out every browser?',
+  'browserSessions.lead':
+    'Every browser signed in to this Host is signed out, including this one. The Host restarts and running Bots stop.',
+  'browserSessions.kept': 'Paired phones, API keys and other saved credentials stay.',
+  'browserSessions.confirm': 'Sign out and restart',
+  'browserSessions.restarting': 'Browsers are signed out. The Host is restarting.',
+  'browserSessions.restartManual': 'Restart the Host yourself. Browsers stay signed in until then.',
+  'browserSessions.signIn':
+    'Sign in again with the new link from the Host’s terminal output, or from this file when its output goes to a log:',
+  'browserSessions.error': 'Could not sign out browsers. Try again.',
 } satisfies Record<keyof typeof zh, string>;
 export function directReadinessAction(issue: string | undefined) {
   if (issue === 'direct-port-busy') return 'privateTunnel.direct.portBusy';

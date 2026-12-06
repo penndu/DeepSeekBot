@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+import { redactUrlCredentials } from './url-credentials.js';
+
 export const LOG_DB_FILENAME = 'logs.db';
 
 export const LOG_DB_VERSION = 2;
@@ -281,13 +283,13 @@ export function openLogDatabase(options: OpenLogDatabaseOptions): LogDatabase {
         entry.plugin,
         entry.owner,
         entry.kind,
-        truncateDetail(entry.detail),
+        truncateDetail(redactUrlCredentials(entry.detail)),
         entry.principal ?? null,
         entry.bot ?? null,
         entry.orchestratorSession ?? null,
         entry.assignmentSession ?? null,
         entry.traceId ?? null,
-        entry.payload ?? null,
+        entry.payload === undefined ? null : redactUrlCredentials(entry.payload),
       );
     return at;
   };

@@ -3,6 +3,8 @@ import type { BridgeCall } from './bridge-transport.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { AddRemoteHostDialog } from './host-tabs.js';
 import { PairedDevicesSettings } from './paired-devices.js';
+import { BrowserSessionsSettings } from './browser-sessions-settings.js';
+import { SettingsSection } from './ds/settings-row.js';
 
 export function ConnectionsDialog({
   call,
@@ -51,13 +53,18 @@ export function ConnectionsPage({
   pairPhone?: boolean | undefined;
 }): ReactElement {
   return (
-    <PairedDevicesSettings
-      key={String(pairPhone)}
-      ownerPasswordSignInCall={call}
-      t={t}
-      standalone
-      page
-      initialPairing={pairPhone}
-    />
+    <>
+      <PairedDevicesSettings
+        key={String(pairPhone)}
+        ownerPasswordSignInCall={call}
+        t={t}
+        standalone
+        page
+        initialPairing={pairPhone}
+      />
+      <SettingsSection>
+        <BrowserSessionsSettings call={call} t={t} />
+      </SettingsSection>
+    </>
   );
 }
