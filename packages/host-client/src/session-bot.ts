@@ -112,30 +112,33 @@ function sessionWorkspacePath(
   );
 }
 
+export const IMPORTABLE_SESSION_FIRST_PAGE = 50;
 export const IMPORTABLE_SESSION_PAGE = 200;
 
-async function nativeSessionRows(host: HostCall): Promise<HostSessionRow[]> {
+async function nativeSessionRows(
+  host: HostCall,
+  onPage: (rows: readonly HostSessionRow[]) => void,
+): Promise<HostSessionRow[]> {
   const rows: HostSessionRow[] = [];
   let cursor: string | undefined;
   do {
     const page = await readHostSessionList(host, {
       source: 'native',
-      limit: IMPORTABLE_SESSION_PAGE,
+      limit: cursor === undefined ? IMPORTABLE_SESSION_FIRST_PAGE : IMPORTABLE_SESSION_PAGE,
       ...(cursor === undefined ? {} : { cursor }),
     });
     rows.push(...page.sessions);
     cursor = page.nextCursor !== cursor ? page.nextCursor : undefined;
+    if (cursor !== undefined) onPage(rows);
   } while (cursor !== undefined);
   return rows;
 }
 
-export async function readImportableSessions(host: HostCall): Promise<ImportableSession[]> {
-  const [sessions, workspaces, others] = await Promise.all([
-    nativeSessionRows(host),
-    loadWorkspaceOptions(host),
-    readExternalSessions(host),
-  ]);
-  const roots = workspaces.map((workspace) => workspace.path);
+function importableRows(
+  sessions: readonly HostSessionRow[],
+  others: readonly ExternalRow[],
+  roots: readonly string[],
+): ImportableSession[] {
   const native = sessions.flatMap((row): ImportableSession[] => {
     if (row.source.kind !== 'native' || row.lastPromptAt === null || row.cwd === undefined)
       return [];
@@ -163,6 +166,45 @@ export async function readImportableSessions(host: HostCall): Promise<Importable
     };
   });
   return [...native, ...imported].sort((a, b) => sessionActivityAt(b) - sessionActivityAt(a));
+}
+
+export async function readImportableSessions(
+  host: HostCall,
+  onRows?: (rows: ImportableSession[]) => void,
+): Promise<ImportableSession[]> {
+  let native: readonly HostSessionRow[] = [];
+  let others: readonly ExternalRow[] = [];
+  let roots: readonly string[] | undefined;
+  let done = false;
+  const show = (): void => {
+    if (onRows !== undefined && !done && roots !== undefined && native.length + others.length > 0)
+      onRows(importableRows(native, others, roots));
+  };
+  try {
+    const [sessions, workspaces, external] = await Promise.all([
+      nativeSessionRows(host, (rows) => {
+        native = [...rows];
+        show();
+      }),
+      loadWorkspaceOptions(host).then((loaded) => {
+        roots = loaded.map((workspace) => workspace.path);
+        show();
+        return loaded;
+      }),
+      readExternalSessions(host).then((rows) => {
+        others = rows;
+        show();
+        return rows;
+      }),
+    ]);
+    return importableRows(
+      sessions,
+      external,
+      workspaces.map((workspace) => workspace.path),
+    );
+  } finally {
+    done = true;
+  }
 }
 
 export function grantPreview(

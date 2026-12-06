@@ -4,6 +4,7 @@ import { createBrowserUuid } from '@botharness/host-protocol/browser-uuid';
 import {
   folderDrafts,
   grantPreview,
+  latestSessionIds,
   type ImportableSession,
   type SessionBotInput,
   SESSION_BOT_MAX,
@@ -124,7 +125,7 @@ export function useSessionBotPlan({
   onStart?(): void;
   onDone(created: number): void;
 }): SessionBotPlan {
-  const seedKey = rows.map((row) => row.sessionId).join('\n');
+  const seedKey = latestSessionIds(rows, recent).join('\n');
   const [seeded, setSeeded] = useState(seedKey);
   const [drafts, setDrafts] = useState<readonly SessionBotDraft[]>(() => seed(rows, recent));
   const [editing, setEditing] = useState<string>();

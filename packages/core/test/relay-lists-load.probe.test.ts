@@ -188,7 +188,7 @@ const SURFACES: Record<
         first();
         return answer.sessions.length;
       }
-      const rows = await readImportableSessions(host);
+      const rows = await readImportableSessions(host, first);
       first();
       return rows.length;
     },

@@ -34,7 +34,7 @@ const channel = {
   updatedAt: '2026-11-20T00:00:00Z',
 };
 
-it('pages the full-message chat list for Web and falls back for a Web-wrapped refusal', async () => {
+it('pages the Web chat list rows and falls back for a Web-wrapped refusal', async () => {
   const paged = host((_method, args) =>
     args?.['cursor'] === undefined
       ? { channels: [channel], nextCursor: 'c1' }
@@ -42,21 +42,21 @@ it('pages the full-message chat list for Web and falls back for a Web-wrapped re
   );
   const partial: number[] = [];
   const rows = await readChannels(paged, {
-    paged: true,
+    preview: true,
     onPage: (page) => partial.push(page.length),
   });
   expect(rows.map((row) => row.id)).toEqual(['group-1', 'group-2']);
   expect(partial).toEqual([1]);
   expect(paged.calls.map((call) => call.args)).toEqual([
-    { limit: 50 },
-    { limit: 50, cursor: 'c1' },
+    { preview: true, limit: 20 },
+    { preview: true, limit: 200, cursor: 'c1' },
   ]);
   const older = host((_method, args) => {
     if (args?.['limit'] !== undefined) throw new BridgeCallError('gateway/arguments-invalid');
     return { channels: [channel] };
   });
-  expect(await readChannels(older, { paged: true })).toHaveLength(1);
-  expect(older.calls.map((call) => call.args)).toEqual([{ limit: 50 }, {}]);
+  expect(await readChannels(older, { preview: true })).toHaveLength(1);
+  expect(older.calls.map((call) => call.args)).toEqual([{ preview: true, limit: 20 }, {}]);
 });
 
 const session = (sessionId: string, extra: Record<string, unknown> = {}) => ({
@@ -195,7 +195,7 @@ it('shows the first avatars before the whole batch arrives', async () => {
   expect(cache.get('b', '0123456789abcdef')).toBeDefined();
 });
 
-it('pages native Sessions for the Bot-from-Sessions picker', async () => {
+it('pages native Sessions for the Bot-from-Sessions picker and shows the first page early', async () => {
   const row = (index: number) => ({
     sessionId: `n-${index}`,
     source: { kind: 'native' },
@@ -208,19 +208,23 @@ it('pages native Sessions for the Bot-from-Sessions picker', async () => {
     if (method === 'workspaceOptions')
       return { workspaces: [{ id: 'w', path: 'D:/code/project', title: 'project' }] };
     if (method === 'externalSessions') return { sessions: [] };
-    const start = args?.['cursor'] === undefined ? 0 : 200;
+    const start = args?.['cursor'] === undefined ? 0 : 50;
     return {
-      sessions: Array.from({ length: start === 0 ? 200 : 5 }, (_, index) => row(start + index)),
+      sessions: Array.from({ length: start === 0 ? 50 : 5 }, (_, index) => row(start + index)),
       queryVersion: 1,
       sources: [],
       ...(start === 0 ? { nextCursor: 'c1' } : {}),
     };
   });
-  expect(await readImportableSessions(reader)).toHaveLength(205);
+  const partial: number[] = [];
+  const rows = await readImportableSessions(reader, (shown) => partial.push(shown.length));
+  expect(rows).toHaveLength(55);
+  expect(partial.length).toBeGreaterThan(0);
+  expect(new Set(partial)).toEqual(new Set([50]));
   expect(
     reader.calls.filter((call) => call.method === 'sessionList').map((call) => call.args),
   ).toEqual([
-    { source: 'native', limit: 200, queryVersion: 1 },
+    { source: 'native', limit: 50, queryVersion: 1 },
     { source: 'native', limit: 200, cursor: 'c1', queryVersion: 1 },
   ]);
 });
