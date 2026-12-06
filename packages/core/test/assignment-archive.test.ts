@@ -342,8 +342,8 @@ describe('Human Assignment archive from the Sessions view', () => {
         methods.sessionArchiveSet({ slug: 'ada', sessionId: id, archived: true }),
       ).resolves.toMatchObject({ ok: false });
       await f.settle(id);
-      const listed = async () => {
-        const result = await methods.sessions({ slug: 'ada' });
+      const listed = async (includeArchived = true) => {
+        const result = await methods.sessions({ slug: 'ada', includeArchived });
         if (!result.ok) throw new Error('sessions failed');
         return result.value.sessions.find((session) => session.sessionId === id);
       };
@@ -356,6 +356,7 @@ describe('Human Assignment archive from the Sessions view', () => {
         methods.sessionArchiveSet({ slug: 'ada', sessionId: id, archived: true }),
       ).resolves.toEqual({ ok: true, value: { archived: true } });
       expect(await listed()).toMatchObject({ assignmentArchived: true });
+      expect(await listed(false)).toBeUndefined();
       await expect(
         methods.sessionArchiveSet({ slug: 'ada', sessionId: id, archived: false }),
       ).resolves.toEqual({ ok: true, value: { archived: false } });
