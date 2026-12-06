@@ -136,7 +136,12 @@ it.runIf(probe)(
               { routes: [phone.origin], credential: 'probe', carrier },
               carrier,
               {},
-              { 'content-type': 'application/json' },
+              {
+                'content-type': 'application/json',
+                ...(process.env.PROBE_APP_VERSION
+                  ? { 'x-tobs-app-version': process.env.PROBE_APP_VERSION }
+                  : {}),
+              },
               10_000,
               { route: phone.origin },
             );
