@@ -45,7 +45,8 @@ export async function endpointFixture(
       let body = '';
       for await (const chunk of request) body += String(chunk);
       effects.push(body);
-      if (body.startsWith('part-')) response.write(body);
+      if (body.startsWith('big-')) response.end('x'.repeat(4 * 1024 * 1024 + 1));
+      else if (body.startsWith('part-')) response.write(body);
       else if (!body.startsWith('hold-')) response.end(body);
     }),
   );

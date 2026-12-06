@@ -303,3 +303,119 @@ export async function saveMemoryFile(
 ): Promise<MemoryAcceptedCommit> {
   return parseMemoryCommit(record(await host.call('memorySave', { ...input }))?.['commit']);
 }
+
+export type MemoryFolderEntry =
+  | { kind: 'folder'; name: string; path: string; count: number }
+  | { kind: 'file'; name: string; path: string };
+
+export interface MemoryFolderPage {
+  head: string | null;
+  folder: string;
+  entries: MemoryFolderEntry[];
+  total: number;
+  nextCursor?: string;
+  provisional: boolean;
+  standing?: MemoryStandingUsage[];
+}
+
+export const MEMORY_FOLDER_PAGE_SIZE = 120;
+
+function parseFolderEntry(value: unknown): MemoryFolderEntry | undefined {
+  const row = record(value);
+  if (row === undefined || !text(row['name']) || !text(row['path'])) return undefined;
+  if (row['kind'] === 'file') return { kind: 'file', name: row['name'], path: row['path'] };
+  if (row['kind'] === 'folder' && typeof row['count'] === 'number')
+    return { kind: 'folder', name: row['name'], path: row['path'], count: row['count'] };
+  return undefined;
+}
+
+function lacksMethod(error: unknown): boolean {
+  const failure = error as { status?: unknown; code?: unknown } | undefined;
+  return failure?.status === 404 || failure?.code === 'gateway/method-not-found';
+}
+
+export function memoryFolderFromFiles(
+  snapshot: Pick<MemorySnapshot, 'head' | 'files' | 'provisional' | 'standing'>,
+  folder: string,
+): MemoryFolderPage {
+  const prefix = folder === '' ? '' : `${folder}/`;
+  const folders = new Map<string, Set<string>>();
+  const files: MemoryFolderEntry[] = [];
+  for (const file of snapshot.files) {
+    if (!file.startsWith(prefix)) continue;
+    const rest = file.slice(prefix.length);
+    const slash = rest.indexOf('/');
+    if (slash === -1) files.push({ kind: 'file', name: rest, path: file });
+    else {
+      const name = rest.slice(0, slash);
+      const below = rest.slice(slash + 1);
+      const child = below.slice(0, below.indexOf('/') === -1 ? undefined : below.indexOf('/'));
+      const set = folders.get(name) ?? new Set<string>();
+      set.add(child);
+      folders.set(name, set);
+    }
+  }
+  const byName = (a: MemoryFolderEntry, b: MemoryFolderEntry) =>
+    a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+  const entries = [...folders]
+    .map(([name, children]): MemoryFolderEntry => ({
+      kind: 'folder',
+      name,
+      path: `${prefix}${name}`,
+      count: children.size,
+    }))
+    .sort(byName)
+    .concat(files.sort(byName));
+  return {
+    head: snapshot.head,
+    folder,
+    entries,
+    total: entries.length,
+    provisional: snapshot.provisional,
+    ...(folder === '' ? { standing: snapshot.standing } : {}),
+  };
+}
+
+export async function loadMemoryFolder(
+  host: HostCall,
+  channelId: string,
+  input: { folder?: string; cursor?: string; limit?: number } = {},
+): Promise<MemoryFolderPage> {
+  const folder = input.folder ?? '';
+  let answer: unknown;
+  try {
+    answer = await host.call('memoryFolder', {
+      channelId,
+      folder,
+      limit: input.limit ?? MEMORY_FOLDER_PAGE_SIZE,
+      ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
+    });
+  } catch (error) {
+    if (!lacksMethod(error)) throw error;
+    return memoryFolderFromFiles(await loadMemorySnapshot(host, channelId), folder);
+  }
+  const page = record(record(answer)?.['page']);
+  if (
+    page === undefined ||
+    !(page['head'] === null || text(page['head'])) ||
+    !text(page['folder']) ||
+    !Array.isArray(page['entries']) ||
+    typeof page['total'] !== 'number' ||
+    typeof page['provisional'] !== 'boolean' ||
+    !(page['nextCursor'] === undefined || text(page['nextCursor']))
+  )
+    throw new HostAnswerInvalid('memoryFolder returned an unreadable page.');
+  const entries = page['entries'].flatMap((entry) => {
+    const parsed = parseFolderEntry(entry);
+    return parsed === undefined ? [] : [parsed];
+  });
+  return {
+    head: page['head'],
+    folder: page['folder'],
+    entries,
+    total: page['total'],
+    ...(page['nextCursor'] === undefined ? {} : { nextCursor: page['nextCursor'] }),
+    provisional: page['provisional'],
+    ...(page['standing'] === undefined ? {} : { standing: parseStandingUsage(page['standing']) }),
+  };
+}

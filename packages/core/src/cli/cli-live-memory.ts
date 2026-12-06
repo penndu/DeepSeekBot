@@ -9,6 +9,7 @@ import { timeoutMs, usage, type LiveValues } from './cli-live-input.js';
 
 export const MEMORY_COMMANDS = new Set([
   'memory-snapshot',
+  'memory-folder',
   'memory-file',
   'memory-image',
   'memory-history',
@@ -60,6 +61,21 @@ export async function runMemoryCommand(
     case 'memory-snapshot':
       [method, args] = ['memorySnapshot', {}];
       break;
+    case 'memory-folder': {
+      const limit = values.limit === undefined ? undefined : Number(values.limit);
+      if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 500))
+        usage('--limit must be an integer from 1 to 500.');
+      const cursor = values.cursor?.trim();
+      [method, args] = [
+        'memoryFolder',
+        {
+          ...(values.path === undefined ? {} : { folder: values.path.trim() }),
+          ...(cursor === undefined || cursor === '' ? {} : { cursor }),
+          ...(limit === undefined ? {} : { limit }),
+        },
+      ];
+      break;
+    }
     case 'memory-image': {
       const path = required('path', 'path <file>');
       const source = required('image-source', 'image-source worktree|index|<commit>');

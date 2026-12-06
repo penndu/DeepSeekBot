@@ -153,6 +153,8 @@ describe('Agent memory commands against a live Host', () => {
     });
     const commands = [
       ['memory-snapshot', 'ada'],
+      ['memory-folder', 'ada'],
+      ['memory-folder', 'ada', '--path', '.botharness', '--cursor', 'Yy9i', '--limit', '50'],
       ['memory-file', 'ada', '--path', 'own.md'],
       ['memory-history', 'ada'],
       ['memory-diff', 'ada', '--sha', 'a'.repeat(40)],
@@ -238,6 +240,8 @@ describe('Agent memory commands against a live Host', () => {
     const live = await host(() => ({ json: { ok: true, value: { read: true } } }));
     for (const argv of [
       ['memory-snapshot', 'ada'],
+      ['memory-folder', 'ada'],
+      ['memory-folder', 'ada', '--path', '.botharness', '--cursor', 'Yy9i', '--limit', '50'],
       ['memory-file', 'ada', '--path', 'PERSONA.md'],
       ['memory-history', 'ada'],
       ['memory-diff', 'ada', '--sha', 'a'.repeat(40)],
@@ -254,6 +258,8 @@ describe('Agent memory commands against a live Host', () => {
     expect(live.calls.map((call) => [call.path, call.body])).toEqual(
       [
         ['memorySnapshot', { channelId: DM }],
+        ['memoryFolder', { channelId: DM }],
+        ['memoryFolder', { channelId: DM, folder: '.botharness', cursor: 'Yy9i', limit: 50 }],
         ['memoryFile', { channelId: DM, path: 'PERSONA.md' }],
         ['memoryHistory', { channelId: DM }],
         ['memoryDiff', { channelId: DM, sha: 'a'.repeat(40) }],

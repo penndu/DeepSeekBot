@@ -1901,6 +1901,7 @@ With an online Host (`--host` or `DEEPSEEKBOT_HOST`), `--as <member>` supports t
 With a live Host selected, the same commands go through the Host's Memory owner instead of the local store, and `memory-save` then requires `--expected-head`. The live Host also offers the rest of the Memory panel:
 
 ```bash
+deepseekbot memory-folder <bot-id> [--path <folder>] [--cursor <cursor>] [--limit <1-500>]
 deepseekbot memory-graph <bot-id> [--offset <n>] [--path <file>]
 deepseekbot memory-commit-diff <bot-id> --sha <commit>
 deepseekbot memory-changes <bot-id>
@@ -1914,6 +1915,8 @@ deepseekbot memory-restore <bot-id> --checkpoint <id> --expected-current <id>
 deepseekbot memory-restore-commit <bot-id> --sha <commit> --expected-head <commit> [--name <version>]
 deepseekbot memory-repair <bot-id> --expected-head <commit>
 ```
+
+`memory-folder` lists one page of a Memory folder's direct children, as the app's Memory browser does: folders first, then files, each folder with its direct `count`. It reads only that folder, never the whole tree, so a large Memory still answers fast. Pass the answer's `nextCursor` as `--cursor` for the next page; the last page has none. `--limit` defaults to 120. `total` counts the folder's direct children across all pages; the root page also carries `standing` (the Soul and Core Memory files that exist). A missing folder or a path outside the Memory fails `invalid-input`. Unlike `memory-snapshot`, its answer size does not grow with the Memory, so prefer it for listing.
 
 `memory-graph --path` lists only the commits that touched that file, as the app's Memory file **History** does.
 

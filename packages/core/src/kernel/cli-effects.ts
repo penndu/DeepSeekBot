@@ -383,6 +383,7 @@ export const CLI_EFFECTS = {
   'memory-commit-diff': { effects: memoryRead, brokerRead: true },
   'memory-diff': { effects: memoryRead, brokerRead: true },
   'memory-file': { effects: memoryRead, brokerRead: true },
+  'memory-folder': { effects: memoryRead, brokerRead: true },
   'memory-file-target': { effects: memoryRead, brokerRead: false },
   'memory-graph': { effects: memoryRead, brokerRead: true },
   'memory-history': { effects: memoryRead, brokerRead: true },

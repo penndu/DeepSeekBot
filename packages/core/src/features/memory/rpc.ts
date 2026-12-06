@@ -4,6 +4,7 @@ import type { MemoryFileTarget } from '../../memory/file-actions.js';
 import type {
   MemoryAcceptedCommit,
   MemoryAcceptedSnapshot,
+  MemoryAcceptedFolder,
   MemoryGitGraph,
   MemoryVersion,
   MemoryVersionName,
@@ -56,6 +57,23 @@ export function memorySnapshot(
   channelId: string,
 ): { snapshot: MemoryAcceptedSnapshot } {
   return unwrap(methods.memorySnapshot({ channelId }));
+}
+
+export function memoryFolder(
+  methods: MemoryBridgeMethods,
+  channelId: string,
+  folder?: string,
+  cursor?: string,
+  limit?: number,
+): { page: MemoryAcceptedFolder } {
+  return unwrap(
+    methods.memoryFolder({
+      channelId,
+      ...(folder === undefined ? {} : { folder }),
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(limit === undefined ? {} : { limit }),
+    }),
+  );
 }
 
 export function memoryFile(
@@ -260,6 +278,15 @@ export const memoryServiceRpc = {
 
   memorySnapshot(channelId: string): { snapshot: MemoryAcceptedSnapshot } {
     return memorySnapshot(this.methods, channelId);
+  },
+
+  memoryFolder(
+    channelId: string,
+    folder?: string,
+    cursor?: string,
+    limit?: number,
+  ): { page: MemoryAcceptedFolder } {
+    return memoryFolder(this.methods, channelId, folder, cursor, limit);
   },
 
   memoryFile(channelId: string, path: string): Promise<ReturnType<typeof memoryFile>> {

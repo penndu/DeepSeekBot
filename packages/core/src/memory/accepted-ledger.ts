@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import type { PersonaBotRegistry } from '../bots/registry.js';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 import { DEFAULT_STANDING_LIMITS, standingUsage } from './soul.js';
+import { readMemoryFolderPage } from './folder-page.js';
 import { MemoryAcceptError } from './accepted-types.js';
 import type { MemoryAcceptedCommit, MemoryAcceptance } from './accepted-types.js';
 import {
@@ -186,7 +187,10 @@ export function createAcceptedLedger({
     syncGitSteps(bootstrapSteps(botSlug, root, observed));
   };
 
-  const methods: Pick<MemoryAcceptance, 'snapshot' | 'sourceReferences' | 'history' | 'diff'> = {
+  const methods: Pick<
+    MemoryAcceptance,
+    'snapshot' | 'folder' | 'sourceReferences' | 'history' | 'diff'
+  > = {
     snapshot(botSlug) {
       const { root, repairing } = readRepository(botSlug);
       const observing = isObserving(botSlug);
@@ -200,6 +204,26 @@ export function createAcceptedLedger({
           root,
           registry.get(botSlug)?.standingLimits ?? DEFAULT_STANDING_LIMITS,
         ),
+      };
+    },
+    folder(botSlug, input) {
+      const { root, repairing } = readRepository(botSlug);
+      const observing = isObserving(botSlug);
+      if (!observing) bootstrap(botSlug, root);
+      const page = readMemoryFolderPage(root, input);
+      return {
+        head: head(root),
+        provisional: repairing,
+        ...(observing ? { observing: true } : {}),
+        ...page,
+        ...(page.folder === ''
+          ? {
+              standing: standingUsage(
+                root,
+                registry.get(botSlug)?.standingLimits ?? DEFAULT_STANDING_LIMITS,
+              ),
+            }
+          : {}),
       };
     },
     sourceReferences(sourceEventIds) {

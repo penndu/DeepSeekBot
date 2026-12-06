@@ -77,6 +77,7 @@ export interface LiveValues
   after?: string;
   reason?: string;
   limit?: string;
+  cursor?: string;
   before?: string;
   enabled?: boolean;
   disabled?: boolean;

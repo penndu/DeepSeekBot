@@ -1,5 +1,4 @@
 import {
-  unpinnedEntries,
   type BotProfile,
   type MemoryEntry,
   type PinnedMemory,
@@ -31,6 +30,7 @@ type RowBody =
   | { kind: 'grid'; entries: MemoryEntry[]; columns: number; lead: boolean }
   | { kind: 'commit'; change: MemoryChange }
   | { kind: 'more'; busy: boolean }
+  | { kind: 'memory-all'; count: number }
   | {
       kind: 'routine-group';
       group: RoutineGroup;
@@ -215,16 +215,22 @@ export function profileRows(
           ? [{ kind: 'note', text: t.memoryNotAttached }]
           : [
               { kind: 'pinned', pinned: memory.pinned },
-              ...(memory.files.length === 0
+              ...(memory.entries.length === 0 && memory.more === 0
                 ? [{ kind: 'note' as const, text: t.profileEmpty.memory }]
-                : memoryGridRows(unpinnedEntries(memory.files, memory.pinned), columns).map(
-                    (entries, index): RowBody => ({
-                      kind: 'grid',
-                      entries,
-                      columns,
-                      lead: index === 0,
-                    }),
-                  )),
+                : memoryGridRows(memory.entries, columns).map((entries, index): RowBody => ({
+                    kind: 'grid',
+                    entries,
+                    columns,
+                    lead: index === 0,
+                  }))),
+              ...(memory.more > 0
+                ? [
+                    {
+                      kind: 'memory-all' as const,
+                      count: memory.entries.length + memory.more,
+                    },
+                  ]
+                : []),
             ],
       ),
     ),

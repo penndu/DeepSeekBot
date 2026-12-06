@@ -40,6 +40,11 @@ import { createHostClient } from '@botharness/host-client/client';
 import { FakeHost } from '../../../packages/host-client/test/fake-host.js';
 import { t } from '../src/ui/strings';
 import profileWire from './fixtures/profile-wire.json';
+import {
+  memoryFolderFromFiles,
+  type MemoryFolderEntry,
+  type MemorySnapshot,
+} from '@botharness/host-client/memory';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -60,7 +65,9 @@ async function render(element: ReactElement): Promise<HTMLElement> {
   return host;
 }
 
-const files = profileWire.rpc.memorySnapshot.snapshot.files;
+const snapshot = profileWire.rpc.memorySnapshot.snapshot as MemorySnapshot;
+const folderOf = (folder: string, files = snapshot.files) =>
+  memoryFolderFromFiles({ ...snapshot, files }, folder);
 const labels = (view: HTMLElement) =>
   [...view.querySelectorAll('button')].map((node) => node.getAttribute('aria-label'));
 
@@ -68,7 +75,7 @@ describe('Memory browser', () => {
   it('lists one folder of the Memory tree and opens its entries', async () => {
     const onOpen = vi.fn();
     const view = await render(
-      <MemoryFolderView folder=".botharness" load={async () => files} onOpen={onOpen} />,
+      <MemoryFolderView load={async () => folderOf('.botharness')} onOpen={onOpen} />,
     );
     expect(labels(view)).toEqual([
       `banner.png, ${t.memoryKind.image}`,
@@ -89,8 +96,7 @@ describe('Memory browser', () => {
     expect(memoryGridRows([1, 2, 3, 4], 3)).toEqual([[1, 2, 3], [4]]);
     const view = await render(
       <MemoryFolderView
-        folder=""
-        load={async () => ['a.md', 'b.png', 'c.json', 'd', 'e/f.md']}
+        load={async () => folderOf('', ['a.md', 'b.png', 'c.json', 'd', 'e/f.md'])}
         onOpen={() => {}}
       />,
     );
@@ -124,28 +130,86 @@ describe('Memory browser', () => {
     let attempt = 0;
     const view = await render(
       <MemoryFolderView
-        folder="notes"
         load={async () => {
           attempt += 1;
           if (attempt === 1) throw new Error('The Host did not answer in time.');
-          return [];
+          return folderOf('notes', []);
         }}
         onOpen={() => {}}
       />,
     );
     expect(view.textContent).toContain(t.profileFailed);
-    expect(view.textContent).not.toContain('The Host did not answer in time.');
-    await act(async () =>
-      [...view.querySelectorAll<HTMLButtonElement>('button')]
-        .find((button) => button.textContent === t.details)!
-        .click(),
+    expect(view.querySelector('[data-testid="read-failure-detail"]')?.textContent).toBe(
+      'The Host did not answer in time.',
     );
-    expect(view.textContent).toContain('The Host did not answer in time.');
     await act(async () =>
       view.querySelector<HTMLButtonElement>(`button[aria-label="${t.tryAgain}"]`)!.click(),
     );
     await act(async () => undefined);
     expect(view.textContent).toContain(t.memoryEmptyFolder);
+  });
+
+  it('never shows an empty failure detail', async () => {
+    const view = await render(
+      <MemoryFolderView
+        load={async () => {
+          throw new Error('');
+        }}
+        onOpen={() => {}}
+      />,
+    );
+    expect(view.querySelector('[data-testid="read-failure-detail"]')?.textContent).toBe(
+      'Error (no message)',
+    );
+  });
+
+  it('renders the first page at once and pages in the rest on demand', async () => {
+    const entry = (index: number): MemoryFolderEntry => ({
+      kind: 'file',
+      name: `n${String(index).padStart(4, '0')}.md`,
+      path: `big/n${String(index).padStart(4, '0')}.md`,
+    });
+    const cursors: (string | undefined)[] = [];
+    let failNext = true;
+    const view = await render(
+      <MemoryFolderView
+        load={async (cursor) => {
+          cursors.push(cursor);
+          if (cursor === 'page-2' && failNext) {
+            failNext = false;
+            throw Object.assign(new Error('The Host could not be reached.'), {
+              reason: 'network',
+            });
+          }
+          const start = cursor === undefined ? 0 : 3;
+          return {
+            head: null,
+            folder: 'big',
+            entries: [0, 1, 2].map((offset) => entry(start + offset)),
+            total: 6,
+            provisional: false,
+            ...(cursor === undefined ? { nextCursor: 'page-2' } : {}),
+          };
+        }}
+        onOpen={() => {}}
+      />,
+    );
+    expect(view.querySelectorAll('[data-testid^="memory-entry-"]')).toHaveLength(3);
+    const more = () => view.querySelector<HTMLButtonElement>('[data-testid="memory-folder-more"]');
+    expect(more()?.textContent).toBe(t.memoryFolderMore(3));
+    await act(async () => more()!.click());
+    await act(async () => undefined);
+    expect(view.querySelector('[data-testid="read-failure-detail"]')?.textContent).toBe(
+      'The Host could not be reached. (route network)',
+    );
+    expect(view.querySelectorAll('[data-testid^="memory-entry-"]')).toHaveLength(3);
+    await act(async () =>
+      view.querySelector<HTMLButtonElement>(`button[aria-label="${t.tryAgain}"]`)!.click(),
+    );
+    await act(async () => undefined);
+    expect(view.querySelectorAll('[data-testid^="memory-entry-"]')).toHaveLength(6);
+    expect(more()).toBeNull();
+    expect(cursors).toEqual([undefined, 'page-2', 'page-2']);
   });
 
   it('shows a file as text, and explains missing and binary files', async () => {

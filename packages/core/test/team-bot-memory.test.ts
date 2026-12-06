@@ -369,6 +369,7 @@ describe('members manage their own Bot Memory', () => {
     const methods = [
       'memoryImage',
       'memorySnapshot',
+      'memoryFolder',
       'memoryFile',
       'memoryHistory',
       'memoryDiff',

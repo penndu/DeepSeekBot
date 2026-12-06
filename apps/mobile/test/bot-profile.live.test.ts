@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { loadBotProfile, pinnedMemory } from '../src/host/bot-profile';
+import { loadBotProfile, profileMemory } from '../src/host/bot-profile';
 import { createHostClient } from '@botharness/host-client/client';
-import type { MemoryFile, MemorySnapshot } from '@botharness/host-protocol/wire';
+import type { MemoryFile } from '@botharness/host-protocol/wire';
+import type { MemoryFolderPage } from '@botharness/host-client/memory';
 import { pairWithLiveHost } from './live-pairing';
 import { nodeCarrier } from './node-carrier';
 
@@ -40,16 +41,16 @@ describe.skipIf(live === undefined)('Bot profile against a live isolated Host', 
     const profile = await loadBotProfile(client, { slug, displayName: 'Profile Probe' });
 
     const channelId = `dm-${slug}`;
-    const snapshot = await web<{ snapshot: MemorySnapshot }>('memorySnapshot', { channelId });
+    const root = await web<{ page: MemoryFolderPage }>('memoryFolder', {
+      channelId,
+      folder: '',
+      limit: 30,
+    });
     const soul = await web<{ file?: MemoryFile }>('memoryFile', { channelId, path: 'SOUL.md' });
     expect(soul.file?.body.trim()).toContain('Standing rules:');
     expect(profile.memory).toEqual({
       status: 'ready',
-      value: {
-        status: 'attached',
-        files: snapshot.snapshot.files,
-        pinned: pinnedMemory(snapshot.snapshot),
-      },
+      value: profileMemory(root.page),
     });
     expect(
       profile.memory.status === 'ready' &&

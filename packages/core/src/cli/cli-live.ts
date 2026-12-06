@@ -334,6 +334,10 @@ export const LIVE_COMMANDS = [
     command: 'memory-file-target',
     description: 'resolve a memory file path for a Bot',
   },
+  {
+    command: 'memory-folder',
+    description: 'list one page of a Memory folder (--path --cursor --limit)',
+  },
   { command: 'memory-graph', description: "read a Bot's memory commit graph" },
   {
     command: 'memory-commit-diff',

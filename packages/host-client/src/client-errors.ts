@@ -50,8 +50,9 @@ export class Unreachable extends Error {
     message: string,
     readonly status?: number,
     readonly reason?: RouteFailure,
+    cause?: unknown,
   ) {
-    super(message);
+    super(message, cause === undefined ? undefined : { cause });
   }
 }
 

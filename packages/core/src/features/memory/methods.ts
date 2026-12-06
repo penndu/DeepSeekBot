@@ -22,6 +22,7 @@ import {
   MemoryAcceptError,
   type MemoryAcceptedCommit,
   type MemoryAcceptedSnapshot,
+  type MemoryAcceptedFolder,
   type MemoryGitGraph,
   type MemoryVersion,
   type MemoryVersionName,
@@ -35,6 +36,7 @@ import type { MemoryRecoveryCheckpoint } from '../../memory/recovery.js';
 import type { MemoryService } from '../../memory/service.js';
 import { MemoryFileError, type MemoryFileTarget } from '../../memory/file-actions.js';
 import { MemoryPathError } from '../../memory/jail.js';
+import { MEMORY_FOLDER_PAGE_MAX } from '../../memory/folder-page.js';
 import { WorkspaceGrantError } from '../../workspaces/grants.js';
 import type { PersonaBotRegistry } from '../../bots/registry.js';
 import type { ChannelStore } from '../../channels/store.js';
@@ -56,6 +58,7 @@ export interface MemoryBridgeMethods {
   memoryFileTarget(payload: unknown): BridgeResult<{ target: MemoryFileTarget }>;
   memoryImage(payload: unknown): BridgeResult<{ mime: string; dataBase64: string }>;
   memorySnapshot(payload: unknown): BridgeResult<{ snapshot: MemoryAcceptedSnapshot }>;
+  memoryFolder(payload: unknown): BridgeResult<{ page: MemoryAcceptedFolder }>;
   memoryFile(payload: unknown): BridgeResult<{
     file?: {
       path: string;
@@ -281,6 +284,29 @@ export function createMemoryBridgeMethods(
       if (!('botSlug' in scope)) return scope;
       return memoryCall(() => ({
         snapshot: deps.memory!.snapshot(scope.botSlug),
+      }));
+    },
+    memoryFolder(payload) {
+      const scope = dmMemory(payload);
+      if (!('botSlug' in scope)) return scope;
+      const input = z
+        .object({
+          folder: z.string().max(4096).optional(),
+          cursor: z.string().min(1).max(8192).optional(),
+          limit: z.number().int().min(1).max(MEMORY_FOLDER_PAGE_MAX).optional(),
+        })
+        .safeParse(asObject(payload));
+      if (!input.success)
+        return invalidInput(
+          `folder must be a path, cursor a page cursor and limit 1-${MEMORY_FOLDER_PAGE_MAX}`,
+        );
+      const { folder, cursor, limit } = input.data;
+      return memoryCall(() => ({
+        page: deps.memory!.folder(scope.botSlug, {
+          ...(folder === undefined ? {} : { folder }),
+          ...(cursor === undefined ? {} : { cursor }),
+          ...(limit === undefined ? {} : { limit }),
+        }),
       }));
     },
     memoryFile(payload) {

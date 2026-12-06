@@ -96,6 +96,7 @@ const READS = [
   'memoryDiff',
   'memoryFile',
   'memoryFileTarget',
+  'memoryFolder',
   'memoryGitCommitDiff',
   'memoryGitGraph',
   'memoryHistory',
