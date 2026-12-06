@@ -366,6 +366,24 @@ describe('Group profile', () => {
     expect(props.actions.invite).toHaveBeenCalledWith('fay');
   });
 
+  it('invites the first PersonaBot into a group created without members', async () => {
+    const props = sheet({
+      info: {
+        ...info,
+        channel: { id: 'g1', name: 'Launch', memberCount: 0, members: [] },
+        members: [],
+        invites: [],
+        joins: [],
+      },
+    });
+    const view = await render(<GroupProfilePage {...props} />);
+    expect(view.textContent).toContain(t.groupNoMembers);
+    await act(async () => button(view, t.groupInvite)!.click());
+    const dialog = view.querySelector(`[role="dialog"][aria-label="${t.groupInvite}"]`)!;
+    await act(async () => button(dialog, 'Fay')!.click());
+    expect(props.actions.invite).toHaveBeenCalledWith('fay');
+  });
+
   for (const settles of ['success', 'failure'] as const) {
     it(`does not dismiss a replacement sheet after an old invitation ${settles}`, async () => {
       let resolve!: () => void;

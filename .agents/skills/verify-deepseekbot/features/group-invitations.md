@@ -3,6 +3,7 @@
 ## Sources
 
 - `packages/client/src/client/{environment-creation,section-management,group-member-controls,group-member-picker,personabot-deletion}.tsx`
+- `packages/client/src/client/features/channels/dock-entry-visibility.ts`
 - `packages/core/src/features/channels/group-members.ts`
 - `packages/core/src/channels/management.ts`
 - `apps/mobile/src/host/{channel-creation,channel-creation-transport}.ts`
@@ -26,7 +27,7 @@
 
 - `desktop-create`: fill the name with no selections to create an empty Group. The picker lists Bots and People in two list-card sections. Selected people and directly addable Bots go into `channelCreate` (`members`, `humanIds`); only Bots that need their owner's approval get an outcome row afterwards. Switching Hosts clears selected identities and keeps the name.
 - `mobile-create`: the New Group sheet's Choose members page lists Bots and, on a Team Host that offers them, People, with the same checkmark rows. Selected Bots and people show as chips; changing the Environment clears both. People have their own loading, retry and empty rows.
-- `desktop-existing`: Add members opens the same picker. Verify Bots and People appear in two sections with avatars. Select a row, then search by name, username, or type. The first selection remains available to review and remove. On a failed capability read, use the retry control in the Members header. A confirmed denial hides the action.
+- `desktop-existing`: Add members opens the same picker. Verify Bots and People appear in two sections with avatars. Select a row, then search by name, username, or type. The first selection remains available to review and remove. On a failed capability read, use the retry control in the Members header. A confirmed denial hides the action. A Group created without members keeps the Members panel and Add members outside Team mode (#6266).
 - `eligible-candidates`: invitation candidates exclude archived/deleted Bots, current members and pending invitees. Tob is an ordinary candidate since ADR-0366; in Group turns it has no CLI.
 - `mixed-team-batch`: an authorized Human can add an eligible Host Member and invite their reachable Bot in one batch. Show the prerequisite when the Human is absent. The selected Human gets immediate private Channel and history access. A Bot joins or remains pending according to auto-accept.
 - `mixed-team-create`: the authenticated Human can create a Group with eligible Host Members and Bots. Selected people can read the Group immediately. A refused target rolls back the Group and initial memberships. A keyed retry returns the same Group ID.
