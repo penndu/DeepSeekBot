@@ -117,7 +117,12 @@ function RoutineRow({
   const theme = useDesignTheme();
   const detail = routineDetail(routine);
   return (
-    <SwipeRow actions={actions} testID={`profile-routine-swipe-${routine.id}`}>
+    <SwipeRow
+      actions={actions}
+      fullSwipe={false}
+      passRightDrag
+      testID={`profile-routine-swipe-${routine.id}`}
+    >
       <Pressable
         testID={`profile-routine-${routine.id}`}
         accessibilityRole={onOpen === undefined ? undefined : 'button'}
