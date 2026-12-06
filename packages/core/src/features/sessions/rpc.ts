@@ -339,8 +339,16 @@ export const sessionDetailsRpc = {
     return unwrap(this.methods.workspaceLookSet({ path, look }));
   },
 
-  sessionTranscript(slug: string | null, sessionId: string) {
-    return unwrapAsync(this.methods.sessionTranscript({ slug, sessionId }));
+  sessionTranscript(
+    slug: string | null,
+    sessionId: string,
+    before?: number,
+    limit?: number,
+    maxBytes?: number,
+  ) {
+    return unwrapAsync(
+      this.methods.sessionTranscript({ slug, sessionId, before, limit, maxBytes }),
+    );
   },
 
   sessionLive(

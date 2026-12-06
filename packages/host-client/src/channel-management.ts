@@ -8,6 +8,7 @@ import type {
 } from '@botharness/host-protocol/wire';
 import { isTurnTarget } from '@botharness/host-protocol/turn-target';
 import type { RosterSection } from './client';
+import { olderHostArgs } from './client-errors';
 import { answerRecord, HostAnswerInvalid, record, type HostCall } from './host-answer';
 
 function strings(value: unknown): value is string[] {
@@ -125,14 +126,25 @@ export async function readChannels(
 ): Promise<ChannelListItem[]> {
   const listed: ChannelListItem[] = [];
   let cursor: string | undefined;
+  let paged = options.preview === true;
   do {
     const answer = answerRecord(
-      await host.call(
-        'channels',
-        options.preview === true
-          ? { preview: true, limit: CHANNEL_LIST_PAGE, ...(cursor === undefined ? {} : { cursor }) }
-          : {},
-      ),
+      await host
+        .call(
+          'channels',
+          paged
+            ? {
+                preview: true,
+                limit: CHANNEL_LIST_PAGE,
+                ...(cursor === undefined ? {} : { cursor }),
+              }
+            : {},
+        )
+        .catch((error: unknown) => {
+          if (!paged || cursor !== undefined || !olderHostArgs(error)) throw error;
+          paged = false;
+          return host.call('channels', {});
+        }),
       'channels',
     );
     const channels = answer['channels'];

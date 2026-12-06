@@ -15,6 +15,7 @@ import type {
   HostSessionProject,
 } from '@botharness/host-protocol/host-sessions';
 import { hostSessionPendingInput, projectOf } from './host-sessions';
+import { olderHostArgs } from './client-errors';
 import { record as asRecord, type HostCall } from './host-answer';
 
 type SessionOwner = {
@@ -430,7 +431,12 @@ export async function sessionTranscript(
   sessionId: string,
   page: SessionTranscriptPage = {},
 ): Promise<SessionTranscript> {
-  const value = asRecord(await host.call('sessionTranscript', { slug, sessionId, ...page }));
+  const value = asRecord(
+    await host.call('sessionTranscript', { slug, sessionId, ...page }).catch((error: unknown) => {
+      if (Object.keys(page).length === 0 || !olderHostArgs(error)) throw error;
+      return host.call('sessionTranscript', { slug, sessionId });
+    }),
+  );
   const items = value?.['items'];
   if (value === undefined || !Array.isArray(items))
     throw new Error('invalid sessionTranscript response');
