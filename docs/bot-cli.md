@@ -1343,6 +1343,18 @@ deepseekbot device-revoke <device-id> --confirm
 
 `devices` returns `{host, devices, routes}`: this Host's pairing identity, every paired device with `id`, `name`, `pairedAt`, `lastSeenAt` and `revokedAt` once revoked, and the phone routes as `phone-route` reports them. Device credentials are never listed. `device-offer` opens a one-time offer for 10 minutes and writes its `deepseekbot://pair?…` link only to `--out`, a new file created with mode 0600 (an existing file is refused with `output-exists` before any offer opens); stdout carries `{receipt, expiresAt, routes, reachable, link: {path}}`. Open the link on the phone, or pair from the QR code in Devices instead; `device-offer` refuses without `--out` (`out-required`). The receipt names the offer without being able to redeem it. `device-offer-status` returns `state`: `pending` with `expiresAt`, `redeemed` with the new `deviceId`, `expired`, `refused` (a redemption with the wrong verifier used it up), `superseded` (more than 16 offers were open) or `unknown`; offers live in Host memory, so every receipt is `unknown` after a Host restart. `device-revoke` returns `{revoked, closedStreams, device: {id, name}}`; the device's next request is refused with `device-revoked` and its open streams close at once. Refusals: `confirm-required`, `device-unknown`, `device-already-revoked`, `receipt-required` and `usage`.
 
+### Sign out every browser
+
+```bash
+deepseekbot host revoke-browser-sessions --confirm
+```
+
+This is the CLI form of **Settings → Connections & devices → Signed-in browsers → Sign out all**. A Host restart alone gives a new launch token but keeps browsers signed in: DSH signs each browser cookie with a key kept in the credential record `client-connection/browser-session`, and loads it once when Connection starts. This command removes only that record through the DSH credential provider (never by editing `$DSH_HOME/.credentials.yaml`), records the action in the Host audit log (`deepseekbot audit list`, setting `browser-sessions`, no secret) and restarts the Host. At the next start DSH creates a new key, so every existing browser cookie, including the one this command used, is refused with 401.
+
+It returns `{revoked: {status, record, audited, signIn: {launchUrlFile}}}`. `status` is `restarting`, or `restart-required` when the Host cannot restart itself; browsers then stay signed in until you restart it. `record` is `removed`, or `absent` when there was no key yet. Sign in again with the new link: it is the `dsh web:` line of the Host's terminal output, or, when its output goes to a log, the private file `signIn.launchUrlFile` (`$DSH_HOME/botharness/launch-url`). Paired phones keep working: they use their own device credentials, revoked separately with `device-revoke`. API keys and other saved credentials stay.
+
+Only the Host Owner can run it, from a Human's CLI or Settings. It is not a Bot tool: a Bot's Shell gets `cli-command-refused`, and the Host refuses a Bot caller with `permission-required`. Other refusals: `usage` (no `--confirm`), `browser-sessions-revoke-pending` (already running, wait for the restart), `credentials-unavailable`, `credentials-read-only` and `credentials-write-failed`.
+
 ### Subscription Engines
 
 To store an engine alongside DSH models, see [Routing Groups](#routing-groups).

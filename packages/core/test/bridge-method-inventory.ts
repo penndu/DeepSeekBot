@@ -362,6 +362,7 @@ export const bridgeMethodInventory = [
   'computerAccessSet',
   'browserAccessSet',
   'browserProfileSet',
+  'browserSessionsRevoke',
   'approvalTemplates',
   'promptParts',
   'promptPresets',

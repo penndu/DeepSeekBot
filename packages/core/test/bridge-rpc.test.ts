@@ -394,7 +394,7 @@ describe('bridge typert service', () => {
     expect(parameterNames(service.scheduleRunNow)).toEqual(['slug', 'id']);
     expect(parameterNames(service.schedulePreview)).toEqual(['trigger']);
     expect(parameterNames(service.messagingDefaults)).toEqual(['platform']);
-    expect(parameterNames(service.channels)).toEqual([]);
+    expect(parameterNames(service.channels)).toEqual(['preview', 'limit', 'cursor']);
     expect(parameterNames(service.channelDm)).toEqual(['slug', 'displayName']);
     expect(parameterNames(service.channelGet)).toEqual(['channelId']);
     expect(parameterNames(service.channelCreate)).toEqual([

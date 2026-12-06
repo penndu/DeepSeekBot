@@ -225,7 +225,7 @@ systemctl is-active botharness-seo-tutorial.service
 ss -lntp '( sport = :31971 )'
 ```
 
-确认仅监听 loopback。Host 日志含私有 Owner 登录 URL；查看前暂停录制，并保护日志，不公开该 URL。使用实际 Host 的 Owner token，保留原生认证。CLI 的 token 文件使用 `home/dsh/owner-token`，仅保存 token，属主 `bh-seo`、权限 `0600`。若重启签发新 token，则私下更新该文件；不要将 token 放入命令参数。
+确认仅监听 loopback。Host 日志里的 `dsh web:` 地址显示为 `token=[redacted]`；私有 Owner 登录 URL 改写在 `home/dsh/botharness/launch-url`（权限 `0600`）。查看该文件前暂停录制，并保护该文件，不公开该 URL。使用实际 Host 的 Owner token，保留原生认证。CLI 的 token 文件使用 `home/dsh/owner-token`，仅保存 token，属主 `bh-seo`、权限 `0600`。若重启签发新 token，则私下更新该文件；不要将 token 放入命令参数。
 
 ## 6. 打开 tailnet HTTPS 并登录
 

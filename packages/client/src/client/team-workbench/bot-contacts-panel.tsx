@@ -14,6 +14,10 @@ import type {
   ExternalContact,
   ExternalContactStatusFilter,
 } from '@botharness/host-protocol/external-contacts';
+import {
+  registerForActiveLocale,
+  type ActiveLocaleSource,
+} from '../active-locale-registrations.js';
 import { bridgeHost, type BridgeCall } from '../bridge.js';
 import type { DockPanel, DockPanelHost, DockPanelProps } from '../dock-panels.js';
 import { Button } from '../ds/button.js';
@@ -630,22 +634,19 @@ export function registerBotContactsPanel(
   call: BridgeCall,
   t: BotHarnessTranslate,
   panels: DockPanelHost,
-  locale: { subscribe(listener: () => void): () => void },
+  locale: ActiveLocaleSource,
   activate: () => void,
 ): () => void {
   let release: (() => void) | undefined;
-  let unsubscribe: (() => void) | undefined;
-  const register = (): void => {
-    release?.();
-    release = panels.register(
-      createBotContactsPanel(call, t, (section, focus) =>
-        openTeamWorkbenchSection(panels, activate, section, focus),
+  const register = (): (() => void) =>
+    registerForActiveLocale(locale, () => [
+      panels.register(
+        createBotContactsPanel(call, t, (section, focus) =>
+          openTeamWorkbenchSection(panels, activate, section, focus),
+        ),
       ),
-    );
-  };
+    ]);
   const withdraw = (): void => {
-    unsubscribe?.();
-    unsubscribe = undefined;
     release?.();
     release = undefined;
   };
@@ -654,10 +655,7 @@ export function registerBotContactsPanel(
       (view) => {
         if (signal.aborted) return;
         if (!canManageContacts(view.viewer)) withdraw();
-        else if (release === undefined) {
-          register();
-          unsubscribe = locale.subscribe(register);
-        }
+        else if (release === undefined) release = register();
       },
       () => undefined,
     );

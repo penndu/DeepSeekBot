@@ -351,6 +351,7 @@ describe('@botharness/ui browser bundle', () => {
         subscribe: () => () => undefined,
         register: () => () => undefined,
         bind: () => (key: string) => key,
+        getSnapshot: () => ({ active: 'en' }),
       },
       sessions: {
         list: { subscribe: () => () => undefined, getSnapshot: () => ({ ids: [], byId: {} }) },

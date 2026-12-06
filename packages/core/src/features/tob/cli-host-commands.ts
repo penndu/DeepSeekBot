@@ -34,6 +34,8 @@ const REFUSED_COMMANDS = new Set([
   'private-folders',
   'tob-cli',
   'bot-grant',
+  'host',
+  'host-revoke-browser-sessions',
   'browser-profile-pair',
   'browser-borrow-pair',
   'browser-daily-grant',
@@ -64,7 +66,7 @@ const MAX_MESSAGE_CHARS = 4000;
 export const TOB_HOST_CLI_CAPABILITY: TobCliCapability = {
   command: 'cli',
   description:
-    "Run a supported deepseekbot command on this Host. Changing App management grants and Browser pairing are reserved for the Human. Reads run at once; writes follow your Approval Template, and deletion, other Bots' Memory, Profile Backup restore, credentials and pairing always ask the Human first. Read the target before any write and pass its observed revision; never run a write to explore or guess. Approving or dismissing another Bot's pending request is a write like any other: it goes to the Human as an approval card, and you never approve or decide on the Human's behalf.",
+    "Run a supported deepseekbot command on this Host. Changing App management grants, Browser pairing and signing out browsers are reserved for the Human. Reads run at once; writes follow your Approval Template, and deletion, other Bots' Memory, Profile Backup restore, credentials and pairing always ask the Human first. Read the target before any write and pass its observed revision; never run a write to explore or guess. Approving or dismissing another Bot's pending request is a write like any other: it goes to the Human as an approval card, and you never approve or decide on the Human's behalf.",
   write: true,
 };
 

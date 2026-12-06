@@ -105,7 +105,7 @@ const SECTIONS = [
   ]),
   define('devices', 'host', OWNER, [
     ['devices', 'relationships'],
-    ['device-offer', 'device-revoke', 'relationships'],
+    ['device-offer', 'device-revoke', 'host-revoke-browser-sessions', 'relationships'],
   ]),
   define('usage', 'host', OWNER, USAGE),
   define('data-privacy', 'host', OWNER, [

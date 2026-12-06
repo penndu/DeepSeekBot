@@ -16,6 +16,8 @@ import type { Context } from '@deepseek-ai/cordis';
 import { type Agent } from '@deepseek-ai/dsh-agent';
 import { homedir } from 'node:os';
 import { mountDiagnosticLog } from '../../diagnostics/diagnostic-log.js';
+import { mountHostOutputRedaction } from '../../diagnostics/host-output.js';
+import { hostLoginUrl } from '../../runtime/host-login-url.js';
 import type { DiagnosticEvents } from '../../diagnostics/diagnostic-log.js';
 import { createTurnLog } from '../../diagnostics/turn-log.js';
 import { installedRelease } from '../../release/service.js';
@@ -67,6 +69,10 @@ export function apply(
       node: process.version,
     };
   };
+  mountHostOutputRedaction(ctx, {
+    dshHome,
+    loginUrl: (webCtx) => hostLoginUrl(webCtx, `${webCtx.webServer.getOrigin()}/`),
+  });
   const diagnosticEvents = mountDiagnosticLog(ctx, {
     onClientEntries: (session, entries) => onClientIssues()?.observe(session, entries),
     dshHome,

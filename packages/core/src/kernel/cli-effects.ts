@@ -265,6 +265,8 @@ export const CLI_EFFECTS = {
   'create-status': { effects: read, brokerRead: false },
   'data-reset-confirm': { effects: destructive, brokerRead: false },
   'data-reset-preview': { effects: read, brokerRead: true },
+  host: { effects: destructiveSecretManagement, brokerRead: false },
+  'host-revoke-browser-sessions': { effects: destructiveSecretManagement, brokerRead: false },
   'desktop-window-reveal': { effects: write, brokerRead: false },
   'developer-mode-set': { effects: management, brokerRead: false },
   'device-account-pair': { effects: externalSecretManagement, brokerRead: false },
