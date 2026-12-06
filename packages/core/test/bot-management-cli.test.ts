@@ -759,6 +759,15 @@ describe('online CLI management', () => {
     }));
     expect((await invoke(['channels'], live.url)).code).toBe(0);
     expect(
+      (await invoke(['channels', '--preview', '--limit', '50', '--cursor', 'c1'], live.url)).code,
+    ).toBe(0);
+    expect(live.calls[1]).toEqual({
+      method: 'channels',
+      args: { preview: true, limit: 50, cursor: 'c1' },
+    });
+    expect((await invoke(['channels', '--limit', '0'], live.url)).value.error.code).toBe('usage');
+    live.calls.splice(1, 1);
+    expect(
       (
         await invoke(
           ['bot-attention', 'ada', '--limit', '10', '--cursor', 'source', '--state', 'handled'],

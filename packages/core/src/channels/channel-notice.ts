@@ -42,3 +42,21 @@ export function channelPreviewMessage<
   } = message;
   return preview;
 }
+
+export const CHANNEL_LIST_PREVIEW_CHARS = 140;
+
+export function channelListPreviewMessage<
+  T extends { id: string; at: string; author?: unknown; body: string; voiceCallRecord?: unknown },
+>(message: T): Pick<T, 'id' | 'at' | 'author' | 'body' | 'voiceCallRecord'> {
+  const body = message.body.replace(/\s+/gu, ' ').trim();
+  return {
+    id: message.id,
+    at: message.at,
+    ...(message.author === undefined ? {} : { author: message.author }),
+    body:
+      body.length <= CHANNEL_LIST_PREVIEW_CHARS
+        ? body
+        : `${body.slice(0, CHANNEL_LIST_PREVIEW_CHARS - 1)}…`,
+    ...(message.voiceCallRecord === undefined ? {} : { voiceCallRecord: message.voiceCallRecord }),
+  } as Pick<T, 'id' | 'at' | 'author' | 'body' | 'voiceCallRecord'>;
+}

@@ -1,3 +1,4 @@
+import { channelListArgs } from './cli-list-pages.js';
 import {
   confirmBotDeletion,
   previewBotDeletion,
@@ -327,7 +328,7 @@ export async function runOnlineManagement(
     );
   if (command === 'show') return rpc('get', { slug });
   if (update) return rpc('update', update.args);
-  if (command === 'channels') return rpc('channels', {});
+  if (command === 'channels') return rpc('channels', channelListArgs(values));
   if (command === 'model-presets')
     return rpc('modelPresets', values['include-usage'] ? { includeUsage: true } : {});
   if (command === 'model-preset-create') return rpc('modelPresetCreate', { ...presetInput! });

@@ -26,6 +26,7 @@ import { useDesignTheme } from '../design/theme';
 import { rowGlyph, space } from '../design/tokens';
 import { ChatList, type ChatListHandle } from '../primitives/chat-list';
 import { confirmAppDialog } from '../primitives/app-dialog';
+import { Button } from '../primitives/button';
 import { ReadFailure } from '../primitives/read-failure';
 import { Text } from '../primitives/text';
 import { ChevronDownIcon, ChevronUpIcon } from '../shell/icons';
@@ -433,11 +434,14 @@ export function SessionDetailBody({
         .map((item, index) => ({
           item,
           index,
-          id: item.kind === 'tool' ? `tool:${item.id}` : `${item.kind}:${index}`,
+          id:
+            item.kind === 'tool'
+              ? `tool:${item.id}`
+              : `${item.kind}:${(view.transcript?.start ?? 0) + index}`,
           ...(item.kind === 'reply' ? { author: 'bot' as const } : {}),
         }))
         .filter((row) => sessionRowShows(row.item)),
-    [view.items],
+    [view.items, view.transcript?.start],
   );
   const list = useRef<ChatListHandle<(typeof rows)[number]>>(null);
   const attachList = useCallback((node: typeof list.current) => {
@@ -698,7 +702,17 @@ export function SessionDetailBody({
           ) : null}
         </>
       ) : null}
-      {transcript.omitted === 0 ? null : (
+      {transcript.omitted === 0 ? null : view.canLoadEarlier ? (
+        <View style={{ paddingTop: space.x3, alignItems: 'center' }}>
+          <Button
+            testID="session-load-earlier"
+            variant="text"
+            label={t.sessionDetail.loadEarlier(transcript.omitted)}
+            disabled={!online || view.earlierPending}
+            onPress={view.loadEarlier}
+          />
+        </View>
+      ) : (
         <SheetNote>{t.sessionDetail.omitted(transcript.omitted)}</SheetNote>
       )}
       {rows.length === 0 ? <SheetNote>{t.sessionDetail.empty}</SheetNote> : null}

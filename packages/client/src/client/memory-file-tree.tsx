@@ -150,7 +150,10 @@ function StandingBadge({
 }
 
 export function MemoryFileTree({
-  paths,
+  paths = [],
+  nodes,
+  footer,
+  folderChildren,
   standing = [],
   actions,
   botSlug,
@@ -158,7 +161,13 @@ export function MemoryFileTree({
   onSelect,
   t,
 }: {
-  paths: readonly string[];
+  paths?: readonly string[];
+  nodes?: readonly MemoryFileNode[];
+  footer?: ReactElement | null;
+  folderChildren?: (
+    node: MemoryFileNode,
+    render: (nodes: readonly MemoryFileNode[]) => ReactElement[],
+  ) => ReactElement;
   standing?: readonly MemoryStandingUsage[];
   actions?: MemoryFileCommands;
   botSlug?: string | undefined;
@@ -293,7 +302,7 @@ export function MemoryFileTree({
           </div>
           {open ? (
             <div role="group" {...stylex.props(styles.group)}>
-              {render(node.children)}
+              {folderChildren === undefined ? render(node.children) : folderChildren(node, render)}
             </div>
           ) : null}
         </div>
@@ -319,11 +328,13 @@ export function MemoryFileTree({
         onKeyDown={onTreeKeyDown}
       >
         {render(
-          memoryFileTree(
-            paths,
-            standing.map((usage) => usage.path),
-          ),
+          nodes ??
+            memoryFileTree(
+              paths,
+              standing.map((usage) => usage.path),
+            ),
         )}
+        {footer}
         {menu.menu}
         {menu.feedback}
       </div>

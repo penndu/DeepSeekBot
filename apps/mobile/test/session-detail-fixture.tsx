@@ -384,11 +384,13 @@ export async function open({
   beforeArchive?: () => Promise<void>;
   Body?: typeof SessionDetailBody;
   fresh?: boolean;
-  transcript?: () => {
+  transcript?: (args?: Record<string, unknown>) => {
     displayTitle?: string;
     titleFallback?: true;
     cwd?: string;
     items?: SessionTranscriptItem[];
+    start?: number;
+    omitted?: number;
   };
 } = {}) {
   const view = document.createElement('div');
@@ -413,7 +415,7 @@ export async function open({
         seq: 4,
         items,
         currentTarget: to,
-        ...transcript(),
+        ...transcript(args),
         ...(pending === undefined ? {} : { pendingInput: pending }),
       };
     }

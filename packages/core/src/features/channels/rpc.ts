@@ -69,16 +69,20 @@ export function channelRetry(
 
 export async function channels(
   methods: ChannelsAdapterMethods,
-): Promise<{ channels: ChannelListItem[] }> {
-  return unwrap(await methods.channels({}));
+  preview?: boolean,
+  limit?: number,
+  cursor?: string,
+): Promise<{ channels: ChannelListItem[]; nextCursor?: string }> {
+  return unwrap(await methods.channels({ preview, limit, cursor }));
 }
 
 export async function channelListChanges(
   methods: ChannelsAdapterMethods,
   sinceSeq: number,
   epoch?: string,
+  preview?: boolean,
 ): Promise<ChannelListChanges> {
-  return unwrap(await methods.channelListChanges({ sinceSeq, epoch }));
+  return unwrap(await methods.channelListChanges({ sinceSeq, epoch, preview }));
 }
 
 export async function channelAccessState(
@@ -585,12 +589,20 @@ export const channelStreams = {
 } satisfies ThisType<ChannelRpcReceiver>;
 
 export const channelManagementRpc = {
-  async channels(): Promise<{ channels: ChannelListItem[] }> {
-    return channels(this.methods);
+  async channels(
+    preview?: boolean,
+    limit?: number,
+    cursor?: string,
+  ): Promise<{ channels: ChannelListItem[]; nextCursor?: string }> {
+    return channels(this.methods, preview, limit, cursor);
   },
 
-  async channelListChanges(sinceSeq: number, epoch?: string): Promise<ChannelListChanges> {
-    return channelListChanges(this.methods, sinceSeq, epoch);
+  async channelListChanges(
+    sinceSeq: number,
+    epoch?: string,
+    preview?: boolean,
+  ): Promise<ChannelListChanges> {
+    return channelListChanges(this.methods, sinceSeq, epoch, preview);
   },
 
   async channelAccessState(channelId: string): Promise<ChannelAccessState> {

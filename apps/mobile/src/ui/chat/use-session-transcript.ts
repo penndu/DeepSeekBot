@@ -3,6 +3,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { MethodRefused, type HostClient } from '@botharness/host-client/client';
 import {
   mergeLive,
+  SESSION_TRANSCRIPT_PAGE_BYTES,
   sessionLive,
   sessionTranscript,
   type SessionLiveSnapshot,
@@ -79,7 +80,9 @@ export async function prefetchSessionTranscript(
   signal: AbortSignal,
 ): Promise<void> {
   if (cachedSessionTranscript(client, slug, id) !== undefined) return;
-  const value = await sessionTranscript(sessionReadHost(client, signal), slug, id);
+  const value = await sessionTranscript(sessionReadHost(client, signal), slug, id, {
+    maxBytes: SESSION_TRANSCRIPT_PAGE_BYTES,
+  });
   if (signal.aborted || cachedSessionTranscript(client, slug, id) !== undefined) return;
   rememberTranscript(client, slug, id, withFirstInput(client, slug, id, value));
 }
@@ -99,6 +102,33 @@ function rememberTranscript(
   cache.delete(key);
   cache.set(key, transcript);
   while (cache.size > TRANSCRIPT_CACHE_LIMIT) cache.delete(cache.keys().next().value!);
+}
+
+export function withEarlier(
+  tail: SessionTranscript,
+  previous: SessionTranscript | undefined,
+): SessionTranscript {
+  const tailStart = tail.start;
+  const shownStart = previous?.start;
+  if (tailStart === undefined || shownStart === undefined || shownStart >= tailStart) return tail;
+  const kept = previous!.items.slice(0, tailStart - shownStart);
+  if (kept.length < tailStart - shownStart) return tail;
+  return { ...tail, items: [...kept, ...tail.items], start: shownStart, omitted: shownStart };
+}
+
+export function prependEarlier(
+  shown: SessionTranscript,
+  page: SessionTranscript,
+): SessionTranscript {
+  if (shown.start === undefined || page.start === undefined) return shown;
+  const end = page.start + page.items.length;
+  if (end !== shown.start) return shown;
+  return {
+    ...shown,
+    items: [...page.items, ...shown.items],
+    start: page.start,
+    omitted: page.start,
+  };
 }
 
 type View = {
@@ -128,7 +158,9 @@ export function useSessionTranscript(
     return transcript === undefined ? {} : { transcript };
   });
   const [attempt, setAttempt] = useState(0);
+  const [earlierPending, setEarlierPending] = useState(false);
   const reload = useRef<() => void>(undefined);
+  const earlier = useRef<() => void>(undefined);
 
   useFocusEffect(
     useCallback(() => {
@@ -178,10 +210,10 @@ export function useSessionTranscript(
         clearTimeout(timer);
         loading = true;
         const observed = liveObservations;
-        void sessionTranscript(host, slug, id)
+        void sessionTranscript(host, slug, id, { maxBytes: SESSION_TRANSCRIPT_PAGE_BYTES })
           .then((value) => {
             if (abort.signal.aborted) return;
-            durable = withFirstInput(client, slug, id, value);
+            durable = withEarlier(withFirstInput(client, slug, id, value), durable);
             if (value.pendingInput !== undefined && observed === liveObservations) {
               pending = value.pendingInput;
               transcriptAdoptions += 1;
@@ -234,12 +266,42 @@ export function useSessionTranscript(
         }
       }
 
+      let fetchingEarlier = false;
+      function loadEarlier() {
+        const shown = durable;
+        if (
+          abort.signal.aborted ||
+          fetchingEarlier ||
+          shown?.start === undefined ||
+          shown.start === 0
+        )
+          return;
+        fetchingEarlier = true;
+        setEarlierPending(true);
+        void sessionTranscript(host, slug, id, {
+          before: shown.start,
+          maxBytes: SESSION_TRANSCRIPT_PAGE_BYTES,
+        })
+          .then((page) => {
+            if (abort.signal.aborted || durable === undefined) return;
+            durable = prependEarlier(durable, page);
+            rememberTranscript(client, slug, id, durable);
+            publish();
+          }, fail)
+          .finally(() => {
+            fetchingEarlier = false;
+            if (!abort.signal.aborted) setEarlierPending(false);
+          });
+      }
+
       reload.current = load;
+      earlier.current = loadEarlier;
       load();
       void follow();
       return () => {
         abort.abort();
         reload.current = undefined;
+        earlier.current = undefined;
         clearTimeout(timer);
         clearTimeout(retry);
       };
@@ -247,6 +309,7 @@ export function useSessionTranscript(
   );
 
   const refresh = useCallback(() => reload.current?.(), []);
+  const loadEarlier = useCallback(() => earlier.current?.(), []);
   const live = view.live?.items;
   const transcript = view.transcript;
   const items = useMemo(() => {
@@ -266,6 +329,9 @@ export function useSessionTranscript(
       transcript?.engine?.state === 'running' ||
       (live?.length ?? 0) > 0,
     refresh,
+    canLoadEarlier: transcript?.start !== undefined && transcript.start > 0,
+    earlierPending,
+    loadEarlier,
     retry: () => {
       setView({});
       setAttempt((value) => value + 1);

@@ -6,6 +6,7 @@ import {
   readChannelAssignments,
   readChannels,
 } from '../src/channel-management';
+import { MethodRefused } from '../src/client-errors';
 import { HostAnswerInvalid } from '../src/host-answer';
 
 const at = '2026-11-20T00:00:00Z';
@@ -120,4 +121,75 @@ it('rejects malformed Section membership instead of replacing it', async () => {
     await expect(createRosterSection(answer(invalid) as never, 'Work')).rejects.toBeInstanceOf(
       HostAnswerInvalid,
     );
+});
+
+it('pages the preview Channel list and keeps an older Host on its full answer', async () => {
+  const rows = Array.from({ length: 3 }, (_, index) => ({ ...channel, id: `group-${index}` }));
+  const calls: unknown[] = [];
+  const partial: number[] = [];
+  const paged = await readChannels(
+    {
+      call: async (_method: string, args?: Record<string, unknown>) => {
+        calls.push(args);
+        return args?.['cursor'] === undefined
+          ? { channels: rows.slice(0, 2), nextCursor: 'c1' }
+          : { channels: rows.slice(2) };
+      },
+    },
+    { preview: true, onPage: (page) => partial.push(page.length) },
+  );
+  expect(paged).toEqual(rows);
+  expect(partial).toEqual([2]);
+  expect(calls).toEqual([
+    { preview: true, limit: 50 },
+    { preview: true, limit: 50, cursor: 'c1' },
+  ]);
+  const older = await readChannels(
+    { call: async () => ({ channels: rows }) },
+    { preview: true, onPage: () => partial.push(-1) },
+  );
+  expect(older).toEqual(rows);
+  expect(partial).toEqual([2]);
+});
+
+it('stops paging when a Host repeats its cursor', async () => {
+  let calls = 0;
+  const rows = await readChannels(
+    {
+      call: async () => {
+        calls += 1;
+        return { channels: [channel], nextCursor: 'same' };
+      },
+    },
+    { preview: true },
+  );
+  expect(rows).toHaveLength(2);
+  expect(calls).toBe(2);
+});
+
+it('reads the whole list once when an older Host refuses the page arguments', async () => {
+  const calls: unknown[] = [];
+  const rows = await readChannels(
+    {
+      call: async (_method: string, args?: Record<string, unknown>) => {
+        calls.push(args);
+        if (args?.['limit'] !== undefined)
+          throw new MethodRefused('gateway/arguments-invalid', 'unexpected "preview", "limit"');
+        return { channels: [channel] };
+      },
+    },
+    { preview: true },
+  );
+  expect(rows).toEqual([channel]);
+  expect(calls).toEqual([{ preview: true, limit: 50 }, {}]);
+  await expect(
+    readChannels(
+      {
+        call: async () => {
+          throw new MethodRefused('permission-required', 'no');
+        },
+      },
+      { preview: true },
+    ),
+  ).rejects.toMatchObject({ code: 'permission-required' });
 });

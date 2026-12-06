@@ -11,6 +11,7 @@ import type { MemoryGitGraph } from '../src/client/bridge.js';
 import { zhTranslate } from '../src/client/locale.js';
 import { MemoryFileView, MemoryWorkingView } from '../src/client/memory-current-view.js';
 import { MemoryCommitView } from '../src/client/memory-commit-view.js';
+import { memoryFolderFromFiles } from '@botharness/host-client/memory';
 import { inertSubmissionActions } from './inert-submissions.js';
 import { SHA, container, root, registerMemoryGitHooks } from './memory-git-interaction-helpers.js';
 
@@ -110,6 +111,12 @@ describe('Memory Git graph sidebar', () => {
         memorySnapshot: vi
           .fn()
           .mockResolvedValue({ head: SHA, files: ['note.md'], provisional: false }),
+        memoryFolder: vi.fn(async (_channelId: string, input: { folder: string }) =>
+          memoryFolderFromFiles(
+            { head: SHA, files: ['note.md'], provisional: false, standing: [] },
+            input.folder,
+          ),
+        ),
         memoryFile: vi
           .fn()
           .mockResolvedValue({ path: 'note.md', head: SHA, body: 'Current memory\n' }),

@@ -214,6 +214,7 @@ export const en = {
     loadFailed: 'Couldn’t load this session.',
     sendFailed: (detail: string) => `Couldn’t send. ${detail}`,
     omitted: (count: number) => `${count} earlier entries are hidden.`,
+    loadEarlier: (count: number) => `Show ${count} earlier entries`,
     thinking: 'Thinking',
     envelope: {
       'human-dm': 'Direct message',
@@ -450,6 +451,7 @@ export const zh: typeof en = {
     loadFailed: '无法加载此会话。',
     sendFailed: (detail: string) => `发送失败。${detail}`,
     omitted: (count: number) => `已省略较早的 ${count} 条记录。`,
+    loadEarlier: (count: number) => `显示较早的 ${count} 条记录`,
     thinking: '思考',
     envelope: {
       'human-dm': '私聊消息',

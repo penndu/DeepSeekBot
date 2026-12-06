@@ -8,6 +8,7 @@ import type {
 } from '@botharness/host-protocol/wire';
 import { isTurnTarget } from '@botharness/host-protocol/turn-target';
 import type { RosterSection } from './client';
+import { olderHostArgs } from './client-errors';
 import { answerRecord, HostAnswerInvalid, record, type HostCall } from './host-answer';
 
 function strings(value: unknown): value is string[] {
@@ -117,11 +118,43 @@ function requiredChannel(value: unknown, method: string): ManagedChannel {
   return channel;
 }
 
-export async function readChannels(host: HostCall): Promise<ChannelListItem[]> {
-  const answer = answerRecord(await host.call('channels', {}), 'channels');
-  const channels = answer['channels'];
-  if (!Array.isArray(channels)) throw new HostAnswerInvalid('channels returned no Channel list.');
-  return channels.map((channel: unknown) => requiredChannel(channel, 'channels'));
+export const CHANNEL_LIST_PAGE = 50;
+
+export async function readChannels(
+  host: HostCall,
+  options: { preview?: boolean; onPage?(channels: readonly ChannelListItem[]): void } = {},
+): Promise<ChannelListItem[]> {
+  const listed: ChannelListItem[] = [];
+  let cursor: string | undefined;
+  let paged = options.preview === true;
+  do {
+    const answer = answerRecord(
+      await host
+        .call(
+          'channels',
+          paged
+            ? {
+                preview: true,
+                limit: CHANNEL_LIST_PAGE,
+                ...(cursor === undefined ? {} : { cursor }),
+              }
+            : {},
+        )
+        .catch((error: unknown) => {
+          if (!paged || cursor !== undefined || !olderHostArgs(error)) throw error;
+          paged = false;
+          return host.call('channels', {});
+        }),
+      'channels',
+    );
+    const channels = answer['channels'];
+    if (!Array.isArray(channels)) throw new HostAnswerInvalid('channels returned no Channel list.');
+    listed.push(...channels.map((channel: unknown) => requiredChannel(channel, 'channels')));
+    const next = answer['nextCursor'];
+    cursor = typeof next === 'string' && next !== '' && next !== cursor ? next : undefined;
+    if (cursor !== undefined) options.onPage?.(listed);
+  } while (cursor !== undefined);
+  return listed;
 }
 
 function channelNickname(channel: ManagedChannel, method: string): string | null {

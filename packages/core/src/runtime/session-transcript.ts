@@ -90,12 +90,70 @@ export interface SessionTranscript {
   displayTitle?: string;
   items: SessionTranscriptItem[];
   omitted: number;
+  start: number;
   running: boolean;
   seq: number;
 }
 
 export const TRANSCRIPT_ITEMS = 200;
 export const TRANSCRIPT_TEXT_CHARS = 8000;
+export const TRANSCRIPT_ANSWER_BYTES = 256 * 1024;
+export const TRANSCRIPT_MIN_BYTES = 4 * 1024;
+
+export interface SessionTranscriptWindow {
+  before?: number;
+  limit?: number;
+  maxBytes?: number;
+}
+
+export function readTranscriptWindow(
+  source: Record<string, unknown>,
+): SessionTranscriptWindow | string {
+  const window: SessionTranscriptWindow = {};
+  const { before, limit, maxBytes } = source;
+  if (before !== undefined) {
+    if (!Number.isSafeInteger(before) || (before as number) < 0)
+      return 'before must be a nonnegative integer';
+    window.before = before as number;
+  }
+  if (limit !== undefined) {
+    if (
+      !Number.isSafeInteger(limit) ||
+      (limit as number) < 1 ||
+      (limit as number) > TRANSCRIPT_ITEMS
+    )
+      return `limit must be an integer from 1 to ${TRANSCRIPT_ITEMS}`;
+    window.limit = limit as number;
+  }
+  if (maxBytes !== undefined) {
+    if (
+      !Number.isSafeInteger(maxBytes) ||
+      (maxBytes as number) < TRANSCRIPT_MIN_BYTES ||
+      (maxBytes as number) > TRANSCRIPT_ANSWER_BYTES
+    )
+      return `maxBytes must be an integer from ${TRANSCRIPT_MIN_BYTES} to ${TRANSCRIPT_ANSWER_BYTES}`;
+    window.maxBytes = maxBytes as number;
+  }
+  return window;
+}
+
+export function transcriptWindow(
+  items: readonly SessionTranscriptItem[],
+  window: SessionTranscriptWindow = {},
+): { items: SessionTranscriptItem[]; omitted: number; start: number } {
+  const end = Math.min(window.before ?? items.length, items.length);
+  const limit = window.limit ?? TRANSCRIPT_ITEMS;
+  const budget = window.maxBytes ?? TRANSCRIPT_ANSWER_BYTES;
+  let start = end;
+  let bytes = 0;
+  while (start > 0 && end - start < limit) {
+    const size = Buffer.byteLength(JSON.stringify(items[start - 1]));
+    if (start < end && bytes + size > budget) break;
+    bytes += size;
+    start -= 1;
+  }
+  return { items: items.slice(start, end), omitted: start, start };
+}
 
 const TOOL_NAME = /^[A-Za-z0-9_.:/-]{1,80}$/;
 const KINDS: readonly ToolCallKind[] = [
@@ -385,6 +443,7 @@ export function summarizeSessionTranscript(input: {
   events: readonly DshSessionEvent[];
   segments?: readonly TurnTargetSegment[];
   describe?: (sessionId: string, name: string, args: unknown) => PublicToolCall | undefined;
+  window?: SessionTranscriptWindow;
 }): SessionTranscript {
   const describe = input.describe ?? (() => undefined);
   const items: SessionTranscriptItem[] = [];
@@ -564,6 +623,5 @@ export function summarizeSessionTranscript(input: {
       usage = undefined;
     }
   }
-  const kept = items.slice(-TRANSCRIPT_ITEMS);
-  return { items: kept, omitted: items.length - kept.length, running, seq };
+  return { ...transcriptWindow(items, input.window), running, seq };
 }
