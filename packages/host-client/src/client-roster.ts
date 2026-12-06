@@ -23,7 +23,13 @@ import type {
   HostSnapshot,
   RosterArrangement,
 } from './client-contract';
-import { CredentialRefused, MethodRefused, Unreachable, hostLacksMethod } from './client-errors';
+import {
+  CredentialRefused,
+  MethodRefused,
+  Unreachable,
+  hostLacksMethod,
+  olderHostArgs,
+} from './client-errors';
 import { arrangementOf } from './client-roster-view';
 import { record } from './client-wire';
 import type { HostCall } from './host-answer';
@@ -119,6 +125,12 @@ export function createHostRoster({
               sinceSeq: cursor.seq,
               epoch: cursor.epoch,
               preview: true,
+            }).catch((error: unknown) => {
+              if (!olderHostArgs(error)) throw error;
+              return call<ChannelListChanges>('channelListChanges', {
+                sinceSeq: cursor.seq,
+                epoch: cursor.epoch,
+              });
             }),
           ),
       });

@@ -6,6 +6,7 @@ import {
   readChannelAssignments,
   readChannels,
 } from '../src/channel-management';
+import { MethodRefused } from '../src/client-errors';
 import { HostAnswerInvalid } from '../src/host-answer';
 
 const at = '2026-11-20T00:00:00Z';
@@ -164,4 +165,31 @@ it('stops paging when a Host repeats its cursor', async () => {
   );
   expect(rows).toHaveLength(2);
   expect(calls).toBe(2);
+});
+
+it('reads the whole list once when an older Host refuses the page arguments', async () => {
+  const calls: unknown[] = [];
+  const rows = await readChannels(
+    {
+      call: async (_method: string, args?: Record<string, unknown>) => {
+        calls.push(args);
+        if (args?.['limit'] !== undefined)
+          throw new MethodRefused('gateway/arguments-invalid', 'unexpected "preview", "limit"');
+        return { channels: [channel] };
+      },
+    },
+    { preview: true },
+  );
+  expect(rows).toEqual([channel]);
+  expect(calls).toEqual([{ preview: true, limit: 50 }, {}]);
+  await expect(
+    readChannels(
+      {
+        call: async () => {
+          throw new MethodRefused('permission-required', 'no');
+        },
+      },
+      { preview: true },
+    ),
+  ).rejects.toMatchObject({ code: 'permission-required' });
 });
