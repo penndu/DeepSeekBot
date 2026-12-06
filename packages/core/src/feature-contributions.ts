@@ -10,6 +10,7 @@ import { createBotOverridesContribution } from './features/bot-overrides/contrib
 import { createHostPreferencesContribution } from './features/host-preferences/contribution.js';
 import { createUsageContribution } from './features/usage/contribution.js';
 import { createProfileStorageContribution } from './features/profile-storage/contribution.js';
+import { createBrowserSessionsContribution } from './features/browser-sessions/contribution.js';
 import { createReleaseContribution } from './features/release/contribution.js';
 import { createMarketplaceContribution } from './features/marketplace/contribution.js';
 import { createAppearanceContribution } from './features/appearance/contribution.js';
@@ -53,6 +54,7 @@ export function createFeatureContributions(options?: {
     createPromptsContribution(),
     createCloudContribution(),
     createProfileStorageContribution(),
+    createBrowserSessionsContribution(),
     createDiagnosticsContribution(),
     createHostPreferencesContribution(),
     createBotOverridesContribution(),

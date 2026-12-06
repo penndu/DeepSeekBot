@@ -21,6 +21,7 @@ export const ALWAYS_ASK_CLI_COMMANDS: ReadonlySet<string> = new Set([
   'bot-delete-memory-folder',
   'channel-purge-confirm',
   'data-reset-confirm',
+  'host-revoke-browser-sessions',
   'group-delete',
   'marketplace-delete',
   'marketplace-avatar-delete',

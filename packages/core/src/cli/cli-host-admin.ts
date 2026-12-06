@@ -208,6 +208,11 @@ export const HOST_ADMIN_COMMANDS = [
     description:
       'clear all BotHarness data and restart the Host; needs --confirmation-stdin --confirm',
   },
+  {
+    command: 'host-revoke-browser-sessions',
+    description:
+      'sign out every browser signed in to this Host and restart it; Human-only, needs --confirm (run as: host revoke-browser-sessions --confirm)',
+  },
   { command: 'telemetry-status', description: 'read the usage statistics choice' },
   { command: 'telemetry-set', description: 'turn usage statistics on or off' },
   { command: 'git-status', description: 'read whether the Host can use Git for Memory' },
@@ -288,6 +293,7 @@ const POSITIONALS: Record<HostAdminCommand, number> = {
   'update-cancel': 0,
   'data-reset-preview': 0,
   'data-reset-confirm': 0,
+  'host-revoke-browser-sessions': 0,
   'telemetry-status': 0,
   'telemetry-set': 0,
   'git-status': 0,
@@ -455,6 +461,10 @@ function validate(
     );
   if (command === 'data-reset-confirm' && values['confirmation-stdin'] !== true)
     usage('data-reset-confirm requires --confirmation-stdin.');
+  if (command === 'host-revoke-browser-sessions' && values.confirm !== true)
+    usage(
+      'host revoke-browser-sessions signs out every browser, including this one, and restarts the Host. Pass --confirm to continue.',
+    );
   if (command === 'telemetry-set' && values.enabled === values.disabled)
     usage('telemetry-set needs exactly one of --enabled or --disabled.');
   if (command !== 'pairing-review') return undefined;
@@ -887,6 +897,8 @@ export async function runHostAdminCommand(
       return rpc('dataResetPreview', {});
     case 'data-reset-confirm':
       return rpc('dataResetConfirm', { token: resetToken });
+    case 'host-revoke-browser-sessions':
+      return rpc('browserSessionsRevoke', { confirm: true });
     case 'telemetry-status':
       return rpc('telemetryStatus', {});
     case 'telemetry-set':
