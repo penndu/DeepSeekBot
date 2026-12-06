@@ -10,7 +10,7 @@ export type HumanAttentionCategory = 'action' | 'info' | 'unread' | 'replies' | 
 export type HumanAttentionSort = 'newest' | 'oldest' | 'mentions-first';
 
 export interface HumanAttentionItem {
-  author?: Extract<ChannelMessageAuthor, { kind: 'bot' }>;
+  author?: Extract<ChannelMessageAuthor, { kind: 'bot' | 'human' }>;
   approval?: ApprovalCard;
   id: string;
   category: HumanAttentionCategory;

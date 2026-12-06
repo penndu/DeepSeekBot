@@ -17,7 +17,7 @@ import {
   nextSessionCursors,
   readSessionListPage,
   sessionListKey,
-  sessionListPartlyFailed,
+  sessionListFailures,
   sessionListRows,
   sessionListSources,
   sessionQueries,
@@ -33,6 +33,7 @@ import {
   readStoredSessionLists,
   storedSessionKey,
 } from './session-list-local';
+import { failuresOf } from './session-host-failure';
 
 export type SessionQueryHost = { hostId: string; hostName: string; client: HostClient };
 
@@ -101,9 +102,14 @@ export function useSessionQuery(hosts: readonly SessionQueryHost[], active = tru
     : mergeSearchRows(localTitleMatches(localRows, search), sessionListRows(list.data, hosts));
   const rows = hideBots ? read?.filter((row) => row.source.kind !== 'bot') : read;
   const sources = localSessionSources(localLists) ?? sessionListSources(list.data);
-  const failed = local
-    ? synced.isError || (synced.data?.failed ?? 0) > 0
-    : list.isError || sessionListPartlyFailed(list.data);
+  const failures = local
+    ? synced.isError
+      ? failuresOf(synced.error)
+      : (synced.data?.failures ?? [])
+    : list.isError
+      ? failuresOf(list.error)
+      : sessionListFailures(list.data);
+  const failed = (local ? synced.isError : list.isError) || failures.length > 0;
   const [pulling, setPulling] = useState(false);
 
   const changeSearch = (text: string, immediate = false) => {
@@ -203,6 +209,7 @@ export function useSessionQuery(hosts: readonly SessionQueryHost[], active = tru
     searchReady,
     rows,
     failed,
+    failures,
     busy: local ? synced.isFetching : list.isFetching,
     online,
     pullRefreshing: pulling && (local ? synced.isFetching : list.isFetching),

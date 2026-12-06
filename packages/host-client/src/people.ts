@@ -154,6 +154,17 @@ function isNativeSessionItem(row: Record<string, unknown>): boolean {
   );
 }
 
+function isAttentionAuthor(value: unknown): boolean {
+  const author = record(value);
+  if (author?.['kind'] === 'bot')
+    return text(author['slug']) && optional(author['displayName'], text);
+  return (
+    author?.['kind'] === 'human' &&
+    optional(author['humanId'], text) &&
+    optional(author['displayName'], text)
+  );
+}
+
 function hasValidOptionalFields(row: Record<string, unknown>): boolean {
   return (
     [
@@ -170,12 +181,7 @@ function hasValidOptionalFields(row: Record<string, unknown>): boolean {
     optional(row['unreadCount'], count) &&
     optional(row['isUnread'], isBoolean) &&
     optional(row['approval'], isApprovalCard) &&
-    optional(row['author'], (value) => {
-      const author = record(value);
-      return (
-        author?.['kind'] === 'bot' && text(author['slug']) && optional(author['displayName'], text)
-      );
-    })
+    optional(row['author'], isAttentionAuthor)
   );
 }
 
