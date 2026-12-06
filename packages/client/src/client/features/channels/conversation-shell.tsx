@@ -38,6 +38,7 @@ import { GeneratedFilesContext } from '../../generated-files-panel.js';
 import type { useComposerRecovery } from '../../conversation-draft.js';
 import { ChannelSidebarIcon } from '../../channel-sidebar-icon.js';
 import { hasChannelBots } from '../../channel-kind.js';
+import { showsDockEntry } from './dock-entry-visibility.js';
 import type { BotHarnessTranslate } from '../../locale.js';
 import {
   resolveChannelSidebarContext,
@@ -577,12 +578,7 @@ export function renderConversationShell({
                 registry={dockPanels}
                 entryProps={dockEntryProps}
                 shows={(entry) =>
-                  (hasChannelBots(channel) ||
-                    (entry.scope !== 'personabot' &&
-                      entry.id !== 'sessions' &&
-                      (entry.id !== 'members' || teamMode))) &&
-                  (entry.scope === 'both' || entry.scope === settingsScope) &&
-                  (entry.visible?.(state) ?? true)
+                  showsDockEntry(entry, { channel, teamMode, scope: settingsScope, state })
                 }
                 t={t}
               />
