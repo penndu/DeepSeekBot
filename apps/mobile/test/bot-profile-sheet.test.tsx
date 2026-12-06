@@ -509,12 +509,6 @@ describe('Bot profile page', () => {
       />,
     );
     expect(view.textContent).toContain(t.profileFailed);
-    expect(view.textContent).not.toContain('The Host did not answer in time.');
-    await act(async () =>
-      [...view.querySelectorAll<HTMLButtonElement>('button')]
-        .find((button) => button.textContent === t.details)!
-        .click(),
-    );
     expect(view.textContent).toContain('The Host did not answer in time.');
     await act(async () => button(view, t.tryAgain)!.click());
     await act(async () => undefined);
@@ -610,11 +604,6 @@ describe('Bot profile page', () => {
       />,
     );
     expect(failed.textContent).toContain(t.profileFailed);
-    await act(async () =>
-      [...failed.querySelectorAll<HTMLButtonElement>('button')]
-        .find((button) => button.textContent === t.details)!
-        .click(),
-    );
     expect(failed.textContent).toContain('Unknown PersonaBot');
     await act(async () => button(failed, t.tryAgain)!.click());
     await act(async () => undefined);

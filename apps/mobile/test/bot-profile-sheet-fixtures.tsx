@@ -1,7 +1,8 @@
 import { act, useState, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { vi, type Mock } from 'vitest';
-import type { BotProfile } from '../src/host/bot-profile';
+import { unpinnedEntries, type BotProfile } from '../src/host/bot-profile';
+import { memoryFolderFromFiles, type MemorySnapshot } from '@botharness/host-client/memory';
 import { shiftDay, today as localToday, trailingDays } from '../src/host/usage-days';
 import type { ProfileActivity } from '@botharness/host-protocol/wire';
 import type { RosterBot } from '@botharness/host-client/client';
@@ -91,11 +92,19 @@ export const full: BotProfile = {
     status: 'ready',
     value: {
       status: 'attached',
-      files: profileWire.rpc.memorySnapshot.snapshot.files,
+      entries: unpinnedEntries(
+        memoryFolderFromFiles(profileWire.rpc.memorySnapshot.snapshot as MemorySnapshot, '')
+          .entries,
+        [
+          { role: 'soul', path: 'SOUL.md', present: true },
+          { role: 'coreMemory', path: 'MEMORY.md', present: true },
+        ],
+      ),
       pinned: [
         { role: 'soul', path: 'SOUL.md', present: true },
         { role: 'coreMemory', path: 'MEMORY.md', present: true },
       ],
+      more: 0,
     },
   },
   routines: {
@@ -115,11 +124,12 @@ export const empty: BotProfile = {
     status: 'ready',
     value: {
       status: 'attached',
-      files: [],
+      entries: [],
       pinned: [
         { role: 'soul', path: 'SOUL.md', present: false },
         { role: 'coreMemory', path: 'MEMORY.md', present: false },
       ],
+      more: 0,
     },
   },
   routines: { status: 'ready', value: [] },

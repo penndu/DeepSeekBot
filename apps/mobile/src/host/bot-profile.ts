@@ -2,10 +2,12 @@ import { readWorkspaceGrants } from '@botharness/host-client/access-readers';
 import { openBotDm } from '@botharness/host-client/channel-management';
 import { orchestratorSessions, type ProfileOrchestrator } from './session-detail';
 import { loadProfileActivity } from './bot-activity';
+import { failureDetail } from './failure-detail';
 import { loadSchedules } from '@botharness/host-client/schedules';
 import {
   loadMemoryFile as loadHostMemoryFile,
-  loadMemorySnapshot,
+  loadMemoryFolder,
+  type MemoryFolderPage,
 } from '@botharness/host-client/memory';
 import {
   MethodRefused,
@@ -16,7 +18,6 @@ import {
 import type {
   BotScheduleSummary,
   MemoryFile,
-  MemorySnapshot,
   MemoryStanding,
   ProfileActivity,
   WorkspaceGrantSummary,
@@ -35,8 +36,15 @@ export interface PinnedMemory {
 }
 
 export type ProfileMemory =
-  | { status: 'attached'; files: string[]; pinned: PinnedMemory[] }
+  | {
+      status: 'attached';
+      entries: MemoryEntry[];
+      pinned: PinnedMemory[];
+      more: number;
+    }
   | { status: 'unavailable' };
+
+export const PROFILE_MEMORY_PAGE = 30;
 
 export type MemoryEntry =
   | { kind: 'folder'; name: string; path: string; count: number }
@@ -157,18 +165,23 @@ const PINNED: readonly { role: PinnedRole; path: string }[] = [
   { role: 'coreMemory', path: 'MEMORY.md' },
 ];
 
-export function pinnedMemory(snapshot: Pick<MemorySnapshot, 'files' | 'standing'>): PinnedMemory[] {
+export function pinnedMemory(
+  standing: readonly Pick<MemoryStanding, 'role' | 'path'>[],
+): PinnedMemory[] {
   return PINNED.map(({ role, path: fallback }) => {
-    const path = snapshot.standing.find((entry) => entry.role === role)?.path ?? fallback;
-    return { role, path, present: snapshot.files.includes(path) };
+    const present = standing.find((entry) => entry.role === role);
+    return { role, path: present?.path ?? fallback, present: present !== undefined };
   });
 }
 
-export function profileMemory(snapshot: MemorySnapshot): ProfileMemory {
+export function profileMemory(root: MemoryFolderPage): ProfileMemory {
+  const pinned = pinnedMemory(root.standing ?? []);
+  const entries = unpinnedEntries(root.entries, pinned);
   return {
     status: 'attached',
-    files: snapshot.files,
-    pinned: pinnedMemory(snapshot),
+    entries,
+    pinned,
+    more: Math.max(0, root.total - root.entries.length),
   };
 }
 
@@ -179,10 +192,7 @@ export function memoryUnavailable(error: unknown): boolean {
 function settle<T>(work: Promise<T>): Promise<ProfilePart<T>> {
   return work.then(
     (value) => ({ status: 'ready', value }),
-    (error: unknown) => ({
-      status: 'failed',
-      error: error instanceof Error ? error.message : String(error),
-    }),
+    (error: unknown) => ({ status: 'failed', error: failureDetail(error) }),
   );
 }
 
@@ -194,12 +204,16 @@ export function dmChannel(client: HostClient, bot: ProfileBotRef): Promise<strin
   }).then((channel) => channel.id);
 }
 
-function snapshotOf(client: HostClient, channelId: string): Promise<MemorySnapshot> {
-  return loadMemorySnapshot(client, channelId);
-}
-
-export async function loadMemoryFiles(client: HostClient, bot: ProfileBotRef): Promise<string[]> {
-  return (await snapshotOf(client, await dmChannel(client, bot))).files;
+export async function loadMemoryFolderPage(
+  client: HostClient,
+  bot: ProfileBotRef,
+  folder: string,
+  cursor?: string,
+): Promise<MemoryFolderPage> {
+  return loadMemoryFolder(client, await dmChannel(client, bot), {
+    folder,
+    ...(cursor === undefined ? {} : { cursor }),
+  });
 }
 
 export async function loadMemoryFile(
@@ -218,32 +232,6 @@ export async function loadBotActivity(
   return loadProfileActivity(client, await dmChannel(client, bot), window);
 }
 
-export function memoryEntries(files: readonly string[], folder: string): MemoryEntry[] {
-  const prefix = folder === '' ? '' : `${folder}/`;
-  const folders = new Map<string, number>();
-  const leaves: MemoryEntry[] = [];
-  for (const file of files) {
-    if (!file.startsWith(prefix)) continue;
-    const rest = file.slice(prefix.length);
-    const slash = rest.indexOf('/');
-    if (slash === -1) leaves.push({ kind: 'file', name: rest, path: file });
-    else {
-      const name = rest.slice(0, slash);
-      folders.set(name, (folders.get(name) ?? 0) + 1);
-    }
-  }
-  const byName = (a: MemoryEntry, b: MemoryEntry) => a.name.localeCompare(b.name);
-  return [...folders]
-    .map(([name, count]): MemoryEntry => ({
-      kind: 'folder',
-      name,
-      path: `${prefix}${name}`,
-      count,
-    }))
-    .sort(byName)
-    .concat(leaves.sort(byName));
-}
-
 export function memoryRouteParams(slug: string, entry: MemoryEntry) {
   return {
     slug,
@@ -253,16 +241,19 @@ export function memoryRouteParams(slug: string, entry: MemoryEntry) {
   };
 }
 
-export function unpinnedEntries(files: readonly string[], pinned: readonly PinnedMemory[]) {
+export function unpinnedEntries(
+  entries: readonly MemoryEntry[],
+  pinned: readonly PinnedMemory[],
+): MemoryEntry[] {
   const paths = new Set(pinned.map((entry) => entry.path));
-  return memoryEntries(files, '').filter(
-    (entry) => entry.kind === 'folder' || !paths.has(entry.path),
-  );
+  return entries.filter((entry) => entry.kind === 'folder' || !paths.has(entry.path));
 }
 
 export async function loadBotProfile(client: HostClient, bot: ProfileBotRef): Promise<BotProfile> {
   const channel = dmChannel(client, bot);
-  const snapshot = channel.then((channelId) => snapshotOf(client, channelId));
+  const root = channel.then((channelId) =>
+    loadMemoryFolder(client, channelId, { folder: '', limit: PROFILE_MEMORY_PAGE }),
+  );
   const [work, memory, routines, files, activity, orchestrators] = await Promise.all([
     settle(
       client
@@ -272,7 +263,7 @@ export async function loadBotProfile(client: HostClient, bot: ProfileBotRef): Pr
         .then((result) => workRows(result.assignments)),
     ),
     settle(
-      snapshot.then(
+      root.then(
         (current) => profileMemory(current),
         (error: unknown): ProfileMemory => {
           if (memoryUnavailable(error)) return { status: 'unavailable' };

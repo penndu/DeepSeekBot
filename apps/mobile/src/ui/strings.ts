@@ -83,6 +83,7 @@ const en = {
     view: 'Only the computer’s Owner can open this.',
   },
   tryAgain: 'Try again',
+  failureNoDetail: 'The app got no error message for this failure.',
   done: 'Done',
   ago: (minutes: number) =>
     minutes < 1
@@ -158,6 +159,7 @@ const zh: typeof en = {
     view: '只有电脑的 Owner 能查看。',
   },
   tryAgain: '重试',
+  failureNoDetail: '这次失败没有返回错误信息。',
   done: '完成',
   ago: (minutes: number) =>
     minutes < 1

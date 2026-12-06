@@ -21,6 +21,9 @@ export interface PrivateRelayStatus {
   admissionMode?: 'shared' | 'per-device';
 }
 type RelayDevice = { id: string; name: string };
+const CONTROL_LIMIT = 2 * 1024 * 1024;
+const CONTROL_HIGH_WATER = 512 * 1024;
+const CONTROL_LOW_WATER = 128 * 1024;
 export function privateRelayOrigin(value: string): string | undefined {
   try {
     const url = new URL(value);
@@ -272,12 +275,36 @@ export function createPrivateConnection(options: {
       const text = JSON.stringify(value);
       if (
         socket.readyState !== WebSocket.OPEN ||
-        socket.bufferedAmount + Buffer.byteLength(text) > 2 * 1024 * 1024
+        socket.bufferedAmount + Buffer.byteLength(text) > CONTROL_LIMIT
       ) {
         socket.terminate();
         return;
       }
       socket.send(text);
+    };
+    const paused = new Set<WebSocket>();
+    let draining: ReturnType<typeof setInterval> | undefined;
+    const drained = () => {
+      if (socket.readyState === WebSocket.OPEN && socket.bufferedAmount > CONTROL_LOW_WATER) return;
+      clearInterval(draining);
+      draining = undefined;
+      for (const local of paused) local.resume();
+      paused.clear();
+    };
+    const forward = (id: string, local: WebSocket, data: string) => {
+      if (
+        socket.readyState === WebSocket.OPEN &&
+        socket.bufferedAmount + Buffer.byteLength(data) > CONTROL_LIMIT
+      ) {
+        local.terminate();
+        return;
+      }
+      send({ type: 'data', id, data });
+      if (socket.bufferedAmount <= CONTROL_HIGH_WATER) return;
+      local.pause();
+      paused.add(local);
+      draining ??= setInterval(drained, 10);
+      draining.unref?.();
     };
     const connected = () => {
       status.admissionMode = negotiated ? 'per-device' : 'shared';
@@ -385,6 +412,9 @@ export function createPrivateConnection(options: {
     });
     socket.on('error', () => socket.terminate());
     socket.on('close', () => {
+      clearInterval(draining);
+      draining = undefined;
+      paused.clear();
       settle(false);
       for (const done of pending.values()) done(false);
       pending.clear();
@@ -435,7 +465,7 @@ export function createPrivateConnection(options: {
             peer.queued = [];
             peer.bytes = 0;
           });
-          local.on('message', (wire) => send({ type: 'data', id, data: wire.toString() }));
+          local.on('message', (wire) => forward(id, local, wire.toString()));
           local.on('error', () => local.terminate());
           local.on('close', () => {
             peers.delete(id);

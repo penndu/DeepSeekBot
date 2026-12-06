@@ -1818,6 +1818,7 @@ deepseekbot folder-create --parent 'D:\code' --name '新项目'
 选定在线 Host 时，上述命令改为通过 Host 的 Memory 模块执行，而不是读写本地存储，此时 `memory-save` 必须带 `--expected-head`。在线 Host 还提供 Memory 面板的其余功能：
 
 ```bash
+deepseekbot memory-folder <bot-id> [--path <folder>] [--cursor <cursor>] [--limit <1-500>]
 deepseekbot memory-graph <bot-id> [--offset <n>] [--path <file>]
 deepseekbot memory-commit-diff <bot-id> --sha <commit>
 deepseekbot memory-changes <bot-id>
@@ -1831,6 +1832,8 @@ deepseekbot memory-restore <bot-id> --checkpoint <id> --expected-current <id>
 deepseekbot memory-restore-commit <bot-id> --sha <commit> --expected-head <commit> [--name <version>]
 deepseekbot memory-repair <bot-id> --expected-head <commit>
 ```
+
+`memory-folder` 分页列出一个 Memory 文件夹的直接子项，和 App 的记忆浏览器一致：先文件夹后文件，每个文件夹带直接子项数 `count`。它只读这一层文件夹，不遍历整棵树，所以记忆很大时也能很快返回。把返回的 `nextCursor` 作为 `--cursor` 传入即可读下一页，最后一页没有 `nextCursor`。`--limit` 默认 120。`total` 是这个文件夹全部直接子项的数量；根目录那一页还带 `standing`（存在的 Soul 和核心记忆文件）。文件夹不存在或路径在 Memory 之外时报 `invalid-input`。它的返回大小不随记忆增长，列文件时优先用它而不是 `memory-snapshot`。
 
 `memory-graph --path` 只列出改过这个文件的提交，和 App 里 Memory 文件页的「修改记录」一致。
 

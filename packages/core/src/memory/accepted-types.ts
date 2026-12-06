@@ -2,6 +2,7 @@ import type { HumanContext } from '../humans/context.js';
 import type { MemoryMarkdown, MemoryMarkdownComparison } from './markdown.js';
 import type { MemoryImage, MemoryImageComparison } from './image.js';
 import type { StandingUsage } from './soul.js';
+import type { MemoryFolderPage } from './folder-page.js';
 import type { MemoryRecoveryCheckpoint } from './recovery.js';
 
 export type MemoryAcceptErrorCode =
@@ -52,6 +53,13 @@ export interface MemoryAcceptedSnapshot {
   provisional: boolean;
   observing?: true;
   standing: StandingUsage[];
+}
+
+export interface MemoryAcceptedFolder extends MemoryFolderPage {
+  head: string | null;
+  provisional: boolean;
+  observing?: true;
+  standing?: StandingUsage[];
 }
 
 export interface MemoryChangeDelta {
@@ -165,6 +173,10 @@ export interface MemoryAcceptance {
   abortTurn(botSlug: string, sessionId: string, preserveObservation?: boolean): void;
   assertWorktreeReadable(botSlug: string): void;
   snapshot(botSlug: string): MemoryAcceptedSnapshot;
+  folder(
+    botSlug: string,
+    input: { folder?: string; cursor?: string; limit?: number },
+  ): MemoryAcceptedFolder;
   readAccepted(
     botSlug: string,
     path: string,

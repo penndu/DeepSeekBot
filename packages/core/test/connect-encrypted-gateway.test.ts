@@ -833,6 +833,25 @@ it('bounds in-flight work for a slow upstream and closes without admitting exces
   }
 });
 
+it('refuses one oversized answer with a code and keeps the channel for the next request', async () => {
+  const f = await endpointFixture();
+  try {
+    const peer = await f.connect();
+    expect(await peer.next()).toMatchObject({ type: 'admitted' });
+    peer.send({ ...endpointRequest('big'), body: 'big-answer' });
+    const refused = await peer.next();
+    expect(refused).toMatchObject({ type: 'response', id: 'big', status: 413 });
+    expect(JSON.parse(Buffer.from(String(refused.body), 'base64').toString())).toEqual({
+      code: 'response-too-large',
+      limit: 4 * 1024 * 1024,
+    });
+    peer.send(endpointRequest('after'));
+    expect(await peer.next()).toMatchObject({ type: 'response', id: 'after', status: 200 });
+  } finally {
+    await f.close();
+  }
+});
+
 it('does not let a cancelled request callback consume its replacement request', async () => {
   const f = await endpointFixture();
   try {

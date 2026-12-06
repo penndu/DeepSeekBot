@@ -325,6 +325,7 @@ export const bridgeMethodInventory = [
   'memoryFileTarget',
   'memoryImage',
   'memorySnapshot',
+  'memoryFolder',
   'memoryFile',
   'memoryHistory',
   'memoryDiff',

@@ -569,6 +569,19 @@ function ProfileRow({
       </Pressable>
     );
   }
+  if (row.kind === 'memory-all')
+    return (
+      <View style={{ paddingTop: space.x3, alignItems: 'center' }}>
+        <Button
+          label={t.memoryShowAll(row.count)}
+          variant="text"
+          testID="memory-show-all"
+          onPress={() =>
+            actions.onOpenMemory({ kind: 'folder', name: '', path: '', count: row.count })
+          }
+        />
+      </View>
+    );
   if (row.kind === 'more')
     return (
       <View style={{ paddingTop: space.x3, alignItems: 'center' }}>

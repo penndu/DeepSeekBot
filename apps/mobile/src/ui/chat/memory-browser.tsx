@@ -1,14 +1,12 @@
 import { ReadFailure } from '../primitives/read-failure';
 import { useCallback, useRef, useState } from 'react';
+import type { MemoryFolderPage } from '@botharness/host-client/memory';
+import { failureDetail } from '../../host/failure-detail';
+import { Button } from '../primitives/button';
 import { FlatList, View, useWindowDimensions } from 'react-native';
 
 import { Pressable } from '../primitives/press';
-import {
-  memoryEntries,
-  type MemoryEntry,
-  type PinnedMemory,
-  type PinnedRole,
-} from '../../host/bot-profile';
+import { type MemoryEntry, type PinnedMemory, type PinnedRole } from '../../host/bot-profile';
 import { useDesignTheme } from '../design/theme';
 import { edge, memoryGrid, radius, rowFill, space } from '../design/tokens';
 import { useMounted } from '../mounted';
@@ -34,10 +32,7 @@ export function useLoad<T, N>(load: () => Promise<T>) {
       },
       (error: unknown) => {
         if (current === generation.current)
-          setState({
-            status: 'failed',
-            error: error instanceof Error ? error.message : String(error),
-          });
+          setState({ status: 'failed', error: failureDetail(error) });
       },
     );
   }, [load]);
@@ -264,29 +259,135 @@ export function Status({
   );
 }
 
+type FolderPages =
+  | { status: 'loading' }
+  | { status: 'failed'; error: string }
+  | {
+      status: 'ready';
+      entries: MemoryEntry[];
+      total: number;
+      next?: string;
+      more: 'idle' | 'loading' | { error: string };
+    };
+
+export function useMemoryFolderPages<N>(load: (cursor?: string) => Promise<MemoryFolderPage>) {
+  const [state, setState] = useState<FolderPages>({ status: 'loading' });
+  const generation = useRef(0);
+  const busy = useRef(false);
+  const read = useCallback(() => {
+    const current = ++generation.current;
+    busy.current = false;
+    setState({ status: 'loading' });
+    load().then(
+      (page) => {
+        if (current !== generation.current) return;
+        setState({
+          status: 'ready',
+          entries: page.entries,
+          total: page.total,
+          ...(page.nextCursor === undefined ? {} : { next: page.nextCursor }),
+          more: 'idle',
+        });
+      },
+      (error: unknown) => {
+        if (current === generation.current)
+          setState({ status: 'failed', error: failureDetail(error) });
+      },
+    );
+  }, [load]);
+  const more = useCallback(() => {
+    if (state.status !== 'ready' || state.next === undefined || busy.current) return;
+    const current = generation.current;
+    const cursor = state.next;
+    busy.current = true;
+    setState({ ...state, more: 'loading' });
+    load(cursor).then(
+      (page) => {
+        if (current !== generation.current) return;
+        busy.current = false;
+        setState((latest) => {
+          if (latest.status !== 'ready' || latest.next !== cursor) return latest;
+          return {
+            status: 'ready',
+            entries: latest.entries.concat(page.entries),
+            total: page.total,
+            ...(page.nextCursor === undefined ? {} : { next: page.nextCursor }),
+            more: 'idle',
+          };
+        });
+      },
+      (error: unknown) => {
+        if (current !== generation.current) return;
+        busy.current = false;
+        setState((latest) =>
+          latest.status === 'ready' ? { ...latest, more: { error: failureDetail(error) } } : latest,
+        );
+      },
+    );
+  }, [load, state]);
+  const mount = useMounted<N>(() => {
+    read();
+    return () => {
+      generation.current++;
+    };
+  }, [read]);
+  return { state, read, more, mount };
+}
+
+function FolderFooter({ state, onMore }: { state: FolderPages; onMore(): void }) {
+  const t = useStrings();
+  if (state.status !== 'ready' || state.next === undefined) return null;
+  if (state.more === 'loading')
+    return (
+      <View testID="memory-folder-loading-more" style={{ padding: space.x5, alignItems: 'center' }}>
+        <LoadingIndicator />
+      </View>
+    );
+  if (state.more !== 'idle')
+    return (
+      <View style={{ paddingVertical: space.x5 }}>
+        <ReadFailure title={t.profileFailed} detail={state.more.error} onRetry={onMore} />
+      </View>
+    );
+  return (
+    <View style={{ paddingTop: space.x3, alignItems: 'center' }}>
+      <Button
+        testID="memory-folder-more"
+        variant="text"
+        label={t.memoryFolderMore(Math.max(0, state.total - state.entries.length))}
+        onPress={onMore}
+      />
+    </View>
+  );
+}
+
 export function MemoryFolderView({
-  folder,
   load,
   onOpen,
 }: {
-  folder: string;
-  load: () => Promise<string[]>;
+  load: (cursor?: string) => Promise<MemoryFolderPage>;
   onOpen(entry: MemoryEntry): void;
 }) {
   const t = useStrings();
   const theme = useDesignTheme();
   const columns = useMemoryColumns();
-  const { state, read, mount } = useLoad<string[], FlatList<MemoryEntry[]>>(load);
-  const entries = state.status === 'ready' ? memoryEntries(state.value, folder) : [];
+  const { state, read, more, mount } = useMemoryFolderPages<FlatList<MemoryEntry[]>>(load);
+  const entries = state.status === 'ready' ? state.entries : [];
   return (
     <FlatList
       ref={mount}
+      testID="memory-folder"
       data={memoryGridRows(entries, columns)}
       keyExtractor={(row) => row[0]!.path}
       style={{ flex: 1, backgroundColor: theme.overlay.fill }}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ padding: space.x5, gap: memoryGrid.gap }}
+      initialNumToRender={12}
+      windowSize={7}
+      onEndReachedThreshold={1.5}
+      onEndReached={more}
       renderItem={({ item }) => <MemoryGridRow entries={item} columns={columns} onOpen={onOpen} />}
+      ListFooterComponent={<FolderFooter state={state} onMore={more} />}
       ListEmptyComponent={
         state.status === 'ready' ? (
           <Text variant="support" tone="muted" style={{ padding: space.x5 }}>

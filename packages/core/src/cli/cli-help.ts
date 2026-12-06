@@ -224,6 +224,7 @@ Usage:
   tobs computer-video signal|heartbeat|takeover|input|release|resume|close --args-stdin
   tobs browser-tools
   tobs browser-tool <id> <tool> [--args-stdin] [--out <absolute-file>]
+  tobs memory-folder <id> [--path <folder>] [--cursor <cursor>] [--limit <1-500>]
   tobs memory-file-target|memory-graph|memory-commit-diff|memory-changes <id> [...]
   tobs memory-working-diff <id> --path <file> --kind staged|unstaged|untracked|current
   tobs memory-checkpoints|memory-versions <id>

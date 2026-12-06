@@ -70,6 +70,7 @@ export function createHostRequests(
           : 'The Host could not be reached.',
         undefined,
         late ? 'timeout' : routeFailureOf(error),
+        error,
       );
     } finally {
       clearTimeout(timer);
@@ -111,6 +112,11 @@ export function createHostRequests(
           throw new Unreachable(
             `This computer's Tobs does not support ${name} yet. Update Tobs on the computer.`,
             404,
+          );
+        if (response.status === 413)
+          throw new MethodRefused(
+            'response-too-large',
+            `The answer to ${name} is larger than this connection carries.`,
           );
         if (response.status >= 400)
           throw new Unreachable(`The Host answered ${response.status}.`, response.status);

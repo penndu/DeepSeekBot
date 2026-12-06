@@ -620,25 +620,26 @@ export function createEncryptedGateway(options: {
         (response) => {
           const chunks: Buffer[] = [];
           let size = 0;
-          response.on('data', (chunk: Buffer) => {
-            size += chunk.length;
-            if (size > BODY_LIMIT) {
-              upstream.destroy();
-              close('request-failed');
-            } else chunks.push(chunk);
-          });
-          response.on('end', () => {
+          const answer = (status: number, contentType: string, body: Buffer) => {
             if (requests.get(id) !== cancel) return;
             requests.delete(id);
             if (!closed)
-              send({
-                type: 'response',
-                id,
-                status: response.statusCode ?? 502,
-                contentType: response.headers['content-type'] ?? 'application/octet-stream',
-                body: Buffer.concat(chunks).toString('base64'),
-              });
+              send({ type: 'response', id, status, contentType, body: body.toString('base64') });
+          };
+          response.on('data', (chunk: Buffer) => {
+            size += chunk.length;
+            if (size <= BODY_LIMIT) return void chunks.push(chunk);
+            const refusal = { code: 'response-too-large', limit: BODY_LIMIT };
+            answer(413, 'application/json', Buffer.from(JSON.stringify(refusal)));
+            upstream.destroy();
           });
+          response.on('end', () =>
+            answer(
+              response.statusCode ?? 502,
+              response.headers['content-type'] ?? 'application/octet-stream',
+              Buffer.concat(chunks),
+            ),
+          );
           response.on('error', () => sealed || close('request-failed'));
         },
       );
