@@ -24,6 +24,16 @@ export const en = {
   memoryChangeBinary: 'Binary file, no text to compare.',
   memoryChangeNoText: 'No text changes.',
   memoryChangeNoFiles: 'This change has no files.',
+  memoryChangeTruncated: 'Too large to show in full.',
+  memoryChangeLoadFile: 'Load this file’s diff',
+  memoryChangeMoreFiles: (count: number) =>
+    count === 1 ? '1 more file not listed.' : `${count} more files not listed.`,
+  memoryTruncated: (shown: string, size: string) => `Showing the first ${shown} of ${size}.`,
+  memoryShareFull: 'Share full file',
+  memoryShareFullFailed: (code: string): string =>
+    code === 'memory-file-changed'
+      ? 'The file changed while it was read. Refresh and try again.'
+      : 'Could not share this file. Try again.',
   memoryChangeFiles: (count: number) => (count === 1 ? '1 file' : `${count} files`),
   memoryDiffCounts: (added: number, removed: number) => `${added} added, ${removed} removed`,
   memoryPinned: { soul: 'Persona and rules', coreMemory: 'Always remembered' },
@@ -94,6 +104,15 @@ export const zh: typeof en = {
   memoryChangeBinary: '二进制文件，无法比较文本。',
   memoryChangeNoText: '没有文本改动。',
   memoryChangeNoFiles: '这次变化没有文件。',
+  memoryChangeTruncated: '内容过大，未完整显示。',
+  memoryChangeLoadFile: '加载此文件的改动',
+  memoryChangeMoreFiles: (count: number) => `另有 ${count} 个文件未列出。`,
+  memoryTruncated: (shown: string, size: string) => `仅显示前 ${shown}，共 ${size}。`,
+  memoryShareFull: '分享完整文件',
+  memoryShareFullFailed: (code: string) =>
+    code === 'memory-file-changed'
+      ? '读取时文件发生了变化，刷新后重试。'
+      : '分享此文件失败，再试一次。',
   memoryChangeFiles: (count: number) => `${count} 个文件`,
   memoryDiffCounts: (added: number, removed: number) => `新增 ${added} 行，删除 ${removed} 行`,
   memoryPinned: { soul: '人格与守则', coreMemory: '常驻记忆' },

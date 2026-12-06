@@ -1835,9 +1835,9 @@ deepseekbot folder-create --parent 'D:\code' --name '新项目'
 ```bash
 deepseekbot memory-folder <bot-id> [--path <folder>] [--cursor <cursor>] [--limit <1-500>]
 deepseekbot memory-graph <bot-id> [--offset <n>] [--path <file>]
-deepseekbot memory-commit-diff <bot-id> --sha <commit>
+deepseekbot memory-commit-diff <bot-id> --sha <commit> [--path <file>] [--max-bytes <1024-524288>]
 deepseekbot memory-changes <bot-id>
-deepseekbot memory-working-diff <bot-id> --path <file> --kind staged|unstaged|untracked|current
+deepseekbot memory-working-diff <bot-id> --path <file> --kind staged|unstaged|untracked|current [--max-bytes <n>]
 deepseekbot memory-file-target <bot-id> --path <file>
 deepseekbot memory-versions <bot-id>
 deepseekbot memory-version-name <bot-id> --sha <commit> --name <version>
@@ -2125,7 +2125,13 @@ Host 重启后先检查草稿、重新读取群聊，再通过同一个
 deepseekbot memory-image <bot-id> --path preview.png --image-source <source> --image-revision <revision> --out /absolute/new-preview.png
 ```
 
-`memory-file`、`memory-working-diff` 和 `memory-commit-diff` 对 `.md` / `.markdown` 额外返回 `markdown` 文档（或 `before` / `after` 文档）：包括 `source`、文档字节 SHA-256 `revision`、`status` 和原始 UTF-8 `body`。每个文档最多 4 MiB，单次提交查询返回的文档正文合计最多 4 MiB；原有逐行 diff 限制独立保留。JSON 不携带渲染 HTML 或图片字节。
+`memory-file`、`memory-working-diff` 和 `memory-commit-diff` 对 `.md` / `.markdown` 额外返回 `markdown` 文档（或 `before` / `after` 文档）：包括 `source`、文档字节 SHA-256 `revision`、`status` 和原始 UTF-8 `body`。JSON 不携带渲染 HTML 或图片字节。
+
+记忆读取会把每次返回控制在中继的 600 KiB 上限以内（[#6260](https://github.com/BotHarness/DeepSeekBot/issues/6260)）。预算按 JSON 编码后的字节计算：默认 256 KiB，也可用 `--max-bytes` 设为 1024 到 524288。
+
+- `memory-commit-diff` 最多列出 500 个变更文件；列不全时用 `fileCount` 给出总数。补丁按顺序保留完整文件，放不下的第一个文件在换行处截断。预算还有剩余时才带渲染用的 `markdown` 正文。补丁或正文被截断的文件带 `truncated: true`，整个结果也带。`--path <file>` 用全部预算读取这一个文件的 diff；该提交没有改这个文件时报 `invalid-input`。
+- `memory-working-diff` 和 `memory-diff` 按同样方式截断并设置 `truncated`。`memory-diff` 也支持 `--path`。本地 `memory-diff` 不带 `--max-bytes` 时仍沿用原来的 4 MiB 上限。
+- `memory-file --max-bytes <n>` 只在 `body` 里发送一次正文：`markdown.body` 为空，`size` 是整个文件的 UTF-8 字节数，`truncated: true` 表示 `body` 被截断。不要把截断的正文写回；完整文件用 GET `/api/botharness/memory/file?slug=&path=` 下载。经中继时分段读取：加上 `offset`、`length`（1–524288）和 `memory-file` 给出的 `size`。返回的是这一段，`x-botharness-total-bytes` 给出整个文件的大小；`size` 与当前文件不符时返回 `409 changed`。`path` 里的 `/` 不要转义，中继会拒绝 `%2F`。不带 `--max-bytes` 时返回完整文件，这是旧版应用依赖的行为；这时超过 256 KiB 的 Markdown 文件只保留 `body`，`markdown.status` 为 `"too-large"`。
 
 导出内嵌本地 PNG 时，传入文档版本和原始引用：
 
@@ -2558,10 +2564,14 @@ printf '%s' '升级后群聊一直加载。' | deepseekbot bug-report --title "�
 ```bash
 printf '%s' '{"channelId":"<channel>","messageId":"<message>","before":20,"after":20}' | deepseekbot feedback-preview
 printf '%s' '{"token":"<preview-token>"}' | deepseekbot feedback-download --out evidence.zip
+printf '%s' '{"token":"<preview-token>","offset":0,"length":524288}' | deepseekbot feedback-download --out part-0.bin
 printf '%s' '{"token":"<preview-token>","feedback":{"rating":"bad","tags":["no-response"],"comment":"合成测试"}}' | deepseekbot feedback-submit --confirm
 ```
 
-命令沿用在线 Host 鉴权，stdout 只输出一个 JSON。下载不覆盖已有文件。提交必须带 `--confirm`，
+命令沿用在线 Host 鉴权，stdout 只输出一个 JSON。下载不覆盖已有文件。`offset` 与 `length`（需同时提供，`length` 为 1–524288）
+读取诊断包的一段；中继拒绝超过 600 KiB 的返回，所以手机读取大于 512 KiB 的诊断包时按段读取。
+预览的 `files` 正文合计最多 256 KiB；被截断的文件带 `truncated: true` 和完整的 `bytes`，诊断包里是完整内容。
+提交必须带 `--confirm`，
 评分为 `good` 或 `bad`，固定标签可选，评价最多 500 个 Unicode 字符。内容通过 stdin 或文件输入，
 不要放在命令参数中。预览令牌属于当前 Host 连接，30 分钟后失效，最多保留最近四份。
 `preview-stale` 需要重新预览。提交失败后材料与评分被冻结，重试原请求沿用同一反馈编号；

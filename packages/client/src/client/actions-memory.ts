@@ -55,13 +55,19 @@ export interface MemoryActions {
         binary?: boolean;
         image?: import('./bridge.js').MemoryImage;
         markdown?: import('./bridge.js').MemoryMarkdown;
+        size?: number;
+        truncated?: true;
       }
     | undefined
   >;
   memoryHistory(channelId: string): Promise<MemoryAcceptedCommit[]>;
   memoryDiff(channelId: string, sha: string): Promise<string>;
   memoryGitGraph(channelId: string, offset: number): Promise<MemoryGitGraph>;
-  memoryGitCommitDiff(channelId: string, sha: string): Promise<MemoryGitCommitDiff>;
+  memoryGitCommitDiff(
+    channelId: string,
+    sha: string,
+    read?: { path?: string },
+  ): Promise<MemoryGitCommitDiff>;
   memoryWorkingChanges(channelId: string): Promise<MemoryWorkingChange[]>;
   memoryWorkingDiff(
     channelId: string,
@@ -120,7 +126,8 @@ export function createMemoryActions(call: BridgeCall, host: prompts.PromptPreset
     memoryHistory: (channelId) => loadMemoryHistory(call, channelId),
     memoryDiff: (channelId, sha) => loadMemoryDiff(call, channelId, sha),
     memoryGitGraph: (channelId, offset) => loadMemoryGitGraph(call, channelId, offset),
-    memoryGitCommitDiff: (channelId, sha) => loadMemoryGitCommitDiff(call, channelId, sha),
+    memoryGitCommitDiff: (channelId, sha, read) =>
+      loadMemoryGitCommitDiff(call, channelId, sha, read),
     overviewMemory: (after) => loadOverviewMemory(call, after),
     memoryWorkingChanges: (channelId) => loadMemoryWorkingChanges(call, channelId),
     memoryWorkingDiff: (channelId, path, kind) =>

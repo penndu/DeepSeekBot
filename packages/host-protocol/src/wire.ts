@@ -353,6 +353,8 @@ export interface MemoryFile {
   binary?: boolean;
   image?: MemoryImage;
   markdown?: MemoryMarkdown;
+  size?: number;
+  truncated?: true;
 }
 
 export interface MemoryImage {

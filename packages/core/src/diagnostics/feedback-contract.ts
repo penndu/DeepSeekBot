@@ -63,7 +63,14 @@ export const feedbackPreviewSchema = z.object({
   token: z.string(),
   canSubmit: z.boolean(),
   bytes: z.number(),
-  files: z.array(z.object({ path: z.string(), content: z.string() })),
+  files: z.array(
+    z.object({
+      path: z.string(),
+      content: z.string(),
+      truncated: z.literal(true).optional(),
+      bytes: z.number().optional(),
+    }),
+  ),
   summary: z.object({
     channels: z.array(z.object({ name: z.string(), messages: z.number(), role: z.string() })),
     sessions: z.array(z.unknown()),

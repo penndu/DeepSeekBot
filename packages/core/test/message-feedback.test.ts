@@ -1,163 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createMessageFeedbackHttp } from '../src/diagnostics/message-feedback-http.js';
-import { queryChannelMessages } from '../src/channels/store.js';
-import { pageChannelTimeline } from '../src/channels/timeline.js';
-import type { ChannelMessage } from '../src/channels/channel.js';
+import { randomBytes } from 'node:crypto';
+import {
+  createMessageFeedbackHttp,
+  FEEDBACK_DOWNLOAD_CHUNK_MAX,
+} from '../src/diagnostics/message-feedback-http.js';
+import { feedbackFixture } from './message-feedback-fixture.js';
 import { readZip } from '../src/bots/zip-archive.js';
-import { feedbackRatingSchema } from '../src/diagnostics/feedback-contract.js';
+import {
+  feedbackPreviewSchema,
+  feedbackRatingSchema,
+} from '../src/diagnostics/feedback-contract.js';
 import { feedbackUploader } from '../src/diagnostics/feedback-upload.js';
 
 afterEach(() => vi.unstubAllGlobals());
 
-const base = 'http://localhost/api/botharness/message-feedback';
-function fixture(
-  submit?: Parameters<typeof createMessageFeedbackHttp>[0]['submit'],
-  reusedAssignment = false,
-) {
-  const messages: ChannelMessage[] = Array.from({ length: 61 }, (_, index) => ({
-    id: `m${index}`,
-    at: new Date(1_700_000_000_000 + index * 1000).toISOString(),
-    author: { kind: 'human' },
-    body: `Message ${index}`,
-  }));
-  const channel = {
-    id: 'dm',
-    name: 'Test',
-    type: 'dm',
-    botSlug: 'bot',
-    members: ['bot'],
-    createdAt: '',
-    updatedAt: '',
-  } as const;
-  const handler = createMessageFeedbackHttp({
-    source: {
-      channels: {
-        get: () => ({ ...channel, members: ['bot'] }),
-        list: () => [{ ...channel, members: ['bot'] }],
-        message: (_, id) => messages.find((message) => message.id === id),
-        queryMessages: (id, options) => queryChannelMessages(id, messages, options),
-      },
-      inboxHistory: {
-        list: () => ({
-          items: [
-            {
-              sourceEventId: 'source-30',
-              at: messages[30]!.at,
-              kind: 'dm',
-              sourceKind: 'human-message',
-              state: 'handled',
-              channelId: 'dm',
-              snippet: 'Message 30',
-            },
-          ],
-        }),
-      },
-      readDeliveries: async () => [
-        {
-          id: 'delivery-30',
-          botSlug: 'bot',
-          grantId: 'grant',
-          grantRevision: 1,
-          sourceEventId: 'source-30',
-          text: 'Scoped delivery',
-          state: 'provider-accepted',
-          createdAt: messages[30]!.at,
-        },
-        {
-          id: 'other-delivery',
-          botSlug: 'bot',
-          grantId: 'grant',
-          grantRevision: 1,
-          sourceEventId: 'other-source',
-          text: 'Unrelated delivery',
-          state: 'provider-accepted',
-          createdAt: messages[30]!.at,
-        },
-      ],
-      ownership: {
-        rootsFor: (_slug, role) =>
-          role === 'orchestrator'
-            ? [
-                {
-                  sessionId: 'session',
-                  botSlug: 'bot',
-                  rootRole: 'orchestrator',
-                  provenance: 'created',
-                  parentSessionId: undefined,
-                  cwdReference: undefined,
-                  createdAt: '',
-                },
-              ]
-            : reusedAssignment
-              ? [
-                  {
-                    sessionId: 'assignment',
-                    botSlug: 'bot',
-                    rootRole: 'assignment',
-                    provenance: 'created',
-                    parentSessionId: undefined,
-                    cwdReference: undefined,
-                    createdAt: '',
-                  },
-                ]
-              : [],
-        descendantsOf: () => [],
-      },
-      botName: () => 'Test',
-      readSession: async (id) =>
-        id === 'assignment'
-          ? [
-              { type: 'turn/start', time: 1_700_000_040_000, data: {} },
-              { type: 'turn/end', time: 1_700_000_050_000, data: {} },
-            ]
-          : [
-              { type: 'turn/start', time: 1_700_000_000_000, data: {} },
-              { type: 'turn/end', time: 1_700_000_005_000, data: {} },
-              {
-                type: 'user/message',
-                time: 1_700_000_031_000,
-                data: {
-                  content: [
-                    { type: 'text', text: '[Human DM]\nChannel: dm\nMessage ID: m30\nMessage 30' },
-                  ],
-                },
-              },
-              { type: 'turn/start', time: 1_700_000_032_000, data: {} },
-              {
-                type: 'tool/call',
-                time: 1_700_000_033_000,
-                data: { name: 'test', arguments: { token: 'private-credential' } },
-              },
-              ...(reusedAssignment
-                ? [
-                    {
-                      type: 'tool/call',
-                      time: 1_700_000_034_000,
-                      data: {
-                        name: 'send_assignment_request',
-                        arguments: JSON.stringify({ session_id: 'assignment', text: 'Continue' }),
-                      },
-                    },
-                  ]
-                : []),
-              { type: 'turn/end', time: 1_700_000_035_000, data: {} },
-            ],
-      environment: { version: 'test', platform: 'test', arch: 'test', node: 'test' },
-    },
-    readTimeline: (human, id, request) => pageChannelTimeline(id, messages, request),
-    homes: [],
-    ...(submit ? { submit } : {}),
-  });
-  const post = (action: string, body: unknown) =>
-    handler(
-      new Request(`${base}/${action}`, {
-        method: 'POST',
-        body: JSON.stringify(body),
-        headers: { 'content-type': 'application/json' },
-      }),
-    );
-  return { messages, post };
-}
+const fixture = feedbackFixture;
 
 describe('message feedback through the Host HTTP interface', () => {
   it.each([
@@ -369,4 +226,62 @@ it('refuses turn uploads for ordinary messages', async () => {
   expect(
     (await f.post('preview', { channelId: 'dm', messageId: 'm30', failureTurn: true })).status,
   ).toBe(400);
+});
+
+describe('feedback evidence over the 600 KiB relay answer cap (#6260)', { timeout: 60_000 }, () => {
+  const RELAY_ANSWER_LIMIT = 600 * 1024;
+  const heavy = (megabytes: number) => {
+    const f = fixture();
+    for (const message of f.messages)
+      message.body = randomBytes(Math.round((megabytes * 1024 * 1024 * 1.9) / 41)).toString(
+        'base64',
+      );
+    return f;
+  };
+
+  it.each([1, 2, 4])(
+    'previews and downloads a %i MiB bundle in answers under the cap',
+    async (size) => {
+      const f = heavy(size);
+      const response = await f.post('preview', { channelId: 'dm', messageId: 'm30' });
+      const text = await response.text();
+      expect(Buffer.byteLength(text)).toBeLessThan(RELAY_ANSWER_LIMIT);
+      const preview = feedbackPreviewSchema.parse(JSON.parse(text));
+      expect(preview.bytes).toBeGreaterThan(size * 1024 * 1024 * 0.8);
+      expect(preview.bytes).toBeLessThan(size * 1024 * 1024 * 1.25);
+      expect(preview.files.some((file) => file.truncated === true)).toBe(true);
+      const whole = Buffer.from(
+        await (await f.post('download', { token: preview.token })).arrayBuffer(),
+      );
+      expect(whole.length).toBe(preview.bytes);
+      const parts: Buffer[] = [];
+      for (let offset = 0; offset < preview.bytes; offset += FEEDBACK_DOWNLOAD_CHUNK_MAX) {
+        const chunk = await f.post('download', {
+          token: preview.token,
+          offset,
+          length: FEEDBACK_DOWNLOAD_CHUNK_MAX,
+        });
+        expect(chunk.status).toBe(200);
+        expect(chunk.headers.get('x-botharness-total-bytes')).toBe(String(preview.bytes));
+        const bytes = Buffer.from(await chunk.arrayBuffer());
+        expect(bytes.length).toBeLessThanOrEqual(FEEDBACK_DOWNLOAD_CHUNK_MAX);
+        parts.push(bytes);
+      }
+      expect(Buffer.concat(parts)).toEqual(whole);
+    },
+  );
+
+  it('refuses a chunk without both bounds or larger than the cap', async () => {
+    const f = fixture();
+    const preview = await (await f.post('preview', { channelId: 'dm', messageId: 'm30' })).json();
+    for (const body of [
+      { token: preview.token, offset: 0 },
+      { token: preview.token, length: 10 },
+      { token: preview.token, offset: 0, length: FEEDBACK_DOWNLOAD_CHUNK_MAX + 1 },
+      { token: preview.token, offset: -1, length: 10 },
+    ])
+      expect((await f.post('download', body)).status).toBe(400);
+    const tail = await f.post('download', { token: preview.token, offset: 1 << 30, length: 10 });
+    expect((await tail.arrayBuffer()).byteLength).toBe(0);
+  });
 });

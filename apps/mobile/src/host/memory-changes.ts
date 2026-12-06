@@ -38,12 +38,14 @@ export interface MemoryCommitFile {
   added: number;
   removed: number;
   binary: boolean;
+  truncated: boolean;
 }
 
 export interface MemoryCommit {
   sha: string;
   subject: string;
   files: MemoryCommitFile[];
+  moreFiles: number;
 }
 
 export async function loadMemoryChanges(
@@ -241,13 +243,20 @@ export async function loadMemoryCommit(
   client: HostClient,
   bot: ProfileBotRef,
   sha: string,
+  path?: string,
 ): Promise<MemoryCommit> {
   const channelId = await dmChannel(client, bot);
-  const commit = await loadMemoryGitCommitDiff(client, channelId, sha);
+  const commit = await loadMemoryGitCommitDiff(
+    client,
+    channelId,
+    sha,
+    path === undefined ? {} : { path },
+  );
   const sections = splitUnifiedDiff(commit.diff);
   return {
     sha: commit.sha,
     subject: commit.subject ?? '',
+    moreFiles: Math.max(0, (commit.fileCount ?? commit.files.length) - commit.files.length),
     files: commit.files.map((file) => {
       const section = sections.get(file.path);
       return {
@@ -257,6 +266,7 @@ export async function loadMemoryCommit(
         added: section?.added ?? 0,
         removed: section?.removed ?? 0,
         binary: section?.binary ?? false,
+        truncated: file.truncated === true,
       };
     }),
   };

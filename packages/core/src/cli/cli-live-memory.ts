@@ -6,6 +6,11 @@ import type { BotCreateCliIo } from './bot-create-cli.js';
 import { CliLiveError } from './cli-live-error.js';
 import { connectLiveHost } from './cli-live-host.js';
 import { timeoutMs, usage, type LiveValues } from './cli-live-input.js';
+import {
+  MEMORY_ANSWER_BYTES_MAX,
+  MEMORY_ANSWER_BYTES_MIN,
+  validMemoryAnswerBytes,
+} from '../memory/answer-budget.js';
 
 export const MEMORY_COMMANDS = new Set([
   'memory-snapshot',
@@ -55,6 +60,18 @@ export async function runMemoryCommand(
     if (!SHA.test(value)) usage('--expected-head must be a 40-character lowercase commit sha.');
     return value;
   };
+  const budget = (): { maxBytes?: number } => {
+    const value = values['max-bytes'];
+    if (value === undefined) return {};
+    const bytes = Number(value);
+    if (!validMemoryAnswerBytes(bytes))
+      usage(
+        `--max-bytes must be an integer from ${MEMORY_ANSWER_BYTES_MIN} to ${MEMORY_ANSWER_BYTES_MAX}.`,
+      );
+    return { maxBytes: bytes };
+  };
+  const onePath = (): { path?: string } =>
+    values.path === undefined ? {} : { path: required('path', 'path <file>') };
   let method: string;
   let args: Record<string, unknown>;
   switch (command) {
@@ -137,13 +154,13 @@ export async function runMemoryCommand(
       };
     }
     case 'memory-file':
-      [method, args] = ['memoryFile', { path: required('path', 'path <file>') }];
+      [method, args] = ['memoryFile', { path: required('path', 'path <file>'), ...budget() }];
       break;
     case 'memory-history':
       [method, args] = ['memoryHistory', {}];
       break;
     case 'memory-diff':
-      [method, args] = ['memoryDiff', { sha: sha() }];
+      [method, args] = ['memoryDiff', { sha: sha(), ...onePath(), ...budget() }];
       break;
     case 'memory-file-target':
       [method, args] = ['memoryFileTarget', { slug, path: required('path', 'path <file>') }];
@@ -162,7 +179,7 @@ export async function runMemoryCommand(
       break;
     }
     case 'memory-commit-diff':
-      [method, args] = ['memoryGitCommitDiff', { sha: sha() }];
+      [method, args] = ['memoryGitCommitDiff', { sha: sha(), ...onePath(), ...budget() }];
       break;
     case 'memory-changes':
       [method, args] = ['memoryWorkingChanges', {}];
@@ -171,7 +188,10 @@ export async function runMemoryCommand(
       const kind = required('kind', 'kind staged|unstaged|untracked|current');
       if (!['staged', 'unstaged', 'untracked', 'current'].includes(kind))
         usage('--kind must be staged, unstaged, untracked or current.');
-      [method, args] = ['memoryWorkingDiff', { path: required('path', 'path <file>'), kind }];
+      [method, args] = [
+        'memoryWorkingDiff',
+        { path: required('path', 'path <file>'), kind, ...budget() },
+      ];
       break;
     }
     case 'memory-checkpoints':

@@ -1,9 +1,27 @@
 import { Icon } from './ds/icon.js';
 import type { ReactElement, ReactNode } from 'react';
+import * as stylex from '@stylexjs/stylex';
 
 import { Tooltip } from './ds/tooltip.js';
 import type { BotHarnessTranslate } from './locale.js';
 import { parseMemoryDiff } from '@botharness/host-client/shared/memory-diff-model';
+import { color, space, text } from './ds/tokens.stylex.js';
+
+const styles = stylex.create({
+  notice: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: `${space.x2} ${space.x3}`,
+    paddingBlock: space.x3,
+    paddingInline: space.x4,
+    backgroundColor: color.well,
+    color: color.muted,
+    fontSize: text.metaSize,
+  },
+  icon: { flexShrink: 0, display: 'flex', color: color.subtle },
+  text: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
+});
 
 export function MemoryViewIconButton({
   action,
@@ -58,6 +76,24 @@ export function MemoryDiffWrapButton({
   );
 }
 
+export function MemoryTruncatedNotice({
+  text,
+  children,
+}: {
+  text: string;
+  children?: ReactNode;
+}): ReactElement {
+  return (
+    <div role="status" data-memory-truncated="true" {...stylex.props(styles.notice)}>
+      <span {...stylex.props(styles.icon)}>
+        <Icon name="info" size={16} />
+      </span>
+      <span {...stylex.props(styles.text)}>{text}</span>
+      {children}
+    </div>
+  );
+}
+
 export function MemoryDiffFile({
   path,
   status,
@@ -71,6 +107,7 @@ export function MemoryDiffFile({
   oldLineLabel,
   newLineLabel,
   action,
+  notice,
   wrap = true,
 }: {
   path: string;
@@ -85,6 +122,7 @@ export function MemoryDiffFile({
   oldLineLabel: string;
   newLineLabel: string;
   action?: ReactNode;
+  notice?: ReactNode;
   wrap?: boolean;
 }): ReactElement {
   const model = parseMemoryDiff(diff);
@@ -152,6 +190,7 @@ export function MemoryDiffFile({
           </table>
         </div>
       )}
+      {notice}
     </details>
   );
 }

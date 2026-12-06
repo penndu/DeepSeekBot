@@ -31,7 +31,12 @@ const paths = {
 } as const;
 
 export function memoryEditable(file: MemoryFile | undefined): file is MemoryFile {
-  return file !== undefined && file.binary !== true && file.image === undefined;
+  return (
+    file !== undefined &&
+    file.binary !== true &&
+    file.image === undefined &&
+    file.truncated !== true
+  );
 }
 
 type Editing = { draft: string; base: MemoryFile };
@@ -43,6 +48,7 @@ export function MemoryFileScreen({
   role,
   preview,
   onHistory,
+  onShareFull,
 }: {
   title: string;
   load: () => Promise<MemoryFile | undefined>;
@@ -50,6 +56,7 @@ export function MemoryFileScreen({
   role?: PinnedRole | undefined;
   preview?: { client: HostClient; io: MemoryPreviewIO; slug: string; path: string };
   onHistory?: (() => void) | undefined;
+  onShareFull?: ((size: number) => Promise<void>) | undefined;
 }) {
   const t = useStrings();
   const theme = useDesignTheme();
@@ -271,6 +278,7 @@ export function MemoryFileScreen({
           key={revision}
           load={read}
           role={role}
+          onShareFull={onShareFull}
           {...(preview === undefined ? {} : { preview })}
           notice={
             kept === undefined ? undefined : (

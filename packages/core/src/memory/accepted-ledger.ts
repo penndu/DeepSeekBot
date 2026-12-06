@@ -14,8 +14,9 @@ import {
   head,
   listCurrentFiles,
   run,
-  MAX_DIFF_BYTES,
 } from './accepted-git.js';
+import { clipPatch, MEMORY_ANSWER_BYTES_DEFAULT, runCapped } from './answer-budget.js';
+import { resolveMemoryPath, toMemoryRelativePath } from './jail.js';
 
 export interface AcceptedRow {
   bot_slug: string;
@@ -262,7 +263,7 @@ export function createAcceptedLedger({
       );
       return rows.map(rowToCommit);
     },
-    diff(botSlug, sha) {
+    diff(botSlug, sha, read = {}) {
       assertIdle(botSlug);
       const { root } = readRepository(botSlug);
       const exists = database.read(
@@ -276,8 +277,20 @@ export function createAcceptedLedger({
       if (exists === undefined) {
         throw new MemoryAcceptError('memory-unknown-commit', 'Memory Commit is not accepted');
       }
-      const patch = run(root, ['show', '--format=', '--no-ext-diff', sha], MAX_DIFF_BYTES);
-      return { sha, diff: patch.toString('utf8') };
+      const only = read.path === undefined ? undefined : toMemoryRelativePath(read.path);
+      if (only !== undefined) resolveMemoryPath(root, only);
+      const maxBytes = read.maxBytes ?? MEMORY_ANSWER_BYTES_DEFAULT;
+      const patch = runCapped(
+        root,
+        ['show', '--format=', '--no-ext-diff', sha, ...(only === undefined ? [] : ['--', only])],
+        maxBytes,
+      );
+      const clipped = clipPatch(patch.bytes.toString('utf8'), maxBytes, patch.truncated);
+      return {
+        sha,
+        diff: clipped.diff,
+        ...(clipped.truncated ? { truncated: true as const } : {}),
+      };
     },
   };
 

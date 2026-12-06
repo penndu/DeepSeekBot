@@ -11,6 +11,7 @@ import type {
 } from '../../host/memory-changes';
 import { useDesignTheme } from '../design/theme';
 import { memoryDiff, radius, rowFill, space } from '../design/tokens';
+import { Button } from '../primitives/button';
 import { Text } from '../primitives/text';
 import { useStrings } from '../strings';
 import { ChevronRightIcon } from '../shell/icons';
@@ -274,25 +275,48 @@ function DiffCounts({ added, removed }: { added: number; removed: number }) {
   );
 }
 
-type Section = { file: MemoryCommitFile; open: boolean; data: (MemoryDiffRow | 'note')[] };
+type Item = MemoryDiffRow | 'note' | 'truncated';
+type Section = { file: MemoryCommitFile; open: boolean; single: boolean; data: Item[] };
 
-export function MemoryCommitView({ load }: { load: () => Promise<MemoryCommit> }) {
+export function MemoryCommitView({
+  load,
+  loadFile,
+}: {
+  load: () => Promise<MemoryCommit>;
+  loadFile?: ((path: string) => Promise<MemoryCommitFile | undefined>) | undefined;
+}) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const { state, read, mount } = useLoad<
-    MemoryCommit,
-    SectionList<MemoryDiffRow | 'note', Section>
-  >(load);
+  const { state, read, mount } = useLoad<MemoryCommit, SectionList<Item, Section>>(load);
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  const [single, setSingle] = useState<ReadonlyMap<string, MemoryCommitFile>>(new Map());
+  const [loadingFile, setLoadingFile] = useState<string>();
   const commit = state.status === 'ready' ? state.value : undefined;
-  const sections: Section[] = (commit?.files ?? []).map((file) => {
+  const sections: Section[] = (commit?.files ?? []).map((listed) => {
+    const file = single.get(listed.path) ?? listed;
     const open = !closed.has(file.path);
+    const rows: Item[] = file.binary || file.rows.length === 0 ? ['note'] : file.rows;
     return {
       file,
       open,
-      data: !open ? [] : file.binary || file.rows.length === 0 ? ['note'] : file.rows,
+      single: single.has(listed.path),
+      data: !open
+        ? []
+        : file.truncated
+          ? [...rows.filter((row) => row !== 'note'), 'truncated']
+          : rows,
     };
   });
+  const readFile = (path: string) => {
+    if (loadFile === undefined || loadingFile !== undefined) return;
+    setLoadingFile(path);
+    loadFile(path)
+      .then((file) => {
+        if (file !== undefined) setSingle((current) => new Map(current).set(path, file));
+      })
+      .catch(() => undefined)
+      .finally(() => setLoadingFile(undefined));
+  };
   const toggle = (path: string) =>
     setClosed((previous) => {
       const next = new Set(previous);
@@ -303,13 +327,13 @@ export function MemoryCommitView({ load }: { load: () => Promise<MemoryCommit> }
   const added = commit?.files.reduce((sum, file) => sum + file.added, 0) ?? 0;
   const removed = commit?.files.reduce((sum, file) => sum + file.removed, 0) ?? 0;
   return (
-    <SectionList<MemoryDiffRow | 'note', Section>
+    <SectionList<Item, Section>
       ref={mount}
       testID="memory-commit"
       sections={sections}
       keyExtractor={(row) =>
-        row === 'note'
-          ? 'note'
+        row === 'note' || row === 'truncated'
+          ? row
           : row.kind === 'hunk'
             ? row.header
             : `${row.change}:${row.oldLine}:${row.newLine}`
@@ -335,7 +359,7 @@ export function MemoryCommitView({ load }: { load: () => Promise<MemoryCommit> }
             </Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.x3 }}>
               <Text variant="meta" tone="muted">
-                {t.memoryChangeFiles(commit.files.length)}
+                {t.memoryChangeFiles(commit.files.length + commit.moreFiles)}
               </Text>
               <DiffCounts added={added} removed={removed} />
             </View>
@@ -352,8 +376,38 @@ export function MemoryCommitView({ load }: { load: () => Promise<MemoryCommit> }
       renderSectionFooter={({ section }) =>
         section.open ? <View style={{ height: space.x3 }} /> : null
       }
+      ListFooterComponent={
+        commit === undefined || commit.moreFiles === 0 ? undefined : (
+          <Text variant="meta" tone="muted" style={{ padding: space.x5 }}>
+            {t.memoryChangeMoreFiles(commit.moreFiles)}
+          </Text>
+        )
+      }
       renderItem={({ item, section }) =>
-        item === 'note' ? (
+        item === 'truncated' ? (
+          <View
+            testID={`memory-commit-truncated-${section.file.path}`}
+            style={{
+              gap: space.x2,
+              paddingHorizontal: space.x5,
+              paddingVertical: space.x3,
+              alignItems: 'flex-start',
+            }}
+          >
+            <Text variant="meta" tone="muted">
+              {t.memoryChangeTruncated}
+            </Text>
+            {loadFile === undefined || section.single ? null : (
+              <Button
+                label={t.memoryChangeLoadFile}
+                variant="text"
+                disabled={loadingFile !== undefined}
+                testID={`memory-commit-load-${section.file.path}`}
+                onPress={() => readFile(section.file.path)}
+              />
+            )}
+          </View>
+        ) : item === 'note' ? (
           <Text
             variant="meta"
             tone="muted"

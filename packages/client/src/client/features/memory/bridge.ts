@@ -79,6 +79,7 @@ export interface MemoryWorkingDiff extends MemoryWorkingChange {
   markdown?: MemoryMarkdownComparison;
   diff: string;
   binary: boolean;
+  truncated?: true;
 }
 
 export interface MemoryRecoveryCheckpoint {
@@ -176,8 +177,9 @@ export async function loadMemoryGitCommitDiff(
   call: BridgeCall,
   channelId: string,
   sha: string,
+  read: { path?: string } = {},
 ): Promise<MemoryGitCommitDiff> {
-  return loadHostMemoryGitCommitDiff(bridgeHost(call), channelId, sha);
+  return loadHostMemoryGitCommitDiff(bridgeHost(call), channelId, sha, read);
 }
 
 function parseWorkingChange(value: unknown, allowCurrent = false): MemoryWorkingChange {
@@ -214,7 +216,8 @@ export async function loadMemoryWorkingDiff(
     response?.['path'] !== path ||
     response['kind'] !== kind ||
     typeof response['diff'] !== 'string' ||
-    typeof response['binary'] !== 'boolean'
+    typeof response['binary'] !== 'boolean' ||
+    (response['truncated'] !== undefined && response['truncated'] !== true)
   )
     throw new Error('invalid Memory working diff');
   return response as unknown as MemoryWorkingDiff;

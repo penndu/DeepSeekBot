@@ -435,12 +435,12 @@ export function createTobMemoryLeases(deps: TobMemoryLeaseDeps): TobMemoryLeases
           value: {
             sha: result.sha,
             diff: diff.text,
-            truncated: diff.truncated,
+            truncated: diff.truncated || result.truncated === true,
           },
           revision: result.sha,
           bytes: Buffer.byteLength(result.diff),
           sha256: sha256(result.diff),
-          truncated: diff.truncated,
+          truncated: diff.truncated || result.truncated === true,
         };
       }
     }

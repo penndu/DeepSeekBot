@@ -6,6 +6,7 @@ import type { ChannelStore } from '../channels/store.js';
 import { collectDiagnosticBundle, DiagnosticBundleError, diagnosticBundleZip } from './bundle.js';
 import type { DiagnosticBundleHttpOptions } from './bundle-http.js';
 import { createDiagnosticRedactor } from './redaction.js';
+import { clipJsonText } from '../kernel/json-text-budget.js';
 import {
   FeedbackUploadError,
   feedbackSelectionSchema,
@@ -17,7 +18,32 @@ import {
 export const MESSAGE_FEEDBACK_PATH = '/api/botharness/message-feedback';
 export const MESSAGE_FEEDBACK_ACTIONS = ['preview', 'download', 'submit'] as const;
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
+export const FEEDBACK_DOWNLOAD_CHUNK_MAX = 512 * 1024;
+export const FEEDBACK_PREVIEW_CONTENT_BYTES = 256 * 1024;
 const tokenSchema = z.object({ token: z.string().uuid() }).strict();
+const downloadSchema = z
+  .object({
+    token: z.string().uuid(),
+    offset: z.number().int().min(0).optional(),
+    length: z.number().int().min(1).max(FEEDBACK_DOWNLOAD_CHUNK_MAX).optional(),
+  })
+  .strict()
+  .refine((value) => (value.offset === undefined) === (value.length === undefined));
+
+function previewFiles(entries: readonly { path: string; data: Buffer }[]) {
+  let budget = FEEDBACK_PREVIEW_CONTENT_BYTES;
+  return entries.map((entry, index) => {
+    const text = entry.data.toString('utf8');
+    const share = Math.floor(budget / (entries.length - index));
+    const clipped = clipJsonText(text, Math.max(share, 2));
+    budget -= Buffer.byteLength(JSON.stringify(clipped.text), 'utf8');
+    return {
+      path: entry.path,
+      content: clipped.text,
+      ...(clipped.truncated ? { truncated: true as const, bytes: entry.data.length } : {}),
+    };
+  });
+}
 const submitSchema = z
   .object({ token: z.string().uuid(), feedback: feedbackRatingSchema })
   .strict();
@@ -107,29 +133,34 @@ export function createMessageFeedbackHttp(options: MessageFeedbackOptions) {
             bytes: archive.length,
             selection,
             ...(turn ? { uploadEvidence: turn } : {}),
-            files: bundle.entries.map((entry) => ({
-              path: entry.path,
-              content: entry.data.toString('utf8'),
-            })),
+            files: previewFiles(bundle.entries),
             canSubmit: options.submit !== undefined,
           },
           { headers },
         );
       }
-      const { token } = tokenSchema.parse(
-        action === 'submit' ? { token: submitSchema.parse(value).token } : value,
-      );
+      const download = action === 'download' ? downloadSchema.parse(value) : undefined;
+      const { token } =
+        download ??
+        tokenSchema.parse(action === 'submit' ? { token: submitSchema.parse(value).token } : value);
       const entry = previews.get(token);
       if (!entry)
         return Response.json({ error: { code: 'preview-stale' } }, { status: 409, headers });
-      if (action === 'download')
-        return new Response(new Uint8Array(entry.archive), {
+      if (download !== undefined) {
+        const start = Math.min(download.offset ?? 0, entry.archive.length);
+        const end =
+          download.length === undefined
+            ? entry.archive.length
+            : Math.min(start + download.length, entry.archive.length);
+        return new Response(new Uint8Array(entry.archive.subarray(start, end)), {
           headers: {
             ...headers,
             'content-type': 'application/zip',
             'content-disposition': `attachment; filename="message-feedback-${token}.zip"`,
+            'x-botharness-total-bytes': String(entry.archive.length),
           },
         });
+      }
       if (action !== 'submit') return new Response(null, { status: 404, headers });
       if (!options.submit)
         return Response.json({ error: { code: 'feedback-unavailable' } }, { status: 503, headers });

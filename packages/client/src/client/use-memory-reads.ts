@@ -63,6 +63,7 @@ export function useMemoryReads({
         body: string;
         head: string;
         binary?: boolean;
+        truncated?: true;
       }
     | undefined
   >(initialPath === undefined ? undefined : cache.files.get(initialPath));

@@ -228,6 +228,31 @@ describe('Memory browser', () => {
     expect(binary.textContent).toBe(t.memoryBinary);
   });
 
+  it('says a large file is cut short and shares the whole file on request', async () => {
+    const memory = profileWire.rpc.memoryFile['MEMORY.md'].file;
+    const share = vi.fn(async (_size: number) => undefined);
+    const view = await render(
+      <MemoryFileView
+        load={async () => ({ ...memory, size: 2 * 1024 * 1024, truncated: true as const })}
+        onShareFull={share}
+      />,
+    );
+    expect(view.textContent).toContain(
+      t.memoryTruncated(`${Math.round(new TextEncoder().encode(memory.body).length)} B`, '2.0 MB'),
+    );
+    await act(async () =>
+      view.querySelector<HTMLElement>('[data-testid="memory-share-full"]')!.click(),
+    );
+    expect(share).toHaveBeenCalledWith(2 * 1024 * 1024);
+    share.mockRejectedValueOnce(new Error('memory-file-changed'));
+    await act(async () =>
+      view.querySelector<HTMLElement>('[data-testid="memory-share-full"]')!.click(),
+    );
+    expect(view.querySelector('[data-testid="memory-share-full-failed"]')?.textContent).toBe(
+      t.memoryShareFullFailed('memory-file-changed'),
+    );
+  });
+
   it('puts the About note above a pinned file', async () => {
     const memory = profileWire.rpc.memoryFile['MEMORY.md'].file;
     const view = await render(<MemoryFileView load={async () => memory} role="coreMemory" />);

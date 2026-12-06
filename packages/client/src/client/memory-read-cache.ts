@@ -13,6 +13,8 @@ type MemoryFile = {
   binary?: boolean;
   image?: import('./bridge.js').MemoryImage;
   markdown?: import('./bridge.js').MemoryMarkdown;
+  size?: number;
+  truncated?: true;
 };
 export interface MemoryReadCache {
   key: number;

@@ -273,6 +273,7 @@ describe('Memory file editing', () => {
       false,
     );
     expect(memoryEditable(undefined)).toBe(false);
+    expect(memoryEditable({ ...file('start of a large file'), truncated: true })).toBe(false);
   });
 
   it('puts Edit, Copy all and History in an Android split button', async () => {

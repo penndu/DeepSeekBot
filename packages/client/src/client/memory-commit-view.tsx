@@ -9,10 +9,14 @@ import { MemoryCurrentFileOpenButton } from './memory-file-actions.js';
 import {
   MemoryDiffFile,
   MemoryDiffWrapButton,
+  MemoryTruncatedNotice,
   MemoryViewIconButton,
   splitMemoryDiffFiles,
 } from './memory-reader-parts.js';
 import { useMountedResource } from './mounted-resource.js';
+import { Button } from './ds/button.js';
+
+type CommitFile = MemoryGitCommitDiff['files'][number];
 
 export function MemoryCommitView({
   actions,
@@ -34,10 +38,15 @@ export function MemoryCommitView({
   const [preview, setPreview] = useState(false);
   const [detail, setDetail] = useState<MemoryGitCommitDiff>();
   const [error, setError] = useState<string>();
+  const [single, setSingle] = useState<ReadonlyMap<string, { file: CommitFile; diff: string }>>(
+    new Map(),
+  );
+  const [loading, setLoading] = useState<string>();
   const mount = useMountedResource<HTMLDivElement>(() => {
     let active = true;
     setDetail(undefined);
     setError(undefined);
+    setSingle(new Map());
     void actions
       .memoryGitCommitDiff(channelId, sha)
       .then((next) => {
@@ -52,6 +61,29 @@ export function MemoryCommitView({
   }, [actions, channelId, sha, revision]);
 
   const diffSections = splitMemoryDiffFiles(detail?.diff ?? '');
+  const loadFile = (path: string): void => {
+    if (loading !== undefined) return;
+    setLoading(path);
+    void actions
+      .memoryGitCommitDiff(channelId, sha, { path })
+      .then((next) => {
+        const file = next.files.find((entry) => entry.path === path);
+        if (file !== undefined)
+          setSingle((current) => new Map(current).set(path, { file, diff: next.diff }));
+      })
+      .catch((failure: unknown) =>
+        setError(failure instanceof Error ? failure.message : String(failure)),
+      )
+      .finally(() => setLoading(undefined));
+  };
+  const download = (path: string): void => {
+    if (botSlug === undefined) return;
+    actions
+      .memoryFileDownload(botSlug, path)
+      .catch((failure: unknown) =>
+        setError(failure instanceof Error ? failure.message : String(failure)),
+      );
+  };
 
   return (
     <div className="bh-memory-commit-view" role="region" aria-label={t('memory.diff')} ref={mount}>
@@ -97,45 +129,77 @@ export function MemoryCommitView({
         ) : (
           <>
             <div className="bh-memory-commit-files-count">
-              {t('memory.changedFiles')} · {detail.files.length}
+              {t('memory.changedFiles')} · {detail.fileCount ?? detail.files.length}
             </div>
-            {detail.files.map((file, index) => (
-              <MemoryDiffFile
-                key={file.path + index}
-                path={file.path}
-                status={file.status}
-                preview={
-                  botSlug !== undefined && file.markdown !== undefined && preview ? (
-                    <MemoryMarkdownDiff
-                      slug={botSlug}
-                      path={file.path}
-                      markdown={file.markdown}
-                      t={t}
-                    />
-                  ) : file.images === undefined || botSlug === undefined ? undefined : (
-                    <MemoryImageDiff slug={botSlug} path={file.path} images={file.images} t={t} />
-                  )
-                }
-                diff={diffSections[index] ?? ''}
-                wrap={wrap}
-                label={t('memory.diff')}
-                binaryLabel={t('memory.binaryPreview')}
-                emptyLabel={t('memory.noTextDiff')}
-                oldLineLabel={t('memory.oldLine')}
-                newLineLabel={t('memory.newLine')}
-                action={
-                  botSlug === undefined ? undefined : (
-                    <MemoryCurrentFileOpenButton
-                      actions={actions}
-                      slug={botSlug}
-                      path={file.path}
-                      deletion={file.status === 'D' ? 'commit' : undefined}
-                      t={t}
-                    />
-                  )
-                }
+            {detail.files.map((listed, index) => {
+              const own = single.get(listed.path);
+              const file = own?.file ?? listed;
+              return (
+                <MemoryDiffFile
+                  key={file.path + index}
+                  path={file.path}
+                  status={file.status}
+                  preview={
+                    botSlug !== undefined && file.markdown !== undefined && preview ? (
+                      <MemoryMarkdownDiff
+                        slug={botSlug}
+                        path={file.path}
+                        markdown={file.markdown}
+                        t={t}
+                      />
+                    ) : file.images === undefined || botSlug === undefined ? undefined : (
+                      <MemoryImageDiff slug={botSlug} path={file.path} images={file.images} t={t} />
+                    )
+                  }
+                  diff={own?.diff ?? diffSections[index] ?? ''}
+                  notice={
+                    file.truncated === true ? (
+                      <MemoryTruncatedNotice text={t('memory.truncatedDiff')}>
+                        {own === undefined ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={loading !== undefined}
+                            onClick={() => loadFile(file.path)}
+                          >
+                            {t('memory.loadFileDiff')}
+                          </Button>
+                        ) : null}
+                        {botSlug === undefined || file.status === 'D' ? null : (
+                          <Button variant="outline" size="sm" onClick={() => download(file.path)}>
+                            {t('memory.downloadFull')}
+                          </Button>
+                        )}
+                      </MemoryTruncatedNotice>
+                    ) : undefined
+                  }
+                  wrap={wrap}
+                  label={t('memory.diff')}
+                  binaryLabel={t('memory.binaryPreview')}
+                  emptyLabel={t('memory.noTextDiff')}
+                  oldLineLabel={t('memory.oldLine')}
+                  newLineLabel={t('memory.newLine')}
+                  action={
+                    botSlug === undefined ? undefined : (
+                      <MemoryCurrentFileOpenButton
+                        actions={actions}
+                        slug={botSlug}
+                        path={file.path}
+                        deletion={file.status === 'D' ? 'commit' : undefined}
+                        t={t}
+                      />
+                    )
+                  }
+                />
+              );
+            })}
+            {detail.fileCount === undefined || detail.fileCount <= detail.files.length ? null : (
+              <MemoryTruncatedNotice
+                text={t('memory.moreFiles', {
+                  count: String(detail.fileCount - detail.files.length),
+                })}
               />
-            ))}
+            )}
           </>
         )}
       </div>

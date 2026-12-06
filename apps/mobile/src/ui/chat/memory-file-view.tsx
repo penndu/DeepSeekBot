@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Lexer } from 'marked';
 import { FlatList, View, type ViewInstance } from 'react-native';
 
@@ -13,6 +13,8 @@ import { useStrings } from '../strings';
 import { MemoryAbout, useLoad, Status } from './memory-browser';
 import { MemoryMarkdownBlock } from './memory-markdown';
 import { MemoryPreviewImage } from './memory-preview-image';
+import { Button } from '../primitives/button';
+import { fileSize } from './message-attachments';
 import { createMemoryVisibility, MemoryVisibility } from './memory-visibility';
 
 export function MemoryFileView({
@@ -20,8 +22,10 @@ export function MemoryFileView({
   preview,
   role,
   notice,
+  onShareFull,
 }: {
   load: () => Promise<MemoryFile | undefined>;
+  onShareFull?: ((size: number) => Promise<void>) | undefined;
   preview?: { client: HostClient; io: MemoryPreviewIO; slug: string; path: string };
   role?: PinnedRole | undefined;
   notice?: ReactNode;
@@ -39,6 +43,41 @@ export function MemoryFileView({
     [mount],
   );
   const file = state.status === 'ready' ? state.value : undefined;
+  const [sharing, setSharing] = useState(false);
+  const [shareFailure, setShareFailure] = useState<string>();
+  const truncated =
+    file?.truncated === true ? (
+      <View testID="memory-truncated" style={{ gap: space.x2, alignItems: 'flex-start' }}>
+        <Text variant="support" tone="muted">
+          {t.memoryTruncated(
+            fileSize(new TextEncoder().encode(file.body).length),
+            fileSize(file.size ?? 0),
+          )}
+        </Text>
+        {onShareFull === undefined ? null : (
+          <Button
+            label={t.memoryShareFull}
+            variant="text"
+            disabled={sharing}
+            testID="memory-share-full"
+            onPress={() => {
+              setSharing(true);
+              setShareFailure(undefined);
+              onShareFull(file.size ?? 0)
+                .catch((error: unknown) =>
+                  setShareFailure(error instanceof Error ? error.message : 'failed'),
+                )
+                .finally(() => setSharing(false));
+            }}
+          />
+        )}
+        {shareFailure === undefined ? null : (
+          <Text variant="support" tone="danger" testID="memory-share-full-failed">
+            {t.memoryShareFullFailed(shareFailure)}
+          </Text>
+        )}
+      </View>
+    ) : null;
   const markdown = preview === undefined ? undefined : file?.markdown;
   const rendered = markdown?.status === 'ready';
   const blocks = useMemo(
@@ -98,9 +137,10 @@ export function MemoryFileView({
           onRefresh={read}
           contentContainerStyle={{ padding: space.x5, gap: space.x4 }}
           ListHeaderComponent={
-            role === undefined && notice === undefined ? undefined : (
+            role === undefined && notice === undefined && truncated === null ? undefined : (
               <View style={{ gap: space.x4 }}>
                 {notice}
+                {truncated}
                 {role === undefined ? null : <MemoryAbout role={role} />}
               </View>
             )

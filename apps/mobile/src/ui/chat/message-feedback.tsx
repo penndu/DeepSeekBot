@@ -134,7 +134,7 @@ export function MessageFeedbackForm({
     setError(false);
     try {
       await shareFeedbackArchive(
-        await api.download(preview.token),
+        await api.download(preview.token, preview.bytes),
         receipt?.reportId ?? preview.token,
       );
     } catch {
@@ -367,6 +367,11 @@ export function MessageFeedbackForm({
             {expanded.has(item.path) ? (
               <Text selectable style={{ padding: space.x4 }}>
                 {item.content}
+              </Text>
+            ) : null}
+            {expanded.has(item.path) && item.truncated === true ? (
+              <Text variant="support" tone="muted" style={{ paddingHorizontal: space.x4 }}>
+                {f.truncatedFile}
               </Text>
             ) : null}
           </SettingsSection>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHostClient } from '@botharness/host-client/client';
-import { createMessageFeedback } from '../src/host/message-feedback';
+import { createMessageFeedback, FEEDBACK_DOWNLOAD_CHUNK } from '../src/host/message-feedback';
 import type { HostCarrier } from '@botharness/host-protocol/carrier';
 
 describe('phone feedback through the authenticated Host client', () => {
@@ -85,5 +85,60 @@ it('downloads evidence bytes through the same authenticated gateway', async () =
     },
   });
   expect(await createMessageFeedback(client).download('preview-token')).toEqual(bytes);
+  client.stop();
+});
+
+function zipHost(
+  archive: Uint8Array,
+  chunks: boolean,
+): { client: ReturnType<typeof createHostClient>; bodies: Array<Record<string, unknown>> } {
+  const bodies: Array<Record<string, unknown>> = [];
+  const client = createHostClient({
+    routes: ['https://example.ts.net'],
+    credential: 'phone.secret',
+    carrier: {
+      openSocket: () => ({ send() {}, close() {} }),
+      async request(_url, init) {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        bodies.push(body);
+        if (body['offset'] !== undefined && !chunks)
+          return {
+            status: 400,
+            text: async () => JSON.stringify({ error: { code: 'invalid-input' } }),
+          };
+        const offset = Number(body['offset'] ?? 0);
+        const end = body['length'] === undefined ? archive.length : offset + Number(body['length']);
+        return {
+          status: 200,
+          text: async () => '',
+          bytes: async () => archive.slice(offset, end),
+        };
+      },
+    },
+  });
+  return { client, bodies };
+}
+
+it('reads a ZIP above one relay answer in chunks under the 600 KiB cap (#6260)', async () => {
+  const archive = new Uint8Array(4 * 1024 * 1024 + 17);
+  for (let index = 0; index < archive.length; index += 1) archive[index] = index % 251;
+  const { client, bodies } = zipHost(archive, true);
+  const read = await createMessageFeedback(client).download('preview-token', archive.length);
+  expect(Buffer.from(read).equals(Buffer.from(archive))).toBe(true);
+  expect(bodies).toHaveLength(Math.ceil(archive.length / FEEDBACK_DOWNLOAD_CHUNK));
+  expect(bodies.every((body) => Number(body['length']) <= FEEDBACK_DOWNLOAD_CHUNK)).toBe(true);
+  expect(FEEDBACK_DOWNLOAD_CHUNK).toBeLessThan(600 * 1024);
+  client.stop();
+});
+
+it('falls back to one whole read from a Host without chunks', async () => {
+  const archive = new Uint8Array(FEEDBACK_DOWNLOAD_CHUNK + 5).fill(7);
+  const { client, bodies } = zipHost(archive, false);
+  const read = await createMessageFeedback(client).download('preview-token', archive.length);
+  expect(Buffer.from(read).equals(Buffer.from(archive))).toBe(true);
+  expect(bodies.map((body) => Object.keys(body))).toEqual([
+    ['token', 'offset', 'length'],
+    ['token'],
+  ]);
   client.stop();
 });
