@@ -122,11 +122,15 @@ export const CHANNEL_LIST_PAGE = 50;
 
 export async function readChannels(
   host: HostCall,
-  options: { preview?: boolean; onPage?(channels: readonly ChannelListItem[]): void } = {},
+  options: {
+    preview?: boolean;
+    paged?: boolean;
+    onPage?(channels: readonly ChannelListItem[]): void;
+  } = {},
 ): Promise<ChannelListItem[]> {
   const listed: ChannelListItem[] = [];
   let cursor: string | undefined;
-  let paged = options.preview === true;
+  let paged = options.preview === true || options.paged === true;
   do {
     const answer = answerRecord(
       await host
@@ -134,7 +138,7 @@ export async function readChannels(
           'channels',
           paged
             ? {
-                preview: true,
+                ...(options.preview === true ? { preview: true } : {}),
                 limit: CHANNEL_LIST_PAGE,
                 ...(cursor === undefined ? {} : { cursor }),
               }

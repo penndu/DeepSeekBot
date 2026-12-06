@@ -50,6 +50,11 @@ import {
   type SessionToolDetail,
 } from '../../runtime/session-tool-detail.js';
 import { randomUUID } from 'node:crypto';
+import {
+  cutOwnedSessionPage,
+  readOwnedSessionQuery,
+  selectOwnedRoots,
+} from './owned-session-page.js';
 import { type ChannelRecord } from '../../channels/channel.js';
 import { botAvatarUrl } from '../../bots/avatar-http.js';
 import type { AvatarAppearance, RetainedAvatarAppearance } from '../../bots/avatar-appearance.js';
@@ -166,7 +171,11 @@ export interface SessionEngineQuota {
   limitedUntil?: string;
   observedAt: string;
 }
-export type SessionListResult = BridgeResult<{ sessions: OwnedSessionSummary[] }>;
+export type SessionListResult = BridgeResult<{
+  sessions: OwnedSessionSummary[];
+  total?: number;
+  nextCursor?: string;
+}>;
 export interface OwnedSessionSummary {
   sessionId: string;
   role: SessionRootRole;
@@ -759,6 +768,8 @@ export function createSessionsBridgeMethods(
     sessions(payload) {
       const slug = asSlug(payload);
       if (slug === undefined) return invalidInput('slug is required');
+      const query = readOwnedSessionQuery(asObject(payload));
+      if (typeof query === 'string') return invalidInput(query);
       if (deps.registry.getHistorical(slug) === undefined) return unknownBot(slug);
       const assignments = new Map(
         (deps.runtime?.listAssignments(slug) ?? []).map((assignment) => [
@@ -771,10 +782,15 @@ export function createSessionsBridgeMethods(
           ? undefined
           : (deps.runtime.currentOrchestratorSessionId(slug) ?? null);
       const triage = deps.runtime?.triageOpenCount?.(slug);
-      const roots = deps.ownership.rootsFor(slug);
+      const selection = selectOwnedRoots(
+        deps.ownership.rootsFor(slug),
+        query,
+        (sessionId) => assignments.get(sessionId)?.archivedAt !== undefined,
+      );
+      const { roots } = selection;
       const subagentCounts = deps.ownership.subagentCounts(roots.map((root) => root.sessionId));
       const plan = deps.registry.get(slug)?.modelPlan;
-      const sessions: OwnedSessionSummary[] = roots.map((root) => {
+      const summaries: OwnedSessionSummary[] = roots.map((root) => {
         const assignment = assignments.get(root.sessionId);
         const subagentCount = subagentCounts.get(root.sessionId);
         const described = deps.describeEngineSession?.(root.sessionId);
@@ -845,7 +861,9 @@ export function createSessionsBridgeMethods(
           ...(subagentCount === undefined ? {} : { subagentCount }),
         };
       });
-      const result: SessionListResult = { ok: true, value: { sessions } };
+      const value = cutOwnedSessionPage(summaries, selection, query);
+      const { sessions } = value;
+      const result: SessionListResult = { ok: true, value };
       const readTitles = deps.readSessionTitles;
       if (readTitles === undefined || asObject(payload)['includeTitles'] !== true) return result;
       const orchestrators = sessions.filter((session) => session.role === 'orchestrator');

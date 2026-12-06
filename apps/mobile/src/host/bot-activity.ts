@@ -23,6 +23,7 @@ function activityView(activity: WireProfileActivity): ProfileActivity {
     since: _since,
     tokenTotals: _total,
     idleCompactions: _idleCompactions,
+    idleCompactionDays: _idleCompactionDays,
     ...days
   } = activity;
   return {

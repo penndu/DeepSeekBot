@@ -205,7 +205,10 @@ export function useConversationRowRendering({
     if (!focused || !online || client === undefined || linkOwners === '') return;
     return watchSessionLinkBrands(
       linkOwners.split(','),
-      (owner) => ownedSessions(client, owner),
+      (owner) =>
+        ownedSessions(client, owner, undefined, {
+          sessionIds: [...new Set(linkedSessions.split(','))],
+        }),
       (brands) => setLinkModels({ client, channel: activeChannel, owners: linkOwners, brands }),
     );
   }, [activeChannel, client, focused, linkOwners, linkedSessions, online]);

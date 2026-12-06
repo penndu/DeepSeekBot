@@ -13,6 +13,7 @@ import type { ChannelListItem } from '../../bridge/methods.js';
 import type { ChannelStore } from '../../channels/store.js';
 import type { ClientAcknowledgements } from '../../onboarding/acknowledgements.js';
 import { asObject, unavailable } from '../../kernel/method-utils.js';
+import { takeWithinBytes } from '../../kernel/answer-budget.js';
 
 export type HumansBridgeMethods = {
   humanIdentity(payload: unknown): BridgeResult<LocalHumanIdentity>;
@@ -20,7 +21,7 @@ export type HumansBridgeMethods = {
   humanNameSet(payload: unknown): BridgeResult<LocalHumanIdentity>;
   humanAvatarSet(payload: unknown): BridgeResult<LocalHumanIdentity>;
   humanProfileSetupFinish(payload: unknown): BridgeResult<LocalHumanIdentity>;
-  humanAvatars(payload: unknown): BridgeResult<{ avatars: HumanAvatar[] }>;
+  humanAvatars(payload: unknown): BridgeResult<{ avatars: HumanAvatar[]; pending?: string[] }>;
   channelHumanNameSet(payload: unknown): BridgeResult<{ channel: ChannelListItem }>;
 };
 
@@ -101,9 +102,16 @@ export function createHumansBridgeMethods(
         .safeParse(payload);
       if (!input.success)
         return invalidInput(`humanIds must be up to ${HUMAN_AVATAR_BATCH} Human IDs`);
+      const avatars = deps.channels.humanAvatars(human, input.data.humanIds);
+      const page = takeWithinBytes(avatars, HUMAN_AVATAR_BATCH);
       return {
         ok: true,
-        value: { avatars: deps.channels.humanAvatars(human, input.data.humanIds) },
+        value: {
+          avatars: page.rows,
+          ...(page.more
+            ? { pending: avatars.slice(page.rows.length).map((avatar) => avatar.humanId) }
+            : {}),
+        },
       };
     },
     channelHumanNameSet(payload) {

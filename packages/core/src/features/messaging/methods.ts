@@ -1,5 +1,7 @@
 import { coversBot } from '../../team-policy/external-contact.js';
 import {
+  EXTERNAL_CONTACT_PAGE_MAX,
+  EXTERNAL_CONTACT_SEARCH_MAX,
   externalContactStatuses,
   type ExternalContactList,
 } from '@botharness/host-protocol/external-contacts';
@@ -392,6 +394,9 @@ export function createMessagingBridgeMethods(
         .object({
           botSlugs: z.array(z.string().min(1).max(128)).max(500).optional(),
           status: z.enum(externalContactStatuses).optional(),
+          search: z.string().max(EXTERNAL_CONTACT_SEARCH_MAX).optional(),
+          limit: z.number().int().min(1).max(EXTERNAL_CONTACT_PAGE_MAX).optional(),
+          cursor: z.string().min(1).max(1024).optional(),
         })
         .strict()
         .safeParse(payload);
@@ -407,7 +412,12 @@ export function createMessagingBridgeMethods(
         : managedSlugs;
       if (!slugs.length) return Promise.resolve({ ok: true, value: { contacts: [] } });
       return messagingCall(async (service) =>
-        service.listExternalContacts(slugs, managedSlugs, input.data.status),
+        service.listExternalContacts(slugs, managedSlugs, {
+          status: input.data.status,
+          search: input.data.search,
+          limit: input.data.limit,
+          cursor: input.data.cursor,
+        }),
       );
     },
     externalContactBlock(payload, managedSlugs) {

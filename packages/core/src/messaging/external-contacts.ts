@@ -16,13 +16,22 @@ import {
   externalContactAccess,
 } from './permissions/index.js';
 import { MessagingError } from './provider.js';
+import { decodePageCursor, encodePageCursor, takeWithinBytes } from '../kernel/answer-budget.js';
 
 type Observation = {
   binding_id: string;
   bot_slug: string;
   actor_id: string;
   name: string | null;
+  seen: string;
   pending: number;
+};
+
+type KnownContact = {
+  contact: ExternalContact;
+  observations: Observation[];
+  seen: string;
+  names: Set<string>;
 };
 
 function knownContacts(db: DatabaseSync, slugs: string[], now: string) {
@@ -38,18 +47,12 @@ function knownContacts(db: DatabaseSync, slugs: string[], now: string) {
              status = 'pending' AND json_extract(body, '$.expiresAt') > ?
       FROM messaging_pairings WHERE bot_slug IN (SELECT slug FROM selected)
     )
-    SELECT binding_id, bot_slug, actor_id, name, pending
+    SELECT binding_id, bot_slug, actor_id, name, COALESCE(seen, '') AS seen, pending
     FROM contacts ORDER BY seen DESC, binding_id, actor_id
   `)
     .all(JSON.stringify(slugs), now) as Observation[];
   const identities = new Map<string, ReturnType<typeof readMessagingIdentity>>();
-  const groups = new Map<
-    string,
-    {
-      contact: ExternalContact;
-      observations: Observation[];
-    }
-  >();
+  const groups = new Map<string, KnownContact>();
   for (const row of rows) {
     const identity = identities.get(row.binding_id) ?? readMessagingIdentity(db, row.binding_id);
     identities.set(row.binding_id, identity);
@@ -58,6 +61,7 @@ function knownContacts(db: DatabaseSync, slugs: string[], now: string) {
     if (group) {
       group.observations.push(row);
       group.contact.name ??= row.name;
+      if (row.name !== null) group.names.add(row.name);
       continue;
     }
     groups.set(id, {
@@ -73,6 +77,8 @@ function knownContacts(db: DatabaseSync, slugs: string[], now: string) {
         accessibleBotSlugs: [],
       },
       observations: [row],
+      seen: row.seen,
+      names: new Set(row.name === null ? [] : [row.name]),
     });
   }
   return groups;
@@ -94,80 +100,139 @@ function contactBindings(db: DatabaseSync, slugs: string[], contact: ExternalCon
     .filter((binding) => contactId(binding, contact.actorId) === contact.id);
 }
 
+function describeContact(
+  db: DatabaseSync,
+  slugs: string[],
+  managedSlugs: string[],
+  { contact, observations }: KnownContact,
+): ExternalContact {
+  const byBot = new Map<
+    string,
+    Array<{
+      binding: ReturnType<typeof readMessagingIdentity>;
+      access: ReturnType<typeof externalContactAccess>;
+    }>
+  >();
+  const accessible = new Set<string>();
+  for (const binding of contactBindings(db, managedSlugs, contact)) {
+    const slug = binding.botSlug;
+    const access = externalContactAccess(db, slug, binding.id, contact.actorId);
+    const apps = byBot.get(slug) ?? [];
+    apps.push({ binding, access });
+    byBot.set(slug, apps);
+    if (access.canSpeak) accessible.add(slug);
+  }
+  contact.accessibleBotSlugs = [...accessible].sort();
+  for (const slug of slugs) {
+    const local = observations.filter((row) => row.bot_slug === slug);
+    if (!local.length) continue;
+    const apps = byBot.get(slug) ?? [];
+    const blocked = personBlocked(db, slug, contact.id);
+    const paired = apps.some(({ access }) => access.status === 'paired');
+    const hasLegacyBlock = apps.some(({ binding }) =>
+      senderBlocked(db, slug, {
+        fingerprint: binding.fingerprint,
+        actor: { kind: 'user', id: contact.actorId },
+      }),
+    );
+    const status: ExternalContactBot['status'] =
+      blocked || hasLegacyBlock
+        ? 'blocked'
+        : paired
+          ? 'paired'
+          : local.some(
+                (row) => row.pending && apps.some(({ binding }) => binding.id === row.binding_id),
+              )
+            ? 'requested'
+            : 'unpaired';
+    contact.bots.push({
+      slug,
+      status,
+      personBlocked: blocked,
+      hasLegacyBlock,
+      roleIds: [
+        ...new Set(
+          apps.flatMap(({ binding, access }) =>
+            access.status !== 'blocked'
+              ? access.roleIds
+              : externalContactRoles(
+                  db,
+                  binding,
+                  contact.actorId,
+                  approvedConversationPairing(db, slug, binding.id, contact.actorId),
+                ).map(({ role }) => role.id),
+          ),
+        ),
+      ],
+      canSpeak: accessible.has(slug),
+    });
+  }
+  return contact;
+}
+
+function matchesSearch({ contact, names }: KnownContact, needle: string): boolean {
+  return (
+    needle === '' ||
+    contact.actorId.toLocaleLowerCase().includes(needle) ||
+    [...names].some((name) => name.toLocaleLowerCase().includes(needle))
+  );
+}
+
+function newerFirst(left: KnownContact, right: KnownContact): number {
+  if (left.seen !== right.seen) return left.seen < right.seen ? 1 : -1;
+  return left.contact.id < right.contact.id ? -1 : left.contact.id > right.contact.id ? 1 : 0;
+}
+
+export const EXTERNAL_CONTACT_PAGE_DEFAULT = 100;
+
 export function listExternalContacts(
   db: DatabaseSync,
   slugs: string[],
   managedSlugs: string[],
-  filter: ExternalContactListQuery['status'],
+  query: Omit<ExternalContactListQuery, 'botSlugs'>,
   now: string,
 ): ExternalContactList {
-  const contacts: ExternalContact[] = [];
-  for (const { contact, observations } of knownContacts(db, slugs, now).values()) {
-    const byBot = new Map<
-      string,
-      Array<{
-        binding: ReturnType<typeof readMessagingIdentity>;
-        access: ReturnType<typeof externalContactAccess>;
-      }>
-    >();
-    const accessible = new Set<string>();
-    for (const binding of contactBindings(db, managedSlugs, contact)) {
-      const slug = binding.botSlug;
-      const access = externalContactAccess(db, slug, binding.id, contact.actorId);
-      const apps = byBot.get(slug) ?? [];
-      apps.push({ binding, access });
-      byBot.set(slug, apps);
-      if (access.canSpeak) accessible.add(slug);
-    }
-    contact.accessibleBotSlugs = [...accessible].sort();
-    for (const slug of slugs) {
-      const local = observations.filter((row) => row.bot_slug === slug);
-      if (!local.length) continue;
-      const apps = byBot.get(slug) ?? [];
-      const blocked = personBlocked(db, slug, contact.id);
-      const paired = apps.some(({ access }) => access.status === 'paired');
-      const hasLegacyBlock = apps.some(({ binding }) =>
-        senderBlocked(db, slug, {
-          fingerprint: binding.fingerprint,
-          actor: { kind: 'user', id: contact.actorId },
-        }),
-      );
-      const status: ExternalContactBot['status'] =
-        blocked || hasLegacyBlock
-          ? 'blocked'
-          : paired
-            ? 'paired'
-            : local.some(
-                  (row) => row.pending && apps.some(({ binding }) => binding.id === row.binding_id),
-                )
-              ? 'requested'
-              : 'unpaired';
-      contact.bots.push({
-        slug,
-        status,
-        personBlocked: blocked,
-        hasLegacyBlock,
-        roleIds: [
-          ...new Set(
-            apps.flatMap(({ binding, access }) =>
-              access.status !== 'blocked'
-                ? access.roleIds
-                : externalContactRoles(
-                    db,
-                    binding,
-                    contact.actorId,
-                    approvedConversationPairing(db, slug, binding.id, contact.actorId),
-                  ).map(({ role }) => role.id),
-            ),
-          ),
-        ],
-        canSpeak: accessible.has(slug),
-      });
-    }
-    if (!filter || filter === 'all' || contact.bots.some((bot) => bot.status === filter))
-      contacts.push(contact);
+  const filter = query.status;
+  const everyStatus = !filter || filter === 'all';
+  const needle = (query.search ?? '').trim().toLocaleLowerCase();
+  const known = [...knownContacts(db, slugs, now).values()]
+    .filter((group) => matchesSearch(group, needle))
+    .sort(newerFirst);
+  const paged = query.limit !== undefined || query.cursor !== undefined;
+  const describe = (group: KnownContact) => describeContact(db, slugs, managedSlugs, group);
+  const wanted = (contact: ExternalContact) =>
+    everyStatus || contact.bots.some((bot) => bot.status === filter);
+  if (!paged) return { contacts: known.map(describe).filter(wanted) };
+  const after = query.cursor === undefined ? undefined : decodePageCursor(query.cursor, 2);
+  if (query.cursor !== undefined && after === undefined) throw new MessagingError('invalid-cursor');
+  const isAfter = (group: KnownContact) =>
+    after === undefined ||
+    group.seen < after[0]! ||
+    (group.seen === after[0] && group.contact.id > after[1]!);
+  const limit = query.limit ?? EXTERNAL_CONTACT_PAGE_DEFAULT;
+  let total: number;
+  let rows: Iterable<{ group: KnownContact; contact: ExternalContact }>;
+  if (everyStatus) {
+    total = known.length;
+    rows = (function* () {
+      for (const group of known) if (isAfter(group)) yield { group, contact: describe(group) };
+    })();
+  } else {
+    const matching = known
+      .map((group) => ({ group, contact: describe(group) }))
+      .filter(({ contact }) => wanted(contact));
+    total = matching.length;
+    rows = matching.filter(({ group }) => isAfter(group));
   }
-  return { contacts };
+  const page = takeWithinBytes(rows, limit);
+  const last = page.rows.at(-1)?.group;
+  return {
+    contacts: page.rows.map(({ contact }) => contact),
+    total,
+    ...(page.more && last !== undefined
+      ? { nextCursor: encodePageCursor([last.seen, last.contact.id]) }
+      : {}),
+  };
 }
 
 export function changeExternalContactBlock(

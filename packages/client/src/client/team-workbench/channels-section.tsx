@@ -71,7 +71,7 @@ export function ChannelsSection({
     const controller = new AbortController();
     const { signal } = controller;
     const host = bridgeHost(call, signal);
-    void Promise.all([readChannelWorkbenchDirectory(host), readChannels(host)])
+    void Promise.all([readChannelWorkbenchDirectory(host), readChannels(host, { preview: true })])
       .then(([directory, items]) => {
         if (signal.aborted) return;
         const names = new Map(

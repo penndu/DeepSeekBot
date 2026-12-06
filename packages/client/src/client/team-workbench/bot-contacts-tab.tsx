@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactElement, type ReactNode } from 'react';
 
-import { readExternalContacts } from '@botharness/host-client/external-contacts';
+import { readAllExternalContacts } from '@botharness/host-client/external-contacts';
 import type {
   ExternalContact,
   ExternalContactBot,
@@ -40,11 +40,11 @@ export function BotContactsTab({
   const [attempt, setAttempt] = useState(0);
 
   const load = async (signal?: AbortSignal): Promise<void> => {
-    const result = await readExternalContacts(bridgeHost(call, signal), {
+    const contacts = await readAllExternalContacts(bridgeHost(call, signal), {
       botSlugs: [slug],
       ...(status === undefined ? {} : { status }),
     });
-    if (signal?.aborted !== true) setContacts(result.contacts);
+    if (signal?.aborted !== true) setContacts(contacts);
   };
 
   const mount = useMountedResource<HTMLDivElement>(() => {

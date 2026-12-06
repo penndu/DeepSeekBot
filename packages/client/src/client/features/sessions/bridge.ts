@@ -450,9 +450,15 @@ export async function loadSessions(
   call: BridgeCall,
   slug: string,
   signal?: AbortSignal,
+  onPage?: (partial: OwnedSessionSummary[]) => void,
 ): Promise<OwnedSessionSummary[]> {
   return parseOwnedSessionSummaries({
-    sessions: await ownedSessions(bridgeHost(call, signal), slug),
+    sessions: await ownedSessions(bridgeHost(call, signal), slug, undefined, {
+      includeArchived: true,
+      ...(onPage === undefined
+        ? {}
+        : { onPage: (rows) => onPage(parseOwnedSessionSummaries({ sessions: rows })) }),
+    }),
   });
 }
 

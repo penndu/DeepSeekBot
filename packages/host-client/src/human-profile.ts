@@ -79,11 +79,29 @@ export async function finishHumanProfile(host: HostCall): Promise<HumanIdentity>
   );
 }
 
+function pendingAvatars(value: unknown, asked: readonly string[]): string[] {
+  const pending = record(value)?.['pending'];
+  if (!Array.isArray(pending)) return [];
+  const wanted = new Set(asked);
+  return pending.filter((id): id is string => typeof id === 'string' && wanted.has(id));
+}
+
 export async function readHumanAvatars(
   host: HostCall,
   humanIds: string[],
+  received?: (images: readonly HumanAvatarImage[]) => void,
 ): Promise<HumanAvatarImage[]> {
-  return parseHumanAvatars(await host.call('humanAvatars', { humanIds }));
+  const images: HumanAvatarImage[] = [];
+  let asked = humanIds;
+  while (asked.length > 0) {
+    const answer = await host.call('humanAvatars', { humanIds: asked });
+    const page = parseHumanAvatars(answer);
+    images.push(...page);
+    received?.(page);
+    const pending = pendingAvatars(answer, asked);
+    asked = page.length === 0 || pending.length >= asked.length ? [] : pending;
+  }
+  return images;
 }
 
 export function humanAvatarVersionOf(value: unknown): { avatarVersion?: string } {
@@ -101,7 +119,10 @@ export interface HumanAvatarCache {
 const HUMAN_AVATAR_RETRY_MS = 30_000;
 
 export function createHumanAvatarCache(
-  load: (humanIds: string[]) => Promise<readonly HumanAvatarImage[]>,
+  load: (
+    humanIds: string[],
+    received: (images: readonly HumanAvatarImage[]) => void,
+  ) => Promise<readonly HumanAvatarImage[]>,
   schedule: (run: () => void) => void = (run) => void Promise.resolve().then(run),
 ): HumanAvatarCache {
   const images = new Map<string, string>();
@@ -131,12 +152,23 @@ export function createHumanAvatarCache(
     const release = (): void => {
       for (const [humanId, version] of batch) loading.delete(key(humanId, version));
     };
-    void load(batch.map(([humanId]) => humanId))
+    const accept = (received: readonly HumanAvatarImage[]): void => {
+      for (const image of received) {
+        images.set(key(image.humanId, image.version), image.avatar);
+        settled.add(key(image.humanId, image.version));
+        loading.delete(key(image.humanId, image.version));
+      }
+    };
+    void load(
+      batch.map(([humanId]) => humanId),
+      (received) => {
+        if (received.length === 0) return;
+        accept(received);
+        publish();
+      },
+    )
       .then((received) => {
-        for (const image of received) {
-          images.set(key(image.humanId, image.version), image.avatar);
-          settled.add(key(image.humanId, image.version));
-        }
+        accept(received);
         release();
         for (const [humanId, version] of batch) {
           const requested = key(humanId, version);

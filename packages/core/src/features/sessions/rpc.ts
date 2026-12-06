@@ -167,8 +167,18 @@ export function botToolTrace(
   );
 }
 
-export function sessions(methods: SessionsBridgeMethods, slug: string, includeTitles?: boolean) {
-  const result = methods.sessions({ slug, includeTitles });
+export function sessions(
+  methods: SessionsBridgeMethods,
+  slug: string,
+  includeTitles?: boolean,
+  page: {
+    includeArchived?: boolean | undefined;
+    limit?: number | undefined;
+    cursor?: string | undefined;
+    sessionIds?: string[] | undefined;
+  } = {},
+) {
+  const result = methods.sessions({ slug, includeTitles, ...page });
   return result instanceof Promise ? unwrapAsync(result) : unwrap(result);
 }
 
@@ -203,16 +213,34 @@ type SessionRpcReceiver = {
     };
 };
 
+type OwnedSessionPage = { sessions: OwnedSessionSummary[]; total?: number; nextCursor?: string };
+
 class SessionListRpc {
   declare readonly methods: SessionsBridgeMethods;
 
-  sessions(slug: string): { sessions: OwnedSessionSummary[] };
+  sessions(slug: string): OwnedSessionPage;
   sessions(
     slug: string,
-    includeTitles: boolean,
-  ): { sessions: OwnedSessionSummary[] } | Promise<{ sessions: OwnedSessionSummary[] }>;
-  sessions(slug: string, includeTitles?: boolean) {
-    return sessions(this.methods, slug, includeTitles);
+    includeTitles?: boolean,
+    includeArchived?: boolean,
+    limit?: number,
+    cursor?: string,
+    sessionIds?: string[],
+  ): OwnedSessionPage | Promise<OwnedSessionPage>;
+  sessions(
+    slug: string,
+    includeTitles?: boolean,
+    includeArchived?: boolean,
+    limit?: number,
+    cursor?: string,
+    sessionIds?: string[],
+  ) {
+    return sessions(this.methods, slug, includeTitles, {
+      includeArchived,
+      limit,
+      cursor,
+      sessionIds,
+    });
   }
 }
 

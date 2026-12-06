@@ -429,6 +429,36 @@ describe('bridge actions', () => {
     expect(clientStore.getSnapshot().selection).toEqual({ kind: 'channel', channelId: fresh.id });
   });
 
+  it('shows the first Channel page while later pages load, then marks the roster ready', async () => {
+    let release: (() => void) | undefined;
+    let held = true;
+    const { clientStore, actions } = setup({
+      channels: (payload) =>
+        payload['cursor'] === undefined
+          ? { channels: [GROUP], nextCursor: 'page-2' }
+          : held
+            ? new Promise((resolve) => {
+                release = () => {
+                  held = false;
+                  resolve({ channels: [DM] });
+                };
+              })
+            : { channels: [DM] },
+    });
+    const loading = actions.load();
+    await vi.waitFor(() =>
+      expect(clientStore.getSnapshot().channels.map((channel) => channel.id)).toEqual([GROUP.id]),
+    );
+    expect(clientStore.getSnapshot().status).toBe('loading');
+    release?.();
+    await loading;
+    expect(clientStore.getSnapshot().status).toBe('ready');
+    expect(clientStore.getSnapshot().channels.map((channel) => channel.id)).toEqual([
+      GROUP.id,
+      DM.id,
+    ]);
+  });
+
   it('ignores a channel list from a refresh that a newer refresh overtook', async () => {
     const pending: Array<(value: { channels: (typeof GROUP | typeof DM)[] }) => void> = [];
     let deferred = false;

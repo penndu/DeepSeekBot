@@ -12,12 +12,13 @@
 ### 外部联系人
 
 ```sh
-deepseekbot external-contacts --bot-slugs support,sales --contact-status requested --json
+deepseekbot external-contacts --bot-slugs support,sales --contact-status requested
+deepseekbot external-contacts --search zhang --limit 50
 deepseekbot external-contact-block support --contact <contact-id> --json
 deepseekbot external-contact-unblock support --contact <contact-id> --json
 ```
 
-省略 `--bot-slugs` 时包含你可以管理的所有 Bot。状态支持 `all`、`paired`、`blocked` 和 `requested`。使用列表返回的联系人 ID。添加 `--as <member>` 可用该团队成员的身份执行。Host Owner 和具有 `bots.manageAll` 权限的成员可以管理所有 Bot。具有 `im.bind` 权限的成员可以管理自己 Bot 的联系人。平台提供跨 App 身份时，人员屏蔽覆盖该 Bot 的所有相关 App。若平台身份仅在 App 内有效，屏蔽也仅在该 App 内生效。取消屏蔽只移除人员屏蔽。现有 App 级屏蔽继续生效，由原有入口解除。
+省略 `--bot-slugs` 时包含你可以管理的所有 Bot。状态支持 `all`、`paired`、`blocked` 和 `requested`。`--search` 按联系人名称或平台用户 ID 匹配，不区分大小写。传入 `--limit`（1–200）或 `--cursor` 时，列表从最新开始按页返回，附带匹配总数 `total` 和下一页用的 `nextCursor`；每页最多约 256 KiB。不传时 Host 仍一次返回所有联系人。旧版 Host 会以 `invalid-input` 拒绝这些新参数。使用列表返回的联系人 ID。添加 `--as <member>` 可用该团队成员的身份执行。Host Owner 和具有 `bots.manageAll` 权限的成员可以管理所有 Bot。具有 `im.bind` 权限的成员可以管理自己 Bot 的联系人。平台提供跨 App 身份时，人员屏蔽覆盖该 Bot 的所有相关 App。若平台身份仅在 App 内有效，屏蔽也仅在该 App 内生效。取消屏蔽只移除人员屏蔽。现有 App 级屏蔽继续生效，由原有入口解除。
 
 ### 电脑双向关系
 
@@ -782,6 +783,8 @@ printf '{"message_id":"<message-id>","session_ids":["<assignment-session-id>"]}'
 团队模式下，可用 `--as <username>` 读取该成员拥有的 Bot 的会话记录、实时更新、工具调用、子代理和进度，或设置其模型选择。如果该 Bot 有其他用户的私聊，Host 会拒绝访问会话。保存使用未获授权的订阅引擎账号的模型选择时，Host 会返回 `model-not-allowed`。
 
 `--clear` 恢复会话的默认选择。更改从下一轮生效，Bot 的模型方案不受影响。Host 检查会话归属、模型选择和账号授权。实际使用的模型在两轮之间变化时，`session-transcript` 返回一条 `model-switch`，包含 `from`、`to` 及可用的路由组回退原因 `reason`。
+
+`bot-sessions` 从最新开始按页列出 Bot 的根会话：每页 `--limit`（1–100，默认 50）条，附带匹配总数 `total` 和下一页用的 `nextCursor`（传给 `--cursor`）。已归档的事项会话默认不列出，加 `--include-archived` 才包含。每页最多约 224 KiB，所以会话有几千个的 Bot 在慢速中继上也能加载。旧版 Host 会忽略这些参数，返回最新的会话和 `total`。
 
 `bot-sessions` 和 `session-transcript` 会在标题可用时返回 Orchestrator 会话的 `displayTitle`。能确认运行目标时，这两个命令还会返回正在运行或最近运行的 `currentTarget`。订阅引擎目标返回 `engine`、公开的订阅名称 `account` 和能确认的 `model`。原生目标返回 `provider` 和 `model`，混合路由组回退到 DSH 模型时也会如此。
 

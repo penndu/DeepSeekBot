@@ -37,6 +37,7 @@ import type {
 import type { AggregatedState } from '../../state/bot-state.js';
 import type { ActivityBridgeDeps } from './bridge-deps.js';
 import { localDay } from '../../usage/overview.js';
+import { compactUsageRows, summarizeIdleCompactions } from './profile-activity-budget.js';
 
 export interface ActivityOverview {
   actionCount: number;
@@ -870,6 +871,32 @@ export function createActivityBridgeMethods(
         tokenTotals.cacheReadTokens += row.cacheReadTokens;
         tokenTotals.cacheWriteTokens += row.cacheWriteTokens;
       }
+      const usageRowsOut: ProfileModelUsageRow[] = usageRows.map((row) => ({
+        day: row.day,
+        purpose: row.purpose,
+        provider: row.provider,
+        model: row.model,
+        inputTokens: (row.unknownBuckets?.inputTokens ?? 0) > 0 ? null : row.inputTokens,
+        outputTokens: (row.unknownBuckets?.outputTokens ?? 0) > 0 ? null : row.outputTokens,
+        cacheReadTokens:
+          (row.unknownBuckets?.cacheReadTokens ?? 0) > 0 ? null : row.cacheReadTokens,
+        cacheWriteTokens:
+          (row.unknownBuckets?.cacheWriteTokens ?? 0) > 0 ? null : row.cacheWriteTokens,
+        ...(row.totalTokens === null ? { partial: true } : {}),
+        totalTokens:
+          row.totalTokens === null
+            ? (row.reportedTotalTokens ?? 0) > 0
+              ? row.reportedTotalTokens!
+              : null
+            : row.totalTokens === undefined
+              ? row.inputTokens + row.outputTokens + row.cacheReadTokens + row.cacheWriteTokens
+              : row.totalTokens,
+      }));
+      const today = localDay(new Date().toISOString()) ?? '';
+      const lastUsageDay =
+        before === undefined
+          ? today
+          : new Date(Date.parse(`${before}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
       return {
         ok: true,
         value: {
@@ -878,36 +905,16 @@ export function createActivityBridgeMethods(
           since,
           ...(before === undefined ? {} : { before }),
           ...(createdDay === undefined ? {} : { createdDay }),
-          today: localDay(new Date().toISOString()) ?? '',
+          today,
           events: bucketByReason(events),
           memoryCommits: bucketByDay(commits.map((entry) => entry.at)),
           tokens: [...tokensByDay.values()].sort((left, right) =>
             left.day.localeCompare(right.day),
           ),
           tokenTotals,
-          modelUsageRows: usageRows.map((row) => ({
-            day: row.day,
-            purpose: row.purpose,
-            provider: row.provider,
-            model: row.model,
-            inputTokens: (row.unknownBuckets?.inputTokens ?? 0) > 0 ? null : row.inputTokens,
-            outputTokens: (row.unknownBuckets?.outputTokens ?? 0) > 0 ? null : row.outputTokens,
-            cacheReadTokens:
-              (row.unknownBuckets?.cacheReadTokens ?? 0) > 0 ? null : row.cacheReadTokens,
-            cacheWriteTokens:
-              (row.unknownBuckets?.cacheWriteTokens ?? 0) > 0 ? null : row.cacheWriteTokens,
-            ...(row.totalTokens === null ? { partial: true } : {}),
-            totalTokens:
-              row.totalTokens === null
-                ? (row.reportedTotalTokens ?? 0) > 0
-                  ? row.reportedTotalTokens!
-                  : null
-                : row.totalTokens === undefined
-                  ? row.inputTokens + row.outputTokens + row.cacheReadTokens + row.cacheWriteTokens
-                  : row.totalTokens,
-          })),
+          modelUsageRows: compactUsageRows(usageRowsOut, weeks, lastUsageDay),
           modelUsageStatus: deps.usage === undefined ? 'unavailable' : 'ready',
-          idleCompactions,
+          ...summarizeIdleCompactions(idleCompactions),
         },
       };
     },

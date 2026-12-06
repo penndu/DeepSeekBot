@@ -1,3 +1,5 @@
+import { decodePageCursor, encodePageCursor, takeWithinBytes } from '../../kernel/answer-budget.js';
+
 export const CHANNEL_LIST_PAGE_DEFAULT = 100;
 export const CHANNEL_LIST_PAGE_MAX = 200;
 
@@ -18,19 +20,8 @@ export function channelRecency(channel: ListedChannel): string {
 }
 
 function decodeCursor(cursor: string): ChannelListPageQuery['cursor'] | undefined {
-  try {
-    const value: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
-    if (
-      Array.isArray(value) &&
-      value.length === 2 &&
-      typeof value[0] === 'string' &&
-      typeof value[1] === 'string'
-    )
-      return { at: value[0], id: value[1] };
-  } catch {
-    return undefined;
-  }
-  return undefined;
+  const parts = decodePageCursor(cursor, 2);
+  return parts === undefined ? undefined : { at: parts[0]!, id: parts[1]! };
 }
 
 export function readChannelListPage(
@@ -73,16 +64,12 @@ export function channelListPage<T extends ListedChannel>(
         newerFirst(channel, { id: after.id, latestMessage: { at: after.at } }) > 0,
     )
     .sort(newerFirst);
-  const page = ordered.slice(0, query.limit);
-  const last = page.at(-1);
+  const page = takeWithinBytes(ordered, query.limit);
+  const last = page.rows.at(-1);
   return {
-    channels: page,
-    ...(ordered.length > query.limit && last !== undefined
-      ? {
-          nextCursor: Buffer.from(JSON.stringify([channelRecency(last), last.id])).toString(
-            'base64url',
-          ),
-        }
+    channels: page.rows,
+    ...(page.more && last !== undefined
+      ? { nextCursor: encodePageCursor([channelRecency(last), last.id]) }
       : {}),
   };
 }

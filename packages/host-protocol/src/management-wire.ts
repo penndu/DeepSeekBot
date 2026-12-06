@@ -187,6 +187,14 @@ export interface WireProfileActivity extends Omit<
     cacheReadTokens: number | null;
     outputTokens: number | null;
   }[];
+  idleCompactionDays?: {
+    day: string;
+    count: number;
+    compacted: number;
+    failed: number;
+    tokensBefore: number;
+    tokensAfter: number;
+  }[];
 }
 
 export interface WireMemberEnginePolicy {

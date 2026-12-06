@@ -32,7 +32,9 @@ export function createHomeActions(
   getActions: () => Pick<BridgeActions, 'load'>,
   openChannelById: ReturnType<typeof createConversationActions>['openChannelById'],
 ) {
-  const humanAvatars = createHumanAvatarCache((humanIds) => loadHumanAvatars(call, humanIds));
+  const humanAvatars = createHumanAvatarCache((humanIds, received) =>
+    loadHumanAvatars(call, humanIds, received),
+  );
 
   return {
     tobHome: () => invoke('tobHome', {}),

@@ -12,12 +12,13 @@ Bot summaries from `list` also include `lastActivityAt` (epoch milliseconds) whe
 ### External contacts
 
 ```sh
-deepseekbot external-contacts --bot-slugs support,sales --contact-status requested --json
+deepseekbot external-contacts --bot-slugs support,sales --contact-status requested
+deepseekbot external-contacts --search zhang --limit 50
 deepseekbot external-contact-block support --contact <contact-id> --json
 deepseekbot external-contact-unblock support --contact <contact-id> --json
 ```
 
-Omit `--bot-slugs` to include every Bot you can manage. Status accepts `all`, `paired`, `blocked` and `requested`. Use the contact ID returned by the list. Add `--as <member>` to run as that Team member. The Host Owner and members with `bots.manageAll` can manage all Bots. Members with `im.bind` can manage contacts of their own Bots. Person blocks apply across one Bot’s Apps where the platform gives a cross-App identity. An App-scoped identity stays on its App. Unblocking removes the person block. Existing App-scoped blocks keep their effect and must be cleared through their original controls.
+Omit `--bot-slugs` to include every Bot you can manage. Status accepts `all`, `paired`, `blocked` and `requested`. `--search` matches a contact's name or platform user ID, ignoring case. With `--limit` (1–200) or `--cursor` the list comes newest first, one page at a time, with `total` matching contacts and a `nextCursor` for the next page; a page stops at about 256 KiB. Without them the Host returns every contact, as before. An older Host refuses the new options with `invalid-input`. Use the contact ID returned by the list. Add `--as <member>` to run as that Team member. The Host Owner and members with `bots.manageAll` can manage all Bots. Members with `im.bind` can manage contacts of their own Bots. Person blocks apply across one Bot’s Apps where the platform gives a cross-App identity. An App-scoped identity stays on its App. Unblocking removes the person block. Existing App-scoped blocks keep their effect and must be cleared through their original controls.
 
 ### Reciprocal computer relationships
 
@@ -840,6 +841,8 @@ The `activity*` commands were named `inbox*` before #3321; the old names still w
 `--clear` restores the Session’s configured default. A change applies from the next Turn and leaves the Bot’s Model Plan intact. The Host checks Session ownership, Model Choices and account grants. `session-transcript` includes one `model-switch` item when the actual model changes between Turns, with `from`, `to` and the Routing Group fallback `reason` when available.
 
 In Team mode, use `--as <username>` to read the transcript, live updates, tools, Subagents and progress or set the Model Choice for a Bot the member owns. The Host refuses Session access when the Bot has a private DM with another Human. Saving a Model Choice that uses an ungranted Subscription Engine account returns `model-not-allowed`.
+
+`bot-sessions` lists a Bot's root Sessions newest first, one page at a time: `--limit` (1–100, default 50) rows, `total` matching Sessions and a `nextCursor` to pass back with `--cursor`. Archived Assignment Sessions are left out unless you add `--include-archived`. A page stops at about 224 KiB, so a Bot with thousands of Sessions still loads over a slow relay link. An older Host ignores these options and returns its newest Sessions with `total`.
 
 `bot-sessions` and `session-transcript` include the Orchestrator Session’s `displayTitle` when available. Both commands report the running or last-used `currentTarget` when known. For Subscription Engine targets it includes `engine`, the public subscription label in `account`, and the executing `model` when known. For a native target it includes `provider` and `model`, including when a mixed Routing Group falls back to a DSH model.
 
