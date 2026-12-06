@@ -84,7 +84,18 @@ export function createHostRoster({
     reload().catch(() => {});
   };
 
-  const fullChannelList = (): Promise<ChannelListItem[]> => readChannels({ call });
+  const fullChannelList = (): Promise<ChannelListItem[]> =>
+    readChannels(
+      { call },
+      {
+        preview: true,
+        onPage: (partial) => {
+          if (channelsLoaded || bots === undefined || partial.length <= channels.size) return;
+          channels = new Map(partial.map((channel) => [channel.id, channel]));
+          publish();
+        },
+      },
+    );
 
   const unlessRefused = <T>(work: Promise<T>): Promise<T | undefined> =>
     work.catch((error: unknown) => {
@@ -107,6 +118,7 @@ export function createHostRoster({
             call<ChannelListChanges>('channelListChanges', {
               sinceSeq: cursor.seq,
               epoch: cursor.epoch,
+              preview: true,
             }),
           ),
       });

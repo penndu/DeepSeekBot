@@ -9,6 +9,7 @@ import type { MemoryGitGraph } from '../src/client/bridge.js';
 import { zhTranslate } from '../src/client/locale.js';
 import { openTooltip } from './primitive-mocks.js';
 import { MemoryEntry } from '../src/client/memory-entry.js';
+import { memoryFolderFromFiles } from '@botharness/host-client/memory';
 import { MemoryFilesEntry } from '../src/client/memory-files-entry.js';
 import { MemoryRecovery } from '../src/client/memory-recovery.js';
 import { MemoryCommitView } from '../src/client/memory-commit-view.js';
@@ -247,6 +248,9 @@ describe('Memory Git graph sidebar', () => {
     const actions = {
       memorySnapshot: vi.fn(async () => ({ head: SHA, files, provisional: false })),
       memoryGitGraph: vi.fn().mockResolvedValue(graph),
+      memoryFolder: vi.fn(async (_channelId: string, input: { folder: string }) =>
+        memoryFolderFromFiles({ head: SHA, files, provisional: false, standing: [] }, input.folder),
+      ),
       memoryFile: vi.fn(async (_channelId: string, path: string) => ({
         path,
         body: '',

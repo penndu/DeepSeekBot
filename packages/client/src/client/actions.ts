@@ -795,6 +795,7 @@ export function createActions(
     memoryFileOpen: filesActions.memoryFileOpen,
     memoryFileDownload: filesActions.memoryFileDownload,
     memorySnapshot: memoryActions.memorySnapshot,
+    memoryFolder: memoryActions.memoryFolder,
     memoryFile: memoryActions.memoryFile,
     memoryHistory: memoryActions.memoryHistory,
     memoryDiff: memoryActions.memoryDiff,

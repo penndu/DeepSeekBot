@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore, type ReactElement } from 'react';
-import type { MemorySnapshot } from './bridge.js';
+import type { MemoryFolderPage } from './bridge.js';
 import type { ChannelSidebarEntryProps } from './channel-sidebar.js';
-import { MemoryFileTree } from './memory-file-tree.js';
+import { MemoryFolderTree } from './memory-folder-tree.js';
 import { useMountedResource } from './mounted-resource.js';
 import { cachedMemory, subscribeMemory } from './memory-read-cache.js';
 import { LoadingSkeleton } from './loading-skeleton.js';
@@ -32,8 +32,8 @@ function MemoryFilesForScope({
     (state) => state.bots.find((item) => item.slug === botSlug),
     (left, right) => left?.slug === right?.slug && left?.standingLimits === right?.standingLimits,
   );
-  const [snapshot, setSnapshot] = useState<MemorySnapshot | undefined>(cache.snapshot);
-  const [error, setError] = useState<string | undefined>(cache.snapshotError);
+  const [root, setRoot] = useState<MemoryFolderPage | undefined>(cache.root);
+  const [error, setError] = useState<string | undefined>(cache.rootError);
   const [pending, setPending] = useState(false);
   const [retry, setRetry] = useState(0);
   const invalidated = useSyncExternalStore(
@@ -55,17 +55,17 @@ function MemoryFilesForScope({
       inFlight = true;
       setPending(true);
       try {
-        const next = await actions.memorySnapshot(channelId);
+        const next = await actions.memoryFolder(channelId, { folder: '' });
         if (active) {
-          cache.snapshot = next;
-          cache.snapshotError = undefined;
-          setSnapshot(next);
+          cache.root = next;
+          cache.rootError = undefined;
+          setRoot(next);
           setError(undefined);
         }
       } catch (failure) {
         if (active) {
-          cache.snapshotError = failure instanceof Error ? failure.message : String(failure);
-          setError(cache.snapshotError);
+          cache.rootError = failure instanceof Error ? failure.message : String(failure);
+          setError(cache.rootError);
         }
       } finally {
         inFlight = false;
@@ -93,21 +93,24 @@ function MemoryFilesForScope({
     <div className="bh-memory-entry" ref={mount}>
       <MemoryLoadFeedback
         error={error}
-        loaded={snapshot !== undefined}
+        loaded={root !== undefined}
         pending={pending}
         onRetry={() => setRetry((value) => value + 1)}
         t={t}
       />
-      {snapshot === undefined ? (
+      {root === undefined ? (
         error === undefined ? (
           <LoadingSkeleton kind="sidebar" label={t('memory.loading')} />
         ) : null
-      ) : snapshot.files.length === 0 ? (
+      ) : root.total === 0 ? (
         <PanelEmptyState icon="brain">{t('memory.empty')}</PanelEmptyState>
       ) : (
-        <MemoryFileTree
-          paths={snapshot.files}
-          standing={snapshot.standing}
+        <MemoryFolderTree
+          root={root}
+          load={(folder, cursor) =>
+            actions.memoryFolder(channelId, { folder, ...(cursor === undefined ? {} : { cursor }) })
+          }
+          standing={root.standing ?? []}
           actions={actions}
           botSlug={botSlug}
           selectedPath={selectedMemoryFilePath}

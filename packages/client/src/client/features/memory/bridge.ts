@@ -4,6 +4,7 @@ import {
   loadMemoryFile as loadHostMemoryFile,
   loadMemoryGitCommitDiff as loadHostMemoryGitCommitDiff,
   loadMemoryGitGraph as loadHostMemoryGitGraph,
+  loadMemoryFolder as loadHostMemoryFolder,
   loadMemorySnapshot as loadHostMemorySnapshot,
   parseMemoryCommit,
   parseVersionNames,
@@ -14,6 +15,7 @@ import {
   type MemoryGitGraph,
   type MemoryImageComparison,
   type MemoryMarkdownComparison,
+  type MemoryFolderPage,
   type MemorySnapshot,
   type MemoryVersionName,
 } from '@botharness/host-client/memory';
@@ -99,6 +101,14 @@ export interface MemoryRepairEvent {
   backupPath: string;
   status: 'started' | 'completed';
   completedAt: string | null;
+}
+
+export async function loadMemoryFolder(
+  call: BridgeCall,
+  channelId: string,
+  input: { folder?: string; cursor?: string; limit?: number } = {},
+): Promise<MemoryFolderPage> {
+  return loadHostMemoryFolder(bridgeHost(call), channelId, input);
 }
 
 export async function loadMemorySnapshot(

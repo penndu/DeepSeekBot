@@ -121,3 +121,47 @@ it('rejects malformed Section membership instead of replacing it', async () => {
       HostAnswerInvalid,
     );
 });
+
+it('pages the preview Channel list and keeps an older Host on its full answer', async () => {
+  const rows = Array.from({ length: 3 }, (_, index) => ({ ...channel, id: `group-${index}` }));
+  const calls: unknown[] = [];
+  const partial: number[] = [];
+  const paged = await readChannels(
+    {
+      call: async (_method: string, args?: Record<string, unknown>) => {
+        calls.push(args);
+        return args?.['cursor'] === undefined
+          ? { channels: rows.slice(0, 2), nextCursor: 'c1' }
+          : { channels: rows.slice(2) };
+      },
+    },
+    { preview: true, onPage: (page) => partial.push(page.length) },
+  );
+  expect(paged).toEqual(rows);
+  expect(partial).toEqual([2]);
+  expect(calls).toEqual([
+    { preview: true, limit: 50 },
+    { preview: true, limit: 50, cursor: 'c1' },
+  ]);
+  const older = await readChannels(
+    { call: async () => ({ channels: rows }) },
+    { preview: true, onPage: () => partial.push(-1) },
+  );
+  expect(older).toEqual(rows);
+  expect(partial).toEqual([2]);
+});
+
+it('stops paging when a Host repeats its cursor', async () => {
+  let calls = 0;
+  const rows = await readChannels(
+    {
+      call: async () => {
+        calls += 1;
+        return { channels: [channel], nextCursor: 'same' };
+      },
+    },
+    { preview: true },
+  );
+  expect(rows).toHaveLength(2);
+  expect(calls).toBe(2);
+});

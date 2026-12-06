@@ -22,6 +22,8 @@ import { workspaceLookRequest } from './cli-workspace-look.js';
 import { canonicalCliCommandName, legacyActivityCommandName } from '../kernel/cli-command-names.js';
 import { watchInbox } from './cli-inbox-watch.js';
 import { CliLiveError } from './cli-live-error.js';
+import { toggle } from './cli-flag-toggle.js';
+import { transcriptPageArgs } from './cli-list-pages.js';
 
 export const INBOX_COMMANDS = [
   {
@@ -79,7 +81,7 @@ export const INBOX_COMMANDS = [
   },
   {
     command: 'session-transcript',
-    description: "read a root Session's history, with reply targets and public tool steps",
+    description: "read a root Session's history in pages (--before, --limit, --max-bytes)",
   },
   {
     command: 'session-live',
@@ -196,6 +198,8 @@ export interface InboxValues {
   session?: string;
   call?: string;
   after?: string;
+  before?: string;
+  'max-bytes'?: string;
   'source-key'?: string;
   source?: string;
   request?: string;
@@ -261,17 +265,6 @@ function required(value: string | undefined, flag: string, command: string): str
   const next = value?.trim();
   if (!next) usage(`${command} requires --${flag}.`);
   return next;
-}
-
-function toggle(
-  command: string,
-  on: boolean | undefined,
-  off: boolean | undefined,
-  flags: [string, string],
-): boolean {
-  if ((on === true) === (off === true))
-    usage(`${command} needs --${flags[0]} or --${flags[1]}, not both or neither.`);
-  return on === true;
 }
 
 function confirmed(command: string, values: InboxValues): void {
@@ -781,9 +774,10 @@ function prepare(
         Math.min(rest.length, 1),
         'at most one bot id',
       );
+      const sessionId = required(values.session, 'session', command);
       return {
         method: 'sessionTranscript',
-        args: { slug, sessionId: required(values.session, 'session', command) },
+        args: { slug, sessionId, ...transcriptPageArgs(values) },
       };
     }
     case 'session-live': {

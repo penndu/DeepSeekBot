@@ -88,6 +88,17 @@ describe('Human Inbox, assignment, Session and approval-rule commands', () => {
     for (const argv of [
       ['session-list'],
       ['session-transcript', '--session', 'native-1'],
+      [
+        'session-transcript',
+        '--session',
+        'native-1',
+        '--before',
+        '40',
+        '--limit',
+        '25',
+        '--max-bytes',
+        '49152',
+      ],
       ['session-live', '--session', 'native-1', '--after', '3'],
       ['session-send', 'native-1', '  Continue from here.  '],
     ]) {
@@ -96,6 +107,10 @@ describe('Human Inbox, assignment, Session and approval-rule commands', () => {
     expect(live.calls).toEqual([
       { method: 'sessionList', args: {} },
       { method: 'sessionTranscript', args: { slug: null, sessionId: 'native-1' } },
+      {
+        method: 'sessionTranscript',
+        args: { slug: null, sessionId: 'native-1', before: 40, limit: 25, maxBytes: 49152 },
+      },
       { method: 'sessionLive', args: { slug: null, sessionId: 'native-1', after: 3 } },
       {
         method: 'sessionMessageSend',
@@ -582,6 +597,7 @@ describe('Human Inbox, assignment, Session and approval-rule commands', () => {
       ['session-progress', 'ada'],
       ['session-progress', 'ada', '--session', ','],
       ['session-transcript', 'ada'],
+      ['session-transcript', 'ada', '--session', 'asg-1', '--before', 'x'],
     ])
       expect((await invoke(argv, live.url)).json.error.code).toBe('usage');
     expect(live.calls).toEqual([

@@ -142,6 +142,7 @@ type ChannelCommand = (typeof CHANNEL_COMMANDS)[number]['command'];
 
 interface ChannelValues {
   'operation-key'?: string;
+  preview?: boolean;
   channel?: string;
   'expected-channel'?: string;
   timeout?: string;
@@ -441,6 +442,7 @@ export async function runChannelCommand(
       args = {
         sinceSeq: integer(values.since, '--since', 0, 2 ** 53 - 1)!,
         ...(values.epoch === undefined ? {} : { epoch: values.epoch }),
+        ...(values.preview ? { preview: true } : {}),
       };
       break;
     }

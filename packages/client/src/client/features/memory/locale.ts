@@ -36,6 +36,7 @@ export const zh = {
   'memory.repairing': '正在修复…',
   'memory.repairDone': '已恢复。备份位置：',
   'memory.empty': '还没有记忆文件',
+  'memory.folderMore': '再加载 {count} 项',
   'memory.markdown.unavailable': '此文档不可预览，可能已不存在、格式不符或超过文本大小上限。',
   'memory.markdown.preview': '渲染预览',
   'memory.markdown.source': '查看源码',
@@ -195,6 +196,7 @@ export const en = {
   'memory.repairing': 'Repairing...',
   'memory.repairDone': 'Restored. Backup location:',
   'memory.empty': 'No memory files yet',
+  'memory.folderMore': 'Load {count} more',
   'memory.markdown.unavailable':
     'This document is missing, unsupported or exceeds the text preview limit.',
   'memory.markdown.preview': 'Rendered preview',

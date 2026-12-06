@@ -159,6 +159,7 @@ export const INBOX_OPTIONS = {
   'include-archived': { type: 'boolean' },
   call: { type: 'string' },
   after: { type: 'string' },
+  'max-bytes': { type: 'string' },
   cwd: { type: 'string' },
   workspace: { type: 'string' },
   model: { type: 'string' },

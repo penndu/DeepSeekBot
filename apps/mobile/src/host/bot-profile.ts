@@ -255,13 +255,7 @@ export async function loadBotProfile(client: HostClient, bot: ProfileBotRef): Pr
     loadMemoryFolder(client, channelId, { folder: '', limit: PROFILE_MEMORY_PAGE }),
   );
   const [work, memory, routines, files, activity, orchestrators] = await Promise.all([
-    settle(
-      client
-        .call<{
-          assignments: ProfileAssignment[];
-        }>('assignments', { slug: bot.slug })
-        .then((result) => workRows(result.assignments)),
-    ),
+    settle(loadProfileWork(client, bot.slug)),
     settle(
       root.then(
         (current) => profileMemory(current),
@@ -281,6 +275,27 @@ export async function loadBotProfile(client: HostClient, bot: ProfileBotRef): Pr
     settle(orchestratorSessions(client, bot.slug)),
   ]);
   return { work, memory, routines, files, activity, orchestrators };
+}
+
+export const PROFILE_WORK_PAGE = 25;
+export const PROFILE_WORK_PAGES = 8;
+
+export async function loadProfileWork(
+  client: Pick<HostClient, 'call'>,
+  slug: string,
+): Promise<ProfileAssignment[]> {
+  const rows: ProfileAssignment[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < PROFILE_WORK_PAGES; page++) {
+    const result = await client.call<{ assignments: ProfileAssignment[]; nextCursor?: string }>(
+      'assignments',
+      { slug, limit: PROFILE_WORK_PAGE, ...(cursor === undefined ? {} : { cursor }) },
+    );
+    rows.push(...result.assignments);
+    cursor = result.nextCursor;
+    if (cursor === undefined) break;
+  }
+  return workRows(rows);
 }
 
 export function workRows(assignments: readonly ProfileAssignment[]): ProfileAssignment[] {

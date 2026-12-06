@@ -40,6 +40,7 @@ import {
 import { directToolTrace, summarizeToolTrace, type TurnTrace } from '../../bots/tool-trace.js';
 import type { ChannelTurnStopTarget } from '../../channels/channel.js';
 import {
+  readTranscriptWindow,
   sessionDisplayTitle,
   summarizeSessionTranscript,
   type SessionTranscript,
@@ -651,6 +652,8 @@ export function createSessionsBridgeMethods(
       const sessionId = asNonBlank(source, 'sessionId');
       if (slug === undefined) return invalidInput('slug is required');
       if (sessionId === undefined) return invalidInput('sessionId is required');
+      const window = readTranscriptWindow(source);
+      if (typeof window === 'string') return invalidInput(window);
       if (deps.registry.getHistorical(slug) === undefined) return unknownBot(slug);
       const owner = deps.ownership.resolve(sessionId);
       if (owner?.botSlug !== slug)
@@ -681,6 +684,7 @@ export function createSessionsBridgeMethods(
             events: log?.events ?? [],
             segments,
             describe: (id, name, args) => deps.describeToolCall?.(id, name, args),
+            window,
           }),
         },
       };

@@ -117,11 +117,32 @@ function requiredChannel(value: unknown, method: string): ManagedChannel {
   return channel;
 }
 
-export async function readChannels(host: HostCall): Promise<ChannelListItem[]> {
-  const answer = answerRecord(await host.call('channels', {}), 'channels');
-  const channels = answer['channels'];
-  if (!Array.isArray(channels)) throw new HostAnswerInvalid('channels returned no Channel list.');
-  return channels.map((channel: unknown) => requiredChannel(channel, 'channels'));
+export const CHANNEL_LIST_PAGE = 50;
+
+export async function readChannels(
+  host: HostCall,
+  options: { preview?: boolean; onPage?(channels: readonly ChannelListItem[]): void } = {},
+): Promise<ChannelListItem[]> {
+  const listed: ChannelListItem[] = [];
+  let cursor: string | undefined;
+  do {
+    const answer = answerRecord(
+      await host.call(
+        'channels',
+        options.preview === true
+          ? { preview: true, limit: CHANNEL_LIST_PAGE, ...(cursor === undefined ? {} : { cursor }) }
+          : {},
+      ),
+      'channels',
+    );
+    const channels = answer['channels'];
+    if (!Array.isArray(channels)) throw new HostAnswerInvalid('channels returned no Channel list.');
+    listed.push(...channels.map((channel: unknown) => requiredChannel(channel, 'channels')));
+    const next = answer['nextCursor'];
+    cursor = typeof next === 'string' && next !== '' && next !== cursor ? next : undefined;
+    if (cursor !== undefined) options.onPage?.(listed);
+  } while (cursor !== undefined);
+  return listed;
 }
 
 function channelNickname(channel: ManagedChannel, method: string): string | null {

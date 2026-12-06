@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { act } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MethodRefused } from '@botharness/host-client/client';
+import type { SessionTranscriptItem } from '@botharness/host-client/session-detail';
 import { edgeFade, space } from '../src/ui/design/tokens';
 import { interfacePreferences } from '../src/ui/interface-preferences';
 import {
@@ -29,7 +30,7 @@ it('continues a native Session in the shared detail without offering Bot managem
   expect(view.textContent).toContain('Live reply');
   expect(call).toHaveBeenCalledWith(
     'sessionTranscript',
-    { slug: null, sessionId: 'chosen' },
+    { slug: null, sessionId: 'chosen', maxBytes: 49152 },
     expect.anything(),
   );
   await press(view, 'Draft');
@@ -568,4 +569,33 @@ it('gives a finished turn no row, so no empty gap rests between the newest reply
   });
   const rows = (transcriptList.props?.data ?? []) as { item: { kind: string } }[];
   expect(rows.map((row) => row.item.kind).sort()).toEqual(['input', 'reply']);
+});
+
+it('loads earlier transcript pages from a Host that pages them', async () => {
+  const older: SessionTranscriptItem = {
+    kind: 'reply',
+    at: '2026-01-01T00:00:00.000Z',
+    text: 'Older reply',
+  };
+  const { view, call } = await open({
+    transcript: (args) =>
+      args?.['before'] === 3
+        ? { items: [older], start: 2, omitted: 2 }
+        : { displayTitle: 'Review the release', start: 3, omitted: 3 },
+  });
+  expect(view.textContent).not.toContain('Older reply');
+  await press(view, 'Show 3 earlier entries');
+  expect(call).toHaveBeenCalledWith(
+    'sessionTranscript',
+    { slug: 'ada', sessionId: 'chosen', before: 3, maxBytes: 49152 },
+    expect.anything(),
+  );
+  expect(view.textContent).toContain('Older reply');
+  expect(view.textContent).toContain('Show 2 earlier entries');
+});
+
+it('keeps the hidden-entries note for an older Host that cannot page', async () => {
+  const { view } = await open({ transcript: () => ({ omitted: 12 }) });
+  expect(view.textContent).toContain('12 earlier entries are hidden.');
+  expect(buttons(view)).not.toContain('Show 12 earlier entries');
 });

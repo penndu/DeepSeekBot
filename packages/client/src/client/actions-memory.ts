@@ -2,6 +2,7 @@ import type * as prompts from '@botharness/host-client/prompt-presets';
 import { loadBotDetail } from '@botharness/host-client/bots';
 import {
   moveMemoryLocation,
+  loadMemoryFolder,
   loadMemorySnapshot,
   loadMemoryFile,
   loadMemoryHistory,
@@ -21,6 +22,7 @@ import {
   repairMemory,
   type BridgeCall,
   type MemoryAcceptedCommit,
+  type MemoryFolderPage,
   type MemorySnapshot,
   type MemoryGitGraph,
   type MemoryGitCommitDiff,
@@ -38,6 +40,10 @@ export interface MemoryActions {
   memoryDirectory(slug: string): Promise<string | undefined>;
   moveMemoryLocation(slug: string, location: string | null): Promise<string>;
   memorySnapshot(channelId: string): Promise<MemorySnapshot>;
+  memoryFolder(
+    channelId: string,
+    input?: { folder?: string; cursor?: string; limit?: number },
+  ): Promise<MemoryFolderPage>;
   memoryFile(
     channelId: string,
     path: string,
@@ -109,6 +115,7 @@ export function createMemoryActions(call: BridgeCall, host: prompts.PromptPreset
     },
     moveMemoryLocation: (slug, location) => moveMemoryLocation(call, slug, location),
     memorySnapshot: (channelId) => loadMemorySnapshot(call, channelId),
+    memoryFolder: (channelId, input) => loadMemoryFolder(call, channelId, input),
     memoryFile: (channelId, path) => loadMemoryFile(call, channelId, path),
     memoryHistory: (channelId) => loadMemoryHistory(call, channelId),
     memoryDiff: (channelId, sha) => loadMemoryDiff(call, channelId, sha),

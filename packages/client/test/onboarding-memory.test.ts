@@ -103,9 +103,14 @@ function fixtures(completed = true) {
     load: vi.fn().mockResolvedValue(undefined),
     send: vi.fn().mockResolvedValue(true),
     openChannel: vi.fn().mockResolvedValue(undefined),
-    memorySnapshot: vi
-      .fn()
-      .mockResolvedValue({ head: null, files: ['MEMORY.md'], provisional: false, standing: [] }),
+    memoryFolder: vi.fn().mockResolvedValue({
+      head: null,
+      folder: '',
+      entries: [{ kind: 'file', name: 'MEMORY.md', path: 'MEMORY.md' }],
+      total: 1,
+      provisional: false,
+      standing: [],
+    }),
     memoryGitGraph: vi.fn().mockResolvedValue({
       head: null,
       currentBranch: 'main',
@@ -195,7 +200,7 @@ describe('optional onboarding Memory', () => {
     expect(document.body.querySelector('[role=dialog]')).toBeNull();
     expect(onboardingFor(bridge).getSnapshot().receipt?.completed).toBe(true);
     expect(actions.onboarding.mock.calls.every((args) => args[1] === undefined)).toBe(true);
-    expect(actions.memorySnapshot).not.toHaveBeenCalled();
+    expect(actions.memoryFolder).not.toHaveBeenCalled();
     expect(actions.send).not.toHaveBeenCalled();
   });
   it('reads actual scoped files and opens a selected file in the normal reader', async () => {
@@ -203,7 +208,7 @@ describe('optional onboarding Memory', () => {
     await render();
     await click('探索记忆');
     await act(async () => document.body.querySelector<HTMLButtonElement>('.bh-card-main')!.click());
-    expect(actions.memorySnapshot).toHaveBeenCalledWith(channel.id);
+    expect(actions.memoryFolder).toHaveBeenCalledWith(channel.id, { folder: '' });
     expect(document.body.textContent).toContain('MEMORY.md');
     await act(async () =>
       document.body.querySelector<HTMLButtonElement>('[role=treeitem]')!.click(),

@@ -1,3 +1,4 @@
+import { channelListArgs } from './cli-list-pages.js';
 import { randomUUID } from 'node:crypto';
 import { readTeamMode, setTeamMemberSettings } from '@botharness/host-client/people';
 import { readChannel } from '@botharness/host-client/channel-management';
@@ -636,7 +637,7 @@ export async function runTeamCommand(
     return rpc('humanDm', { humanId: values['human-id'] });
   if (command === 'dm' && rest.length === 1) return rpc('humanDmByUsername', { username: action });
   if (command === 'channels') {
-    if (rest.length === 0) return rpc('channels', {});
+    if (rest.length === 0) return rpc('channels', channelListArgs(values));
     if (action === 'workbench' && rest.length === 1) return rpc('channelWorkbenchDirectory', {});
     if (action === 'send' && argument && rest.length === 2 && values['body-stdin']) {
       const body = await io.readStdin?.();

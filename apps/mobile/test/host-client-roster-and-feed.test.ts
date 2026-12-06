@@ -396,6 +396,7 @@ describe('Host client', () => {
     expect(host.calls.find((call) => call.method === 'channelListChanges')?.args).toEqual({
       sinceSeq: 5,
       epoch: 'e',
+      preview: true,
     });
     client.stop();
     await store.close();

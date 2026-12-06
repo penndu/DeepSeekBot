@@ -4,7 +4,8 @@ import { botOwner } from '../../team-policy/bot-access.js';
 import { TeamError } from '../../team-policy/error.js';
 import { MEMBER_CHANNEL_METHODS } from '../../team/member-methods.js';
 import { remoteChannelAvailability, remoteChannelContact } from '../environments/methods.js';
-import { channelPreviewMessage } from '../../channels/channel-notice.js';
+import { channelListPage, readChannelListPage } from './list-page.js';
+import { channelListPreviewMessage, channelPreviewMessage } from '../../channels/channel-notice.js';
 import {
   asNonBlank,
   asObject,
@@ -76,7 +77,9 @@ export type ChannelsAdapterMethods = {
     attachments: Array<ChannelAttachmentRef | null>;
     quotes?: Array<ChannelMessage | null>;
   }>;
-  channels(payload: unknown): Promise<BridgeResult<{ channels: ChannelListItem[] }>>;
+  channels(
+    payload: unknown,
+  ): Promise<BridgeResult<{ channels: ChannelListItem[]; nextCursor?: string }>>;
   channelListChanges(payload: unknown): Promise<BridgeResult<ChannelListChanges>>;
   channelAccessState(payload: unknown): Promise<BridgeResult<ChannelAccessState>>;
   channelDm(payload: unknown): BridgeResult<{ channel: ChannelRecord & { readOnly?: boolean } }>;
@@ -111,7 +114,7 @@ export function createChannelsAdapterMethods(
   isHostOwner: () => boolean,
   channelView: (channel: ChannelRecord) => ChannelListItem,
   listedChannels: () => Promise<ChannelRecord[]>,
-  listItem: (channel: ChannelRecord) => ChannelListItem,
+  listItem: (channel: ChannelRecord, preview?: boolean) => ChannelListItem,
 ): ChannelsAdapterMethods {
   return {
     async channelRetry(payload) {
@@ -223,10 +226,15 @@ export function createChannelsAdapterMethods(
         },
       };
     },
-    async channels() {
+    async channels(payload) {
+      const source = asObject(payload);
+      const preview = source['preview'] === true;
+      const page = readChannelListPage(source);
+      if (typeof page === 'string') return invalidInput(page);
+      const items = (await listedChannels()).map((channel) => listItem(channel, preview));
       return {
         ok: true,
-        value: { channels: (await listedChannels()).map(listItem) },
+        value: page === undefined ? { channels: items } : channelListPage(items, page),
       };
     },
     async channelAccessState(payload) {
@@ -251,6 +259,7 @@ export function createChannelsAdapterMethods(
       const source = asObject(payload);
       const sinceSeq = source['sinceSeq'];
       const epoch = source['epoch'];
+      const preview = source['preview'] === true;
       if (!Number.isSafeInteger(sinceSeq) || (sinceSeq as number) < 0)
         return invalidInput('sinceSeq must be a nonnegative integer');
       if (epoch !== undefined && typeof epoch !== 'string')
@@ -302,7 +311,7 @@ export function createChannelsAdapterMethods(
             .filter(
               (channel) => changed.all || ids.has(channel.id) || channel.remoteBot !== undefined,
             )
-            .map(listItem),
+            .map((channel) => listItem(channel, preview)),
           removed: changed.channelIds.filter(
             (id) =>
               !present.has(id) &&
@@ -791,9 +800,14 @@ export function createChannelViews(
           : isHostOwner(),
       );
   };
-  const listItem = (channel: ChannelRecord): ChannelListItem => {
+  const listItem = (channel: ChannelRecord, preview = false): ChannelListItem => {
     const latest = deps.channels.latestMessage(channel.id);
-    const latestMessage = latest === undefined ? undefined : channelPreviewMessage(latest);
+    const latestMessage =
+      latest === undefined
+        ? undefined
+        : preview
+          ? (channelListPreviewMessage(latest) as ChannelListItem['latestMessage'])
+          : channelPreviewMessage(latest);
     return {
       ...channelView(channel),
       ...(latestMessage === undefined ? {} : { latestMessage }),

@@ -97,6 +97,7 @@ describe('Session transcript', () => {
         { kind: 'turn-end', state: 'done', at: iso(10) },
       ],
       omitted: 0,
+      start: 0,
       running: false,
       seq: 10,
     });

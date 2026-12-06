@@ -36,6 +36,7 @@ import { normalizeWorkspaceLook } from '../../workspaces/workspace-looks.js';
 import { isAbsolute } from 'node:path';
 import type { HumanContext } from '../../humans/context.js';
 import {
+  readTranscriptWindow,
   sessionDisplayTitle,
   summarizeSessionTranscript,
   type SessionTranscript,
@@ -413,6 +414,8 @@ export function createHostSessionsMethods(
       return { ok: true, value: { path, look: deps.workspaceLooks.set(path, look) } };
     },
     sessionTranscript(payload: unknown) {
+      const window = readTranscriptWindow(asObject(payload));
+      if (typeof window === 'string') return Promise.resolve(invalidInput(window));
       return native<
         {
           sessionId: string;
@@ -442,6 +445,7 @@ export function createHostSessionsMethods(
             ...summarizeSessionTranscript({
               sessionId: id,
               events: snapshot.events.filter(isNativeTranscriptEvent),
+              window,
             }),
             sessionId: id,
             role: 'native',

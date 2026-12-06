@@ -262,10 +262,19 @@ export interface SessionTranscript {
   project?: HostSessionProject;
   items: SessionTranscriptItem[];
   omitted: number;
+  start?: number;
   running: boolean;
   seq: number;
   engine?: SessionEngine;
   currentTarget?: TurnTarget;
+}
+
+export const SESSION_TRANSCRIPT_PAGE_BYTES = 48 * 1024;
+
+export interface SessionTranscriptPage {
+  before?: number;
+  limit?: number;
+  maxBytes?: number;
 }
 
 export function parseSessionEngine(value: unknown): SessionEngine | undefined {
@@ -419,8 +428,9 @@ export async function sessionTranscript(
   host: HostCall,
   slug: string | null,
   sessionId: string,
+  page: SessionTranscriptPage = {},
 ): Promise<SessionTranscript> {
-  const value = asRecord(await host.call('sessionTranscript', { slug, sessionId }));
+  const value = asRecord(await host.call('sessionTranscript', { slug, sessionId, ...page }));
   const items = value?.['items'];
   if (value === undefined || !Array.isArray(items))
     throw new Error('invalid sessionTranscript response');
@@ -441,6 +451,9 @@ export async function sessionTranscript(
     ...projectOf(asRecord(value['project'])),
     items: parseItems(items),
     omitted: typeof value['omitted'] === 'number' ? value['omitted'] : 0,
+    ...(Number.isSafeInteger(value['start']) && (value['start'] as number) >= 0
+      ? { start: value['start'] as number }
+      : {}),
     running: value['running'] === true,
     seq: finite(value['seq']) ?? 0,
     ...(engine === undefined ? {} : { engine }),

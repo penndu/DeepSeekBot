@@ -6,6 +6,7 @@ import {
   loadBotProfile,
   loadMemoryFile,
   loadMemoryFolderPage,
+  loadProfileWork,
   memoryRouteParams,
   pinnedMemory,
   unpinnedEntries,
@@ -411,5 +412,41 @@ describe('Bot profile', () => {
     });
     expect(failed.memory.status).toBe('ready');
     expect(failed.routines.status).toBe('ready');
+  });
+});
+
+describe('Bot profile Assignments', () => {
+  const row = (index: number, archived = false) => ({
+    sessionId: `s-${index}`,
+    title: `Assignment ${index}`,
+    activity: 'idle',
+    updatedAt: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(),
+    ...(archived ? { archivedAt: '2026-01-01T00:00:00.000Z' } : {}),
+  });
+
+  it('reads active Assignments in bounded pages instead of the whole directory', async () => {
+    const fake = new FakeHost();
+    const asked: Record<string, unknown>[] = [];
+    fake.methods.set('assignments', (args) => {
+      asked.push(args);
+      const page = asked.length;
+      return {
+        assignments: Array.from({ length: 25 }, (_, index) => row(page * 100 + index)),
+        nextCursor: `c${page}`,
+      };
+    });
+    const work = await loadProfileWork(client(fake), 'ada');
+    expect(asked).toHaveLength(8);
+    expect(asked[0]).toEqual({ slug: 'ada', limit: 25 });
+    expect(asked[1]).toEqual({ slug: 'ada', limit: 25, cursor: 'c1' });
+    expect(work).toHaveLength(200);
+    expect(work[0]!.sessionId).toBe('s-824');
+  });
+
+  it('keeps an older Host that ignores paging on its filtered full list', async () => {
+    const fake = new FakeHost();
+    fake.methods.set('assignments', () => ({ assignments: [row(1), row(2, true), row(3)] }));
+    const work = await loadProfileWork(client(fake), 'ada');
+    expect(work.map((assignment) => assignment.sessionId)).toEqual(['s-3', 's-1']);
   });
 });
