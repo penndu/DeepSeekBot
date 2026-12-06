@@ -718,7 +718,7 @@ it('shows and hides the panel as the viewer gains or loses contact permissions',
     call,
     zhTranslate,
     panels as never,
-    { subscribe: () => () => undefined },
+    { subscribe: () => () => undefined, getSnapshot: () => ({ active: 'zh' }) },
     () => undefined,
   );
   await settle();

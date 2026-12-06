@@ -133,6 +133,7 @@ function createScoped(specs: Spec[], disposed: Spec[], withSettings = false, wit
       register: () => () => undefined,
       bind: () => (key: string) => key,
       subscribe: () => () => undefined,
+      getSnapshot: () => ({ active: 'zh' }),
     },
     provide: () => () => undefined,
     on: () => () => undefined,
@@ -148,6 +149,37 @@ function createScoped(specs: Spec[], disposed: Spec[], withSettings = false, wit
     },
   };
   return scoped;
+}
+
+function dictionaryLocale() {
+  const listeners = new Set<() => void>();
+  const dictionaries = new Map<string, Record<string, Record<string, string>>>();
+  let active = 'zh';
+  const publish = (): void => {
+    for (const listener of [...listeners]) listener();
+  };
+  return {
+    register(ns: string, locales: Record<string, Record<string, string>>) {
+      dictionaries.set(ns, locales);
+      publish();
+      return () => {
+        dictionaries.delete(ns);
+        publish();
+      };
+    },
+    bind: (ns: string) => (key: string) => dictionaries.get(ns)?.[active]?.[key] ?? key,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    getSnapshot: () => ({ active }),
+    switchTo(next: string) {
+      active = next;
+      publish();
+    },
+  };
 }
 
 describe('client apply', () => {
@@ -494,6 +526,32 @@ describe('client apply', () => {
     const native = specs.find((spec) => spec.name === 'settings.section');
     (inject(native) as { openBotSettings(): void }).openBotSettings();
     expect(botSettings.getSnapshot().open).toBe(true);
+  });
+
+  it('keeps Dock panels registered when another plugin registers a dictionary (#6247)', () => {
+    store.setMode('dsh');
+    const dock = vi.spyOn(docking, 'createDockPanelRegistry');
+    const locale = dictionaryLocale();
+    try {
+      apply({ ...createScoped([], []), locale } as never);
+      const registry = dock.mock.results[0];
+      if (registry?.type !== 'return') throw new Error('Dock registry unavailable');
+      const panel = (id: string) => registry.value.panels().find((entry) => entry.id === id);
+      const team = panel('team-workbench');
+      const activity = panel('activity-center');
+      expect(team?.title).toBe('Team');
+      expect(activity?.title).toBe('活动');
+
+      locale.register('another-plugin', { zh: { title: '其他' }, en: { title: 'Other' } });
+      expect(panel('team-workbench')).toBe(team);
+      expect(panel('activity-center')).toBe(activity);
+
+      locale.switchTo('en');
+      expect(panel('team-workbench')).not.toBe(team);
+      expect(panel('activity-center')?.title).toBe('Activity');
+    } finally {
+      dock.mockRestore();
+    }
   });
 
   it('boots without the panelInfo facet, skipping view-persist', () => {
