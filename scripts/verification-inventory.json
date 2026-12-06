@@ -1846,9 +1846,9 @@
       "path": "scripts/e2e-fresh-profile-install.mjs",
       "category": "historical-regression",
       "behaviors": ["product.fresh-install"],
-      "reason": "Exact artifacts through both Bundles; configurable published upgrade (1.4.1 historical default; --upgrade-from for current published release), optional --dsh-version and --upgrade-only select explicitly scoped rows; upgrade and removal/replacement preserve Bot configuration, DM history and SOUL/MEMORY across restart; shared CLI writes/refusals; no Client check. Scoped Tobs package identity is @botharness/tobs; the executable stays tobs. L-4 makes direct-argv process options explicit.",
+      "reason": "Exact artifacts through both Bundles; configurable published upgrade (1.4.1 historical default; --upgrade-from for current published release), optional --dsh-version and --upgrade-only select explicitly scoped rows; upgrade and removal/replacement preserve Bot configuration, DM history and SOUL/MEMORY across restart; shared CLI writes/refusals; no Client check. Scoped Tobs package identity is @botharness/tobs; the executable stays tobs. L-4 makes direct-argv process options explicit. #6251 sets BOTHARNESS_UNREDACTED_HOST_OUTPUT on its own Host spawn so it still reads the launch URL from its private boot log; classification unchanged.",
       "task": 2744,
-      "sha256": "a7a2e88ac2d42b80883747cebc2e689b1ee6b54d61008201e0eae51b3e587e44"
+      "sha256": "d3a49f4fce10f6b02d7e113f238de2c3c14fd1d78e728da6633c9f30a4a3f43f"
     },
     {
       "path": "scripts/e2e-grant-attention.mjs",

@@ -44,7 +44,7 @@ async function boot({ dsh, runtime, env, port, log }) {
   const fd = openSync(log, 'w');
   const child = spawn(dsh, ['--profile', 'qa', '--port', String(port), '--no-open'], {
     cwd: runtime,
-    env,
+    env: { ...env, BOTHARNESS_UNREDACTED_HOST_OUTPUT: '1' },
     detached: true,
     stdio: ['ignore', fd, fd],
     shell: false,

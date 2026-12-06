@@ -321,6 +321,7 @@ async function launch(options) {
     ...(options.connectors ? withoutAxConnectorEnvironment(process.env) : process.env),
     DSH_HOME: options.home,
     BOTHARNESS_CLIENT_DIAGNOSTICS: options.clientDiagnostics ? '1' : '0',
+    BOTHARNESS_UNREDACTED_HOST_OUTPUT: '1',
     ...(options.noDeepSeekSecret ? {} : devSecretEnvironment()),
     ...axModelEnvironment(options.axModel),
   };
