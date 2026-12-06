@@ -425,13 +425,13 @@ it('writes the same block record as the Team contacts page, both ways', async ()
 it('filters this Bot’s contacts by status', async () => {
   const { call, queries } = fakeHost();
   await renderPanel(call);
-  expect(queries).toContainEqual({ botSlugs: ['support'], status: 'all' });
+  expect(queries).toContainEqual({ botSlugs: ['support'], status: 'all', limit: 100 });
   const blocked = [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
     (node) => node.textContent === '已屏蔽',
   );
   await act(async () => blocked?.click());
   await settle();
-  expect(queries.at(-1)).toEqual({ botSlugs: ['support'], status: 'blocked' });
+  expect(queries.at(-1)).toEqual({ botSlugs: ['support'], status: 'blocked', limit: 100 });
   expect(document.querySelector('[data-external-contact]')).toBeNull();
   expect(find('[data-team-bot-contacts]').textContent).toContain('没有匹配');
 });

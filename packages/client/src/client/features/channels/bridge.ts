@@ -247,14 +247,24 @@ export async function searchAllMessages(
   return channelHost.searchMessages(bridgeHost(call), { text, limit, cursor }, parseChannelMessage);
 }
 
-export async function loadChannels(
-  call: BridgeCall,
-  signal?: AbortSignal,
-): Promise<ChannelSummary[]> {
-  return (await channels.readChannels(bridgeHost(call, signal))).flatMap((entry) => {
+function channelSummaries(entries: readonly unknown[]): ChannelSummary[] {
+  return entries.flatMap((entry) => {
     const channel = parseChannelRecord(entry);
     return channel === undefined ? [] : [channel];
   });
+}
+
+export async function loadChannels(
+  call: BridgeCall,
+  signal?: AbortSignal,
+  onPage?: (partial: ChannelSummary[]) => void,
+): Promise<ChannelSummary[]> {
+  return channelSummaries(
+    await channels.readChannels(bridgeHost(call, signal), {
+      paged: true,
+      ...(onPage === undefined ? {} : { onPage: (partial) => onPage(channelSummaries(partial)) }),
+    }),
+  );
 }
 
 export async function loadChannel(

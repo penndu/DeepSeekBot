@@ -1,8 +1,11 @@
-import { useState, type ReactElement } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
 import { listBots } from '@botharness/host-client/bots';
-import { readExternalContacts } from '@botharness/host-client/external-contacts';
+import {
+  EXTERNAL_CONTACT_PAGE,
+  readExternalContacts,
+} from '@botharness/host-client/external-contacts';
 import { readExternalRoles } from '@botharness/host-client/external-roles';
 import type {
   ExternalContact,
@@ -37,7 +40,10 @@ import { matchesPerson, type PersonFocus } from './pairing-request-model.js';
 const styles = stylex.create({
   contents: { display: 'contents' },
   controls: { display: 'inline-flex', flexWrap: 'wrap', gap: space.x2 },
+  more: { display: 'flex', justifyContent: 'center', paddingBlock: space.x2 },
 });
+
+const SEARCH_DELAY_MS = 250;
 
 export function ExternalContactsSection({
   call,
@@ -51,6 +57,10 @@ export function ExternalContactsSection({
   onOpenRequest?: ((focus: PersonFocus) => void) | undefined;
 }): ReactElement {
   const [contacts, setContacts] = useState<readonly ExternalContact[]>([]);
+  const [total, setTotal] = useState(0);
+  const [nextCursor, setNextCursor] = useState<string>();
+  const [loadingMore, setLoadingMore] = useState(false);
+  const generation = useRef(0);
   const [bots, setBots] = useState<readonly BotEntry[]>([]);
   const [roles, setRoles] = useState<ReadonlyMap<string, string>>(new Map());
   const [ready, setReady] = useState(false);
@@ -61,11 +71,62 @@ export function ExternalContactsSection({
   const [status, setStatus] = useState<ExternalContactStatusFilter>('all');
   const [botSlugs, setBotSlugs] = useState<readonly string[]>([]);
 
-  const load = async (signal?: AbortSignal): Promise<readonly ExternalContact[]> => {
-    const host = bridgeHost(call, signal);
-    const result = await readExternalContacts(host, { botSlugs: [...botSlugs], status });
-    if (signal?.aborted !== true) setContacts(result.contacts);
-    return result.contacts;
+  const needle = query.trim();
+  const load = async (
+    signal: AbortSignal | undefined,
+    cursor?: string,
+  ): Promise<readonly ExternalContact[]> => {
+    const run = cursor === undefined ? ++generation.current : generation.current;
+    const page = await readExternalContacts(bridgeHost(call, signal), {
+      botSlugs: [...botSlugs],
+      status,
+      limit: EXTERNAL_CONTACT_PAGE,
+      ...(needle === '' ? {} : { search: needle }),
+      ...(cursor === undefined ? {} : { cursor }),
+    });
+    if (signal?.aborted === true || run !== generation.current) return page.contacts;
+    setContacts((previous) =>
+      cursor === undefined ? page.contacts : [...previous, ...page.contacts],
+    );
+    setTotal(page.total);
+    setNextCursor(page.nextCursor);
+    return page.contacts;
+  };
+
+  const focusContact = async (
+    loaded: readonly ExternalContact[],
+    signal: AbortSignal,
+  ): Promise<void> => {
+    if (focus === undefined || selected !== undefined) return;
+    const matches = (item: ExternalContact) =>
+      matchesPerson(
+        focus,
+        item.actorId,
+        item.bots.map((bot) => bot.slug),
+      );
+    let match = loaded.find(matches);
+    if (match === undefined) {
+      const found = await readExternalContacts(bridgeHost(call, signal), {
+        botSlugs: [focus.botSlug],
+        search: focus.actorId,
+        limit: 20,
+      });
+      match = found.contacts.find(matches);
+      if (match === undefined || signal.aborted) return;
+      const extra = match;
+      setContacts((previous) =>
+        previous.some((item) => item.id === extra.id) ? previous : [extra, ...previous],
+      );
+    }
+    setSelected(match.id);
+  };
+
+  const loadMore = (): void => {
+    if (nextCursor === undefined || loadingMore) return;
+    setLoadingMore(true);
+    void load(undefined, nextCursor)
+      .catch(() => setFailed(true))
+      .finally(() => setLoadingMore(false));
   };
 
   const mount = useMountedResource<HTMLDivElement>(() => {
@@ -89,26 +150,24 @@ export function ExternalContactsSection({
 
   const list = useMountedResource<HTMLDivElement>(() => {
     const controller = new AbortController();
-    void load(controller.signal)
-      .then((loaded) => {
-        if (controller.signal.aborted) return;
-        setFailed(false);
-        setReady(true);
-        if (focus === undefined || selected !== undefined) return;
-        const match = loaded.find((item) =>
-          matchesPerson(
-            focus,
-            item.actorId,
-            item.bots.map((bot) => bot.slug),
-          ),
-        );
-        if (match !== undefined) setSelected(match.id);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
-      });
-    return () => controller.abort();
-  }, [call, status, botSlugs.join('\u0000'), attempt]);
+    const start = (): void =>
+      void load(controller.signal)
+        .then((loaded) => {
+          if (controller.signal.aborted) return;
+          setFailed(false);
+          setReady(true);
+          return focusContact(loaded, controller.signal);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setFailed(true);
+        });
+    const timer = needle === '' ? undefined : setTimeout(start, SEARCH_DELAY_MS);
+    if (timer === undefined) start();
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [call, status, botSlugs.join('\u0000'), needle, attempt]);
 
   const names = new Map(bots.map((bot) => [bot.slug, bot.name]));
   const botName = (slug: string): string => names.get(slug) ?? slug;
@@ -120,14 +179,8 @@ export function ExternalContactsSection({
     onChanged: () => setAttempt((value) => value + 1),
   });
 
-  const needle = query.trim().toLocaleLowerCase();
-  const shown = contacts.filter(
-    (item) =>
-      needle === '' ||
-      contactName(item).toLocaleLowerCase().includes(needle) ||
-      item.actorId.toLocaleLowerCase().includes(needle),
-  );
-  const contact = shown.find((item) => item.id === selected) ?? shown[0];
+  const filtered = status !== 'all' || botSlugs.length > 0 || needle !== '';
+  const contact = contacts.find((item) => item.id === selected) ?? contacts[0];
   const retry = (): void => {
     setFailed(false);
     setAttempt((value) => value + 1);
@@ -138,7 +191,7 @@ export function ExternalContactsSection({
       <div ref={list} {...stylex.props(styles.contents)} data-external-contacts="">
         <ListColumn<ExternalContactStatusFilter>
           title={t('team.externalContacts.title')}
-          count={ready ? contacts.length : undefined}
+          count={ready ? total : undefined}
           search={{ label: t('team.externalContacts.search'), value: query, onChange: setQuery }}
           tools={
             <MultiCombobox
@@ -173,16 +226,12 @@ export function ExternalContactsSection({
               <PanelEmptyState icon="user">{t('team.workbench.loading')}</PanelEmptyState>
             ) : contacts.length === 0 ? (
               <PanelEmptyState icon="user">
-                {status === 'all' && botSlugs.length === 0
-                  ? t('team.externalContacts.empty')
-                  : t('team.workbench.noMatch')}
+                {filtered ? t('team.workbench.noMatch') : t('team.externalContacts.empty')}
               </PanelEmptyState>
-            ) : shown.length === 0 ? (
-              <Note>{t('team.workbench.noMatch')}</Note>
             ) : undefined
           }
         >
-          {shown.map((item) => {
+          {contacts.map((item) => {
             const lead = leadingStatus(item);
             return (
               <li key={item.id}>
@@ -210,6 +259,19 @@ export function ExternalContactsSection({
               </li>
             );
           })}
+          {nextCursor === undefined ? null : (
+            <li {...stylex.props(styles.more)}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={loadingMore}
+                data-external-contacts-more=""
+                onClick={loadMore}
+              >
+                {t('team.externalContacts.more', { count: total - contacts.length })}
+              </Button>
+            </li>
+          )}
         </ListColumn>
       </div>
       <PanelGap />
@@ -217,7 +279,7 @@ export function ExternalContactsSection({
         <EmptyDetail
           icon="user"
           action={
-            ready && contacts.length === 0 && status === 'all' && botSlugs.length === 0 ? (
+            ready && contacts.length === 0 && !filtered ? (
               <NextStep t={t} step="team.overview.next.connectIm" to="imConnections" />
             ) : undefined
           }

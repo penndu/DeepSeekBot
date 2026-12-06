@@ -22,7 +22,9 @@ const caches = new WeakMap<HostClient, HumanAvatarCache>();
 export function humanAvatarCache(client: HostClient): HumanAvatarCache {
   let cache = caches.get(client);
   if (cache === undefined) {
-    cache = createHumanAvatarCache((humanIds) => readHumanAvatars(client, humanIds));
+    cache = createHumanAvatarCache((humanIds, received) =>
+      readHumanAvatars(client, humanIds, received),
+    );
     caches.set(client, cache);
   }
   return cache;

@@ -160,6 +160,7 @@ export type MessagingCommand = (typeof MESSAGING_COMMANDS)[number]['command'];
 export interface MessagingValues {
   'bot-slugs'?: string;
   'contact-status'?: string;
+  search?: string;
   contact?: string;
   'read-mode'?: string;
   'input-stdin'?: boolean;
@@ -326,6 +327,13 @@ export async function prepareMessaging(
         !externalContactStatuses.some((status) => status === values['contact-status'])
       )
         usage('--contact-status must be all, paired, blocked or requested.');
+      if (values.limit !== undefined) {
+        const limit = Number(values.limit);
+        if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200)
+          usage('external-contacts --limit must be an integer from 1 to 200.');
+      }
+      if ((values.search?.length ?? 0) > 200)
+        usage('external-contacts --search is limited to 200 characters.');
       break;
     case 'external-contact-block':
     case 'external-contact-unblock':
@@ -482,6 +490,9 @@ export async function runMessaging(operation: MessagingOperation, rpc: Rpc): Pro
               .map((slug) => slug.trim())
               .filter(Boolean) ?? [],
           status: values['contact-status'] ?? 'all',
+          ...(values.search?.trim() ? { search: values.search.trim() } : {}),
+          ...(values.limit === undefined ? {} : { limit: Number(values.limit) }),
+          ...(values.cursor === undefined ? {} : { cursor: values.cursor }),
         },
       });
     case 'external-contact-block':

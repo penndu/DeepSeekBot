@@ -19,7 +19,7 @@ import type {
 import { isTurnTarget } from '@botharness/host-protocol/turn-target';
 import type { QuestionAnswer, QuestionItem, QuestionOption } from '@botharness/host-protocol/wire';
 import { answerRecord, record, some, HostAnswerInvalid, type HostCall } from './host-answer';
-import { MethodRefused } from './client-errors';
+import { olderHostArgs } from './client-errors';
 
 function modelOf(value: Record<string, unknown> | undefined) {
   return typeof value?.['provider'] === 'string' && typeof value['model'] === 'string'
@@ -213,8 +213,7 @@ export async function readHostSessionList(
   const paged = limit !== undefined || cursor !== undefined;
   const answer = answerRecord(
     await host.call('sessionList', args(paged)).catch((error: unknown) => {
-      if (paged && error instanceof MethodRefused && error.code === 'gateway/arguments-invalid')
-        return host.call('sessionList', args(false));
+      if (paged && olderHostArgs(error)) return host.call('sessionList', args(false));
       throw error;
     }),
     'sessionList',

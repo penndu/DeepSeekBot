@@ -1,6 +1,7 @@
 export const zh = {
   'team.externalContacts.title': '外部联系人',
   'team.externalContacts.search': '搜索联系人',
+  'team.externalContacts.more': '再显示 {count} 个',
   'team.externalContacts.bots': '按 Bot 筛选',
   'team.externalContacts.allBots': '全部 Bot',
   'team.externalContacts.noBotMatch': '没有匹配的 Bot',
@@ -49,6 +50,7 @@ export const zh = {
 export const en = {
   'team.externalContacts.title': 'External contacts',
   'team.externalContacts.search': 'Search contacts',
+  'team.externalContacts.more': 'Show {count} more',
   'team.externalContacts.bots': 'Filter by Bot',
   'team.externalContacts.allBots': 'All Bots',
   'team.externalContacts.noBotMatch': 'No matching Bots',

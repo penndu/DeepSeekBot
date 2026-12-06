@@ -112,9 +112,26 @@ function sessionWorkspacePath(
   );
 }
 
+export const IMPORTABLE_SESSION_PAGE = 200;
+
+async function nativeSessionRows(host: HostCall): Promise<HostSessionRow[]> {
+  const rows: HostSessionRow[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await readHostSessionList(host, {
+      source: 'native',
+      limit: IMPORTABLE_SESSION_PAGE,
+      ...(cursor === undefined ? {} : { cursor }),
+    });
+    rows.push(...page.sessions);
+    cursor = page.nextCursor !== cursor ? page.nextCursor : undefined;
+  } while (cursor !== undefined);
+  return rows;
+}
+
 export async function readImportableSessions(host: HostCall): Promise<ImportableSession[]> {
-  const [{ sessions }, workspaces, others] = await Promise.all([
-    readHostSessionList(host, { source: 'native' }),
+  const [sessions, workspaces, others] = await Promise.all([
+    nativeSessionRows(host),
     loadWorkspaceOptions(host),
     readExternalSessions(host),
   ]);

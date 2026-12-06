@@ -235,7 +235,7 @@ export interface OutboundMessaging {
   listExternalContacts(
     slugs: string[],
     managedSlugs: string[],
-    status: ExternalContactListQuery['status'],
+    query: Omit<ExternalContactListQuery, 'botSlugs'>,
   ): ExternalContactList;
   changeExternalContactBlock(input: ExternalContactBlockChange): { blocked: boolean };
   externalContactAccess(input: ExternalContactQuery): ExternalContactAccess;

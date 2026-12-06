@@ -201,10 +201,21 @@ export function createRosterActions(
       clientStore.setRosterStatus('loading', undefined);
       void refreshGit(signal);
       try {
+        const botsLoad = loadBots(call, signal);
+        let listed = false;
         const [bots, channels] = await Promise.all([
-          loadBots(call, signal),
-          loadChannels(call, signal),
+          botsLoad,
+          loadChannels(call, signal, (partial) => {
+            void botsLoad.then(
+              (loaded) => {
+                if (!listed && signal?.aborted !== true)
+                  clientStore.setRosterPreviews(loaded, partial);
+              },
+              () => undefined,
+            );
+          }),
         ]);
+        listed = true;
         if (signal?.aborted === true) return;
         clientStore.setRoster(bots, channels);
       } catch (error) {

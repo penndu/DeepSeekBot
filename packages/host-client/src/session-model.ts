@@ -3,12 +3,13 @@ import {
   type SessionModelChoice,
   type SessionModelState,
 } from '@botharness/host-protocol/session-model';
+import { olderHostArgs } from './client-errors';
 import { answerRecord, HostAnswerInvalid, record, some, type HostCall } from './host-answer';
 import { isTurnTarget, type TurnTarget } from '@botharness/host-protocol/turn-target';
 import { turnTargetLabel } from './turn-target';
 import type { ModelBrand } from './shared/model-brand';
 
-interface OwnedSessionRow extends Record<string, unknown> {
+export interface OwnedSessionRow extends Record<string, unknown> {
   role: 'orchestrator' | 'assignment';
   sessionId: string;
   createdAt: string;
@@ -112,14 +113,86 @@ export function watchSessionLinkBrands(
   };
 }
 
-export async function ownedSessions(host: HostCall, slug: string, includeTitles?: boolean) {
-  const answer = record(
-    await host.call('sessions', {
-      slug,
-      ...(includeTitles === undefined ? {} : { includeTitles }),
-    }),
-  );
-  return some(answer?.['sessions'], ownedSessionRow);
+export const OWNED_SESSION_PAGE = 100;
+const OWNED_SESSION_IDS = 200;
+
+export interface OwnedSessionsOptions {
+  includeArchived?: boolean;
+  sessionIds?: readonly string[];
+  onPage?(rows: readonly OwnedSessionRow[]): void;
+}
+
+async function ownedSessionPages(
+  host: HostCall,
+  slug: string,
+  includeTitles: boolean | undefined,
+  options: OwnedSessionsOptions,
+  sessionIds: readonly string[] | undefined,
+  listed: OwnedSessionRow[],
+): Promise<void> {
+  const base = {
+    slug,
+    ...(includeTitles === undefined ? {} : { includeTitles }),
+  };
+  const wanted = sessionIds === undefined ? undefined : new Set(sessionIds);
+  const unpaged = (rows: OwnedSessionRow[]): OwnedSessionRow[] =>
+    rows.filter((row) =>
+      wanted === undefined
+        ? options.includeArchived === true || row['assignmentArchived'] !== true
+        : wanted.has(row.sessionId),
+    );
+  let cursor: string | undefined;
+  do {
+    let answer: Record<string, unknown> | undefined;
+    try {
+      answer = record(
+        await host.call('sessions', {
+          ...base,
+          ...(options.includeArchived === true ? { includeArchived: true } : {}),
+          ...(sessionIds === undefined ? {} : { sessionIds }),
+          limit: OWNED_SESSION_PAGE,
+          ...(cursor === undefined ? {} : { cursor }),
+        }),
+      );
+    } catch (error) {
+      if (cursor !== undefined || !olderHostArgs(error)) throw error;
+      listed.push(
+        ...unpaged(some(record(await host.call('sessions', base))?.['sessions'], ownedSessionRow)),
+      );
+      return;
+    }
+    const rows = some(answer?.['sessions'], ownedSessionRow);
+    if (cursor === undefined && typeof answer?.['total'] !== 'number') {
+      listed.push(...unpaged(rows));
+      return;
+    }
+    listed.push(...rows);
+    const next = answer?.['nextCursor'];
+    cursor = typeof next === 'string' && next !== '' && next !== cursor ? next : undefined;
+    if (cursor !== undefined) options.onPage?.(listed);
+  } while (cursor !== undefined);
+}
+
+export async function ownedSessions(
+  host: HostCall,
+  slug: string,
+  includeTitles?: boolean,
+  options: OwnedSessionsOptions = {},
+): Promise<OwnedSessionRow[]> {
+  const listed: OwnedSessionRow[] = [];
+  if (options.sessionIds === undefined)
+    await ownedSessionPages(host, slug, includeTitles, options, undefined, listed);
+  else
+    for (let start = 0; start < options.sessionIds.length; start += OWNED_SESSION_IDS)
+      await ownedSessionPages(
+        host,
+        slug,
+        includeTitles,
+        options,
+        options.sessionIds.slice(start, start + OWNED_SESSION_IDS),
+        listed,
+      );
+  return listed;
 }
 
 export async function sessionModel(

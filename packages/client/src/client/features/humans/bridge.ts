@@ -58,8 +58,9 @@ export async function finishHumanProfileSetup(call: BridgeCall): Promise<LocalHu
 export async function loadHumanAvatars(
   call: BridgeCall,
   humanIds: string[],
+  received?: (images: readonly HumanAvatarImage[]) => void,
 ): Promise<HumanAvatarImage[]> {
-  return readHumanAvatars(bridgeHost(call), humanIds);
+  return readHumanAvatars(bridgeHost(call), humanIds, received);
 }
 
 export function createChannelHumanNameBridge(presentChannel: (value: unknown) => ChannelSummary) {

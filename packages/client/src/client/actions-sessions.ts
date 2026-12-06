@@ -96,7 +96,11 @@ export function createSessionActions(
     if (prior.status === 'idle' || prior.items.length === 0)
       clientStore.setSessions({ status: 'loading', error: undefined });
     try {
-      const items = await loadSessions(call, slug);
+      const items = await loadSessions(call, slug, undefined, (partial) => {
+        if (currentSelection() !== selection || requestSeq !== sessionsRequestSeq) return;
+        if (partial.length > clientStore.getSnapshot().sessions.items.length)
+          clientStore.setSessions({ status: 'ready', items: partial, error: undefined });
+      });
       if (currentSelection() !== selection || requestSeq !== sessionsRequestSeq) return;
       clientStore.setSessions({ status: 'ready', items, error: undefined });
     } catch (error) {

@@ -654,13 +654,13 @@ export function createOutboundMessaging(options: OutboundMessagingOptions): Outb
     pairing,
     externalRoles: outboundConversations.externalRoles,
     externalRoleChange: outboundConversations.externalRoleChange,
-    listExternalContacts: (slugs, managedSlugs, status) =>
+    listExternalContacts: (slugs, managedSlugs, query) =>
       database.read((db) =>
         listExternalContacts(
           db,
           slugs,
           managedSlugs,
-          status,
+          query,
           (options.now?.() ?? new Date()).toISOString(),
         ),
       ),

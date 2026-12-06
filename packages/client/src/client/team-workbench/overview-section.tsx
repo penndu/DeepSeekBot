@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore, type ReactElement } from 'react';
 import * as stylex from '@stylexjs/stylex';
 
-import { readExternalContacts } from '@botharness/host-client/external-contacts';
+import { readAllExternalContacts } from '@botharness/host-client/external-contacts';
 import type { BridgeActions } from '../actions.js';
 import { bridgeHost, type BridgeCall } from '../bridge.js';
 import { channelSettings } from '../channel-settings-state.js';
@@ -68,9 +68,9 @@ function useChecklistClosed(call: BridgeCall): { readonly closed: boolean; close
 async function readOverview(call: BridgeCall, signal: AbortSignal): Promise<Reads> {
   const [pairing, contacts] = await Promise.all([
     readPairingPolicies(call, signal),
-    readExternalContacts(bridgeHost(call, signal)),
+    readAllExternalContacts(bridgeHost(call, signal)),
   ]);
-  return { ...pairing, contacts: contacts.contacts };
+  return { ...pairing, contacts };
 }
 
 export function OverviewSection({

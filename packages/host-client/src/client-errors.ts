@@ -79,7 +79,10 @@ export class MethodRefused extends Error {
 }
 
 export function olderHostArgs(error: unknown): boolean {
-  return error instanceof MethodRefused && error.code === 'gateway/arguments-invalid';
+  return (
+    error instanceof Error &&
+    (error as Error & { code?: unknown }).code === 'gateway/arguments-invalid'
+  );
 }
 
 export function hostKeyRejected(error: unknown): error is MethodRefused {

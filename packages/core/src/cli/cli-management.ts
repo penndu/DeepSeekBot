@@ -390,12 +390,23 @@ export async function runOnlineManagement(
       ...(values.state === undefined ? {} : { state: values.state }),
     });
   if (command === 'bot-sessions') {
-    const result = await rpc<{ sessions: Array<{ createdAt: string }> }>('sessions', {
-      slug,
-      includeTitles: true,
+    type Page = { sessions: Array<{ createdAt: string }>; total?: number; nextCursor?: string };
+    const base = { slug, includeTitles: true };
+    const newest = ({ sessions }: Page): Page => {
+      const sorted = [...sessions].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      return { sessions: sorted.slice(0, limit), total: sorted.length };
+    };
+    const page = await rpc<Page>('sessions', {
+      ...base,
+      ...(values['include-archived'] === true ? { includeArchived: true } : {}),
+      limit,
+      ...(values.cursor === undefined ? {} : { cursor: values.cursor }),
+    }).catch(async (error: unknown) => {
+      if ((error as { code?: unknown } | null)?.code !== 'gateway/arguments-invalid') throw error;
+      if (values.cursor !== undefined) throw error;
+      return newest(await rpc<Page>('sessions', base));
     });
-    const sorted = [...result.sessions].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    return { sessions: sorted.slice(0, limit), total: sorted.length };
+    return page.total === undefined ? newest(page) : page;
   }
   if (command === 'bot-activity') {
     const detail = await rpc<{ bot?: { createdAt?: unknown } }>('get', { slug });

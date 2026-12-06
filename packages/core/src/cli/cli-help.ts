@@ -162,7 +162,7 @@ Usage:
   tobs telemetry-set (--enabled | --disabled)
   tobs git-status
   tobs git-install
-  tobs external-contacts [--bot-slugs <bot-a,bot-b>] [--contact-status <all|paired|blocked|requested>]
+  tobs external-contacts [--bot-slugs <bot-a,bot-b>] [--contact-status <all|paired|blocked|requested>] [--search <text>] [--limit <1-200>] [--cursor <next>]
   tobs external-contact-block <bot-id> --contact <contact-id>
   tobs external-contact-unblock <bot-id> --contact <contact-id>
     Person blocks apply across one Bot’s Apps where the platform gives a cross-App identity.
@@ -269,7 +269,7 @@ Usage:
   tobs todo-tools
   tobs todo-tool <id> <tool> [--args-stdin]
   tobs bot-attention <id> [--limit <1-100>] [--cursor <source-id>] [--state <state>]
-  tobs bot-sessions <id> [--limit <1-100>]
+  tobs bot-sessions <id> [--limit <1-100>] [--cursor <next>] [--include-archived]
   tobs bot-activity <id> [--limit <1-100>] [--cursor <next>]
   tobs inbox [--category action|info|unread|replies|handled] [--bot <id>] [--channel <id>]
                     [--limit <1-100>] [--cursor <cursor>] [--sort newest|oldest]

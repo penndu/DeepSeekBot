@@ -185,14 +185,14 @@ it('lists one row per contact and filters by status and by Bots on the Host', as
   expect(find(`[data-external-contact="${LARK}"]`).textContent).toContain('客服助手');
   expect(find(`[data-external-contact="${LARK}"]`).textContent).toContain('销售助手');
   expect(find('[data-external-contact-detail]').textContent).toContain('老客户');
-  expect(queries.at(-1)).toEqual({ botSlugs: [], status: 'all' });
+  expect(queries.at(-1)).toEqual({ botSlugs: [], status: 'all', limit: 100 });
 
   const requested = [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
     (node) => node.textContent === '申请中',
   );
   await act(async () => requested?.click());
   await settle();
-  expect(queries.at(-1)).toEqual({ botSlugs: [], status: 'requested' });
+  expect(queries.at(-1)).toEqual({ botSlugs: [], status: 'requested', limit: 100 });
   expect(document.querySelectorAll('[data-external-contact]')).toHaveLength(1);
 
   const all = [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
@@ -212,7 +212,7 @@ it('lists one row per contact and filters by status and by Bots on the Host', as
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
   );
   await settle();
-  expect(queries.at(-1)).toEqual({ botSlugs: ['sales'], status: 'all' });
+  expect(queries.at(-1)).toEqual({ botSlugs: ['sales'], status: 'all', limit: 100 });
   expect(find('[data-multi-combobox-chip="sales"]').textContent).toContain('销售助手');
   expect(document.querySelectorAll('[data-external-contact]')).toHaveLength(1);
 
@@ -220,7 +220,7 @@ it('lists one row per contact and filters by status and by Bots on the Host', as
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true })),
   );
   await settle();
-  expect(queries.at(-1)).toEqual({ botSlugs: [], status: 'all' });
+  expect(queries.at(-1)).toEqual({ botSlugs: [], status: 'all', limit: 100 });
   expect(document.querySelector('[data-multi-combobox-chip]')).toBeNull();
 });
 

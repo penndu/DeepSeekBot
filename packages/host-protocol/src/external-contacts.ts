@@ -2,9 +2,15 @@ export const externalContactStatuses = ['all', 'paired', 'blocked', 'requested']
 
 export type ExternalContactStatusFilter = (typeof externalContactStatuses)[number];
 
+export const EXTERNAL_CONTACT_PAGE_MAX = 200;
+export const EXTERNAL_CONTACT_SEARCH_MAX = 200;
+
 export interface ExternalContactListQuery {
   botSlugs?: string[] | undefined;
   status?: ExternalContactStatusFilter | undefined;
+  search?: string | undefined;
+  limit?: number | undefined;
+  cursor?: string | undefined;
 }
 
 export interface ExternalContactBot {
@@ -34,4 +40,6 @@ export interface ExternalContactBlockChange {
 
 export interface ExternalContactList {
   contacts: ExternalContact[];
+  total?: number;
+  nextCursor?: string;
 }
