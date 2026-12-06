@@ -101,6 +101,7 @@ import { mountTabTitle } from './tab-title.js';
 import { createChannelSidebarRegistry } from './channel-sidebar.js';
 import { createDockPanelRegistry } from './dock-panels.js';
 import { createActivityCenterPanel } from './activity-center-panel.js';
+import { registerForActiveLocale } from './active-locale-registrations.js';
 import { createTeamWorkbenchPanel } from './team-workbench-environment.js';
 import { imConnectionsOpener, teamSectionOpener } from './team-workbench.js';
 import { registerBotContactsPanel } from './team-workbench/bot-contacts-panel.js';
@@ -203,6 +204,7 @@ export function apply(ctx: ClientContext): void {
     typeof window === 'undefined'
       ? undefined
       : takeHmrView(window as unknown as Record<string, unknown>);
+  ctx.effect(() => ctx.locale.register(LOCALE_NS, { zh, en }), 'botharness: dictionaries');
   const t = ctx.locale.bind(LOCALE_NS);
   if (!member) {
     remoteHosts(t);
@@ -600,11 +602,9 @@ export function apply(ctx: ClientContext): void {
   );
   const profileCards = createProfileCardRegistry();
   ctx.provide('profileCards', profileCards);
-  ctx.effect(() => {
-    let disposers: (() => void)[] = [];
-    const reconcile = (): void => {
-      for (const dispose of disposers) dispose();
-      disposers = [
+  ctx.effect(
+    () =>
+      registerForActiveLocale(ctx.locale, () => [
         ...createChannelSidebarBuiltinTabs(t).map((tab) => channelSidebar.registerTab(tab)),
         ...createChannelSidebarBuiltins(t, prefs, nativeSessions).map((entry) =>
           channelSidebar.register(entry),
@@ -613,15 +613,9 @@ export function apply(ctx: ClientContext): void {
         ...(member ? [] : [dockPanels.register(createEnvironmentPanel(t))]),
         dockPanels.register(createTeamWorkbenchPanel(call, t, actions)),
         dockPanels.register(createMarketPanel(actions, dockPanels, t)),
-      ];
-    };
-    reconcile();
-    const unsubscribe = ctx.locale.subscribe(reconcile);
-    return () => {
-      unsubscribe();
-      for (const dispose of disposers) dispose();
-    };
-  }, 'botharness: Channel sidebar entries');
+      ]),
+    'botharness: Channel sidebar entries',
+  );
 
   ctx.effect(
     () =>
@@ -631,22 +625,14 @@ export function apply(ctx: ClientContext): void {
     'botharness: Bot contacts panel',
   );
 
-  ctx.effect(() => {
-    let disposers: (() => void)[] = [];
-    const reconcile = (): void => {
-      for (const dispose of disposers) dispose();
-      disposers = [
+  ctx.effect(
+    () =>
+      registerForActiveLocale(ctx.locale, () => [
         ...createProfileCardBuiltins(t).map((card) => profileCards.register(card)),
         ...createGroupProfileCards(t).map((card) => profileCards.registerGroup(card)),
-      ];
-    };
-    reconcile();
-    const unsubscribe = ctx.locale.subscribe(reconcile);
-    return () => {
-      unsubscribe();
-      for (const dispose of disposers) dispose();
-    };
-  }, 'botharness: Profile Cards');
+      ]),
+    'botharness: Profile Cards',
+  );
 
   ctx.effect(installStyles, 'botharness: client styles');
   ctx.effect(
@@ -666,7 +652,6 @@ export function apply(ctx: ClientContext): void {
     if (typeof document === 'undefined') return () => {};
     return mountMotionPolicyAttribute(prefs.source, document.documentElement);
   }, 'botharness: motion policy boundary');
-  ctx.effect(() => ctx.locale.register(LOCALE_NS, { zh, en }), 'botharness: dictionaries');
   ctx.effect(() => {
     const reconcile = () => store.setDefaultTobName(t('tob.defaultName'));
     reconcile();
