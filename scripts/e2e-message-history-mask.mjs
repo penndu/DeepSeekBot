@@ -19,9 +19,18 @@ const native = process.argv.includes('--native'),
 assert.ok(process.env.BH_E2E_INSTANCE);
 const instance = JSON.parse(readFileSync(process.env.BH_E2E_INSTANCE));
 if (native) {
-  instance.url = [
-    ...readFileSync(process.env.BH_NATIVE_HOST_LOG, 'utf8').matchAll(/dsh web: (http[^\s]+)/g),
-  ].at(-1)[1];
+  instance.url = process.env.BH_NATIVE_DSH_HOME
+    ? readFileSync(
+        resolve(process.env.BH_NATIVE_DSH_HOME, 'botharness', 'launch-url'),
+        'utf8',
+      ).trim()
+    : [
+        ...readFileSync(process.env.BH_NATIVE_HOST_LOG, 'utf8').matchAll(/dsh web: (http[^\s]+)/g),
+      ].at(-1)[1];
+  assert.ok(
+    !instance.url.includes('[redacted]'),
+    'The native Host log has a redacted sign-in URL; set BH_NATIVE_DSH_HOME to read botharness/launch-url',
+  );
 }
 const out = resolve(
   dirname(process.env.BH_E2E_INSTANCE),

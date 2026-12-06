@@ -1,5 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 
+import { redactUrlCredentials } from '../logs/url-credentials.js';
+
 export type DiagnosticRedactionLevel = 'standard';
 
 export type DiagnosticRedactionRule =
@@ -42,8 +44,6 @@ const SECRET_TOKENS: readonly RegExp[] = [
   /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/giu,
 ];
 
-const URL_SECRET =
-  /([?&](?:token|key|api_key|apikey|secret|password|access_token|refresh_token|sig|signature|code)=)[^&\s"'<>]+/giu;
 const TEXT_SECRET =
   /\b((?:[A-Za-z0-9]+[_-])*(?:api[_-]?key|client[_-]?secret|app[_-]?secret|secret|password|passwd|access[_-]?token|refresh[_-]?token|token)["']?\s*[:=]\s*)(?:"(?:\\(?:[\s\S]|$)|[^"\\])*(?:"|$)|'(?:\\(?:[\s\S]|$)|[^'\\])*(?:'|$)|[^\s,;<>"']+)/giu;
 const TEXT_HEADER =
@@ -101,9 +101,11 @@ export function createDiagnosticRedactor(options: {
           ? `${scheme} <secret>`
           : '<secret>';
       });
-    output = output.replace(URL_SECRET, (_match, prefix: string) => {
-      counts['url-secret'] += 1;
-      return `${prefix}<secret>`;
+    output = redactUrlCredentials(output, {
+      marker: '<secret>',
+      onHit: () => {
+        counts['url-secret'] += 1;
+      },
     });
     output = output.replace(TEXT_HEADER, (_match, prefix: string) => {
       counts['request-headers'] += 1;

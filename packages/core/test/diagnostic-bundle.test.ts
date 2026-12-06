@@ -31,7 +31,7 @@ function message(id: string, minutes: number, extra: Partial<ChannelMessage>): C
   return { id, at: at(minutes), author: { kind: 'human' }, body: '', ...extra };
 }
 
-function fixture() {
+function fixture(askBody = '@Mira why is the build failing?') {
   const channels: ChannelRecord[] = [
     {
       id: 'group-1',
@@ -73,7 +73,7 @@ function fixture() {
       message('g-old', -120, { body: 'long before the range' }),
       message('g-before', -38, { body: 'context while Mira was already working' }),
       message('g-ask', 0, {
-        body: '@Mira why is the build failing?',
+        body: askBody,
         mentions: [{ botSlug: 'mira', label: 'Mira', start: 0, end: 5 }],
         deliveries: [{ botSlug: 'mira', state: 'handled' }],
       }),
@@ -404,5 +404,23 @@ describe('Diagnostic redaction boundaries', () => {
       /^项目在 <path:[0-9a-f]{6}>\/bundle\.ts，请回答$/u,
     );
     expect(value.text('see `/srv/app/x.ts`.')).toMatch(/^see `<path:[0-9a-f]{6}>\/x\.ts`\.$/u);
+  });
+});
+
+describe('Diagnostic Bundle URL credentials (#6251)', () => {
+  it('never writes a launch token into the bundle', async () => {
+    const token = 'synthetic6251LaunchTokenNotReal_AAAA';
+    const { source } = fixture(
+      `@Mira login fails at http://127.0.0.1:31971/?token=${token} and http://h/#token=${token}`,
+    );
+    const bundle = await collectDiagnosticBundle(
+      source,
+      { channelId: 'group-1', fromMessageId: 'g-ask' },
+      createDiagnosticRedactor({ homes }),
+    );
+    const output = files(bundle.entries);
+    expect(Object.values(output).join('\n')).not.toContain(token);
+    expect(output['channels/group-1.jsonl']).toContain('http://127.0.0.1:31971/?token=<secret>');
+    expect(bundle.summary.redaction.hits['url-secret']).toBeGreaterThanOrEqual(2);
   });
 });
