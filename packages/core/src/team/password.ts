@@ -109,6 +109,21 @@ async function derive(password: string, salt: string): Promise<Buffer> {
   }
 }
 
+export function passwordFailureFacts(error: unknown): Record<string, string> {
+  const hash = error instanceof Error && error.message === 'password-hash-failed';
+  const source = hash && error.cause !== undefined ? error.cause : error;
+  const code =
+    source instanceof Error && 'code' in source && typeof source.code === 'string'
+      ? source.code
+      : undefined;
+  const name = source instanceof Error ? source.name : typeof source;
+  return {
+    reason: hash ? 'hash' : 'unexpected',
+    code: code !== undefined && /^[A-Z][A-Z0-9_]{1,63}$/u.test(code) ? code : 'none',
+    error: /^[A-Za-z]{1,40}$/u.test(name) ? name : 'unknown',
+  };
+}
+
 export function strongPassword(password: string): boolean {
   return password.length >= 10 && Buffer.byteLength(password) <= 1024;
 }

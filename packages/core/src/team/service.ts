@@ -13,6 +13,7 @@ import {
   type TeamMember,
 } from './member-auth.js';
 import type { TeamModeView } from './mode-view.js';
+import type { TeamLog } from './log.js';
 export type { TeamModeView } from './mode-view.js';
 export type { TeamMember } from './member-auth.js';
 import { audienceContains, type BotVisibility } from '../team-policy/bot-contract.js';
@@ -60,22 +61,6 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
   interface PrincipalMap {
     'botharness-member': MemberPrincipal;
   }
-}
-
-function ownerPasswordFailure(error: unknown): Record<string, string> {
-  const hash = error instanceof Error && error.message === 'password-hash-failed';
-  const source = hash && error.cause !== undefined ? error.cause : error;
-  const code =
-    source instanceof Error && 'code' in source && typeof source.code === 'string'
-      ? source.code
-      : undefined;
-  const name = source instanceof Error ? source.name : typeof source;
-  return {
-    initiator: 'owner',
-    reason: hash ? 'hash' : 'unexpected',
-    code: code !== undefined && /^[A-Z][A-Z0-9_]{1,63}$/u.test(code) ? code : 'none',
-    error: /^[A-Za-z]{1,40}$/u.test(name) ? name : 'unknown',
-  };
 }
 
 export class TeamService {
@@ -214,11 +199,7 @@ export class TeamService {
   private waitForConfinement: (() => Promise<void>) | undefined;
   private readonly ensureTob: ((human: HumanContext) => Promise<unknown>) | undefined;
   private readonly now: () => number;
-  private readonly log: (
-    phase: string,
-    facts: Record<string, string | number | boolean>,
-    options?: { includeInErrors?: true },
-  ) => void;
+  private readonly log: TeamLog;
 
   readonly #memberOperations = this.#createMemberOperations();
 
@@ -310,11 +291,7 @@ export class TeamService {
       settleBotPreparations?: (humanId: string) => Promise<void>;
       now?: () => number;
       ensureTob?: (human: HumanContext) => Promise<unknown>;
-      log?: (
-        phase: string,
-        facts: Record<string, string | number | boolean>,
-        options?: { includeInErrors?: true },
-      ) => void;
+      log?: TeamLog;
     } = {},
   ) {
     this.purge = options.purge;
@@ -658,17 +635,11 @@ export class TeamService {
     current?: string,
     options?: memberAuth.OwnerPasswordRotation,
   ): Promise<TeamModeView> {
-    try {
-      await memberAuth.setOwnerPassword.call(this.#memberOperations, human, password, {
-        kind: 'settings',
-        current,
-        ...options,
-      });
-    } catch (error) {
-      if (!(error instanceof TeamError))
-        this.log('owner-password-failed', ownerPasswordFailure(error), { includeInErrors: true });
-      throw error;
-    }
+    await memberAuth.setOwnerPassword.call(this.#memberOperations, human, password, {
+      kind: 'settings',
+      current,
+      ...options,
+    });
     return this.mode(human);
   }
 
