@@ -38,7 +38,7 @@ it('asks to update Tobs only when every failed Host is outdated, and names each 
   );
   const broken = sessionHostFailure(host('Laptop', '1.8.0'), new Error('timeout'));
   expect(sessionFailureNotice([old], zh.hostSessions, false)).toEqual({
-    title: '这台电脑上的 Tobs 版本较旧，请升级到 1.8.0。',
+    title: '这台电脑上的 Tobs 版本较旧，请在电脑上升级到 1.8.0。',
     detail: 'VPS-2c4g（Tobs 1.7.0）：会话需要 Tobs 1.8.0',
   });
   expect(sessionFailureNotice([old], en.hostSessions, true).title).toBe(

@@ -296,8 +296,9 @@ export const zh: typeof en = {
     },
     offline: '连接 Host 后可查看会话。',
     loadFailed: '加载会话失败。',
-    hostOutdated: '这台电脑上的 Tobs 版本较旧，请升级到 1.8.0。',
-    hostsOutdated: (names: string[]) => `${names.join('、')} 上的 Tobs 版本较旧，请升级到 1.8.0。`,
+    hostOutdated: '这台电脑上的 Tobs 版本较旧，请在电脑上升级到 1.8.0。',
+    hostsOutdated: (names: string[]) =>
+      `${names.join('、')} 上的 Tobs 版本较旧，请在对应电脑上升级到 1.8.0。`,
     outdatedReason: '会话需要 Tobs 1.8.0',
     hostFailure: (name: string, version: string | undefined, reason: string) =>
       `${name}${version === undefined ? '' : `（Tobs ${version}）`}：${reason}`,
