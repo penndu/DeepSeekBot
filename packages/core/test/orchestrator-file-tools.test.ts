@@ -5,7 +5,10 @@ import { ToolCallId } from '@deepseek-ai/dsh-llm';
 import { createScope } from '@deepseek-ai/dsh-scope';
 import { ToolRuntime, defineTool } from '@deepseek-ai/dsh-tools';
 import { describe, expect, it } from 'vitest';
-import { installOrchestratorFileTools } from '../src/workspaces/orchestrator-file-tools.js';
+import {
+  installOrchestratorFileTools,
+  presetShells,
+} from '../src/workspaces/orchestrator-file-tools.js';
 
 interface CallPolicy {
   mode: string;
@@ -13,6 +16,21 @@ interface CallPolicy {
 }
 
 describe('Agent-scoped native file Policy', () => {
+  it('selects only the shell visible to the Agent on a registry without schemas', () => {
+    const agent = {} as Agent;
+    const lookedUp: string[] = [];
+    const tools = {
+      get(name: string, scope: Agent) {
+        lookedUp.push(name);
+        return name === 'pwsh' && scope === agent ? { name } : undefined;
+      },
+    };
+    const ctx = new Context();
+    ctx.provide('tools', tools);
+    expect(presetShells(ctx, agent)).toEqual(['pwsh']);
+    expect(lookedUp).toEqual(['bash', 'pwsh']);
+  });
+
   it.each([true, false])(
     'preserves independent Agent lifetimes (native workingDirectory: %s)',
     async (nativeWorkingDirectory) => {

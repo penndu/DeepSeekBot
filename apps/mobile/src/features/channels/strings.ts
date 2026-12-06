@@ -2,6 +2,7 @@ import { badgeCount } from '../../ui/primitives/badge-count';
 import { tapVerb } from '../../ui/platform-copy';
 
 export const en = {
+  groupReplyPause: (limit: number) => `Bots paused: this message reached the ${limit}-wake limit`,
   messageFocusUnavailable: 'The linked message is no longer available in this conversation.',
   channelOpening: 'Opening conversation…',
   channelOpeningFailed: 'Could not open the conversation. Check the connection and try again.',
@@ -242,6 +243,7 @@ export const en = {
 };
 
 export const zh: typeof en = {
+  groupReplyPause: (limit: number) => `Bot 之间的对话已暂停（本条消息已达 ${limit} 次唤醒上限）`,
   messageFocusUnavailable: '此会话中已找不到原消息。',
   channelOpening: '正在打开会话…',
   channelOpeningFailed: '打开会话失败，检查连接后重试。',

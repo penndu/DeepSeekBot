@@ -12,7 +12,7 @@ import { parseGenuiContent } from '../channels/genui.js';
 import { GENUI_DOCUMENT_LIMITS } from '../channels/genui-document.js';
 import { SendReviewRequired, GroupReplySourceRevoked } from '../channels/send-review.js';
 import { defineTool } from '@deepseek-ai/dsh-tools';
-import type { ChannelMessage } from '../channels/channel.js';
+import { getBlockedGroupWakeBotIds } from '../channels/group-wake-budget.js';
 import { BotHopLimitReached } from '../channels/hop-limit.js';
 import { ChannelQuoteError, MAX_CHANNEL_QUOTES, parseQuotesInput } from '../channels/quotes.js';
 import type { OrchestratorAgentRun } from './bot-runtime.js';
@@ -60,17 +60,10 @@ const CLOSED_SOURCE_NOTICE =
   'Not sent: this request was closed after repeated messages in a row. Do not reply to it or finish it; answer only new messages.';
 
 const NOT_WOKEN_NOTICE =
-  'The message was saved, but these colleagues did not receive an Inbox admission. Tell the Humans in this conversation what is needed to continue; do not resend the same message.';
+  'The message was saved. These colleagues did not wake because the original message reached the Group wake limit for Bot replies. Do not resend the same message.';
 
 const HOP_LIMIT_NOTICE =
   'Not sent: the next Bot-to-Bot hop exceeds the chain depth limit. A new Human DM or @-mention can start a fresh chain. Humans can change the limit in Settings → Messaging. Do not retry from the same source.';
-
-function notWoken(message: ChannelMessage, targets: readonly string[]) {
-  const woken = new Set((message.deliveries ?? []).map((delivery) => delivery.botSlug));
-  return [...new Set(targets)]
-    .filter((botSlug) => !woken.has(botSlug) && !botSlug.startsWith('remote:'))
-    .map((botId) => ({ botId, reason: 'not-admitted' as const }));
-}
 
 const DESTINATION_FIELDS = [
   'source_event_id',
@@ -502,7 +495,7 @@ export function createBotMessageTool(
       let messageId: string;
       let voice: VoiceAttachOutcome | undefined;
       let intentId: string | undefined;
-      let unwoken: ReturnType<typeof notWoken> = [];
+      let blockedBotIds: readonly string[] | undefined;
       if (args.bot_id !== undefined) {
         let sent: Awaited<ReturnType<typeof run.channels.sendToBot>>;
         try {
@@ -518,7 +511,6 @@ export function createBotMessageTool(
         }
         messageId = sent.message.id;
         channelId = sent.channelId;
-        unwoken = notWoken(sent.message, [args.bot_id]);
         drafts?.settle(channelId, sent.message.body);
         if (args.voice) voice = unsupportedVoice();
       } else if (external) {
@@ -653,14 +645,7 @@ export function createBotMessageTool(
           });
           messageId = message.id;
           if (channel?.kind === 'human-dm') sentToHumanDm?.(message.id);
-          unwoken = notWoken(
-            message,
-            channel?.kind === 'bot-dm'
-              ? channel.members
-                  .map((member) => member.botId)
-                  .filter((botId) => message.author.kind === 'bot' && botId !== message.author.slug)
-              : (message.mentions ?? []).map((mention) => mention.botSlug),
-          );
+          blockedBotIds = getBlockedGroupWakeBotIds(message);
           drafts?.settle(channelId!, message.body);
           if (args.voice)
             voice =
@@ -725,14 +710,19 @@ export function createBotMessageTool(
         ['not-requested', 'resolved'].includes(inboxResolution.outcome)
       )
         exec.concludeTurn();
-      if (unwoken.length > 0)
-        record(run, 'not-woken', { reason: 'not-admitted', count: unwoken.length });
+      if (blockedBotIds !== undefined)
+        record(run, 'not-woken', { reason: 'not-admitted', count: blockedBotIds.length });
       return JSON.stringify({
         status: 'committed',
         channelId,
         messageId,
         ...(intentId === undefined ? {} : { intentId }),
-        ...(unwoken.length === 0 ? {} : { notWoken: unwoken, notice: NOT_WOKEN_NOTICE }),
+        ...(blockedBotIds === undefined
+          ? {}
+          : {
+              notWoken: blockedBotIds.map((botId) => ({ botId, reason: 'not-admitted' })),
+              notice: NOT_WOKEN_NOTICE,
+            }),
         ...(voice === undefined ? {} : { voice }),
         inboxResolution,
       });

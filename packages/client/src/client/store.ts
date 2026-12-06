@@ -334,6 +334,7 @@ export interface ChannelMessage {
   };
   managementGrant?: import('@botharness/host-protocol/management-grant').ChannelManagementGrant;
   modelSwitch?: import('../../../core/src/channels/model-switch.js').ChannelModelSwitch;
+  groupReplyPause?: number;
   privateAccessNotice?: true;
   privateAccessNoticeDetails?: PrivateAccessNoticeDetails;
   toolAutoApproval?: import('../../../core/src/channels/channel.js').ChannelToolAutoApproval;

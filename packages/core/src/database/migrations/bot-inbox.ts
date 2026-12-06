@@ -271,3 +271,16 @@ export const NEEDS_REPAIR_INDEX_MIGRATION: SchemaMigration = {
     `);
   },
 };
+
+export const GROUP_REPLY_WAKE_INDEX_MIGRATION: SchemaMigration = {
+  id: 'group-reply-wake-index',
+  module: 'inbox',
+  description:
+    'Find Bot reply admissions by Channel and causal root without scanning conversation history',
+  migrate(database) {
+    database.exec(`CREATE INDEX source_events_bot_reply_root
+      ON source_events (channel_id, json_extract(payload_json, '$.botCausation.rootSourceEventId'))
+      WHERE source_kind = 'bot-message'
+        AND json_extract(payload_json, '$.botCausation.rootSourceEventId') IS NOT NULL`);
+  },
+};

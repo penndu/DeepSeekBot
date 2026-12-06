@@ -120,6 +120,7 @@ export interface WireSessionLink {
 }
 
 export interface ChannelWireMessage extends WireMessage {
+  groupReplyPause?: number;
   privateAccessNotice?: true;
   privateAccessNoticeDetails?: PrivateAccessNoticeDetails;
   sessionLinks?: readonly WireSessionLink[];

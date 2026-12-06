@@ -294,6 +294,15 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
   let turnStop: ChannelMessage['turnStop'];
   let managementGrant: ChannelMessage['managementGrant'];
   let modelSwitch: ChannelMessage['modelSwitch'];
+  const groupReplyPause = record['groupReplyPause'];
+  if (
+    groupReplyPause !== undefined &&
+    (author.kind !== 'system' ||
+      typeof groupReplyPause !== 'number' ||
+      !Number.isSafeInteger(groupReplyPause) ||
+      groupReplyPause < 1)
+  )
+    return undefined;
   let privateAccessNotice: true | undefined;
   let noticeDetails: ReturnType<typeof readPrivateAccessNoticeDetails>;
   let toolAutoApproval: ChannelMessage['toolAutoApproval'];
@@ -428,7 +437,11 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
     if (author.kind !== 'system' || record['privateAccessNotice'] !== true) return undefined;
     privateAccessNotice = true;
     noticeDetails = readPrivateAccessNoticeDetails(record['privateAccessNoticeDetails']);
-  } else if (author.kind === 'system' && asRecord(record['onboardingWelcome'])?.['version'] !== 1) {
+  } else if (
+    author.kind === 'system' &&
+    groupReplyPause === undefined &&
+    asRecord(record['onboardingWelcome'])?.['version'] !== 1
+  ) {
     return undefined;
   }
   let memoryCommit: ChannelMessage['memoryCommit'];
@@ -930,6 +943,7 @@ export function parseChannelMessage(value: unknown): ChannelMessage | undefined 
     ...(memberDeparture === undefined ? {} : { memberDeparture }),
     ...(turnStop === undefined ? {} : { turnStop }),
     ...(modelSwitch === undefined ? {} : { modelSwitch }),
+    ...(groupReplyPause === undefined ? {} : { groupReplyPause }),
     ...(privateAccessNotice === undefined ? {} : { privateAccessNotice }),
     ...(noticeDetails === undefined ? {} : { privateAccessNoticeDetails: noticeDetails }),
     ...(managementGrant === undefined ? {} : { managementGrant }),
