@@ -3,7 +3,9 @@ import { act, createElement, Fragment, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 
-const rows = vi.hoisted(() => [] as { fullSwipe?: boolean; passRightDrag?: boolean }[]);
+const rows = vi.hoisted(
+  () => [] as { fullSwipe: boolean | undefined; passRightDrag: boolean | undefined }[],
+);
 
 vi.mock('react-native', () => import('./react-native-shim'));
 vi.mock('react-native-gesture-handler', () => import('./gesture-handler-shim'));
