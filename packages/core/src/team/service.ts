@@ -13,6 +13,7 @@ import {
   type TeamMember,
 } from './member-auth.js';
 import type { TeamModeView } from './mode-view.js';
+import type { TeamLog } from './log.js';
 export type { TeamModeView } from './mode-view.js';
 export type { TeamMember } from './member-auth.js';
 import { audienceContains, type BotVisibility } from '../team-policy/bot-contract.js';
@@ -198,7 +199,7 @@ export class TeamService {
   private waitForConfinement: (() => Promise<void>) | undefined;
   private readonly ensureTob: ((human: HumanContext) => Promise<unknown>) | undefined;
   private readonly now: () => number;
-  private readonly log: (phase: string, facts: Record<string, string | number | boolean>) => void;
+  private readonly log: TeamLog;
 
   readonly #memberOperations = this.#createMemberOperations();
 
@@ -290,7 +291,7 @@ export class TeamService {
       settleBotPreparations?: (humanId: string) => Promise<void>;
       now?: () => number;
       ensureTob?: (human: HumanContext) => Promise<unknown>;
-      log?: (phase: string, facts: Record<string, string | number | boolean>) => void;
+      log?: TeamLog;
     } = {},
   ) {
     this.purge = options.purge;
