@@ -24,7 +24,7 @@ import {
   type VoiceCallResult,
 } from '../voice/call-contract.js';
 import { decodeDirectOffer, DIRECT_PATH, type DirectPeers, type DirectResult } from './direct.js';
-import { appVersionHeader } from './client-compat.js';
+import { APP_VERSION_HEADER, appVersionHeader, previewListRequestBody } from './client-compat.js';
 import { ADDRESS_ROUTE_SOURCE, deviceIceRoute, noisePeerHeaders } from './route-context.js';
 import type { DirectIceRoute } from './direct-ice.js';
 import { createAdmissionSlots, type AdmissionSlot } from './admission-slots.js';
@@ -600,6 +600,7 @@ export function createEncryptedGateway(options: {
       const body = field(input, 'body') ?? '';
       const bytes = Buffer.from(body, input['encoding'] === 'base64' ? 'base64' : 'utf8');
       if (bytes.length > BODY_LIMIT) throw new Error('channel-body-too-large');
+      const sent = previewListRequestBody(path, bytes, appVersionHeader(input)[APP_VERSION_HEADER]);
       const upstream = request(
         {
           host: '127.0.0.1',
@@ -651,7 +652,7 @@ export function createEncryptedGateway(options: {
         requests.delete(id);
         if (!closed) send({ type: 'response', id, status: 502, body: '' });
       });
-      upstream.end(bytes);
+      upstream.end(sent);
     };
     const message = async (input: Record<string, unknown>) => {
       const type = input['type'];
