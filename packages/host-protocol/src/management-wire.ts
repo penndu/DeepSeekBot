@@ -44,7 +44,9 @@ export interface WireHumanAttentionItem extends HumanAttentionItem {
     | 'channel-reply'
     | 'channel-mention'
     | 'native-session-input';
-  author?: Extract<WireAuthor, { kind: 'bot' }> & { displayName?: string };
+  author?:
+    | (Extract<WireAuthor, { kind: 'bot' }> & { displayName?: string })
+    | Extract<WireAuthor, { kind: 'human' }>;
   approval?: WireApprovalCard;
   responseSourceEventId?: string;
 }

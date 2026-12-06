@@ -21,12 +21,17 @@ import { hostStore, hostStoreAvailable } from '../../host/host-store';
 import { sessionReadHost } from '../../host/session-detail';
 import { watchSessionChanges, type SessionListHost } from './session-list-query';
 import { mergeSessionSources, sessionRowTime, type SessionQueryRow } from './session-query-model';
+import {
+  SessionHostsFailed,
+  settledFailures,
+  type SessionHostFailure,
+} from './session-host-failure';
 
 export const SESSION_SYNC_PAGE = 200;
 
 export type LocalSessionLists = {
   reads: { hostId: string; list: StoredSessionList }[];
-  failed: number;
+  failures: readonly SessionHostFailure[];
 };
 
 export function localSessionKey(hostIds: readonly string[]) {
@@ -91,11 +96,9 @@ export async function readLocalSessionLists(
     }),
   );
   const reads = settled.flatMap((entry) => (entry.status === 'fulfilled' ? [entry.value] : []));
-  if (reads.length === 0 && settled.length > 0) {
-    const failure = settled.find((entry) => entry.status === 'rejected');
-    throw failure?.status === 'rejected' ? failure.reason : new Error('Session list unavailable');
-  }
-  return { reads, failed: settled.length - reads.length };
+  const failures = settledFailures(hosts, settled);
+  if (reads.length === 0 && failures.length > 0) throw new SessionHostsFailed(failures);
+  return { reads, failures };
 }
 
 export async function readStoredSessionLists(
@@ -111,7 +114,7 @@ export async function readStoredSessionLists(
       }),
     )
   ).flat();
-  return reads.length === 0 ? null : { reads, failed: 0 };
+  return reads.length === 0 ? null : { reads, failures: [] };
 }
 
 export function localSessionClock(row: HostSessionRow, sort: HostSessionSort): number {

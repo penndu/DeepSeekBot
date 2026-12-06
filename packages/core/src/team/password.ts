@@ -48,11 +48,15 @@ export const nativeArgon2: ((password: string, salt: string) => Promise<Buffer>)
           memory: ARGON2_PARAMS.m,
           passes: ARGON2_PARAMS.t,
         },
-        (error, key) => (error ? reject(new Error('password-hash-failed')) : resolve(key)),
+        (error, key) => (error ? reject(error) : resolve(key)),
       ),
     ));
 
+const argon2Unsupported = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && error.code === 'ERR_CRYPTO_ARGON2_NOT_SUPPORTED';
+
 let running = 0;
+let nativeSupported = nativeArgon2 !== undefined;
 const waiting: Array<() => void> = [];
 
 async function derive(password: string, salt: string): Promise<Buffer> {
@@ -61,7 +65,14 @@ async function derive(password: string, salt: string): Promise<Buffer> {
   else running += 1;
   let worker: Worker | undefined;
   try {
-    if (nativeArgon2) return await nativeArgon2(password, salt);
+    if (nativeArgon2 && nativeSupported) {
+      try {
+        return await nativeArgon2(password, salt);
+      } catch (error) {
+        if (!argon2Unsupported(error)) throw new Error('password-hash-failed', { cause: error });
+        nativeSupported = false;
+      }
+    }
     worker = new Worker(
       `
     const { parentPort, workerData } = require('node:worker_threads');
@@ -96,6 +107,21 @@ async function derive(password: string, salt: string): Promise<Buffer> {
     if (next) next();
     else running -= 1;
   }
+}
+
+export function passwordFailureFacts(error: unknown): Record<string, string> {
+  const hash = error instanceof Error && error.message === 'password-hash-failed';
+  const source = hash && error.cause !== undefined ? error.cause : error;
+  const code =
+    source instanceof Error && 'code' in source && typeof source.code === 'string'
+      ? source.code
+      : undefined;
+  const name = source instanceof Error ? source.name : typeof source;
+  return {
+    reason: hash ? 'hash' : 'unexpected',
+    code: code !== undefined && /^[A-Z][A-Z0-9_]{1,63}$/u.test(code) ? code : 'none',
+    error: /^[A-Za-z]{1,40}$/u.test(name) ? name : 'unknown',
+  };
 }
 
 export function strongPassword(password: string): boolean {

@@ -412,6 +412,11 @@ describe('Bot profile page', () => {
   });
 
   it('runs a routine from its swipe action and reloads the list', async () => {
+    vi.stubGlobal('requestIdleCallback', (idle: () => void) => {
+      idle();
+      return 1;
+    });
+    vi.stubGlobal('cancelIdleCallback', vi.fn());
     let loads = 0;
     const routine = parseSchedule(profileWire.rpc.scheduleList.schedules[0]);
     const firedAt = '2026-10-14T15:00:00.000Z';
@@ -450,5 +455,6 @@ describe('Bot profile page', () => {
     await act(async () => undefined);
     expect(routines.runNow).toHaveBeenCalledWith(id);
     expect(loads).toBe(before + 1);
+    vi.unstubAllGlobals();
   });
 });

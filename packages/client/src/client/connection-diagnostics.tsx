@@ -36,7 +36,11 @@ export type ConnectionFailure =
 
 type DiagnosticFailure =
   | ConnectionFailure
-  | { code: 'computer-setup' | 'computer-access'; summary: string; observation: string };
+  | {
+      code: 'computer-setup' | 'computer-access' | 'team-owner-password';
+      summary: string;
+      observation: string;
+    };
 
 export type RenderComputerSetupDiagnostics = (
   summary: string,
@@ -65,6 +69,11 @@ export function provideComputerSetupDiagnostics(ctx: Context, t: BotHarnessTrans
 }
 
 const REPORT_TITLE = 'Tobs Client connection failure';
+const SUMMARY_TITLES = {
+  'computer-setup': 'connectionDiagnostic.computerSetup',
+  'computer-access': 'connectionDiagnostic.computerAccess',
+  'team-owner-password': 'team.password.diagnoseTitle',
+} as const;
 const CLIENT_BUNDLE_NAME = 'tobs-client-diagnostics.txt';
 
 const TITLES = {
@@ -168,17 +177,15 @@ export function ConnectionDiagnostics({
       : failure.code === 'computer-setup'
         ? 'setup'
         : undefined;
-  const reportTitle = computerStep ? `Tobs Computer ${computerStep} failure` : REPORT_TITLE;
+  const operation = failure.code === 'team-owner-password' ? failure.code : undefined;
+  const reportTitle = operation
+    ? 'Tobs Team Owner password setup failure'
+    : computerStep
+      ? `Tobs Computer ${computerStep} failure`
+      : REPORT_TITLE;
   const { title, possibleCause } =
     'summary' in failure
-      ? {
-          title: t(
-            failure.code === 'computer-access'
-              ? 'connectionDiagnostic.computerAccess'
-              : 'connectionDiagnostic.computerSetup',
-          ),
-          possibleCause: failure.summary,
-        }
+      ? { title: t(SUMMARY_TITLES[failure.code]), possibleCause: failure.summary }
       : connectionFailureSummary(failure, t);
 
   const download = async () => {
@@ -256,6 +263,7 @@ export function ConnectionDiagnostics({
         ...evidence,
         logs,
         computerStep,
+        operation,
       });
       try {
         await navigator.clipboard.writeText(prompt);

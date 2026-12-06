@@ -6,6 +6,7 @@ import { TeamError } from '../team-policy/error.js';
 import {
   DUMMY_PASSWORD_HASH,
   hashPassword,
+  passwordFailureFacts,
   passwordHashSchema,
   strongPassword,
   verifyPassword,
@@ -197,13 +198,34 @@ export async function signInPasswordDevice<T>(
   return { role: 'member', device: this.deviceGrantResult(grant, grant.member) };
 }
 
+type OwnerPasswordOptions =
+  | ({ kind: 'settings'; current: string | undefined } & OwnerPasswordRotation)
+  | { kind: 'enable-sign-in'; username: string };
+
 export async function setOwnerPassword(
   this: MemberAuthHost,
   human: HumanContext,
   password: string,
-  options:
-    | ({ kind: 'settings'; current: string | undefined } & OwnerPasswordRotation)
-    | { kind: 'enable-sign-in'; username: string },
+  options: OwnerPasswordOptions,
+): Promise<void> {
+  try {
+    await storeOwnerPassword.call(this, human, password, options);
+  } catch (error) {
+    if (!(error instanceof TeamError))
+      this.log(
+        'owner-password-failed',
+        { initiator: 'owner', ...passwordFailureFacts(error) },
+        { includeInErrors: true },
+      );
+    throw error;
+  }
+}
+
+async function storeOwnerPassword(
+  this: MemberAuthHost,
+  human: HumanContext,
+  password: string,
+  options: OwnerPasswordOptions,
 ): Promise<void> {
   this.owner(human);
   const previous = this.credential(human.humanId);

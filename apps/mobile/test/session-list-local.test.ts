@@ -5,9 +5,12 @@ vi.mock('../src/host/host-store', () => ({
   hostStoreAvailable: () => false,
 }));
 
+import { MethodRefused, type HostClient } from '@botharness/host-client/client';
 import type { HostSessionRow } from '@botharness/host-protocol/host-sessions';
+import { SessionHostsFailed } from '../src/features/sessions/session-host-failure';
 import {
   localSessionRows,
+  readLocalSessionLists,
   localTitleMatches,
   mergeSearchRows,
   type LocalSessionLists,
@@ -32,7 +35,7 @@ function lists(
   sessions: HostSessionRow[],
   sources: LocalSessionLists['reads'][0]['list']['sources'],
 ) {
-  return { reads: [{ hostId: 'studio', list: { sessions, sources } }], failed: 0 };
+  return { reads: [{ hostId: 'studio', list: { sessions, sources } }], failures: [] };
 }
 
 it('sorts the stored rows by last Human turn, creation or last activity without asking the Host', () => {
@@ -104,4 +107,46 @@ it('matches titles locally while the Host adds message matches, without duplicat
   ];
   expect(mergeSearchRows(local, fromHost)?.map((r) => r.sessionId)).toEqual(['c', 'a']);
   expect(mergeSearchRows(undefined, undefined)).toBeUndefined();
+});
+
+function sessionHost(hostId: string, hostVersion: string, answer: (method: string) => unknown) {
+  const client = {
+    call: vi.fn(async (method: string) => answer(method)),
+    getSnapshot: () => ({ connection: { status: 'connected' }, compatibility: { hostVersion } }),
+  } as unknown as HostClient;
+  return { hostId, hostName: hostId, client };
+}
+
+it('keeps every other environment when one Host predates the Session list (#6239)', async () => {
+  const unknown = (method: string) => {
+    throw new MethodRefused('gateway/method-not-found', `Unknown method botharness/${method}`);
+  };
+  const current = sessionHost('Studio', '1.8.0', (method) =>
+    method === 'sessionList'
+      ? {
+          queryVersion: 1,
+          includeArchived: true,
+          sources: [{ kind: 'native' }],
+          sessions: [row('s1')],
+        }
+      : unknown(method),
+  );
+  const older = sessionHost('VPS-2c4g', '1.7.0', unknown);
+  const signal = new AbortController().signal;
+  const read = await readLocalSessionLists([current, older], signal);
+  expect(read.reads.map((entry) => [entry.hostId, entry.list.sessions.length])).toEqual([
+    ['Studio', 1],
+  ]);
+  expect(read.failures).toEqual([
+    {
+      hostId: 'VPS-2c4g',
+      hostName: 'VPS-2c4g',
+      outdated: true,
+      hostVersion: '1.7.0',
+      message: 'gateway/method-not-found: Unknown method botharness/sessionList',
+    },
+  ]);
+  const alone = readLocalSessionLists([older], signal);
+  await expect(alone).rejects.toBeInstanceOf(SessionHostsFailed);
+  await expect(alone).rejects.toMatchObject({ failures: [{ hostId: 'VPS-2c4g', outdated: true }] });
 });
