@@ -10,7 +10,7 @@ import {
 } from '../src/ui/chat/conversation-swipe';
 import type { Conversation } from '../src/ui/chat/conversations';
 import { swipeRow } from '../src/ui/design/tokens';
-import { settleSwipe, swipeOffset } from '../src/ui/primitives/swipe-row-model';
+import { settleSwipe, swipeActivation, swipeOffset } from '../src/ui/primitives/swipe-row-model';
 
 const dm = (unread: number) =>
   ({
@@ -81,5 +81,17 @@ describe('a swipe row without a full swipe', () => {
     expect(swipeOffset(-340, 240, 400, false)).toBe(-240 - 100 * swipeRow.resistance);
     expect(swipeOffset(-340, 240, 400, true)).toBe(-340);
     expect(swipeOffset(50, 240, 400, false)).toBe(0);
+  });
+});
+
+describe('which drags a swipe row claims', () => {
+  it('claims both directions on an open row so a right drag always closes it', () => {
+    expect(swipeActivation(true, true)).toEqual([-swipeRow.start, swipeRow.start]);
+    expect(swipeActivation(true, false)).toEqual([-swipeRow.start, swipeRow.start]);
+  });
+
+  it('leaves a right drag on a closed row to the parent pager only when asked', () => {
+    expect(swipeActivation(false, true)).toBe(-swipeRow.start);
+    expect(swipeActivation(false, false)).toEqual([-swipeRow.start, swipeRow.start]);
   });
 });

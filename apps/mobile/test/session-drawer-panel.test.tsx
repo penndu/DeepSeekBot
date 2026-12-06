@@ -75,6 +75,7 @@ vi.mock('../src/ui/primitives/drawer-material', () => ({
 vi.mock('../src/ui/surface/liquid-glass', () => ({ useLiquidGlass: () => false }));
 
 import { Dimensions, Platform } from 'react-native';
+import { MethodRefused } from '@botharness/host-client/client';
 import { SessionDrawerPanel } from '../src/features/sessions/session-drawer-panel';
 import { interfacePreferences } from '../src/ui/interface-preferences';
 import { sessionQueries } from '../src/features/sessions/session-list-query';
@@ -103,6 +104,7 @@ async function render(
     onNew?(): void;
     canCreate?: boolean;
     second?: boolean;
+    outdated?: boolean;
     variant?: 'drawer' | 'page';
     worktree?: boolean;
   } = {},
@@ -176,9 +178,25 @@ async function render(
           ...(props.second
             ? [{ hostId: 'laptop', hostName: 'Laptop', client: client(other) }]
             : []),
+          ...(props.outdated
+            ? [
+                {
+                  hostId: 'vps',
+                  hostName: 'VPS-2c4g',
+                  client: client(
+                    vi.fn(async (method: string) => {
+                      throw new MethodRefused(
+                        'gateway/method-not-found',
+                        `Unknown method botharness/${method}`,
+                      );
+                    }),
+                  ),
+                },
+              ]
+            : []),
         ]}
-        title={props.second ? 'All environments' : 'Studio'}
-        showHost={props.second === true}
+        title={props.second || props.outdated ? 'All environments' : 'Studio'}
+        showHost={props.second === true || props.outdated === true}
         active
         selected={{ hostId: 'studio', sessionId: 'old' }}
         canCreate={props.canCreate ?? true}
@@ -572,4 +590,14 @@ it('names a worktree Session by its repository and edits the main checkout’s l
       autoColor: expect.any(String),
     },
   });
+});
+
+it('keeps other environments and asks to update an older Host in All environments (#6239)', async () => {
+  const { view } = await render({ outdated: true });
+  expect(view.textContent).toContain('Fresh work');
+  const alert = view.querySelector('[role="alert"]');
+  expect(alert?.textContent).toBe('Tobs on VPS-2c4g is older. Update it to 1.8.0.');
+  const details = [...view.querySelectorAll('[data-testid="read-failure-detail"]')];
+  expect(details).toHaveLength(1);
+  expect(details[0]?.textContent).toContain('VPS-2c4g: Sessions need Tobs 1.8.0');
 });

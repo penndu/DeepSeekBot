@@ -70,6 +70,41 @@ describe('Human attention', () => {
     );
   });
 
+  it('reads the 1.8.0 Host action page whose repair item names its Human author (#6238)', async () => {
+    const repair = {
+      id: 'repair:7c1d2c0e-6d3a-4bb4-9c43-3f0d8f3f4a21:bot-b5981b5d5bae47a2b03f39a917b29a9b',
+      category: 'action',
+      kind: 'bot-message-needs-repair',
+      createdAt: at,
+      channelId: 'grp-2f0c6f7a-4f1e-4b8e-9d4e-0e2b8f3c1a77',
+      channelName: 'Feedback group',
+      botSlug: 'bot-b5981b5d5bae47a2b03f39a917b29a9b',
+      summary: 'Can you check why the export fails?',
+      messageId: 'msg-8f3a',
+      sourceEventId: '7c1d2c0e-6d3a-4bb4-9c43-3f0d8f3f4a21',
+      author: { kind: 'human', humanId: 'local-human', displayName: 'Vain' },
+    };
+    const handled = {
+      ...item,
+      id: 'handled:approval',
+      kind: 'tool-approval',
+      category: 'handled',
+      messageId: 'request',
+      sourceEventId: 'request-event',
+      responseMessageId: 'decision',
+      responseSourceEventId: 'decision-event',
+      author: { kind: 'bot', slug: 'tea', displayName: 'Tea' },
+    };
+    const page = { items: [repair, handled], queryVersion: 1, source: 'all' };
+    await expect(
+      readHumanAttention(host(page), { category: 'action', queryVersion: 1, source: 'all' }),
+    ).resolves.toEqual(page);
+    const notifications = { items: [repair], notificationVersion: 1, nextCursor: 'next' };
+    await expect(readHumanAttention(host(notifications), { notifications: true })).resolves.toEqual(
+      notifications,
+    );
+  });
+
   it.each([
     { id: null },
     { kind: 'unknown' },
@@ -77,6 +112,8 @@ describe('Human attention', () => {
     { unreadCount: -1 },
     { isUnread: 'true' },
     { author: { kind: 'bot', slug: 1 } },
+    { author: { kind: 'human', displayName: 1 } },
+    { author: { kind: 'remote-bot', hostId: 'h', slug: 'tea' } },
     {
       approval: {
         masked: true,

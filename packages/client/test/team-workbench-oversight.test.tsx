@@ -3,9 +3,10 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fakeTeamMode } from '../../host-client/test/reader-fixtures.js';
-import type { BridgeCall } from '../src/client/bridge.js';
+import { BridgeCallError, type BridgeCall } from '../src/client/bridge.js';
 import { zhTranslate } from '../src/client/locale.js';
 import { TeamWorkbench } from '../src/client/team-workbench.js';
+import { TeamOwnerPasswordDialog } from '../src/client/team-settings.js';
 import {
   resolveSection,
   visibleSections,
@@ -233,6 +234,64 @@ it('lets the Owner change the Owner password from member settings', async () => 
   await click('[data-team-member-settings-open]');
   await click('[data-team-owner-password]');
   expect(document.querySelectorAll('input[type="password"]').length).toBeGreaterThan(0);
+});
+
+async function submitOwnerPassword(error: Error): Promise<void> {
+  await act(async () => {
+    root.render(
+      <TeamOwnerPasswordDialog
+        t={zhTranslate}
+        hasPassword={false}
+        thenEnable
+        onCancel={vi.fn()}
+        onSubmit={vi.fn().mockRejectedValue(error)}
+      />,
+    );
+  });
+  for (const input of document.querySelectorAll<HTMLInputElement>('input[type="password"]')) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+        input,
+        '482319760584',
+      );
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  await click('button[type="submit"]');
+}
+
+const diagnoseButton = () =>
+  [...document.querySelectorAll('button')].find(
+    (button) => button.textContent === zhTranslate('team.password.diagnose'),
+  );
+
+it('offers diagnostics instead of a bare retry when the Owner password save fails unexpectedly', async () => {
+  await submitOwnerPassword(new BridgeCallError('internal', 'private host error'));
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+    zhTranslate('team.password.saveFailed'),
+  );
+  expect(document.body.textContent).not.toContain(zhTranslate('team.error.generic'));
+  await act(async () => diagnoseButton()?.click());
+  expect(document.body.textContent).toContain(zhTranslate('team.password.diagnoseTitle'));
+  expect(document.body.textContent).toContain(
+    zhTranslate('team.password.possibleCause', { code: 'internal' }),
+  );
+  for (const key of [
+    'feedback.download',
+    'connectionDiagnostic.logs',
+    'connectionDiagnostic.prompt',
+    'connectionDiagnostic.report',
+  ] as const)
+    expect(document.body.textContent).toContain(zhTranslate(key));
+  expect(document.body.textContent).not.toContain('private host error');
+});
+
+it('names the reason when the Host refuses the Owner password', async () => {
+  await submitOwnerPassword(new BridgeCallError('password-weak', 'weak'));
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+    zhTranslate('team.error.passwordWeak'),
+  );
+  expect(diagnoseButton()).toBeUndefined();
 });
 
 it('lists every address members can sign in at', async () => {

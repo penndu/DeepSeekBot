@@ -69,6 +69,8 @@
 
 ## How to get to it (user POV)
 
+For first-time Owner setup on Windows Desktop (#6231), start with a clean Profile on DSH Desktop (its Host runs in Electron, where `crypto.argon2` exists but throws `ERR_CRYPTO_ARGON2_NOT_SUPPORTED`). Open Team → Internal members, turn on internal member mode, then submit a matching 12-character test password. Confirm the dialog closes and `deepseekbot team-mode status` reports both `enabled` and `ownerPasswordSet` as true. For an unexpected refusal, the dialog shows a short error and a **Diagnose** action that opens the shared diagnostics panel (download diagnostics, Host and Client logs, analysis prompt, issue report); the Host records `team.owner-password-failed` with a bounded error code in the Errors filter, never the password.
+
 Owner: Team workbench › People › Internal members (Bot settings › Team links there). Member: open the address under Team › Sign-in › Address in a browser on another machine, sign in, choose a new password, then open the public channel from the list.
 
 ## Driving it with verify-app

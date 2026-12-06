@@ -9,6 +9,11 @@ import type {
 } from '@botharness/host-protocol/host-sessions';
 import { sessionReadHost } from '../../host/session-detail';
 import { mergeSessionRows, mergeSessionSources, type SessionQueryRow } from './session-query-model';
+import {
+  SessionHostsFailed,
+  settledFailures,
+  type SessionHostFailure,
+} from './session-host-failure';
 
 export const SESSION_PAGE_SIZE = 50;
 const SESSION_LIST_KEY = 'host-sessions';
@@ -26,7 +31,7 @@ export type SessionListOptions = {
 export type SessionCursors = Readonly<Record<string, string>>;
 export type SessionListPage = {
   reads: { hostId: string; rows: readonly HostSessionRow[]; sources: HostSessionSourceOption[] }[];
-  failed: number;
+  failures: readonly SessionHostFailure[];
   cursors: SessionCursors;
 };
 
@@ -74,10 +79,8 @@ export async function readSessionListPage(
     }),
   );
   const read = settled.flatMap((entry) => (entry.status === 'fulfilled' ? [entry.value] : []));
-  if (read.length === 0 && settled.length > 0) {
-    const failure = settled.find((entry) => entry.status === 'rejected');
-    throw failure?.status === 'rejected' ? failure.reason : new Error('Session list unavailable');
-  }
+  const failures = settledFailures(targets, settled);
+  if (read.length === 0 && failures.length > 0) throw new SessionHostsFailed(failures);
   const next: Record<string, string> = {};
   for (const { host, value } of read)
     if (value.nextCursor !== undefined) next[host.hostId] = value.nextCursor;
@@ -87,7 +90,7 @@ export async function readSessionListPage(
       rows: value.sessions,
       sources: value.sources ?? [],
     })),
-    failed: settled.length - read.length,
+    failures,
     cursors: next,
   };
 }
@@ -122,6 +125,11 @@ export function sessionListSources(
   return mergeSessionSources(data.pages.flatMap((page) => page.reads.map((read) => read.sources)));
 }
 
-export function sessionListPartlyFailed(data: SessionListData | undefined): boolean {
-  return data?.pages.some((page) => page.failed > 0) ?? false;
+export function sessionListFailures(
+  data: SessionListData | undefined,
+): readonly SessionHostFailure[] {
+  const byHost = new Map<string, SessionHostFailure>();
+  for (const page of data?.pages ?? [])
+    for (const failure of page.failures) byHost.set(failure.hostId, failure);
+  return [...byHost.values()];
 }

@@ -313,6 +313,36 @@ it('commits only one credential when the Owner setup entry points race', async (
   }
 });
 
+it('records a bounded Errors-filter diagnostic when hashing the first Owner password fails', async () => {
+  const f = teamFixture();
+  const hash = vi.spyOn(passwordHashing, 'hashPassword').mockRejectedValue(
+    new Error('password-hash-failed', {
+      cause: Object.assign(new Error('Argon2 algorithm not supported'), {
+        code: 'ERR_CRYPTO_ARGON2_NOT_SUPPORTED',
+      }),
+    }),
+  );
+  try {
+    await expect(f.team.setOwnerPassword(owner, '482319760584')).rejects.toThrow(
+      'password-hash-failed',
+    );
+  } finally {
+    hash.mockRestore();
+  }
+  expect(f.diagnostics).toHaveBeenCalledWith(
+    'owner-password-failed',
+    {
+      initiator: 'owner',
+      reason: 'hash',
+      code: 'ERR_CRYPTO_ARGON2_NOT_SUPPORTED',
+      error: 'Error',
+    },
+    { includeInErrors: true },
+  );
+  expect(JSON.stringify(f.diagnostics.mock.calls)).not.toContain('482319760584');
+  expect(f.team.mode(owner).ownerPasswordSet).toBe(false);
+});
+
 it('preserves the chosen username and standalone switch when Team settings updates the password', async () => {
   const f = teamFixture();
   await f.team.ownerPasswordSignInSet(owner, { enabled: true, username: 'my-owner', password });
