@@ -2805,9 +2805,9 @@
       "path": "scripts/e2e-message-history-mask.mjs",
       "category": "mapped",
       "behaviors": ["desktop.appearance-recovery"],
-      "reason": "Human QA alpha-mask regression: committed Channel history, edge/center pixels, custom Panel colors and wallpaper, composer input, reload and task-owned Desktop. #3089 re-audit: Home removed; steps enter Tob Mode or open the target panel from the rail instead of Home. Classification unchanged. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification.",
+      "reason": "Human QA alpha-mask regression: committed Channel history, edge/center pixels, custom Panel colors and wallpaper, composer input, reload and task-owned Desktop. #3089 re-audit: Home removed; steps enter Tob Mode or open the target panel from the rail instead of Home. Classification unchanged. L-4 re-audit: child-process calls set shell: false and windowsHide; journey classification unchanged; this hash is not runtime qualification. #6251 re-audit: --native reads the sign-in URL from BH_NATIVE_DSH_HOME/botharness/launch-url and refuses a redacted log URL; journey classification unchanged.",
       "task": 3089,
-      "sha256": "6ad8d200d9068face9ca0cd233c2a4d54134d0229420eca9c0518bc6f580ac68"
+      "sha256": "53d6825f36227c044d76caae70755c69d3ea1beb1452b1dfb37c6083967ec939"
     },
     {
       "path": "scripts/e2e-private-input-origin.mjs",
