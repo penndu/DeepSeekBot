@@ -597,8 +597,7 @@ it('keeps other environments and asks to update an older Host in All environment
   expect(view.textContent).toContain('Fresh work');
   const alert = view.querySelector('[role="alert"]');
   expect(alert?.textContent).toBe('Tobs on VPS-2c4g is older. Update it to 1.8.0.');
-  const details = [...view.querySelectorAll('[aria-label="Details"]')];
+  const details = [...view.querySelectorAll('[data-testid="read-failure-detail"]')];
   expect(details).toHaveLength(1);
-  act(() => (details[0] as HTMLElement).click());
-  expect(view.textContent).toContain('VPS-2c4g: Sessions need Tobs 1.8.0');
+  expect(details[0]?.textContent).toContain('VPS-2c4g: Sessions need Tobs 1.8.0');
 });
