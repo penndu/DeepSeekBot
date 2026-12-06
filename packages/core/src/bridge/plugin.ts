@@ -74,6 +74,7 @@ export function createHostBridgeDependencies(
     approvalTemplates: ReturnType<typeof approvalsFeature.apply>['approvalTemplates'];
     storage: NonNullable<BridgeMethodsDeps['storage']>;
     dataReset: NonNullable<BridgeMethodsDeps['dataReset']>;
+    browserSessions: NonNullable<BridgeMethodsDeps['browserSessions']>;
     modelProviders: ReturnType<typeof models.mountProviders>;
     engineHost: ReturnType<typeof models.mountEngines>['engineHost'];
     localEngines: boolean;
@@ -126,6 +127,7 @@ export function createHostBridgeDependencies(
     approvalTemplates,
     storage,
     dataReset,
+    browserSessions,
     modelProviders,
     engineHost,
     localEngines,
@@ -308,6 +310,7 @@ export function createHostBridgeDependencies(
     contentPurge: core.contentPurge,
     storage,
     dataReset,
+    browserSessions,
     modelPresets: core.modelPresets,
     ...(modelProviders === undefined ? {} : { modelProviders }),
     subscriptionEngines: engineHost,

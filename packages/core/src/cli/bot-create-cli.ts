@@ -101,6 +101,10 @@ const SEARCH_INDEX: ReadonlyArray<{ command: string; description: string }> = [
     description:
       'engine list|status|accounts|account-add|account-rename|account-remove|approvals|tools|tool|login|models|use: Subscription Engines',
   },
+  {
+    command: 'host',
+    description: 'host revoke-browser-sessions --confirm signs out every browser; Human-only',
+  },
   ...ZIP_UPLOAD_COMMANDS.map((command) => ({
     command,
     description: 'transfer, inspect or recover a portable Bot Zip on a chosen Host',
@@ -319,6 +323,12 @@ export async function runBotCreateCli(
         throw usageError(
           'engine needs list, status, accounts, quota, account-add, account-rename, account-remove, approvals, tools, tool, login, login-cancel, models or use.',
         );
+    } else if (command === 'host') {
+      const [action, ...targets] = rest;
+      if (action === 'revoke-browser-sessions') {
+        command = 'host-revoke-browser-sessions';
+        rest = targets;
+      } else if (values.help !== true) throw usageError('host takes revoke-browser-sessions.');
     } else if (command === 'activity' && rest[0] === 'list') rest = rest.slice(1);
     if (values.administration && command !== 'list') throw usageError('invalid-input');
     if (

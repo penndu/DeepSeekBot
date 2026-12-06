@@ -639,6 +639,15 @@
       "commands": ["telemetry-status", "telemetry-set"]
     },
     {
+      "id": "browser-sessions",
+      "description": "Sign out every browser signed in to this Host by removing its browser sign-in key and restarting it. Owner and Human only.",
+      "scope": "Host",
+      "surfaces": [
+        "setting:packages/client/src/client/browser-sessions-settings.tsx:{t('browserSessions.row.title')}"
+      ],
+      "commands": ["host-revoke-browser-sessions"]
+    },
+    {
       "id": "data-reset",
       "description": "Clear all BotHarness data on this Host after a reviewed preview and a second confirmation.",
       "scope": "Host",

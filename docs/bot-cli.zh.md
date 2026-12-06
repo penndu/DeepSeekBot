@@ -1284,6 +1284,18 @@ deepseekbot device-revoke <device-id> --confirm
 
 `devices` 返回 `{host, devices, routes}`：本 Host 的配对身份，每台已配对设备的 `id`、`name`、`pairedAt`、`lastSeenAt` 以及撤销后的 `revokedAt`，和 `phone-route` 相同的手机路由。设备凭据不会出现在列表里。`device-offer` 打开一个 10 分钟有效的一次性配对邀请，只把它的 `deepseekbot://pair?…` 链接写入 `--out`：一个以 0600 权限新建的文件（文件已存在时在打开邀请前以 `output-exists` 拒绝）；标准输出只有 `{receipt, expiresAt, routes, reachable, link: {path}}`。在手机上打开这个链接，或改用设备页里的二维码配对；没有 `--out` 时 `device-offer` 以 `out-required` 拒绝。回执能指代邀请，但不能用来兑换。`device-offer-status` 返回 `state`：`pending`（带 `expiresAt`）、`redeemed`（带新设备的 `deviceId`）、`expired`、`refused`（用错误的验证值兑换而作废）、`superseded`（同时打开了超过 16 个邀请）或 `unknown`；邀请只保存在 Host 内存中，Host 重启后所有回执都是 `unknown`。`device-revoke` 返回 `{revoked, closedStreams, device: {id, name}}`；该设备的下一个请求会以 `device-revoked` 被拒绝，已打开的连接立即关闭。拒绝码：`confirm-required`、`device-unknown`、`device-already-revoked`、`receipt-required` 和 `usage`。
 
+### 让所有浏览器退出
+
+```bash
+deepseekbot host revoke-browser-sessions --confirm
+```
+
+这是 **设置 → 连接与设备 → 已登录的浏览器 → 全部退出** 的 CLI 形式。只重启 Host 会换一个新的启动令牌，但已登录的浏览器仍保持登录：DSH 用凭据记录 `client-connection/browser-session` 里的密钥签名浏览器 Cookie，并且只在 Connection 启动时读取一次。这个命令只通过 DSH 凭据提供方删除这一条记录（从不直接编辑 `$DSH_HOME/.credentials.yaml`），把操作记入 Host 审计记录（`deepseekbot audit list`，设置项 `browser-sessions`，不含任何密钥），然后重启 Host。下次启动时 DSH 会生成新密钥，所有已有的浏览器 Cookie（包括这个命令自己用的）都会被拒绝（401）。
+
+返回 `{revoked: {status, record, audited, signIn: {launchUrlFile}}}`。`status` 为 `restarting`；Host 不能自动重启时为 `restart-required`，这时要手动重启 Host，浏览器才会退出。`record` 为 `removed`；还没有密钥时为 `absent`。用新链接重新登录：链接在 Host 终端输出的 `dsh web:` 行；输出写入日志时，在私有文件 `signIn.launchUrlFile`（`$DSH_HOME/botharness/launch-url`）里。已配对的手机不受影响：它们用自己的设备凭据，需要用 `device-revoke` 单独撤销。API 密钥和其他已保存的凭据保留。
+
+只有 Host Owner 能执行，只能从 Human 的 CLI 或设置页执行。它不是 Bot 工具：Bot 的 Shell 会得到 `cli-command-refused`，Host 也会以 `permission-required` 拒绝 Bot 调用。其他拒绝：`usage`（缺少 `--confirm`）、`browser-sessions-revoke-pending`（已在执行，等待重启）、`credentials-unavailable`、`credentials-read-only` 和 `credentials-write-failed`。
+
 ### 订阅引擎
 
 如需在同一组中保存订阅引擎和 DSH 模型，参见[路由组](#路由组)。

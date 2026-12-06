@@ -3,6 +3,7 @@ import type { NativeSessions } from './features/sessions/host-sessions.js';
 import type { ReleaseInstaller } from './release/service.js';
 import * as diagnosticsFeature from './features/diagnostics/plugin.js';
 import * as profileStorage from './features/profile-storage/plugin.js';
+import { createBrowserSessions } from './features/browser-sessions/plugin.js';
 import * as releaseFeature from './features/release/plugin.js';
 import * as personabotsFeature from './features/personabots/plugin.js';
 import * as tobFeature from './features/tob/plugin.js';
@@ -592,6 +593,7 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
     }),
   );
   const dataReset = profileStorage.createReset(ctx, core, dshHome, releaseRestarter);
+  const browserSessions = createBrowserSessions(ctx, core, dshHome, releaseRestarter);
   const { releaseService, pluginUpdates } = releaseFeature.mountServices(ctx, {
     runningRelease,
     profile,
@@ -684,6 +686,7 @@ export function apply(ctx: Context, config: BotHarnessConfig): void {
     approvalTemplates,
     storage,
     dataReset,
+    browserSessions,
     modelProviders,
     engineHost,
     localEngines,

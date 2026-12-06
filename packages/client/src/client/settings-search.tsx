@@ -218,6 +218,7 @@ export const SETTINGS_INDEX: Readonly<Record<string, readonly BotHarnessKey[]>> 
     'connections.pending',
     'devices.lan.title',
     'devices.tailscale.title',
+    'browserSessions.row.title',
     'privateTunnel.ingressLan',
   ],
   about: [
@@ -326,6 +327,7 @@ export const SETTINGS_DESCRIPTIONS: Partial<Record<BotHarnessKey, BotHarnessKey>
   'backup.title': 'backup.description',
   'storage.row.title': 'storage.row.description',
   'dataReset.row.title': 'dataReset.row.description',
+  'browserSessions.row.title': 'browserSessions.row.description',
   'developer.row.title': 'developer.row.description',
   'git.settings.title': 'git.settings.summary',
 };
@@ -494,6 +496,8 @@ const SEARCH_ALIASES: Partial<Record<BotHarnessKey, string>> = {
   'storage.row.title': '存储 空间 清理 磁盘 storage disk cleanup',
   'backup.title': '备份 恢复 导出 导入 backup restore export import',
   'dataReset.row.title': 'reset uninstall reinstall wipe 重置 卸载 重装 清空',
+  'browserSessions.row.title':
+    'sign out logout revoke session cookie browser 退出 登出 注销 浏览器 会话',
   'developer.row.title': '开发者 调试 developer debug',
   'plugins.row.title': '插件 更新 plugin plugins update',
   'release.row.title': '版本 更新 升级 version update upgrade',

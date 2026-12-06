@@ -12,6 +12,7 @@ const CORE_LAYER_ORDER = [
       'attachments',
       'authorization',
       'bots',
+      'browser-sessions',
       'channels',
       'cloud',
       'companions',
