@@ -118,7 +118,8 @@ function requiredChannel(value: unknown, method: string): ManagedChannel {
   return channel;
 }
 
-export const CHANNEL_LIST_PAGE = 50;
+export const CHANNEL_LIST_FIRST_PAGE = 20;
+export const CHANNEL_LIST_PAGE = 200;
 
 export async function readChannels(
   host: HostCall,
@@ -139,7 +140,7 @@ export async function readChannels(
           paged
             ? {
                 ...(options.preview === true ? { preview: true } : {}),
-                limit: CHANNEL_LIST_PAGE,
+                limit: cursor === undefined ? CHANNEL_LIST_FIRST_PAGE : CHANNEL_LIST_PAGE,
                 ...(cursor === undefined ? {} : { cursor }),
               }
             : {},

@@ -141,8 +141,8 @@ it('pages the preview Channel list and keeps an older Host on its full answer', 
   expect(paged).toEqual(rows);
   expect(partial).toEqual([2]);
   expect(calls).toEqual([
-    { preview: true, limit: 50 },
-    { preview: true, limit: 50, cursor: 'c1' },
+    { preview: true, limit: 20 },
+    { preview: true, limit: 200, cursor: 'c1' },
   ]);
   const older = await readChannels(
     { call: async () => ({ channels: rows }) },
@@ -181,7 +181,7 @@ it('reads the whole list once when an older Host refuses the page arguments', as
     { preview: true },
   );
   expect(rows).toEqual([channel]);
-  expect(calls).toEqual([{ preview: true, limit: 50 }, {}]);
+  expect(calls).toEqual([{ preview: true, limit: 20 }, {}]);
   await expect(
     readChannels(
       {

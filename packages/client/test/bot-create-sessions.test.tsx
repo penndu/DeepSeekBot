@@ -277,3 +277,46 @@ it('plans one Bot per repository across its worktrees, named and pictured by the
     await view.unmount();
   }
 });
+
+it('shows the first Sessions while older ones load, and enables Create once all arrive', async () => {
+  let finish: (all: ImportableSession[]) => void = () => {};
+  const node = document.createElement('div');
+  document.body.append(node);
+  const root = createRoot(node);
+  const older = [...rows, row('c1', '/work/old', 600, 'Old notes')];
+  await act(() =>
+    root.render(
+      createElement(CreateBotFromSessionsModal, {
+        t,
+        actions: {
+          importableSessions: (onRows?: (shown: ImportableSession[]) => void) =>
+            new Promise<ImportableSession[]>((resolve) => {
+              onRows?.(rows.slice(0, 2));
+              finish = resolve;
+            }),
+          createBotFromSessions: vi.fn(),
+        },
+        onCancel: vi.fn(),
+        onCreated: vi.fn(),
+      }),
+    ),
+  );
+  try {
+    const submit = () => document.querySelector<HTMLButtonElement>('[data-sessions-create]')!;
+    const names = () =>
+      [...document.querySelectorAll<HTMLElement>('[data-import-bot] input')].map(
+        (input) => (input as HTMLInputElement).value,
+      );
+    expect(names()).toEqual(['app', 'docs']);
+    expect(submit().disabled).toBe(true);
+    expect(submit().textContent).toBe(t('bot.create.sessions.loading'));
+
+    await act(async () => finish(older));
+    expect(submit().disabled).toBe(false);
+    expect(names()).toEqual(['app', 'docs', 'old']);
+    expect(submit().textContent).toBe('创建 3 个 Bot');
+  } finally {
+    await act(() => root.unmount());
+    node.remove();
+  }
+});

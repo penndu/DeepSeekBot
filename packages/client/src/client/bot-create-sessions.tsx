@@ -37,6 +37,7 @@ export function CreateBotFromSessionsModal({
   onCreated: () => void;
 }): ReactElement {
   const [rows, setRows] = useState<ImportableSession[]>();
+  const [complete, setComplete] = useState(false);
   const [loadError, setLoadError] = useState<unknown>();
   const [picked, setPicked] = useState<readonly ImportProduct[] | undefined>(
     product === undefined ? undefined : [product],
@@ -44,14 +45,20 @@ export function CreateBotFromSessionsModal({
 
   const load = useMountedResource<HTMLDivElement>(() => {
     let live = true;
-    void actions.importableSessions().then(
-      (next) => {
-        if (live) setRows(next);
-      },
-      (error: unknown) => {
-        if (live) setLoadError(error);
-      },
-    );
+    void actions
+      .importableSessions((partial) => {
+        if (live) setRows(partial);
+      })
+      .then(
+        (next) => {
+          if (!live) return;
+          setRows(next);
+          setComplete(true);
+        },
+        (error: unknown) => {
+          if (live) setLoadError(error);
+        },
+      );
     return () => {
       live = false;
     };
@@ -76,11 +83,13 @@ export function CreateBotFromSessionsModal({
       scroll
       labels={{ close: t('common.close'), cancel: t('common.cancel') }}
       submitLabel={
-        plan.busy
-          ? t('intro.import.plan.creating')
-          : t('intro.import.plan.create', { count: plan.pending })
+        !complete
+          ? t('bot.create.sessions.loading')
+          : plan.busy
+            ? t('intro.import.plan.creating')
+            : t('intro.import.plan.create', { count: plan.pending })
       }
-      submitDisabled={!plan.ready}
+      submitDisabled={!complete || !plan.ready}
       submitData={{ 'data-sessions-create': '' }}
       busy={plan.busy}
       onCancel={() => {
@@ -97,7 +106,7 @@ export function CreateBotFromSessionsModal({
             title={t('bot.create.sessions.loadFailed')}
             description={personaBotCreateError(loadError, t)}
           />
-        ) : rows === undefined ? (
+        ) : rows === undefined || (rows.length === 0 && !complete) ? (
           <EmptyState status title={t('bot.create.sessions.loading')} />
         ) : rows.length === 0 ? (
           <EmptyState

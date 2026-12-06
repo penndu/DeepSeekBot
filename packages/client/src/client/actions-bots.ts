@@ -42,7 +42,7 @@ export interface BotActions {
   createBot(input: CreatePersonaBotInput, sectionId?: string): Promise<CreatedBot>;
   openCreatedBot(bot: BotSummary, sectionId?: string): Promise<void>;
   importBotZip(file: File, sectionId?: string): Promise<BotSummary>;
-  importableSessions(): Promise<ImportableSession[]>;
+  importableSessions(onRows?: (rows: ImportableSession[]) => void): Promise<ImportableSession[]>;
   createBotFromSessions(input: SessionBotInput, sectionId?: string): Promise<BotSummary>;
   addBotFromSessions(input: SessionBotInput): Promise<BotSummary>;
   botZipFiles(slug: string): Promise<BotZipFileListing>;
@@ -119,8 +119,8 @@ export function createBotActions(
       if (resources !== undefined) throw new Error('remote-bot-import-unavailable');
       return openCreatedBot(await importBotZip(file), sectionId);
     },
-    importableSessions() {
-      return readImportableSessions(bridgeHost(call));
+    importableSessions(onRows) {
+      return readImportableSessions(bridgeHost(call), onRows);
     },
     async createBotFromSessions(input, sectionId) {
       return openCreatedBot(await sessionBot(input), sectionId);

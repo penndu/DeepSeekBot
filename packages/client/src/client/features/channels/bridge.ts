@@ -261,7 +261,7 @@ export async function loadChannels(
 ): Promise<ChannelSummary[]> {
   return channelSummaries(
     await channels.readChannels(bridgeHost(call, signal), {
-      paged: true,
+      preview: true,
       ...(onPage === undefined ? {} : { onPage: (partial) => onPage(channelSummaries(partial)) }),
     }),
   );
