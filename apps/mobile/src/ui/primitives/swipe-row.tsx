@@ -19,7 +19,7 @@ import { contrast } from '../design/resolve-theme';
 import { rowFill, space, swipeRow } from '../design/tokens';
 import { ContextMenuArea, nativeContextMenu } from './context-menu';
 import { showActionMenu } from './app-dialog';
-import { settleSwipe, swipeArmed, swipeOffset } from './swipe-row-model';
+import { settleSwipe, swipeActivation, swipeArmed, swipeOffset } from './swipe-row-model';
 import { Text } from './text';
 
 export type SwipeTone = 'accent' | 'pin' | 'read' | 'warning' | 'danger' | 'neutral';
@@ -85,12 +85,14 @@ export function SwipeRow({
   testID,
   contextMenu = true,
   fullSwipe = true,
+  passRightDrag = fullSwipe,
 }: {
   actions: readonly SwipeAction[];
   children: ReactNode;
   testID?: string;
   contextMenu?: boolean;
   fullSwipe?: boolean;
+  passRightDrag?: boolean;
 }) {
   const theme = useDesignTheme();
   const reduced = useReducedMotion();
@@ -151,7 +153,7 @@ export function SwipeRow({
 
   const pan = Gesture.Pan()
     .enabled(actions.length > 0)
-    .activeOffsetX(open || !fullSwipe ? [-swipeRow.start, swipeRow.start] : -swipeRow.start)
+    .activeOffsetX(swipeActivation(open, passRightDrag))
     .failOffsetY([-swipeRow.verticalFail, swipeRow.verticalFail])
     .onStart(() => {
       start.value = offset.value;

@@ -587,19 +587,14 @@ describe('Group profile', () => {
     expect(view.querySelector('[data-testid="profile-tab-content-settings"]')).not.toBeNull();
   });
 
-  it.each([
-    [1, false],
-    [1.353, false],
-    [1.647, true],
-    [3.571, true],
-  ] as const)(
-    'at text scale %s puts the identity in the scrolling header: %s',
-    async (fontScale, scrolls) => {
+  it.each([1, 1.353, 1.647, 3.571])(
+    'at text scale %s puts the identity in the collapsing header above the sticky tabs',
+    async (fontScale) => {
       device.fontScale = fontScale;
       const view = await render(<GroupProfilePage {...sheet({})} />);
       const identity = view.querySelector('[data-testid="profile-identity"]');
       expect(identity).not.toBeNull();
-      expect(identity!.closest('[data-testid="collapsible-header"]') !== null).toBe(scrolls);
+      expect(identity!.closest('[data-testid="collapsible-header"]')).not.toBeNull();
     },
   );
 
