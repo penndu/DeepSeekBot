@@ -12,8 +12,12 @@ import type { BotHarnessTranslate } from './locale.js';
 import {
   MemoryDiffFile,
   MemoryDiffWrapButton,
+  MemoryTruncatedNotice,
   MemoryViewIconButton,
 } from './memory-reader-parts.js';
+import { Button } from './ds/button.js';
+import { Icon } from './ds/icon.js';
+import { formatBytes } from './bug-report.js';
 import {
   MemoryCurrentFileOpenButton,
   MemoryFileActionButton,
@@ -135,6 +139,31 @@ export function MemoryFileView({
             {error}
           </div>
         )}
+        {file?.truncated === true ? (
+          <MemoryTruncatedNotice
+            text={t('memory.truncatedFile', {
+              shown: formatBytes(new TextEncoder().encode(file.body).length),
+              size: formatBytes(file.size ?? 0),
+            })}
+          >
+            {botSlug === undefined ? null : (
+              <Button
+                variant="outline"
+                size="sm"
+                icon={<Icon name="download" size={16} />}
+                onClick={() =>
+                  void actions
+                    .memoryFileDownload(botSlug, path)
+                    .catch((failure: unknown) =>
+                      setError(failure instanceof Error ? failure.message : String(failure)),
+                    )
+                }
+              >
+                {t('memory.downloadFull')}
+              </Button>
+            )}
+          </MemoryTruncatedNotice>
+        ) : null}
         {file === undefined ? (
           error === undefined ? (
             <div className="bh-note">{t('memory.loading')}</div>
@@ -288,6 +317,27 @@ export function MemoryWorkingView({
               )
             }
             diff={detail.diff}
+            notice={
+              detail.truncated === true ? (
+                <MemoryTruncatedNotice text={t('memory.truncatedDiff')}>
+                  {botSlug === undefined || detail.status === 'D' ? null : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        void actions
+                          .memoryFileDownload(botSlug, change.path)
+                          .catch((failure: unknown) =>
+                            setError(failure instanceof Error ? failure.message : String(failure)),
+                          )
+                      }
+                    >
+                      {t('memory.downloadFull')}
+                    </Button>
+                  )}
+                </MemoryTruncatedNotice>
+              ) : undefined
+            }
             wrap={wrap}
             label={t('memory.workingDiff')}
             binary={detail.binary}

@@ -53,9 +53,11 @@ export function createMemoryFiles(registry: PersonaBotRegistry) {
     slug: string,
     input: string,
     signal?: AbortSignal,
+    range?: { offset: number; length: number },
   ): {
     name: string;
     size: number;
+    length?: number;
     body: ReadableStream<Uint8Array>;
   } => {
     signal?.throwIfAborted();
@@ -80,14 +82,23 @@ export function createMemoryFiles(registry: PersonaBotRegistry) {
       ) {
         throw new MemoryFileError('not-found', 'Memory file changed while opening; retry');
       }
+      const start = Math.min(range?.offset ?? 0, info.size);
+      const end = range === undefined ? info.size : Math.min(start + range.length, info.size);
+      if (end === start) {
+        closeSync(fd);
+        return { name: basename(checked.path), size: info.size, body: new Blob([]).stream() };
+      }
       const source = createReadStream(checked.path, {
         fd,
         autoClose: true,
+        start,
+        end: end - 1,
         ...(signal === undefined ? {} : { signal }),
       });
       return {
         name: basename(checked.path),
         size: info.size,
+        ...(range === undefined ? {} : { length: end - start }),
         body: Readable.toWeb(source) as ReadableStream<Uint8Array>,
       };
     } catch (error) {

@@ -243,7 +243,7 @@ function MemoryEntryForScope({
   };
 
   const save = async (): Promise<void> => {
-    if (file === undefined || file.binary || busy || draft === file.body) return;
+    if (file === undefined || file.binary || file.truncated || busy || draft === file.body) return;
     setBusy(true);
     setError(undefined);
     try {
@@ -385,6 +385,7 @@ function MemoryEntryForScope({
                 ) : (
                   <textarea
                     id="bh-memory-editor-body"
+                    readOnly={file.truncated === true}
                     value={draft}
                     onChange={(event) => {
                       draftState.current.value = event.target.value;
@@ -396,7 +397,13 @@ function MemoryEntryForScope({
                 )}
                 <button
                   type="button"
-                  disabled={busy || file.binary || draft === file.body || snapshot.provisional}
+                  disabled={
+                    busy ||
+                    file.binary ||
+                    file.truncated === true ||
+                    draft === file.body ||
+                    snapshot.provisional
+                  }
                   onClick={() => void save()}
                 >
                   {busy ? t('memory.saving') : t('memory.save')}

@@ -1,4 +1,5 @@
 import { HostAnswerInvalid, record, text, type HostCall } from './host-answer';
+import { MethodRefused } from './client-errors';
 
 export interface MemoryAcceptedCommit {
   botSlug: string;
@@ -75,9 +76,58 @@ export interface MemoryGitCommitDiff {
     status: string;
     images?: MemoryImageComparison;
     markdown?: MemoryMarkdownComparison;
+    truncated?: true;
   }[];
+  fileCount?: number;
   diff: string;
+  truncated?: true;
 }
+
+export function memoryFileDownloadPath(
+  slug: string,
+  path: string,
+  slice?: { offset: number; length: number; size: number },
+): string {
+  const value = (text: string) => encodeURIComponent(text).replaceAll('%2F', '/');
+  const range =
+    slice === undefined ? '' : `&offset=${slice.offset}&length=${slice.length}&size=${slice.size}`;
+  return `/api/botharness/memory/file?slug=${value(slug)}&path=${value(path)}${range}`;
+}
+
+export const MEMORY_FILE_SLICE_BYTES = 256 * 1024;
+
+export async function readMemoryFile(
+  client: {
+    api(
+      path: string,
+      init: { response: 'bytes'; timeoutMs?: number },
+    ): Promise<{ status: number; body: unknown }>;
+  },
+  slug: string,
+  path: string,
+  size: number,
+  timeoutMs?: number,
+): Promise<Uint8Array> {
+  const file = new Uint8Array(size);
+  for (let offset = 0; offset < size || offset === 0;) {
+    const length = MEMORY_FILE_SLICE_BYTES;
+    const answer = await client.api(memoryFileDownloadPath(slug, path, { offset, length, size }), {
+      response: 'bytes',
+      ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    });
+    if (answer.status === 409) throw new Error('memory-file-changed');
+    if (!(answer.body instanceof Uint8Array)) throw new Error('memory-file-download-failed');
+    const bytes = answer.body;
+    if (offset === 0 && bytes.length === size) return bytes;
+    if (bytes.length !== Math.min(length, size - offset) || bytes.length === 0)
+      throw new Error('memory-file-download-failed');
+    file.set(bytes, offset);
+    offset += bytes.length;
+  }
+  return file;
+}
+
+export const MEMORY_READ_MAX_BYTES = 256 * 1024;
 
 export interface MemoryStandingUsage {
   path: string;
@@ -101,6 +151,8 @@ export interface MemoryFile {
   binary?: boolean;
   image?: MemoryImage;
   markdown?: MemoryMarkdown;
+  size?: number;
+  truncated?: true;
 }
 
 const ACTORS = ['agent', 'human', 'system'] as const;
@@ -203,18 +255,30 @@ export async function loadMemoryFile(
   host: HostCall,
   channelId: string,
   path: string,
+  maxBytes = MEMORY_READ_MAX_BYTES,
 ): Promise<MemoryFile | undefined> {
-  const answer = record(await host.call('memoryFile', { channelId, path }));
+  const answer = record(
+    await host.call('memoryFile', { channelId, path, maxBytes }).catch((error: unknown) => {
+      if (error instanceof MethodRefused && error.code === 'gateway/arguments-invalid')
+        return host.call('memoryFile', { channelId, path });
+      throw error;
+    }),
+  );
   if (answer?.['file'] === undefined) return undefined;
   const file = record(answer['file']);
   if (
     !text(file?.['path']) ||
     !text(file['body']) ||
     !text(file['head']) ||
-    (file['binary'] !== undefined && typeof file['binary'] !== 'boolean')
+    (file['binary'] !== undefined && typeof file['binary'] !== 'boolean') ||
+    (file['size'] !== undefined && !Number.isSafeInteger(file['size'])) ||
+    (file['truncated'] !== undefined && file['truncated'] !== true)
   )
     throw new HostAnswerInvalid('memoryFile returned an unreadable file.');
-  return file as unknown as MemoryFile;
+  const read = file as unknown as MemoryFile;
+  return read.markdown !== undefined && read.markdown.body === '' && read.body !== ''
+    ? { ...read, markdown: { ...read.markdown, body: read.body } }
+    : read;
 }
 
 function gitCommit(value: unknown): MemoryGitCommit {
@@ -275,16 +339,29 @@ export async function loadMemoryGitCommitDiff(
   host: HostCall,
   channelId: string,
   sha: string,
+  read: { path?: string } = {},
 ): Promise<MemoryGitCommitDiff> {
-  const answer = record(await host.call('memoryGitCommitDiff', { channelId, sha }));
+  const answer = record(
+    await host.call('memoryGitCommitDiff', {
+      channelId,
+      sha,
+      ...(read.path === undefined ? {} : { path: read.path }),
+    }),
+  );
   if (
     answer?.['sha'] !== sha ||
     !text(answer['diff']) ||
     (answer['subject'] !== undefined && !text(answer['subject'])) ||
+    (answer['truncated'] !== undefined && answer['truncated'] !== true) ||
+    (answer['fileCount'] !== undefined && !Number.isSafeInteger(answer['fileCount'])) ||
     !Array.isArray(answer['files']) ||
     !answer['files'].every((value) => {
       const file = record(value);
-      return text(file?.['path']) && text(file['status']);
+      return (
+        text(file?.['path']) &&
+        text(file['status']) &&
+        (file['truncated'] === undefined || file['truncated'] === true)
+      );
     })
   )
     throw new HostAnswerInvalid('memoryGitCommitDiff returned an unreadable change.');

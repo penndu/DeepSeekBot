@@ -462,3 +462,100 @@ for (const view of ['file', 'working', 'commit'] as const) {
     ).toHaveBeenCalledTimes(1);
   });
 }
+
+it('marks a cut-short commit file, loads its diff alone and offers the full file', async () => {
+  const section = (name: string) =>
+    `diff --git a/${name} b/${name}\n@@ -0,0 +1 @@\n+${name} text\n`;
+  const actions = {
+    memoryGitCommitDiff: vi.fn(async (_channelId: string, sha: string, read?: { path?: string }) =>
+      read?.path === undefined
+        ? {
+            sha,
+            subject: 'Import',
+            files: [
+              { path: 'a.md', status: 'A' },
+              { path: 'b.md', status: 'A', truncated: true },
+            ],
+            fileCount: 7,
+            diff: section('a.md'),
+            truncated: true,
+          }
+        : { sha, subject: 'Import', files: [{ path: 'b.md', status: 'A' }], diff: section('b.md') },
+    ),
+    memoryFileDownload: vi.fn(async () => undefined),
+  } as unknown as BridgeActions;
+  await act(async () =>
+    root.render(
+      createElement(MemoryCommitView, {
+        actions,
+        channelId: 'dm-cut',
+        sha: SHA,
+        botSlug: 'qa',
+        onClose: vi.fn(),
+        t: zhTranslate,
+      }),
+    ),
+  );
+  expect(container.textContent).toContain(`${zhTranslate('memory.changedFiles')} · 7`);
+  expect(container.textContent).toContain(zhTranslate('memory.moreFiles', { count: '5' }));
+  const notices = () => [...container.querySelectorAll('[data-memory-truncated="true"]')];
+  expect(notices()).toHaveLength(2);
+  const button = (label: string) =>
+    [...container.querySelectorAll<HTMLButtonElement>('button')].find(
+      (candidate) => candidate.textContent === label,
+    );
+  await act(async () => button(zhTranslate('memory.downloadFull'))?.click());
+  expect(actions.memoryFileDownload).toHaveBeenCalledWith('qa', 'b.md');
+  await act(async () => button(zhTranslate('memory.loadFileDiff'))?.click());
+  expect(actions.memoryGitCommitDiff).toHaveBeenLastCalledWith('dm-cut', SHA, { path: 'b.md' });
+  expect(container.textContent).toContain('b.md text');
+  expect(notices()).toHaveLength(1);
+});
+
+it('says a Memory file is cut short and downloads the whole file', async () => {
+  const actions = {
+    memoryFile: vi.fn().mockResolvedValue({
+      path: 'big.md',
+      head: SHA,
+      body: 'Start\n',
+      size: 3 * 1024 * 1024,
+      truncated: true,
+    }),
+    memoryFileDownload: vi.fn(async () => undefined),
+    memoryFileTarget: vi.fn(async (_slug: string, path: string) => ({
+      path: `/memory/${path}`,
+      relativePath: path,
+      kind: 'file' as const,
+    })),
+    memoryFileApplications: vi.fn(async () => ({ available: false, applications: [] })),
+    memoryFileOpen: vi.fn(),
+    fileOpenPreferences: {
+      ready: async () => {},
+      get: () => undefined,
+      set: () => {},
+      clear: () => {},
+      subscribe: () => () => {},
+    },
+  } as unknown as BridgeActions;
+  await act(async () =>
+    root.render(
+      createElement(MemoryFileView, {
+        actions,
+        channelId: 'dm-big',
+        path: 'big.md',
+        botSlug: 'qa',
+        onClose: vi.fn(),
+        t: zhTranslate,
+      }),
+    ),
+  );
+  expect(container.textContent).toContain(
+    zhTranslate('memory.truncatedFile', { shown: '1 KB', size: '3.0 MB' }),
+  );
+  await act(async () =>
+    [...container.querySelectorAll<HTMLButtonElement>('button')]
+      .find((candidate) => candidate.textContent === zhTranslate('memory.downloadFull'))
+      ?.click(),
+  );
+  expect(actions.memoryFileDownload).toHaveBeenCalledWith('qa', 'big.md');
+});

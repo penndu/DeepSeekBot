@@ -32,6 +32,8 @@ export type {
   MemoryWorkingKind,
   MemoryWorkingChange,
   MemoryWorkingDiff,
+  MemoryAcceptedFile,
+  MemoryDiffRead,
   MemoryAcceptance,
   MemoryCommitFile,
   MemoryCommitSummary,

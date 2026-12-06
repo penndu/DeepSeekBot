@@ -10,6 +10,7 @@ import { nativeMemoryPreview } from '../../../src/host/native-memory-preview';
 import { useHostSession, useHostSnapshot } from '../../../src/host/host-session';
 import { MemoryFolderView } from '../../../src/ui/chat/memory-browser';
 import { saveMemoryFile } from '../../../src/host/memory-edit';
+import { shareMemoryFile } from '../../../src/host/memory-download';
 import { MemoryFileScreen } from '../../../src/ui/chat/memory-file-screen';
 import { useStrings } from '../../../src/ui/strings';
 
@@ -58,6 +59,7 @@ export default function MemoryScreen() {
               saveMemoryFile(client!, bot!, { path, body, expectedHead })
             }
             preview={{ client: client!, io: nativeMemoryPreview, slug, path }}
+            onShareFull={(size) => shareMemoryFile(client!, slug, path, size)}
             role={role === 'soul' || role === 'coreMemory' ? role : undefined}
             onHistory={() =>
               router.push({

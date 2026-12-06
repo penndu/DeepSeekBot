@@ -3,6 +3,7 @@ import { productName } from '../../ui/product-name';
 export const en = {
   feedback: {
     title: 'Give feedback',
+    truncatedFile: 'Shows the start of this file. The download has all of it.',
     description: 'Rate this Bot experience. Download diagnostics to share yourself.',
     submit: 'Submit feedback',
     download: 'Download diagnostics',
@@ -85,6 +86,7 @@ export const en = {
 export const zh: typeof en = {
   feedback: {
     title: '反馈这条消息',
+    truncatedFile: '这里只显示文件开头，下载的诊断包里是完整文件。',
     description: '评价这次 Bot 表现。诊断包可下载后自行发送。',
     submit: '提交反馈',
     download: '下载诊断包',

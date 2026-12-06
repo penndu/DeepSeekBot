@@ -249,6 +249,9 @@ describe('Agent memory commands against a live Host', () => {
       ['memory-graph', 'ada', '--offset', '20'],
       ['memory-graph', 'ada', '--path', 'notes/x.md'],
       ['memory-commit-diff', 'ada', '--sha', 'b'.repeat(40)],
+      ['memory-commit-diff', 'ada', '--sha', 'b'.repeat(40), '--path', 'notes/x.md'],
+      ['memory-file', 'ada', '--path', 'PERSONA.md', '--max-bytes', '262144'],
+      ['memory-diff', 'ada', '--sha', 'a'.repeat(40), '--path', 'x.md', '--max-bytes', '4096'],
       ['memory-changes', 'ada'],
       ['memory-working-diff', 'ada', '--path', 'notes/x.md', '--kind', 'unstaged'],
       ['memory-checkpoints', 'ada'],
@@ -267,6 +270,9 @@ describe('Agent memory commands against a live Host', () => {
         ['memoryGitGraph', { channelId: DM, offset: 20 }],
         ['memoryGitGraph', { channelId: DM, offset: 0, path: 'notes/x.md' }],
         ['memoryGitCommitDiff', { channelId: DM, sha: 'b'.repeat(40) }],
+        ['memoryGitCommitDiff', { channelId: DM, sha: 'b'.repeat(40), path: 'notes/x.md' }],
+        ['memoryFile', { channelId: DM, path: 'PERSONA.md', maxBytes: 262144 }],
+        ['memoryDiff', { channelId: DM, sha: 'a'.repeat(40), path: 'x.md', maxBytes: 4096 }],
         ['memoryWorkingChanges', { channelId: DM }],
         ['memoryWorkingDiff', { channelId: DM, path: 'notes/x.md', kind: 'unstaged' }],
         ['memoryRecoveryHistory', { channelId: DM }],
@@ -275,6 +281,20 @@ describe('Agent memory commands against a live Host', () => {
         entry[0] === 'memoryFileTarget' ? [entry] : [['channelDm', { slug: 'ada' }], entry],
       ),
     );
+  });
+
+  it('refuses a Memory read budget outside 1024-524288 bytes', async () => {
+    const live = await host(() => ({ json: { ok: true, value: { read: true } } }));
+    for (const bytes of ['10', '524289', 'lots'])
+      expect(
+        (
+          await invoke(
+            ['memory-commit-diff', 'ada', '--sha', 'b'.repeat(40), '--max-bytes', bytes],
+            live.url,
+          )
+        ).code,
+      ).not.toBe(0);
+    expect(live.calls.filter((call) => call.path === 'memoryGitCommitDiff')).toEqual([]);
   });
 
   it('writes memory only against an expected head, with an idempotency id', async () => {

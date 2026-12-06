@@ -22,6 +22,16 @@ export default function MemoryCommitScreen() {
         : () => loadMemoryCommit(client, bot, sha),
     [client, bot?.slug, bot?.dmChannelId, sha],
   );
+  const loadFile = useMemo(
+    () =>
+      client === undefined || bot === undefined
+        ? undefined
+        : async (path: string) =>
+            (await loadMemoryCommit(client, bot, sha, path)).files.find(
+              (file) => file.path === path,
+            ),
+    [client, bot?.slug, bot?.dmChannelId, sha],
+  );
   const when = at === undefined ? undefined : new Date(at);
   const title =
     when === undefined || Number.isNaN(when.getTime())
@@ -35,7 +45,7 @@ export default function MemoryCommitScreen() {
   return (
     <>
       <Stack.Screen options={{ title }} />
-      {load === undefined ? null : <MemoryCommitView key={sha} load={load} />}
+      {load === undefined ? null : <MemoryCommitView key={sha} load={load} loadFile={loadFile} />}
     </>
   );
 }

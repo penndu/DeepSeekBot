@@ -10,6 +10,12 @@ import {
 import { MemoryFileError } from '../memory/file-actions.js';
 import { MemoryPathError } from '../memory/jail.js';
 import type { MemoryService } from '../memory/service.js';
+import { MAX_DIFF_BYTES } from '../memory/accepted-git.js';
+import {
+  MEMORY_ANSWER_BYTES_MAX,
+  MEMORY_ANSWER_BYTES_MIN,
+  validMemoryAnswerBytes,
+} from '../memory/answer-budget.js';
 import type { PersonaBotRecord } from '../bots/persona-bot.js';
 import type { PersonaBotRegistry } from '../bots/registry.js';
 import type { BotCreateCliIo, CreateValues } from './cli-types.js';
@@ -83,25 +89,51 @@ export function runMemorySnapshot(
   }
 }
 
+function memoryReadBudget(values: CreateValues, command: string): { maxBytes?: number } {
+  const raw = trimmed(values['max-bytes']);
+  if (raw === undefined) return {};
+  const bytes = Number(raw);
+  if (!validMemoryAnswerBytes(bytes))
+    throw usageError(
+      `${command} --max-bytes must be an integer from ${MEMORY_ANSWER_BYTES_MIN} to ${MEMORY_ANSWER_BYTES_MAX}.`,
+    );
+  return { maxBytes: bytes };
+}
+
 export function runMemoryFile(
   id: string,
   values: CreateValues,
   io: BotCreateCliIo,
 ): {
   bot: { id: string; name: string };
-  file: { path: string; body: string; head: string; binary: boolean | undefined } | null;
+  file: {
+    path: string;
+    body: string;
+    head: string;
+    binary: boolean | undefined;
+    size?: number;
+    truncated?: true;
+  } | null;
 } {
   const path = trimmed(values.path);
   if (path === undefined) throw usageError('--path is required for memory-file.');
+  const read = memoryReadBudget(values, 'memory-file');
   const opened = openMemory(id, values, io);
   try {
-    const file = callMemory(() => opened.memory.readAccepted(opened.record.slug, path));
+    const file = callMemory(() => opened.memory.readAccepted(opened.record.slug, path, read));
     return {
       bot: memoryBot(opened.record),
       file:
         file === undefined
           ? null
-          : { path: file.path, body: file.body, head: file.head, binary: file.binary },
+          : {
+              path: file.path,
+              body: file.body,
+              head: file.head,
+              binary: file.binary,
+              ...(file.size === undefined ? {} : { size: file.size }),
+              ...(file.truncated ? { truncated: true as const } : {}),
+            },
     };
   } finally {
     opened.owner.close();
@@ -136,7 +168,7 @@ export function runMemoryDiff(
   id: string,
   values: CreateValues,
   io: BotCreateCliIo,
-): { bot: { id: string; name: string }; sha: string; diff: string } {
+): { bot: { id: string; name: string }; sha: string; diff: string; truncated?: true } {
   const sha = trimmed(values.sha);
   if (sha === undefined || !SHA_RE.test(sha)) {
     throw new CliFailure(
@@ -145,10 +177,22 @@ export function runMemoryDiff(
       1,
     );
   }
+  const path = trimmed(values.path);
+  const read = memoryReadBudget(values, 'memory-diff');
   const opened = openMemory(id, values, io);
   try {
-    const result = callMemory(() => opened.memory.diff(opened.record.slug, sha));
-    return { bot: memoryBot(opened.record), sha: result.sha, diff: result.diff };
+    const result = callMemory(() =>
+      opened.memory.diff(opened.record.slug, sha, {
+        maxBytes: read.maxBytes ?? MAX_DIFF_BYTES,
+        ...(path === undefined ? {} : { path }),
+      }),
+    );
+    return {
+      bot: memoryBot(opened.record),
+      sha: result.sha,
+      diff: result.diff,
+      ...(result.truncated ? { truncated: true as const } : {}),
+    };
   } finally {
     opened.owner.close();
   }

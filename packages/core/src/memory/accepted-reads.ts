@@ -5,15 +5,74 @@ import {
   MAX_MEMORY_MARKDOWN_BYTES,
 } from './markdown.js';
 import { readMemoryImage, isMemoryImagePath, MemoryImageError } from './image.js';
-import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  readSync,
+  statSync,
+} from 'node:fs';
 import type { OperationalDatabaseModulePort } from '../database/owner.js';
 import { toMemoryRelativePath, resolveMemoryPath } from './jail.js';
-import { run, head, MAX_DIFF_BYTES, output, dirty, MAX_FILE_BYTES } from './accepted-git.js';
+import { run, head, MAX_DIFF_BYTES, output, dirty } from './accepted-git.js';
 import { MemoryAcceptError } from './accepted-types.js';
 import type { MemoryGitCommit, MemoryGitCommitDiff, MemoryAcceptance } from './accepted-types.js';
 import { versionNames } from './accepted-versions.js';
 import type { RepairRow } from './accepted-repository.js';
 import { currentWorkingChanges } from './accepted-observation.js';
+import {
+  clipPatch,
+  MEMORY_ANSWER_BYTES_DEFAULT,
+  MEMORY_DIFF_FILES_MAX,
+  runCapped,
+} from './answer-budget.js';
+import { clipJsonText, jsonTextBytes } from '../kernel/json-text-budget.js';
+import type { MemoryMarkdown, MemoryMarkdownComparison } from './markdown.js';
+
+const jsonBytes = (value: unknown): number => Buffer.byteLength(JSON.stringify(value), 'utf8');
+
+function boundedBody(
+  body: string,
+  maxBytes: number,
+): { body: string; size: number; truncated?: true } {
+  const clipped = clipJsonText(body, maxBytes);
+  return {
+    body: clipped.text,
+    size: Buffer.byteLength(body, 'utf8'),
+    ...(clipped.truncated ? { truncated: true as const } : {}),
+  };
+}
+
+export const LEGACY_MARKDOWN_COPY_BYTES = 256 * 1024;
+function legacyMarkdown(markdown: MemoryMarkdown): MemoryMarkdown {
+  return Buffer.byteLength(markdown.body, 'utf8') > LEGACY_MARKDOWN_COPY_BYTES
+    ? { source: markdown.source, status: 'too-large', body: '' }
+    : markdown;
+}
+
+function withinBudget(
+  markdown: MemoryMarkdownComparison | undefined,
+  budget: number,
+  truncated: boolean,
+): { markdown?: MemoryMarkdownComparison; truncated?: true } {
+  const fits = markdown !== undefined && !truncated && jsonBytes({ markdown }) <= budget;
+  return {
+    ...(fits ? { markdown } : {}),
+    ...(truncated || (markdown !== undefined && !fits) ? { truncated: true as const } : {}),
+  };
+}
+
+function readHead(target: string, length: number): Buffer {
+  const bytes = Buffer.alloc(length);
+  const handle = openSync(target, 'r');
+  try {
+    return bytes.subarray(0, readSync(handle, bytes, 0, length, 0));
+  } finally {
+    closeSync(handle);
+  }
+}
 
 export function createMemoryReads({
   assertIdle,
@@ -73,7 +132,7 @@ export function createMemoryReads({
         throw new MemoryImageError('memory-image-stale', 'Image changed; refresh the view');
       return bytes;
     },
-    readAccepted(botSlug, path) {
+    readAccepted(botSlug, path, read = {}) {
       assertWorktreeReadable(botSlug);
       const { root } = readRepository(botSlug);
       const relative = toMemoryRelativePath(path);
@@ -81,11 +140,20 @@ export function createMemoryReads({
       if (!existsSync(target) || !statSync(target).isFile()) return undefined;
       if (isMemoryMarkdown(relative)) {
         const markdown = readMemoryMarkdown(root, relative, 'worktree', run);
+        if (read.maxBytes !== undefined) {
+          return {
+            path: relative,
+            ...boundedBody(markdown.body, read.maxBytes),
+            head: head(root),
+            markdown: { ...markdown, body: '' },
+            ...(markdown.status === 'ready' ? {} : { binary: true }),
+          };
+        }
         return {
           path: relative,
           body: markdown.body,
           head: head(root),
-          markdown,
+          markdown: legacyMarkdown(markdown),
           ...(markdown.status === 'ready' ? {} : { binary: true }),
         };
       }
@@ -113,7 +181,7 @@ export function createMemoryReads({
       }
       return {
         path: relative,
-        body,
+        ...(read.maxBytes === undefined ? { body } : boundedBody(body, read.maxBytes)),
         head: head(root),
         ...(binary ? { binary: true } : {}),
       };
@@ -194,7 +262,7 @@ export function createMemoryReads({
         hasMore: lines.length > 60,
       };
     },
-    gitCommitDiff(botSlug, sha) {
+    gitCommitDiff(botSlug, sha, read = {}) {
       assertIdle(botSlug);
       if (!/^[0-9a-f]{40}$/u.test(sha)) {
         throw new MemoryAcceptError('memory-unknown-commit', 'Unknown Memory Git commit');
@@ -218,6 +286,9 @@ export function createMemoryReads({
       if (containing.length === 0 && !reachableFromHead) {
         throw new MemoryAcceptError('memory-unknown-commit', 'Unknown Memory Git commit');
       }
+      const only = read.path === undefined ? undefined : toMemoryRelativePath(read.path);
+      if (only !== undefined) resolveMemoryPath(root, only);
+      const pathspec = only === undefined ? [] : ['--', only];
       const parents = output(root, ['rev-list', '--parents', '-n', '1', sha]).split(' ').slice(1);
       const firstParent = parents[0];
       const range = firstParent === undefined ? [sha] : [firstParent, sha];
@@ -233,64 +304,105 @@ export function createMemoryReads({
               '-r',
               '-z',
               sha,
+              ...pathspec,
             ]
-          : ['diff', '--no-renames', '--name-status', '-z', ...range],
+          : ['diff', '--no-renames', '--name-status', '-z', ...range, ...pathspec],
       )
         .toString('utf8')
         .split('\0')
         .filter(Boolean);
-      const files: MemoryGitCommitDiff['files'] = [];
-      let markdownBudget = MAX_MEMORY_MARKDOWN_BYTES;
-      const document = (path: string, source: string) => {
-        const result = readMemoryMarkdown(root, path, source, run, markdownBudget);
-        markdownBudget -= Buffer.byteLength(result.body, 'utf8');
-        return result;
-      };
-      for (let index = 0; index < nameStatus.length; index += 2) {
-        const status = nameStatus[index] ?? '';
-        const path = nameStatus[index + 1] ?? '';
-        files.push({
-          status,
-          path,
-          ...(isMemoryMarkdown(path)
-            ? {
-                markdown: {
-                  ...(status === 'A' || firstParent === undefined
-                    ? {}
-                    : { before: document(path, firstParent) }),
-                  ...(status === 'D' ? {} : { after: document(path, sha) }),
-                },
-              }
-            : {}),
-          ...(isMemoryImagePath(path)
-            ? {
-                images: {
-                  ...(status === 'A' || firstParent === undefined
-                    ? {}
-                    : { before: readMemoryImage(root, path, firstParent, run).image }),
-                  ...(status === 'D' ? {} : { after: readMemoryImage(root, path, sha, run).image }),
-                },
-              }
-            : {}),
-        });
+      const changed: { status: string; path: string }[] = [];
+      for (let index = 0; index < nameStatus.length; index += 2)
+        changed.push({ status: nameStatus[index] ?? '', path: nameStatus[index + 1] ?? '' });
+      if (only !== undefined && changed.length === 0)
+        throw new MemoryAcceptError(
+          'memory-invalid',
+          'This Memory commit does not change the file',
+        );
+      const listed = changed.slice(0, MEMORY_DIFF_FILES_MAX);
+      const files: MemoryGitCommitDiff['files'] = listed.map(({ status, path }) => ({
+        status,
+        path,
+        ...(isMemoryImagePath(path)
+          ? {
+              images: {
+                ...(status === 'A' || firstParent === undefined
+                  ? {}
+                  : { before: readMemoryImage(root, path, firstParent, run).image }),
+                ...(status === 'D' ? {} : { after: readMemoryImage(root, path, sha, run).image }),
+              },
+            }
+          : {}),
+      }));
+      const subject = output(root, ['show', '--no-patch', '--format=%s', sha]).slice(0, 200);
+      const maxBytes = read.maxBytes ?? MEMORY_ANSWER_BYTES_DEFAULT;
+      let budget = maxBytes - jsonBytes({ sha, subject, files, fileCount: changed.length });
+      const patch = runCapped(
+        root,
+        firstParent === undefined
+          ? [
+              'show',
+              '--format=',
+              '--no-ext-diff',
+              '--no-textconv',
+              '--no-renames',
+              '--root',
+              sha,
+              ...pathspec,
+            ]
+          : ['diff', '--no-ext-diff', '--no-textconv', '--no-renames', ...range, ...pathspec],
+        Math.max(budget, 0),
+      );
+      const clipped = clipPatch(
+        patch.bytes.toString('utf8'),
+        Math.max(budget, 2),
+        patch.truncated || listed.length < changed.length,
+      );
+      budget -= jsonTextBytes(clipped.diff);
+      let truncated = clipped.truncated || listed.length < changed.length;
+      for (const [index, file] of files.entries()) {
+        if (index >= clipped.complete) {
+          file.truncated = true;
+          truncated = true;
+          continue;
+        }
+        if (!isMemoryMarkdown(file.path)) continue;
+        const markdown = {
+          ...(file.status === 'A' || firstParent === undefined
+            ? {}
+            : {
+                before: readMemoryMarkdown(root, file.path, firstParent, run, Math.max(budget, 0)),
+              }),
+          ...(file.status === 'D'
+            ? {}
+            : { after: readMemoryMarkdown(root, file.path, sha, run, Math.max(budget, 0)) }),
+        };
+        const cost = jsonBytes({ markdown });
+        if (
+          cost <= budget &&
+          Object.values(markdown).every((document) => document.status !== 'too-large')
+        ) {
+          file.markdown = markdown;
+          budget -= cost;
+        } else {
+          file.truncated = true;
+          truncated = true;
+        }
       }
       return {
         sha,
-        subject: output(root, ['show', '--no-patch', '--format=%s', sha]).slice(0, 200),
+        subject,
         files,
-        diff: output(
-          root,
-          firstParent === undefined
-            ? ['show', '--format=', '--no-ext-diff', '--no-textconv', '--no-renames', '--root', sha]
-            : ['diff', '--no-ext-diff', '--no-textconv', '--no-renames', ...range],
-        ),
+        ...(listed.length < changed.length ? { fileCount: changed.length } : {}),
+        diff: clipped.diff,
+        ...(truncated ? { truncated: true as const } : {}),
       };
     },
     workingChanges(botSlug) {
       assertIdle(botSlug);
       return currentWorkingChanges(graphRepository(botSlug));
     },
-    workingDiff(botSlug, path, kind) {
+    workingDiff(botSlug, path, kind, read = {}) {
       assertIdle(botSlug);
       if (!['staged', 'unstaged', 'untracked', 'current'].includes(kind)) {
         throw new MemoryAcceptError('memory-invalid', 'Invalid Memory change kind');
@@ -320,6 +432,7 @@ export function createMemoryReads({
         throw new MemoryAcceptError('memory-invalid', 'Memory working change no longer exists');
       }
       const comparisonHead = head(root);
+      const maxBytes = read.maxBytes ?? MEMORY_ANSWER_BYTES_DEFAULT;
       const markdown = isMemoryMarkdown(relative)
         ? {
             ...(change.status === 'A' || kind === 'untracked'
@@ -362,19 +475,25 @@ export function createMemoryReads({
         };
       }
       if (kind !== 'untracked' && !(kind === 'current' && phases[0]?.kind === 'untracked')) {
-        const diff = output(root, [
-          'diff',
-          '--no-ext-diff',
-          '--no-textconv',
-          '--no-renames',
-          ...(kind === 'staged'
-            ? ['--cached', comparisonHead]
-            : kind === 'current'
-              ? [comparisonHead]
-              : []),
-          '--',
-          relative,
-        ]);
+        const patch = runCapped(
+          root,
+          [
+            'diff',
+            '--no-ext-diff',
+            '--no-textconv',
+            '--no-renames',
+            ...(kind === 'staged'
+              ? ['--cached', comparisonHead]
+              : kind === 'current'
+                ? [comparisonHead]
+                : []),
+            '--',
+            relative,
+          ],
+          maxBytes,
+        );
+        const clipped = clipJsonText(patch.bytes.toString('utf8').trimEnd(), maxBytes);
+        const diff = clipped.text;
         if (markdown !== undefined) {
           if (
             head(root) !== comparisonHead ||
@@ -389,20 +508,21 @@ export function createMemoryReads({
           ...change,
           diff,
           binary: /^Binary files .+ differ$/mu.test(diff),
-          ...(markdown === undefined ? {} : { markdown }),
+          ...withinBudget(
+            markdown,
+            maxBytes - jsonTextBytes(diff),
+            clipped.truncated || patch.truncated,
+          ),
         };
       }
       const target = resolveMemoryPath(root, relative);
       const stat = lstatSync(target);
       if (stat.isSymbolicLink() || !stat.isFile()) return { ...change, diff: '', binary: true };
-      if (stat.size > MAX_FILE_BYTES) {
-        throw new MemoryAcceptError('memory-invalid', 'Memory file is too large to preview');
-      }
-      const bytes = readFileSync(target);
+      const bytes = readHead(target, Math.min(stat.size, maxBytes + 4));
       if (bytes.includes(0)) return { ...change, diff: '', binary: true };
       let body: string;
       try {
-        body = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        body = new TextDecoder('utf-8', { fatal: bytes.length === stat.size }).decode(bytes);
       } catch {
         return { ...change, diff: '', binary: true };
       }
@@ -416,7 +536,17 @@ export function createMemoryReads({
         ...lines.map((line) => `+${line}`),
         ...(body !== '' && !body.endsWith('\n') ? ['\\ No newline at end of file'] : []),
       ].join('\n');
-      return { ...change, diff, binary: false, ...(markdown === undefined ? {} : { markdown }) };
+      const clipped = clipJsonText(diff, maxBytes);
+      return {
+        ...change,
+        diff: clipped.text,
+        binary: false,
+        ...withinBudget(
+          markdown,
+          maxBytes - jsonTextBytes(clipped.text),
+          clipped.truncated || bytes.length < stat.size,
+        ),
+      };
     },
   };
 }

@@ -1903,9 +1903,9 @@ With a live Host selected, the same commands go through the Host's Memory owner 
 ```bash
 deepseekbot memory-folder <bot-id> [--path <folder>] [--cursor <cursor>] [--limit <1-500>]
 deepseekbot memory-graph <bot-id> [--offset <n>] [--path <file>]
-deepseekbot memory-commit-diff <bot-id> --sha <commit>
+deepseekbot memory-commit-diff <bot-id> --sha <commit> [--path <file>] [--max-bytes <1024-524288>]
 deepseekbot memory-changes <bot-id>
-deepseekbot memory-working-diff <bot-id> --path <file> --kind staged|unstaged|untracked|current
+deepseekbot memory-working-diff <bot-id> --path <file> --kind staged|unstaged|untracked|current [--max-bytes <n>]
 deepseekbot memory-file-target <bot-id> --path <file>
 deepseekbot memory-versions <bot-id>
 deepseekbot memory-version-name <bot-id> --sha <commit> --name <version>
@@ -2195,7 +2195,13 @@ the same message ID, including after another restart. Inspection cannot include
 deepseekbot memory-image <bot-id> --path preview.png --image-source <source> --image-revision <revision> --out /absolute/new-preview.png
 ```
 
-Markdown `.md` / `.markdown` results from `memory-file`, `memory-working-diff` and `memory-commit-diff` additionally expose a `markdown` document (or `before` / `after` documents): `source`, `revision` (SHA-256 of the document bytes), `status`, and the exact UTF-8 `body`. Diff previews have independent text budgets: 4 MiB per document and 4 MiB total document bodies per commit query; line-diff limits stay unchanged. No rendered HTML or image bodies enter these JSON results.
+Markdown `.md` / `.markdown` results from `memory-file`, `memory-working-diff` and `memory-commit-diff` additionally expose a `markdown` document (or `before` / `after` documents): `source`, `revision` (SHA-256 of the document bytes), `status`, and the exact UTF-8 `body`. No rendered HTML or image bodies enter these JSON results.
+
+Memory reads keep each answer under the relay's 600 KiB limit ([#6260](https://github.com/BotHarness/DeepSeekBot/issues/6260)). The budget counts JSON-encoded bytes: 256 KiB by default, or `--max-bytes` from 1024 to 524288.
+
+- `memory-commit-diff` lists up to 500 changed files (`fileCount` gives the total when it lists fewer). The patch keeps whole files in order and cuts the first one that does not fit at a line break. Rendered `markdown` bodies come only while budget remains. A file whose patch or bodies were cut has `truncated: true`, as does the answer. `--path <file>` reads that one file's diff with the whole budget, and refuses `invalid-input` when the commit does not change the file.
+- `memory-working-diff` and `memory-diff` cut the same way and set `truncated`. `memory-diff` also takes `--path`. A local `memory-diff` without `--max-bytes` keeps the earlier 4 MiB limit.
+- `memory-file --max-bytes <n>` sends the text once, in `body`: `markdown.body` is empty, `size` gives the whole file's UTF-8 bytes, and `truncated: true` marks a clipped `body`. Never save a truncated body back; GET `/api/botharness/memory/file?slug=&path=` downloads the whole file. Over the relay, read it in slices: add `offset`, `length` (1–524288) and the `size` from `memory-file`. The answer is that slice, with the file's size in `x-botharness-total-bytes`, and a `size` that no longer matches refuses `409 changed`. Keep `/` unescaped in `path`, since the relay refuses `%2F`. Without `--max-bytes` the whole file comes back, as older apps expect. A Markdown file over 256 KiB then keeps only `body`, with `markdown.status: "too-large"`.
 
 For an inline local image, pass the document's source/revision and the authored reference:
 
@@ -2677,11 +2683,15 @@ submitting. Execution records can contain repeated chat text even with `conversa
 ```bash
 printf '%s' '{"channelId":"<channel>","messageId":"<message>","before":20,"after":20}' | deepseekbot feedback-preview
 printf '%s' '{"token":"<preview-token>"}' | deepseekbot feedback-download --out evidence.zip
+printf '%s' '{"token":"<preview-token>","offset":0,"length":524288}' | deepseekbot feedback-download --out part-0.bin
 printf '%s' '{"token":"<preview-token>","feedback":{"rating":"bad","tags":["no-response"],"comment":"Synthetic QA"}}' | deepseekbot feedback-submit --confirm
 ```
 
 Each command uses the normal live Host authentication and emits one JSON document. Download
-creates a new file exclusively. Submit requires `--confirm`; rating is `good` or `bad`, tags are
+creates a new file exclusively. `offset` and `length` (both or neither, `length` 1–524288) read one
+slice of the ZIP. The phone reads a ZIP larger than 512 KiB this way, since the relay refuses an
+answer over 600 KiB. The preview's `files` carry at most 256 KiB of text in total; a cut file has
+`truncated: true` and its full `bytes`, and the ZIP holds every byte. Submit requires `--confirm`; rating is `good` or `bad`, tags are
 optional fixed categories and comment accepts up to 500 Unicode characters. Secrets and content
 belong on stdin/files, never command arguments. Preview tokens expire after 30 minutes, are scoped
 to this Host connection, and only the last four snapshots remain. `preview-stale` requires a new

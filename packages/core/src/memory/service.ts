@@ -155,17 +155,18 @@ export function createMemoryService(options: MemoryServiceOptions): MemoryServic
     assertWorktreeReadable: (botSlug) => requireAcceptance().assertWorktreeReadable(botSlug),
     snapshot: (botSlug) => requireAcceptance().snapshot(botSlug),
     folder: (botSlug, input) => requireAcceptance().folder(botSlug, input),
-    readAccepted: (botSlug, path) => requireAcceptance().readAccepted(botSlug, path),
+    readAccepted: (botSlug, path, read) => requireAcceptance().readAccepted(botSlug, path, read),
     markdownImageFile: (botSlug, path, source, revision, reference) =>
       requireAcceptance().markdownImageFile(botSlug, path, source, revision, reference),
     imageFile: (botSlug, path, source, revision) =>
       requireAcceptance().imageFile(botSlug, path, source, revision),
     history: (botSlug, limit) => requireAcceptance().history(botSlug, limit),
-    diff: (botSlug, sha) => requireAcceptance().diff(botSlug, sha),
+    diff: (botSlug, sha, read) => requireAcceptance().diff(botSlug, sha, read),
     gitGraph: (botSlug, offset, path) => requireAcceptance().gitGraph(botSlug, offset, path),
-    gitCommitDiff: (botSlug, sha) => requireAcceptance().gitCommitDiff(botSlug, sha),
+    gitCommitDiff: (botSlug, sha, read) => requireAcceptance().gitCommitDiff(botSlug, sha, read),
     workingChanges: (botSlug) => requireAcceptance().workingChanges(botSlug),
-    workingDiff: (botSlug, path, kind) => requireAcceptance().workingDiff(botSlug, path, kind),
+    workingDiff: (botSlug, path, kind, read) =>
+      requireAcceptance().workingDiff(botSlug, path, kind, read),
     recoveryHistory: (botSlug) => requireAcceptance().recoveryHistory(botSlug),
     restoreHuman: (human, input) => requireAcceptance().restoreHuman(human, input),
     saveHuman: (human, input) => requireAcceptance().saveHuman(human, input),

@@ -4,7 +4,11 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { createMemoryService } from '../src/memory/service.js';
-import { createMemoryFileHttp, MEMORY_FILE_DOWNLOAD_PATH } from '../src/memory/file-http.js';
+import {
+  createMemoryFileHttp,
+  MEMORY_FILE_DOWNLOAD_PATH,
+  MEMORY_FILE_SLICE_MAX,
+} from '../src/memory/file-http.js';
 import { createTempRoot, createTestOwnership } from './helpers.js';
 
 function setup() {
@@ -93,5 +97,43 @@ describe('current Memory files', () => {
     await source.body.cancel();
     rmSync(join(dir, 'Project notes/你好 world.txt'));
     expect((await get('Project notes/你好 world.txt')).status).toBe(404);
+  });
+
+  it('reads relay-sized slices of a large file and refuses a slice of a changed file', async () => {
+    const { dir, http } = setup();
+    const body = Buffer.from(Array.from({ length: 1300 * 1024 }, (_, i) => i % 251));
+    writeFileSync(join(dir, 'Project notes', 'big.bin'), body);
+    const slice = (query: string) =>
+      http(
+        new Request(
+          `http://host${MEMORY_FILE_DOWNLOAD_PATH}?slug=ada&path=Project%20notes/big.bin&${query}`,
+        ),
+      );
+    const parts: Buffer[] = [];
+    for (let offset = 0; offset < body.length; offset += MEMORY_FILE_SLICE_MAX) {
+      const answer = await slice(
+        `offset=${offset}&length=${MEMORY_FILE_SLICE_MAX}&size=${body.length}`,
+      );
+      expect(answer.status).toBe(200);
+      expect(answer.headers.get('x-botharness-total-bytes')).toBe(String(body.length));
+      const bytes = Buffer.from(await answer.arrayBuffer());
+      expect(answer.headers.get('content-length')).toBe(String(bytes.length));
+      parts.push(bytes);
+    }
+    expect(parts.map((part) => part.length)).toEqual([524288, 524288, 282624]);
+    expect(Buffer.concat(parts).equals(body)).toBe(true);
+    const past = await slice(`offset=${body.length + 5}&length=10`);
+    expect(past.status).toBe(200);
+    expect((await past.arrayBuffer()).byteLength).toBe(0);
+    expect((await slice(`offset=0&length=10&size=${body.length - 1}`)).status).toBe(409);
+    for (const query of [
+      'offset=0',
+      'offset=0&length=0',
+      `offset=0&length=${MEMORY_FILE_SLICE_MAX + 1}`,
+      'offset=-1&length=10',
+      'offset=1.5&length=10',
+      'offset=0&length=10&size=x',
+    ])
+      expect((await slice(query)).status, query).toBe(400);
   });
 });

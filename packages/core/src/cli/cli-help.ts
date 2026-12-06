@@ -55,9 +55,9 @@ Usage:
   tobs human-name-set (--name <text> | --clear) [--home <dsh-home>]
   tobs channel-human-name-set <channel> (--nickname <text> | --clear) [--home <dsh-home>]
   tobs memory-snapshot <id> [--home <dsh-home>]
-  tobs memory-file <id> --path <file> [--home <dsh-home>]
+  tobs memory-file <id> --path <file> [--max-bytes <1024-524288>] [--home <dsh-home>]
   tobs memory-history <id> [--limit <n>] [--home <dsh-home>]
-  tobs memory-diff <id> --sha <commit> [--home <dsh-home>]
+  tobs memory-diff <id> --sha <commit> [--path <file>] [--max-bytes <n>] [--home <dsh-home>]
   tobs memory-save <id> --path <file> (--body <text> | --body-stdin)
                              [--expected-head <sha>] [--edit-id <id>] [--home <dsh-home>]
   tobs channels [--home <dsh-home>]
@@ -225,8 +225,9 @@ Usage:
   tobs browser-tools
   tobs browser-tool <id> <tool> [--args-stdin] [--out <absolute-file>]
   tobs memory-folder <id> [--path <folder>] [--cursor <cursor>] [--limit <1-500>]
-  tobs memory-file-target|memory-graph|memory-commit-diff|memory-changes <id> [...]
-  tobs memory-working-diff <id> --path <file> --kind staged|unstaged|untracked|current
+  tobs memory-file-target|memory-graph|memory-changes <id> [...]
+  tobs memory-commit-diff <id> --sha <commit> [--path <file>] [--max-bytes <1024-524288>]
+  tobs memory-working-diff <id> --path <file> --kind staged|unstaged|untracked|current [--max-bytes <n>]
   tobs memory-checkpoints|memory-versions <id>
   tobs memory-restore <id> --checkpoint <id> --expected-current <id>
   tobs memory-restore-commit <id> --sha <commit> --expected-head <commit> [--name <version>]

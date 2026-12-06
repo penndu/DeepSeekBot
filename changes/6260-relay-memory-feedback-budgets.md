@@ -1,0 +1,11 @@
+---
+section: Fixed
+---
+
+## en
+
+- Fixed large Memory files, large Memory changes and message feedback downloads failing to load over the relay. A long Memory file now opens with its start and a note, and the full file downloads on Web and desktop or opens in the share sheet on the phone. A large change lists every file, marks the ones cut short and loads one file's diff on request. Feedback archives of any size download in parts. `deepseekbot memory-commit-diff` takes `--path` and `--max-bytes`, `memory-file`, `memory-diff` and `memory-working-diff` take `--max-bytes`, and `feedback-download` reads one part with `offset` and `length` ([#6260](https://github.com/BotHarness/DeepSeekBot/issues/6260)).
+
+## zh
+
+- 修复了记忆文件很大、记忆变化很大，以及下载消息反馈诊断包时，通过中继读取失败的问题。很长的记忆文件现在先显示开头并给出提示，网页和桌面端可下载完整文件，手机可通过分享面板打开完整文件。很大的变化会列出所有文件，标出未完整显示的文件，并可单独加载某个文件的改动。任意大小的反馈诊断包都会分段下载。`deepseekbot memory-commit-diff` 支持 `--path` 和 `--max-bytes`，`memory-file`、`memory-diff` 和 `memory-working-diff` 支持 `--max-bytes`，`feedback-download` 可用 `offset` 和 `length` 读取一段（[#6260](https://github.com/BotHarness/DeepSeekBot/issues/6260)）。

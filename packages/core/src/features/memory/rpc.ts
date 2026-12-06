@@ -11,6 +11,7 @@ import type {
   MemoryGitCommitDiff,
   MemoryWorkingChange,
   MemoryWorkingDiff,
+  MemoryAcceptedFile,
   MemoryWorkingKind,
   MemoryRepairEvent,
 } from '../../memory/accepted.js';
@@ -80,17 +81,11 @@ export function memoryFile(
   methods: MemoryBridgeMethods,
   channelId: string,
   path: string,
-): {
-  file?: {
-    path: string;
-    body: string;
-    head: string;
-    binary?: boolean;
-    image?: import('../../memory/image.js').MemoryImage;
-    markdown?: import('../../memory/markdown.js').MemoryMarkdown;
-  };
-} {
-  return unwrap(methods.memoryFile({ channelId, path }));
+  maxBytes?: number,
+): { file?: MemoryAcceptedFile } {
+  return unwrap(
+    methods.memoryFile({ channelId, path, ...(maxBytes === undefined ? {} : { maxBytes }) }),
+  );
 }
 
 export function memoryHistory(
@@ -104,8 +99,17 @@ export function memoryDiff(
   methods: MemoryBridgeMethods,
   channelId: string,
   sha: string,
-): { sha: string; diff: string } {
-  return unwrap(methods.memoryDiff({ channelId, sha }));
+  path?: string,
+  maxBytes?: number,
+): { sha: string; diff: string; truncated?: true } {
+  return unwrap(
+    methods.memoryDiff({
+      channelId,
+      sha,
+      ...(path === undefined ? {} : { path }),
+      ...(maxBytes === undefined ? {} : { maxBytes }),
+    }),
+  );
 }
 
 export function memoryGitGraph(
@@ -120,8 +124,17 @@ export function memoryGitCommitDiff(
   methods: MemoryBridgeMethods,
   channelId: string,
   sha: string,
+  path?: string,
+  maxBytes?: number,
 ): MemoryGitCommitDiff {
-  return unwrap(methods.memoryGitCommitDiff({ channelId, sha }));
+  return unwrap(
+    methods.memoryGitCommitDiff({
+      channelId,
+      sha,
+      ...(path === undefined ? {} : { path }),
+      ...(maxBytes === undefined ? {} : { maxBytes }),
+    }),
+  );
 }
 
 export function memoryWorkingChanges(
@@ -136,8 +149,16 @@ export function memoryWorkingDiff(
   channelId: string,
   path: string,
   kind: MemoryWorkingKind,
+  maxBytes?: number,
 ): MemoryWorkingDiff {
-  return unwrap(methods.memoryWorkingDiff({ channelId, path, kind }));
+  return unwrap(
+    methods.memoryWorkingDiff({
+      channelId,
+      path,
+      kind,
+      ...(maxBytes === undefined ? {} : { maxBytes }),
+    }),
+  );
 }
 
 export function memoryRecoveryHistory(
@@ -289,9 +310,13 @@ export const memoryServiceRpc = {
     return memoryFolder(this.methods, channelId, folder, cursor, limit);
   },
 
-  memoryFile(channelId: string, path: string): Promise<ReturnType<typeof memoryFile>> {
+  memoryFile(
+    channelId: string,
+    path: string,
+    maxBytes?: number,
+  ): Promise<ReturnType<typeof memoryFile>> {
     return afterStartupScan(this.methods, channelId, () =>
-      memoryFile(this.methods, channelId, path),
+      memoryFile(this.methods, channelId, path, maxBytes),
     );
   },
 
@@ -299,8 +324,13 @@ export const memoryServiceRpc = {
     return afterStartupScan(this.methods, channelId, () => memoryHistory(this.methods, channelId));
   },
 
-  memoryDiff(channelId: string, sha: string): { sha: string; diff: string } {
-    return memoryDiff(this.methods, channelId, sha);
+  memoryDiff(
+    channelId: string,
+    sha: string,
+    path?: string,
+    maxBytes?: number,
+  ): { sha: string; diff: string; truncated?: true } {
+    return memoryDiff(this.methods, channelId, sha, path, maxBytes);
   },
 
   memoryGitGraph(channelId: string, offset: number): Promise<MemoryGitGraph> {
@@ -309,8 +339,13 @@ export const memoryServiceRpc = {
     );
   },
 
-  memoryGitCommitDiff(channelId: string, sha: string): MemoryGitCommitDiff {
-    return memoryGitCommitDiff(this.methods, channelId, sha);
+  memoryGitCommitDiff(
+    channelId: string,
+    sha: string,
+    path?: string,
+    maxBytes?: number,
+  ): MemoryGitCommitDiff {
+    return memoryGitCommitDiff(this.methods, channelId, sha, path, maxBytes);
   },
 
   memoryWorkingChanges(channelId: string): Promise<{ changes: MemoryWorkingChange[] }> {
@@ -319,8 +354,13 @@ export const memoryServiceRpc = {
     );
   },
 
-  memoryWorkingDiff(channelId: string, path: string, kind: MemoryWorkingKind): MemoryWorkingDiff {
-    return memoryWorkingDiff(this.methods, channelId, path, kind);
+  memoryWorkingDiff(
+    channelId: string,
+    path: string,
+    kind: MemoryWorkingKind,
+    maxBytes?: number,
+  ): MemoryWorkingDiff {
+    return memoryWorkingDiff(this.methods, channelId, path, kind, maxBytes);
   },
 
   memoryRecoveryHistory(channelId: string): {

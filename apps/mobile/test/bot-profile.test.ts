@@ -13,7 +13,11 @@ import {
 } from '../src/host/bot-profile';
 import { parseProfileActivity, weekGlance } from '../src/host/bot-activity';
 import { createHostClient } from '@botharness/host-client/client';
-import { memoryFolderFromFiles, type MemorySnapshot } from '@botharness/host-client/memory';
+import {
+  MEMORY_READ_MAX_BYTES,
+  memoryFolderFromFiles,
+  type MemorySnapshot,
+} from '@botharness/host-client/memory';
 import { FakeHost } from '../../../packages/host-client/test/fake-host.js';
 import hostWire from '../../../packages/host-client/test/fixtures/host-wire.json';
 import profileWire from './fixtures/profile-wire.json';
@@ -377,7 +381,7 @@ describe('Bot profile', () => {
     expect(await loadMemoryFile(hostClient, { slug, dmChannelId: dm }, 'gone.md')).toBeUndefined();
     expect(fake.calls.at(-1)).toEqual({
       method: 'memoryFile',
-      args: { channelId: dm, path: 'gone.md' },
+      args: { channelId: dm, path: 'gone.md', maxBytes: MEMORY_READ_MAX_BYTES },
     });
   });
 

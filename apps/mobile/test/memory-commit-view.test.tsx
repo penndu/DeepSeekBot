@@ -39,9 +39,18 @@ const diff = splitUnifiedDiff(
 const commit: MemoryCommit = {
   sha: 'a'.repeat(40),
   subject: 'Move the seminar',
+  moreFiles: 0,
   files: [
-    { path: 'notes/MEMORY.md', kind: 'modified', ...diff },
-    { path: 'avatar.png', kind: 'added', rows: [], added: 0, removed: 0, binary: true },
+    { path: 'notes/MEMORY.md', kind: 'modified', ...diff, truncated: false },
+    {
+      path: 'avatar.png',
+      kind: 'added',
+      rows: [],
+      added: 0,
+      removed: 0,
+      binary: true,
+      truncated: false,
+    },
   ],
 };
 
@@ -69,6 +78,37 @@ describe('Memory commit view', () => {
     await act(async () => header.click());
     expect(host.querySelectorAll('[data-testid^="memory-diff-"]')).toHaveLength(0);
     expect(host.textContent).toContain(t.memoryChangeBinary);
+  });
+
+  it('marks a cut-short file and loads its diff alone on request', async () => {
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    const cut: MemoryCommit = {
+      ...commit,
+      moreFiles: 3,
+      files: [{ ...commit.files[0]!, rows: [], added: 0, removed: 0, truncated: true }],
+    };
+    const loadFile = vi.fn(async () => ({ ...commit.files[0]!, truncated: true }));
+    await act(async () =>
+      root!.render(<MemoryCommitView load={async () => cut} loadFile={loadFile} />),
+    );
+    await act(async () => undefined);
+
+    expect(host.textContent).toContain(t.memoryChangeFiles(4));
+    expect(host.textContent).toContain(t.memoryChangeMoreFiles(3));
+    expect(host.textContent).toContain(t.memoryChangeTruncated);
+    expect(host.querySelectorAll('[data-testid="memory-diff-add"]')).toHaveLength(0);
+    const button = host.querySelector<HTMLElement>(
+      '[data-testid="memory-commit-load-notes/MEMORY.md"]',
+    )!;
+    await act(async () => button.click());
+    await act(async () => undefined);
+
+    expect(loadFile).toHaveBeenCalledWith('notes/MEMORY.md');
+    expect(host.querySelectorAll('[data-testid="memory-diff-add"]')).toHaveLength(1);
+    expect(host.textContent).toContain(t.memoryChangeTruncated);
+    expect(host.querySelector('[data-testid="memory-commit-load-notes/MEMORY.md"]')).toBeNull();
   });
 
   it('stacks the status and counts under a wrapping path at large text sizes', async () => {
