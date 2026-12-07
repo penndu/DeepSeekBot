@@ -44,13 +44,11 @@ export function createMemoryImageHttp(
         },
       });
     } catch (error) {
-      if (
-        !(
-          error instanceof MemoryImageError ||
-          error instanceof MemoryAcceptError ||
-          error instanceof MemoryPathError
-        )
-      )
+      if (!(
+        error instanceof MemoryImageError ||
+        error instanceof MemoryAcceptError ||
+        error instanceof MemoryPathError
+      ))
         throw error;
       const code = error instanceof MemoryPathError ? 'memory-image-invalid' : error.code;
       return Response.json(

@@ -123,8 +123,8 @@ them elsewhere.
   runner") is therefore preserved by `wx`: open-`wx`, write the lease JSON,
   close; on `EEXIST`, exit nonzero with the same message/exit-code contract.
   Port recipe: `try { fd = openSync(lease, 'wx'); writeSync(fd, json);
-closeSync(fd) } catch (e) { if (e.code === 'EEXIST') fail('already
-claimed'); throw e }`.
+  closeSync(fd) } catch (e) { if (e.code === 'EEXIST') fail('already
+  claimed'); throw e }`.
 - Atomic JSON writes (`active.json`, `config.json`, build manifests):
   write-tmp + rename. libuv rename on Windows is `MoveFileExW` with
   `MOVEFILE_REPLACE_EXISTING` (same `src/win/fs.c`), i.e. an atomic

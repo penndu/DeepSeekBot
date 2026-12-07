@@ -272,7 +272,8 @@ export interface AssistantLiveChunkEvent {
   };
 }
 export type SessionEventLikeEntry =
-  { type: 'event'; event: SessionEvent } | { type: 'transient'; event: AssistantLiveChunkEvent };
+  | { type: 'event'; event: SessionEvent }
+  | { type: 'transient'; event: AssistantLiveChunkEvent };
 ```
 
 `SessionEventChange` 有专门的 `{ kind: 'settle-assistant', attemptId, entry? }`：结算时只移除该 attempt 的 transient 行、套用 durable settlement（同文件 `:32-53`；`dsh-client-ui-conversation/README.md:30`）。

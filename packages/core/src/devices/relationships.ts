@@ -151,10 +151,7 @@ export function createHostRelationships(options: {
             (current.accountOrigin !== null && current.accountOrigin.accountId !== origin.accountId)
           )
             throw new RelationshipRefused('account-enrollment-origin-mismatch');
-          const same = (
-            a: RelationshipAccountOrigin | null,
-            b: RelationshipAccountOrigin | null,
-          ) =>
+          const same = (a: RelationshipAccountOrigin | null, b: RelationshipAccountOrigin | null) =>
             a === null || b === null
               ? a === b
               : a.accountId === b.accountId &&

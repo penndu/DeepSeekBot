@@ -399,40 +399,41 @@ async function campaignPage(c: AdminContext, slug: string) {
   const total = links.reduce((sum, link) => sum + link.clicks, 0);
   const charts = total > 0 ? clickChartData(links, daily) : null;
   const archived = Boolean(campaign.archivedAt);
-  const linkRow = (link: Link, index: number) => html`<tr>
-    <td>
-      <div class="row">
-        <code class="short">${link.shortUrl.replace(/^https:\/\//, '')}</code
-        >${copyButton(link.shortUrl)}
-      </div>
-      ${link.note ? html`<div class="small muted">${link.note}</div>` : ''}
-    </td>
-    <td>${link.platform}</td>
-    <td>${link.media}</td>
-    <td>
-      <a href="${link.target}" rel="noreferrer" class="small"
-        >${link.language === 'en' ? `/en${link.path}` : link.path}</a
-      >
-    </td>
-    <td class="num">${link.clicks}</td>
-    <td>${bars(daily[index] ?? [])}</td>
-    <td>${date(link.lastClickedAt)}</td>
-    <td>
-      ${
-        link.archivedAt
-          ? html`<span class="badge off">archived</span>`
-          : html`${linkForm(link)}
-              <form
-                class="inline"
-                method="post"
-                action="/admin/links/${link.slug}/archive"
-                data-confirm="Archive ${link.slug}? It will redirect to the site root without UTMs."
-              >
-                <button class="danger">Archive</button>
-              </form>`
-      }
-    </td>
-  </tr>`;
+  const linkRow = (link: Link, index: number) =>
+    html`<tr>
+      <td>
+        <div class="row">
+          <code class="short">${link.shortUrl.replace(/^https:\/\//, '')}</code
+          >${copyButton(link.shortUrl)}
+        </div>
+        ${link.note ? html`<div class="small muted">${link.note}</div>` : ''}
+      </td>
+      <td>${link.platform}</td>
+      <td>${link.media}</td>
+      <td>
+        <a href="${link.target}" rel="noreferrer" class="small"
+          >${link.language === 'en' ? `/en${link.path}` : link.path}</a
+        >
+      </td>
+      <td class="num">${link.clicks}</td>
+      <td>${bars(daily[index] ?? [])}</td>
+      <td>${date(link.lastClickedAt)}</td>
+      <td>
+        ${
+          link.archivedAt
+            ? html`<span class="badge off">archived</span>`
+            : html`${linkForm(link)}
+                <form
+                  class="inline"
+                  method="post"
+                  action="/admin/links/${link.slug}/archive"
+                  data-confirm="Archive ${link.slug}? It will redirect to the site root without UTMs."
+                >
+                  <button class="danger">Archive</button>
+                </form>`
+        }
+      </td>
+    </tr>`;
   return c.html(
     layout(
       c,

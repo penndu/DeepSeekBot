@@ -444,7 +444,7 @@ results distinguish the individual outcomes:
   authority. A direct `bot_subagent` call while `running + working` completed a
   real child. After canonical activity became `idle`, the same direct path
   refused with `tool-failed`: `Assignment approval execution authority is
-unavailable`. The child inventory did not grow. No authority check was relaxed.
+  unavailable`. The child inventory did not grow. No authority check was relaxed.
 - **Idle background-child report delivery failed.** Assignment
   `botharness-9f78a99f-6b23-4d3e-806a-edc738ab825f` started child
   `95cb05c2-106e-48f5-86be-64fd9391e69b`, delivered a progress report, ended turn 1
