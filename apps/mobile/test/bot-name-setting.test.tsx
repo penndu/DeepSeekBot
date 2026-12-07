@@ -11,15 +11,8 @@ vi.mock('../src/ui/shell/icons', async () => ({
   ChevronRightIcon: () => null,
 }));
 vi.mock('../src/ui/chat/sheet', () => ({
-  Sheet: ({
-    visible,
-    label,
-    children,
-  }: {
-    visible: boolean;
-    label: string;
-    children: ReactNode;
-  }) => (visible ? createElement('div', { role: 'dialog', 'aria-label': label }, children) : null),
+  Sheet: ({ visible, label, children }: { visible: boolean; label: string; children: ReactNode }) =>
+    visible ? createElement('div', { role: 'dialog', 'aria-label': label }, children) : null,
   SheetActions: ({ children }: { children: ReactNode }) => createElement('div', null, children),
 }));
 

@@ -531,9 +531,8 @@ export function ChannelMoveMenu({
             icon: <Icon name="bot" size={16} />,
           },
         ]),
-    ...(sectionManagement ? channelMoveMenuItems(t, sections, currentSectionId) : []).map(
-      (entry) =>
-        'type' in entry ? entry : { ...entry, icon: <Icon name="folder-open" size={16} /> },
+    ...(sectionManagement ? channelMoveMenuItems(t, sections, currentSectionId) : []).map((entry) =>
+      'type' in entry ? entry : { ...entry, icon: <Icon name="folder-open" size={16} /> },
     ),
     { type: 'separator', id: 'channel-action-separator' },
     ...(renameAllowed

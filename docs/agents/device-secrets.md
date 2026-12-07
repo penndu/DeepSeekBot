@@ -30,7 +30,7 @@ credentials. Cloud builds need nothing from `.secrets/`.
 
 1. `GOOGLE_SERVICES_JSON`, set by EAS on its builders (or by hand to try another file);
 2. `.secrets/google-services.json` in the main checkout, found through `git rev-parse
---git-common-dir`, so a worktree resolves to the same file.
+   --git-common-dir`, so a worktree resolves to the same file.
 
 With neither, the app builds without push.
 

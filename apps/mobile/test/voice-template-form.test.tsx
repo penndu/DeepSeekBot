@@ -24,15 +24,8 @@ vi.mock('../src/ui/primitives/drawer-header', () => ({
 vi.mock('../src/ui/chat/model-brand-icon', () => ({ ModelBrandIcon: () => null }));
 vi.mock('../src/ui/chat/sheet', () => ({
   SHEET_GROUP: 'sheet',
-  Sheet: ({
-    visible,
-    label,
-    children,
-  }: {
-    visible: boolean;
-    label: string;
-    children: ReactNode;
-  }) => (visible ? createElement('div', { role: 'dialog', 'aria-label': label }, children) : null),
+  Sheet: ({ visible, label, children }: { visible: boolean; label: string; children: ReactNode }) =>
+    visible ? createElement('div', { role: 'dialog', 'aria-label': label }, children) : null,
   SheetActions: ({ children }: { children: ReactNode }) => createElement('div', null, children),
   SheetCallout: ({ children }: { children: ReactNode }) => createElement('div', null, children),
 }));
