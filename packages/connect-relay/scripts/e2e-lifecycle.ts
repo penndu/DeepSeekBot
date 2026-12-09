@@ -266,11 +266,11 @@ const lifecycle = async () => {
     const reclaimed = await relay.reclaim();
     const names = (await zoneRecords(zone)).map((entry) => entry.name);
     record(
-      'offline Hosts reclaimed with their records after the window',
+      'offline Hosts reclaimed after the window keep their records',
       reclaimed.reclaimed.includes(alice) &&
         reclaimed.reclaimed.includes(carol) &&
-        !names.includes(first.body.hostname) &&
-        !names.includes(third.body.hostname),
+        names.includes(first.body.hostname) &&
+        names.includes(third.body.hostname),
       reclaimed.reclaimed,
     );
 
@@ -304,6 +304,17 @@ const lifecycle = async () => {
     record('returned Host comes online', await untilOnline(bob));
     const returned = await reachableOrWhy(back.body.hostname);
     record('returned Host reachable on the fresh hostname', returned.ok, returned.detail);
+
+    const kept = await provision('e2e_alice', alice);
+    record(
+      'reclaimed Host returns on the hostname it kept',
+      kept.status === 200 && kept.body.hostname === first.body.hostname,
+      { before: first.body.hostname, after: kept.body.hostname },
+    );
+    connect(alice, kept.body.token);
+    record('reclaimed Host comes back online', await untilOnline(alice));
+    const keptReach = await reachableOrWhy(first.body.hostname);
+    record('reclaimed Host reachable on its saved hostname', keptReach.ok, keptReach.detail);
   } finally {
     await run.release();
   }
