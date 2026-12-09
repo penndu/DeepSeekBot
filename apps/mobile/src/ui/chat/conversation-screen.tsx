@@ -46,6 +46,8 @@ import {
   conversationNotice,
 } from './conversation-header';
 import { renderConversation } from './conversation-layout';
+import { LOCAL_HUMAN } from '@botharness/host-client/conversation';
+import { SelfHumanContext } from './self-human';
 
 export type { ChatPlace } from './chat-place';
 
@@ -396,7 +398,9 @@ function ChatConversation({
   });
   return (
     <HistoryChromeContext value={history}>
-      {screenTree}
+      <SelfHumanContext value={saved?.member?.humanId ?? LOCAL_HUMAN}>
+        {screenTree}
+      </SelfHumanContext>
       {android && tabScreen ? (
         <HideChromeWhile
           hidden={profileOpen || profileOpening || messageState.selected !== undefined}

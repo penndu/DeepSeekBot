@@ -10,6 +10,8 @@ const { native, mockGestureHandler, mockReactNative, mockEnrichedMarkdown, reset
 
 import { MessageBubble, human, replyable, secondTap, t } from './message-bubble-fixtures';
 import { appNotices } from '../src/ui/primitives/app-notice';
+import { ReplyPeopleContext } from '../src/ui/chat/reply-author';
+import { SelfHumanContext } from '../src/ui/chat/self-human';
 import { dateLocale } from '../src/ui/strings';
 
 const { MessageActions, dismissQueue, menuTime, messageMenuActions } =
@@ -177,6 +179,52 @@ describe('reactions', () => {
     expect(html).toContain(`data-accessibilityhint="${t.react('👀')}"`);
     expect(html).toContain('>2<');
     expect(html).toContain(`data-accessibilityhint="${t.messageActionsHint}"`);
+  });
+
+  it('names another Group member as the reactor instead of saying you reacted (#6276)', () => {
+    const message = human({
+      ...reacted,
+      reactions: [{ emoji: '👍', actors: [{ kind: 'human', id: 'human-bo' }] }],
+    });
+    const html = renderToStaticMarkup(
+      <ReplyPeopleContext.Provider value={[{ humanId: 'human-bo', displayName: 'Bo' }]}>
+        <MessageBubble message={message} onReact={() => {}} botName={names} />
+      </ReplyPeopleContext.Provider>,
+    );
+    expect(html).toContain(`data-accessibilitylabel="${t.reactionSummary('Bo', '👍')}"`);
+    expect(html).toContain(`data-accessibilityhint="${t.react('👍')}"`);
+    expect(html).not.toContain(t.reactionSummary(t.reactionYou, '👍'));
+  });
+
+  it('on a member phone, says you reacted for the signed-in member and names the Owner', () => {
+    const message = human({
+      ...reacted,
+      reactions: [
+        {
+          emoji: '👍',
+          actors: [
+            { kind: 'human', id: 'local-human' },
+            { kind: 'human', id: 'human-bo' },
+            { kind: 'human', id: 'human-gone' },
+          ],
+        },
+      ],
+    });
+    const html = renderToStaticMarkup(
+      <SelfHumanContext value="human-bo">
+        <ReplyPeopleContext.Provider
+          value={[
+            { humanId: 'local-human', displayName: 'Ana' },
+            { humanId: 'human-bo', displayName: 'Bo' },
+          ]}
+        >
+          <MessageBubble message={message} onReact={() => {}} botName={names} />
+        </ReplyPeopleContext.Provider>
+      </SelfHumanContext>,
+    );
+    const who = ['Ana', t.reactionYou, t.reply.member].join(t.reactionSeparator);
+    expect(html).toContain(`data-accessibilitylabel="${t.reactionSummary(who, '👍')}"`);
+    expect(html).toContain(`data-accessibilityhint="${t.unreact('👍')}"`);
   });
 
   it('reacts to a committed attachment-only message and leaves a pending one alone', () => {

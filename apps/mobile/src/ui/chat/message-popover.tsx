@@ -1,13 +1,12 @@
 import { MessageMenuHeader } from './message-turn-targets';
 import { Pressable } from '../primitives/press';
-import { useRef, useState, type ReactNode } from 'react';
+import { useContext, useRef, useState, type ReactNode } from 'react';
 import { Modal, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { withSpring, type EntryExitAnimationFunction } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   MENU_REACTIONS,
-  reactedByMe,
   type ConversationMessage,
   type MessageAttachment,
 } from '@botharness/host-client/conversation';
@@ -19,6 +18,7 @@ import { useStrings } from '../strings';
 import { BubbleBody } from './message-bubble';
 import { MessageAttachmentPicker } from './message-attachment-picker';
 import { placeMenu, type Rect } from './menu-placement';
+import { SelfHumanContext, myReactions } from './self-human';
 import {
   inlineReactions,
   MessageMenuList,
@@ -102,7 +102,8 @@ function ReactionIsland({
 }) {
   const t = useStrings();
   const theme = useDesignTheme();
-  const mine = new Set((message.reactions ?? []).filter(reactedByMe).map((r) => r.emoji));
+  const self = useContext(SelfHumanContext);
+  const mine = myReactions(message.reactions, self);
   const fill = Platform.OS === 'android' ? theme.layer.raised : theme.layer.sheet;
   return (
     <ScrollView
@@ -195,8 +196,9 @@ export function MessageActions({
 function reactionChoices(
   message: ConversationMessage,
   t: ReturnType<typeof useStrings>,
+  self: string,
 ): ReactionChoice[] {
-  const mine = new Set((message.reactions ?? []).filter(reactedByMe).map((r) => r.emoji));
+  const mine = myReactions(message.reactions, self);
   return MENU_REACTIONS.map((emoji) => ({
     emoji,
     checked: mine.has(emoji),
@@ -234,6 +236,7 @@ function MessageMenu({
   const insets = useSafeAreaInsets();
   const pressedIn = useRef(false);
   const { width: screen, height } = useWindowDimensions();
+  const self = useContext(SelfHumanContext);
   const { message, anchor, group } = target;
   const [previewHeight, setPreviewHeight] = useState(anchor.height);
   const [menuHeight, setMenuHeight] = useState<number>();
@@ -394,7 +397,7 @@ function MessageMenu({
                   )
                 }
                 actions={actions}
-                reactions={reactions ? reactionChoices(message, t) : []}
+                reactions={reactions ? reactionChoices(message, t, self) : []}
                 onAction={(action) => {
                   runAction(action, message, {
                     onCopy,
