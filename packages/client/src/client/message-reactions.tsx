@@ -8,8 +8,10 @@ import { Tooltip } from './ds/tooltip.js';
 import { IconButton } from './ds/icon-button.js';
 import { border, color, radius, size, space, text } from './ds/tokens.stylex.js';
 import type { BotHarnessTranslate } from './locale.js';
-import { QUICK_REACTIONS, reactedByMe } from './message-reactions-model.js';
+import { reactedByMe } from '@botharness/host-client/conversation-reactions';
+import { QUICK_REACTIONS } from './message-reactions-model.js';
 import { useMountedResource } from './mounted-resource.js';
+import { useSelfHumanId } from './self-human.js';
 import type { ChannelMessage, ChannelReaction } from './store.js';
 
 const PICKER_GAP_PX = 6;
@@ -178,8 +180,11 @@ export function MessageReactionSurface({
       window.removeEventListener('resize', onScroll);
     };
   }, []);
+  const self = useSelfHumanId();
   const mine = new Set(
-    (message.reactions ?? []).filter(reactedByMe).map((reaction) => reaction.emoji),
+    (message.reactions ?? [])
+      .filter((reaction) => reactedByMe(reaction, self))
+      .map((reaction) => reaction.emoji),
   );
   return createPortal(
     <MenuSurface
@@ -281,6 +286,7 @@ export function MessageReactionChips({
   onLeft?: ((emoji: string) => void) | undefined;
   t: BotHarnessTranslate;
 }): ReactElement | null {
+  const self = useSelfHumanId();
   if (reactions.length === 0) return null;
   return (
     <div
@@ -290,7 +296,7 @@ export function MessageReactionChips({
       {...stylex.props(styles.chips, mine && styles.chipsMine)}
     >
       {reactions.map((reaction) => {
-        const pressed = reactedByMe(reaction);
+        const pressed = reactedByMe(reaction, self);
         const leaving = live !== undefined && !live.has(reaction.emoji);
         const who = reaction.actors.map(names).join(t('message.reaction.separator'));
         const label = t('message.reaction.summary', {

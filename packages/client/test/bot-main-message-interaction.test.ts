@@ -19,6 +19,7 @@ import { BotMain } from '../src/client/bot-main.js';
 import { createChannelSidebarRegistry } from '../src/client/channel-sidebar.js';
 import { zhTranslate } from '../src/client/locale.js';
 import { store } from '../src/client/store.js';
+import { OWNER_HUMAN_ID, setSelfHumanId } from '../src/client/self-human.js';
 import { inertSubmissionActions } from './inert-submissions.js';
 import { sidebarRegistry } from './bot-main-helpers.js';
 
@@ -569,7 +570,7 @@ describe('Bot main Sessions pane', () => {
     expect(chip?.getAttribute('aria-label')).toBe('Ada 用 🎉 回应');
     expect(chip?.getAttribute('aria-pressed')).toBe('false');
     await act(async () => chip!.click());
-    expect(reactToMessage).toHaveBeenLastCalledWith('dm-ada', 'b1', '🎉', true);
+    expect(reactToMessage).toHaveBeenLastCalledWith('dm-ada', 'b1', '🎉', true, 'local-human');
     expect(container.querySelector('.bh-bubble-toolbar')).toBeNull();
     await act(async () =>
       container
@@ -585,7 +586,7 @@ describe('Bot main Sessions pane', () => {
     const thumbs = picker!.querySelector<HTMLButtonElement>('[aria-label="回应 👍"]');
     expect(document.activeElement?.textContent).toBe('👍');
     await act(async () => thumbs!.click());
-    expect(reactToMessage).toHaveBeenLastCalledWith('dm-ada', 'b1', '👍', true);
+    expect(reactToMessage).toHaveBeenLastCalledWith('dm-ada', 'b1', '👍', true, 'local-human');
     expect(document.body.querySelector('[data-reaction-picker]')).toBeNull();
     await act(async () =>
       container.querySelector('.bh-bubble-wrap')!.dispatchEvent(
@@ -702,10 +703,85 @@ describe('Bot main Sessions pane', () => {
     await act(async () =>
       pressed!.querySelector<HTMLButtonElement>('[aria-label="回应 🎉"]')!.click(),
     );
-    expect(reactToMessage).toHaveBeenLastCalledWith('dm-ada', 'b1', '🎉', true);
+    expect(reactToMessage).toHaveBeenLastCalledWith('dm-ada', 'b1', '🎉', true, 'local-human');
     expect(document.body.querySelector('[data-reaction-picker]')).toBeNull();
     await act(async () => root.unmount());
     container.remove();
+  });
+
+  it('presses and toggles reactions as the signed-in Team member, not the Owner', async () => {
+    const channel = {
+      id: 'dm-ada',
+      type: 'dm' as const,
+      name: 'Ada',
+      members: ['ada'],
+      botSlug: 'ada',
+      createdAt: '2026-09-21T00:00:00.000Z',
+      updatedAt: '2026-09-21T00:01:00.000Z',
+    };
+    const bot = {
+      slug: 'ada',
+      displayName: 'Ada',
+      roles: [],
+      aggregateState: 'idle' as const,
+      workspaces: [],
+      createdAt: '2026-09-21T00:00:00.000Z',
+    };
+    store.setRoster([bot], [channel]);
+    store.select({ kind: 'bot', slug: 'ada' });
+    store.setConversation({
+      status: 'ready',
+      channel,
+      sending: false,
+      focusMessageId: undefined,
+      messages: [
+        {
+          id: 'b1',
+          at: '2026-09-21T00:01:00.000Z',
+          author: { kind: 'bot', slug: 'ada' },
+          body: 'Ready',
+          channelRevision: 1,
+          reactions: [
+            { emoji: '👍', actors: [{ kind: 'human', id: 'member-mia' }] },
+            { emoji: '🎉', actors: [{ kind: 'human', id: OWNER_HUMAN_ID }] },
+          ],
+        },
+      ],
+    });
+    setSelfHumanId('member-mia');
+    const reactToMessage = vi.fn().mockResolvedValue(undefined);
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    try {
+      await act(async () =>
+        root.render(
+          createElement(BotMain, {
+            actions: {
+              profileActivity: vi.fn().mockRejectedValue(new Error('Unavailable')),
+              listWorkspaceGrants: async () => [],
+              modelPlanState: async () => undefined,
+              botSourcePolicies: async () => [],
+              reactToMessage,
+              ...inertSubmissionActions,
+            } as unknown as BridgeActions,
+            channelSidebar: sidebarRegistry(),
+          }),
+        ),
+      );
+      const chip = (emoji: string) =>
+        container.querySelector<HTMLButtonElement>(`[data-reaction="${emoji}"]`)!;
+      expect(chip('👍').getAttribute('aria-pressed')).toBe('true');
+      expect(chip('🎉').getAttribute('aria-pressed')).toBe('false');
+      await act(async () => chip('👍').click());
+      expect(reactToMessage).toHaveBeenLastCalledWith('dm-ada', 'b1', '👍', false, 'member-mia');
+      await act(async () => chip('🎉').click());
+      expect(reactToMessage).toHaveBeenLastCalledWith('dm-ada', 'b1', '🎉', true, 'member-mia');
+      await act(async () => root.unmount());
+    } finally {
+      setSelfHumanId(OWNER_HUMAN_ID);
+      container.remove();
+    }
   });
 
   it('renders a linked reply summary and safely degrades when the original is gone', () => {
