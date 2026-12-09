@@ -188,6 +188,47 @@ describe('bot sidebar rows', () => {
       }
     },
   );
+
+  it('keeps This Host sections in the docked All view while no other Host is paired', async () => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    environmentProbe.dock = true;
+    environmentProbe.snapshot = { hosts: [], avatars: new Map(), tab: 'all' };
+    setRoster({ pins: ['c-flat'], sections: [section('s1', '工作流', ['c-section'])] });
+    store.setRoster([], [SECTION_CHANNEL, FLAT_CHANNEL]);
+    const actions = stubActions();
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () =>
+        root.render(
+          createElement(BotSidebar, {
+            wide: true,
+            actions,
+            useBotModePrefs: ((selector: (snapshot: BotModePrefsSnapshot) => unknown) =>
+              selector(prefs)) as never,
+            setSortMode,
+            setSectionSortMode,
+            t: zhTranslate,
+          }),
+        ),
+      );
+      expect(host.querySelector('[data-environment-channel]')).toBeNull();
+      expect(host.querySelector('.bh-section-name')?.textContent).toContain('工作流');
+      expect(
+        host.querySelector('[data-section-id="s1"] [data-channel-id="c-section"]'),
+      ).not.toBeNull();
+      expect(host.querySelector('.bh-pin-zone [data-channel-id="c-flat"]')).not.toBeNull();
+      expect(host.querySelector('[data-channel-id="c-section"]')?.getAttribute('draggable')).toBe(
+        'true',
+      );
+      openSidebarMenu(zhTranslate('roster.new.label'));
+      expect(menuItem('创建频道分组')).not.toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  });
 });
 
 describe('All Environment local row interactions', () => {
