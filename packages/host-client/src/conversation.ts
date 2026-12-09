@@ -949,7 +949,13 @@ export function createConversation(options: ConversationOptions): Conversation {
     async react(messageId, emoji, active) {
       const id = channelId;
       const before = window.find((entry) => entry.message.id === messageId)?.message.reactions;
-      if (id === undefined || !setReactions(messageId, toggledReactions(before, emoji, active)))
+      if (
+        id === undefined ||
+        !setReactions(
+          messageId,
+          toggledReactions(before, emoji, active, options.selfHumanId ?? LOCAL_HUMAN),
+        )
+      )
         return;
       publish();
       try {

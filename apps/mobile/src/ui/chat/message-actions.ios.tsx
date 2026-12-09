@@ -30,14 +30,15 @@ import {
   padding,
   scrollContentBackground,
 } from '@expo/ui/swift-ui/modifiers';
-import { useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { Platform, PlatformColor, View } from 'react-native';
 
-import { MENU_REACTIONS, reactedByMe } from '@botharness/host-client/conversation';
+import { MENU_REACTIONS } from '@botharness/host-client/conversation';
 import { space } from '../design/tokens';
 import { useDesignTheme } from '../design/theme';
 import { rowSymbol } from '../primitives/row-icon';
 import { useStrings } from '../strings';
+import { SelfHumanContext, myReactions } from './self-human';
 import {
   actionId,
   dismissQueue,
@@ -156,7 +157,8 @@ function SheetContent({
   const time = menuTime(message.at, new Date());
   const theme = useDesignTheme();
   const glass = systemGlass();
-  const mine = new Set((message.reactions ?? []).filter(reactedByMe).map((r) => r.emoji));
+  const self = useContext(SelfHumanContext);
+  const mine = myReactions(message.reactions, self);
   return (
     <List
       modifiers={[

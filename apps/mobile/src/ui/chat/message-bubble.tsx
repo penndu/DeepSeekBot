@@ -73,6 +73,7 @@ import { GenuiDocumentCard } from './genui-document-card';
 import { VoiceBar } from './voice-bar';
 import { openMessageMenu } from './message-menu';
 import { ReactionChips } from './message-reactions';
+import { SelfHumanContext } from './self-human';
 import { ReplyQuote } from './reply-quote';
 import { ReplySwipe } from './reply-swipe';
 import { replyable } from './reply-swipe-model';
@@ -599,6 +600,7 @@ export const MessageBubble = memo(function MessageBubble({
   });
   const pop = usePopIn(enter);
   const flights = useContext(SendFlightsContext);
+  const self = useContext(SelfHumanContext);
   const [flight] = useState(() => (human ? flights?.flight(message.id) : undefined));
   const [readingStill, setReadingStill] = useState(readers.length > 0);
   if (readingStill && readers.length === 0) setReadingStill(false);
@@ -706,7 +708,7 @@ export const MessageBubble = memo(function MessageBubble({
                   message.id,
                   doubleTap.emoji,
                   !(message.reactions ?? []).some(
-                    (reaction) => reaction.emoji === doubleTap.emoji && reactedByMe(reaction),
+                    (reaction) => reaction.emoji === doubleTap.emoji && reactedByMe(reaction, self),
                   ),
                 ),
             }

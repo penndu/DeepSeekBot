@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { View } from 'react-native';
 
 import { reactedByMe, type ConversationReaction } from '@botharness/host-client/conversation';
@@ -11,13 +11,21 @@ import { useStrings, t } from '../strings';
 import { BADGE_HEIGHT } from './bubble-shape';
 import { PopIn } from './pop-in';
 import { shownReactions } from './reaction-presence';
+import { ReplyPeopleContext, type ReplyPeople } from './reply-author';
+import { SelfHumanContext } from './self-human';
 
 export function reactionSummary(
   reaction: ConversationReaction,
+  self: string,
   botName: (id: string) => string,
+  people: ReplyPeople | undefined,
 ): string {
   const names = reaction.actors.map((actor) =>
-    actor.kind === 'human' ? t.reactionYou : botName(actor.id),
+    actor.kind === 'bot'
+      ? botName(actor.id)
+      : actor.id === self
+        ? t.reactionYou
+        : people?.find((member) => member.humanId === actor.id)?.displayName || t.reply.member,
   );
   return t.reactionSummary(names.join(t.reactionSeparator), reaction.emoji);
 }
@@ -37,6 +45,8 @@ export function ReactionChips({
 }) {
   const t = useStrings();
   const theme = useDesignTheme();
+  const self = useContext(SelfHumanContext);
+  const people = useContext(ReplyPeopleContext);
   const slop = Math.max(0, (theme.touch - BADGE_HEIGHT) / 2);
   const [shown, setShown] = useState(reactions);
   const next = shownReactions(shown, reactions);
@@ -51,7 +61,7 @@ export function ReactionChips({
       }}
     >
       {next.map((reaction) => {
-        const mine = reactedByMe(reaction);
+        const mine = reactedByMe(reaction, self);
         const present = live.has(reaction.emoji);
         return (
           <PopIn
@@ -65,7 +75,7 @@ export function ReactionChips({
           >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={reactionSummary(reaction, botName)}
+              accessibilityLabel={reactionSummary(reaction, self, botName, people)}
               accessibilityHint={mine ? t.unreact(reaction.emoji) : t.react(reaction.emoji)}
               accessibilityState={{ selected: mine }}
               disabled={onToggle === undefined || !present}

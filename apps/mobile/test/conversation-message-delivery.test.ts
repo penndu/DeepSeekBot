@@ -207,6 +207,23 @@ describe('DM conversation', () => {
     ]);
   });
 
+  it('reacts as the signed-in member and leaves the Owner reaction alone (#6276)', async () => {
+    const host = new FakeHost();
+    const channel = host.channel(DM);
+    seed(channel, 2);
+    const owner = { kind: 'human' as const, id: 'local-human' };
+    channel.messages[1]!.reactions = [{ emoji: '👍', actors: [owner] }];
+    host.methods.set('channelReact', () => new Promise(() => {}));
+    const target = open(host, { selfHumanId: 'human-bo' });
+    await until(target, (s) => s.status === 'live');
+    void target.react('bot-2', '👍', true);
+    expect(target.getSnapshot().messages[1]?.reactions).toEqual([
+      { emoji: '👍', actors: [owner, { kind: 'human', id: 'human-bo' }] },
+    ]);
+    void target.react('bot-2', '👍', false);
+    expect(target.getSnapshot().messages[1]?.reactions).toEqual([{ emoji: '👍', actors: [owner] }]);
+  });
+
   it('puts a reaction back when the Host refuses it', async () => {
     const host = new FakeHost();
     seed(host.channel(DM), 2);
