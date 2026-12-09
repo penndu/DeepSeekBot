@@ -59,6 +59,7 @@ import { timelineWorkingRows } from '../../timeline-working-rows.js';
 import { EMPTY_PROFILE_CARDS, type ProfileCardRegistry } from '../../profile-cards.js';
 import { useMountedResource } from '../../mounted-resource.js';
 import { reportFailure } from '../../diagnostic-log.js';
+import { useSelfHumanId } from '../../self-human.js';
 import type { InboxTarget } from './message-group-view.js';
 import type { AvatarMenuRequest, MessageMenuRequest } from './message-menus.js';
 import {
@@ -156,6 +157,7 @@ export function ConversationView({
 }): ReactElement {
   const sidebar = useChannelSidebar(state);
   const docked = useChannelDockActive();
+  const self = useSelfHumanId();
   const workspaceEnabled = useContext(WorkspaceContext) !== undefined;
   const teamMode = useTeamMode(actions.teamCall)?.enabled === true;
   const dock = useConversationDock({ scopeKey, state, actions, channelSidebar, dockPanels });
@@ -359,7 +361,7 @@ export function ConversationView({
       ? undefined
       : (message: ChannelMessage, emoji: string, active: boolean) =>
           void actions
-            .reactToMessage?.(channelId, message.id, emoji, active)
+            .reactToMessage?.(channelId, message.id, emoji, active, self)
             .catch((error: unknown) => {
               reportFailure('reaction-failed', 'reaction failed', error);
             });

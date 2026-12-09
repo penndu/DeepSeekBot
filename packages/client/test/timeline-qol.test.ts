@@ -11,7 +11,8 @@ import { groupChannelMessages } from '../src/client/message-groups.js';
 import type { ChannelMessage } from '../src/client/store.js';
 import { parseChannelMessage } from '../src/client/bridge.js';
 import { searchSnippet } from '../src/client/conversation-search.js';
-import { reactableMessage, toggledReactions } from '../src/client/message-reactions-model.js';
+import { toggledReactions } from '@botharness/host-client/conversation-reactions';
+import { reactableMessage } from '../src/client/message-reactions-model.js';
 import {
   followsLatest,
   forgetTimelineScrolls,
@@ -135,13 +136,13 @@ describe('reactions', () => {
   const ada = { kind: 'bot' as const, id: 'ada' };
 
   it('adds, joins and removes the local Human without touching others', () => {
-    expect(toggledReactions(undefined, '👍', true)).toEqual([{ emoji: '👍', actors: [me] }]);
-    const shared = toggledReactions([{ emoji: '👍', actors: [ada] }], '👍', true);
+    expect(toggledReactions(undefined, '👍', true, me.id)).toEqual([{ emoji: '👍', actors: [me] }]);
+    const shared = toggledReactions([{ emoji: '👍', actors: [ada] }], '👍', true, me.id);
     expect(shared).toEqual([{ emoji: '👍', actors: [ada, me] }]);
-    expect(toggledReactions(shared, '👍', true)).toEqual(shared);
-    expect(toggledReactions(shared, '👍', false)).toEqual([{ emoji: '👍', actors: [ada] }]);
-    expect(toggledReactions([{ emoji: '👍', actors: [me] }], '👍', false)).toEqual([]);
-    expect(toggledReactions([], '🎉', false)).toEqual([]);
+    expect(toggledReactions(shared, '👍', true, me.id)).toEqual(shared);
+    expect(toggledReactions(shared, '👍', false, me.id)).toEqual([{ emoji: '👍', actors: [ada] }]);
+    expect(toggledReactions([{ emoji: '👍', actors: [me] }], '👍', false, me.id)).toEqual([]);
+    expect(toggledReactions([], '🎉', false, me.id)).toEqual([]);
   });
 
   it('offers reactions only on settled, committed, non-notice messages', () => {

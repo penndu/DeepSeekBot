@@ -13,7 +13,7 @@ import {
   openDmChannel,
   type BridgeCall,
 } from './bridge.js';
-import { toggledReactions } from './message-reactions-model.js';
+import { toggledReactions } from '@botharness/host-client/conversation-reactions';
 import { prependChannelJournal } from './channel-live.js';
 import {
   initialTimeline,
@@ -39,6 +39,7 @@ export interface ConversationActions {
     messageId: string,
     emoji: string,
     active: boolean,
+    self: string,
   ): Promise<void>;
   searchChannel?(
     channelId: string,
@@ -367,7 +368,7 @@ export function createConversationActions(
     openChannelAtMessage(channelId, messageId) {
       return openChannelById(channelId, { messageId });
     },
-    async reactToMessage(channelId, messageId, emoji, active) {
+    async reactToMessage(channelId, messageId, emoji, active, self) {
       const apply = (reactions: (current: ChannelMessage) => ChannelMessage['reactions']) => {
         const snapshot = clientStore.getSnapshot();
         if (snapshot.conversation.channel?.id !== channelId) return;
@@ -383,7 +384,7 @@ export function createConversationActions(
       const before = clientStore
         .getSnapshot()
         .conversation.messages.find((message) => message.id === messageId)?.reactions;
-      apply((message) => toggledReactions(message.reactions, emoji, active));
+      apply((message) => toggledReactions(message.reactions, emoji, active, self));
       try {
         const reactions = await reactToChannelMessage(call, channelId, messageId, emoji, active);
         apply(() => reactions);
