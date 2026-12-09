@@ -1,7 +1,8 @@
 import { Icon } from './ds/icon.js';
 import { MEMBER_MENU_ITEMS, menuItemAllowed } from './team-menu.js';
 import { Menu } from './appearance-primitives.js';
-import { ALL_HOSTS, type RemoteHostsSnapshot } from './remote-hosts.js';
+import type { RemoteHostsSnapshot } from './remote-hosts.js';
+import { showsAllEnvironments } from './bot-sidebar-roster.js';
 import { EnvironmentFilter } from './environment-panel.js';
 import { plainMarkdown } from '../../../core/src/channels/message-preview.js';
 import { PointerMenu } from './ds/pointer-menu.js';
@@ -259,8 +260,7 @@ function renderSidebarHeader({
               menuItemAllowed(item.id, teamMode?.enabled === true ? teamMode.viewer : undefined) &&
               (item.id !== 'section' ||
                 member ||
-                !hostTabs ||
-                remoteHostsState.tab !== ALL_HOSTS) &&
+                !showsAllEnvironments(hostTabs, member, remoteHostsState)) &&
               (item.id !== 'message-person' ||
                 (hostTabs && remoteHostsState.tab !== 'local' && !member) ||
                 teamMode?.viewer.owner === true ||

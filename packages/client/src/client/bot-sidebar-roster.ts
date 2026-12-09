@@ -26,6 +26,16 @@ import {
 import { store, type BotSummary, type ChannelSummary } from './store.js';
 import type { SidebarState, FlatBlockView } from './bot-sidebar-types.js';
 
+export function showsAllEnvironments(
+  hostTabs: boolean,
+  member: boolean,
+  remoteHostsState: RemoteHostsSnapshot,
+): boolean {
+  return (
+    hostTabs && !member && remoteHostsState.tab === ALL_HOSTS && remoteHostsState.hosts.length > 0
+  );
+}
+
 function matchesQuery(query: string, ...values: (string | undefined)[]): boolean {
   if (query.length === 0) return true;
   return values.some((value) => searchTextMatches(value ?? '', query));
@@ -152,7 +162,7 @@ export function sidebarRoster({
     if (query.length > 0) return blocks.filter((block) => block.channels.length > 0);
     return blocks;
   })();
-  const showSource = hostTabs && !member && remoteHostsState.tab === ALL_HOSTS;
+  const showSource = showsAllEnvironments(hostTabs, member, remoteHostsState);
   const environmentChannels = showSource
     ? mixedEnvironmentChannels(
         { pinned: pinnedChannels, unpinned: channels },

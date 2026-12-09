@@ -121,7 +121,7 @@ describe('Connect relay tunnels', () => {
     expect(tunnels.apiCalls).toBe(calls);
   });
 
-  it('reclaims tunnels left offline and recreates them on a fresh hostname', async () => {
+  it('reclaims tunnels left offline and recreates them on the hostname they kept', async () => {
     const { call, relay, tunnels, advance, at } = await setup();
     await call('POST', '/v1/hosts', { as: 'user_alice', body: { name: 'Studio' } });
     await call('POST', '/v1/hosts', { as: 'user_alice', body: { name: 'Laptop' } });
@@ -156,12 +156,11 @@ describe('Connect relay tunnels', () => {
       body: { originPort: 41001 },
     });
     expect(back.body.token).toBe('token-for-tunnel-3');
-    expect(back.body.hostname).toMatch(/^h[a-z2-7]{12}\.deepseekbot\.dev$/u);
-    expect(back.body.hostname).not.toBe('haaaaaaaaaaab.deepseekbot.dev');
+    expect(back.body.hostname).toBe('haaaaaaaaaaab.deepseekbot.dev');
     expect(tunnels.recordFor(back.body.hostname)).toMatchObject({
       target: 'tunnel-3.cfargotunnel.com',
     });
-    expect(tunnels.records.size).toBe(1);
+    expect(tunnels.records.size).toBe(2);
   });
 
   it('forgets a tunnel deleted outside the relay and unlinks Hosts with their DNS', async () => {
@@ -320,13 +319,13 @@ describe('Connect relay tunnels', () => {
     advance(6 * 60 * 1000);
     const before = tunnels.apiCalls;
     const first = await relay.reclaim();
-    expect(first.reclaimed).toHaveLength(10);
+    expect(first.reclaimed).toHaveLength(15);
     expect(first.budgetExhausted).toBe(true);
-    expect([tunnels.listCalls, tunnels.deleteCalls, tunnels.tunnels.size]).toEqual([1, 10, 10]);
+    expect([tunnels.listCalls, tunnels.deleteCalls, tunnels.tunnels.size]).toEqual([1, 15, 5]);
     expect(tunnels.apiCalls - before).toBeLessThanOrEqual(2 + 30);
-    expect((await relay.reclaim()).reclaimed).toHaveLength(10);
+    expect((await relay.reclaim()).reclaimed).toHaveLength(5);
     expect(tunnels.tunnels.size).toBe(0);
-    expect(tunnels.records.size).toBe(0);
+    expect(tunnels.records.size).toBe(20);
     tunnels.listCalls = 0;
     expect((await relay.reclaim()).reclaimed).toEqual([]);
     expect(tunnels.listCalls).toBe(1);

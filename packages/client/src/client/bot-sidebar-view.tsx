@@ -3,7 +3,6 @@ import { menuItemAllowed } from './team-menu.js';
 import { useTeamMode } from './team-state.js';
 import { memberPage } from './member-page.js';
 import { useSearchOpenMark } from './search-open-mark.js';
-import { ALL_HOSTS } from './remote-hosts.js';
 import { useChannelDockActive } from './channel-dock.js';
 import { RemoteHostRows, useRemoteHosts } from './host-tabs.js';
 import { EnvironmentOffline } from './environment-panel.js';
@@ -41,7 +40,11 @@ import {
 } from './bot-sidebar-types.js';
 import type { SidebarControls } from './bot-sidebar.js';
 import { ConnectionDiagnostics, type ConnectionFailure } from './connection-diagnostics.js';
-import { sidebarRoster, useVisibleChannelSelection } from './bot-sidebar-roster.js';
+import {
+  showsAllEnvironments,
+  sidebarRoster,
+  useVisibleChannelSelection,
+} from './bot-sidebar-roster.js';
 import { useSidebarNavigation, renderQuickSwitcher } from './bot-sidebar-navigation.js';
 import { createSidebarRowRenderer, renderSidebarRail } from './bot-sidebar-rows.js';
 import { useSidebarMovement, useSidebarPinZones } from './bot-sidebar-movement.js';
@@ -340,7 +343,7 @@ export function useBotSidebar(
     dragActiveRef,
   });
 
-  const allScope = !member && hostTabs && remoteHostsState.tab === ALL_HOSTS;
+  const allScope = showsAllEnvironments(hostTabs, member, remoteHostsState);
   const renderChannelRow = createSidebarRowRenderer({
     allScope,
     channelDragProps,

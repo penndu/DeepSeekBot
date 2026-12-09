@@ -24,6 +24,7 @@
 - Delete removes only the arrangement: channels remain visible outside groups, and the active conversation remains selected.
 - Creating a group and moving channels are separate outcomes. Failed movement keeps the created group and shows the sidebar failure message.
 - All environments shows one Pinned section above the recent Channels. Each Host keeps its own pin order and Channel identity.
+- With no other computer paired, All lists only This Host, so it keeps This Host's groups, pins, drag and the create-group menu item (#6272).
 
 ## How to get to it (user POV)
 
@@ -39,6 +40,7 @@ Launch a task-owned Host and pass doctor. Use `sectionCreate`, `channelAssign` a
 4. In a task-only browser fault harness, delay or fail only the section mutation RPC: repeated Enter must issue one request; failure keeps the dialog and draft; retry success closes it. Restore the transport and confirm canonical state. Never inject faults into a shared Host.
 5. Create a group from a channel move menu, then fail only the movement. The new group stays, the creation dialog closes and a failure banner appears. Retry movement to the existing group, not creation.
 6. Pin two local Channels and compare their order in This Host and All environments. With a paired Host that has pins, verify its pins appear in the same section with their source labels and are not repeated below it. Unpin a local Channel from All environments and verify it returns to the recent list without changing scope. Read `rosterGet` to confirm it was removed from the saved pins.
+7. On a fresh browser profile with no paired Host, open the wide desktop sidebar: the environment picker reads All, and the seeded groups show their headers and channels. `roster` (CLI) lists the same group membership.
 
 The focused suites are `section-management.test.ts`, `bot-sidebar.test.ts`, `roster-store.test.ts`, `roster-bridge.test.ts` and `roster-database.test.ts`. Test evidence does not replace the browser path.
 

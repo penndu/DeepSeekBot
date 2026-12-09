@@ -35,7 +35,13 @@ export function pickVictim(
   policy: EvictionPolicy,
 ): Victim | undefined {
   const others = candidates.filter((candidate) => candidate.id !== requester.id);
-  const gone = others.find((candidate) => candidate.status === 'gone');
+  const gone = others
+    .filter((candidate) => candidate.status === 'gone')
+    .sort(
+      (left, right) =>
+        time(left.inactiveSince ?? left.tunnelCreatedAt) -
+        time(right.inactiveSince ?? right.tunnelCreatedAt),
+    )[0];
   if (gone !== undefined) return { id: gone.id, tier: 'gone' };
   const offline = others
     .filter((candidate) => candidate.status !== null && !ONLINE.has(candidate.status))
