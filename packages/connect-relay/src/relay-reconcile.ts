@@ -180,33 +180,51 @@ export function createRelayReclaimer({
     }
 
     for (const row of rows) {
-      if (row.tunnel_id === null) continue;
-      const state = listed.states.get(row.tunnel_id);
-      if (state === undefined) continue;
       const deleted = Boolean(row.account_deleted);
+      if (row.tunnel_id === null && !deleted) continue;
+      const state = row.tunnel_id === null ? undefined : listed.states.get(row.tunnel_id);
+      if (row.tunnel_id !== null && state === undefined) continue;
       if (!deleted) {
-        if (ONLINE.has(state.status)) continue;
+        if (state === undefined || ONLINE.has(state.status)) continue;
         if (!old(state.inactiveSince ?? row.tunnel_created_at)) continue;
       }
       const records = recordsFor(row);
+      if (!deleted) {
+        const stale = records.filter((record) => record.id !== row.dns_record_id);
+        if (!spend(2 + stale.length)) break;
+        try {
+          await tunnels.deleteTunnel(row.tunnel_id as string);
+          await dropRecords(row, stale);
+          const inactiveSince =
+            state?.inactiveSince ?? row.tunnel_created_at ?? new Date(at).toISOString();
+          await db
+            .prepare(
+              'UPDATE hosts SET tunnel_id = NULL, tunnel_created_at = NULL, tunnel_status = NULL, tunnel_inactive_since = ? WHERE id = ? AND tunnel_id IS ?',
+            )
+            .bind(inactiveSince, row.id, row.tunnel_id)
+            .run();
+          poolChanged();
+          report.reclaimed.push(row.id);
+          row.tunnel_id = null;
+          row.tunnel_inactive_since = inactiveSince;
+        } catch {
+          await failed(row);
+        }
+        continue;
+      }
       const ownRecord =
         row.dns_record_id !== null && !records.some((record) => record.id === row.dns_record_id)
           ? 1
           : 0;
-      if (!spend(2 + records.length + ownRecord)) break;
+      if (!spend((row.tunnel_id === null ? 0 : 2) + records.length + ownRecord)) break;
       try {
-        await tunnels.deleteTunnel(row.tunnel_id);
+        if (row.tunnel_id !== null) await tunnels.deleteTunnel(row.tunnel_id);
         await dropRecords(row, records);
         if (ownRecord) await tunnels.deleteRecord(zoneOf(row), row.dns_record_id as string);
-        if (deleted) {
-          await db.prepare('DELETE FROM live_activities WHERE host_id = ?').bind(row.id).run();
-          await db.prepare('DELETE FROM hosts WHERE id = ?').bind(row.id).run();
-          report.deletedAccountHosts.push(row.id);
-          rowByLabel.delete(row.label ?? row.id);
-        } else {
-          await clearTunnel(row.id, row.tunnel_id);
-          report.reclaimed.push(row.id);
-        }
+        await db.prepare('DELETE FROM live_activities WHERE host_id = ?').bind(row.id).run();
+        await db.prepare('DELETE FROM hosts WHERE id = ?').bind(row.id).run();
+        report.deletedAccountHosts.push(row.id);
+        rowByLabel.delete(row.label ?? row.id);
         row.tunnel_id = null;
         row.dns_record_id = null;
       } catch {
@@ -229,6 +247,7 @@ export function createRelayReclaimer({
           record.target === row.tunnel_id;
         if (live) continue;
         if (row?.tunnel_id != null && zoneOf(row) === zone) continue;
+        if (row !== undefined && zoneOf(row) === zone && row.dns_record_id === record.id) continue;
         if (!old(record.createdAt)) continue;
         if (!spend(1)) break;
         try {

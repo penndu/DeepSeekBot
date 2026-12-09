@@ -39,8 +39,28 @@ async function pool(accounts = ['user_a', 'user_b', 'user_c'], extra: Partial<Re
 }
 
 describe('tunnel and DNS lifecycle', () => {
-  it('deletes the record with the tunnel when an offline Host is reclaimed and returns on a fresh hostname', async () => {
+  it('returns an overnight offline Host on the hostname a scanned phone saved', async () => {
     const env = await pool();
+    const id = await env.link('user_a');
+    const saved = (await env.provision('user_a', id)).body.hostname as string;
+    await env.online(id);
+    await env.offline(id);
+    env.advance(6 * MINUTE);
+    expect((await env.relay.reclaim()).reclaimed).toEqual([id]);
+    env.advance(8 * 60 * MINUTE);
+    await env.relay.reclaim();
+    expect(env.tunnels.tunnels.size).toBe(0);
+    expect(env.tunnels.recordFor(saved)).toBeDefined();
+    const back = await env.provision('user_a', id);
+    expect(back.body.hostname).toBe(saved);
+    expect(env.tunnels.recordFor(saved)?.target).toBe(
+      `${(await env.row(id))?.['tunnel_id']}.cfargotunnel.com`,
+    );
+    expect(env.tunnels.records.size).toBe(1);
+  });
+
+  it('keeps the record of a reclaimed Host until its zone needs the slot, then moves it to a fresh hostname', async () => {
+    const env = await pool(undefined, { zoneRecords: 1 });
     const id = await env.link('user_a');
     expect((await env.provision('user_a', id)).status).toBe(200);
     await env.online(id);
@@ -52,28 +72,32 @@ describe('tunnel and DNS lifecycle', () => {
     env.advance(2 * MINUTE);
     expect((await env.relay.reclaim()).reclaimed).toEqual([id]);
     expect(env.tunnels.tunnels.size).toBe(0);
-    expect(env.tunnels.records.size).toBe(0);
-    expect(await env.row(id)).toMatchObject({ tunnel_id: null, dns_record_id: null });
+    expect(await env.row(id)).toMatchObject({ tunnel_id: null, label: null });
+    expect(env.tunnels.recordFor(`${id}.${ZONE}`)).toBeDefined();
+    const listed = await env.call('GET', '/v1/hosts', { as: 'user_a' });
+    expect(listed.body.hosts[0]).toMatchObject({ hostname: `${id}.${ZONE}`, tunnel: false });
+    const other = await env.link('user_b');
+    expect((await env.provision('user_b', other)).body.hostname).toBe(`${other}.${ZONE}`);
+    expect(env.tunnels.recordFor(`${id}.${ZONE}`)).toBeUndefined();
+    expect(await env.row(id)).toMatchObject({ dns_record_id: null });
+    expect((await env.row(id))?.['evicted_at']).not.toBeNull();
     const fresh = `${(await env.row(id))?.['label']}.${ZONE}`;
     expect(fresh).toMatch(/^h[a-z2-7]{12}\./u);
     expect(fresh).not.toBe(`${id}.${ZONE}`);
-    const listed = await env.call('GET', '/v1/hosts', { as: 'user_a' });
-    expect(listed.body.hosts[0].hostname).toBe(fresh);
-    const back = await env.provision('user_a', id);
-    expect(back.body.hostname).toBe(fresh);
-    expect(env.tunnels.recordFor(`${id}.${ZONE}`)).toBeUndefined();
-    expect(env.tunnels.recordFor(fresh)?.target).toBe(
-      `${(await env.row(id))?.['tunnel_id']}.cfargotunnel.com`,
-    );
+    const relisted = await env.call('GET', '/v1/hosts', { as: 'user_a' });
+    expect(relisted.body.hosts[0].hostname).toBe(fresh);
   });
 
-  it('reclaims a tunnel that never connected, with its record', async () => {
+  it('reclaims a tunnel that never connected and keeps its record', async () => {
     const env = await pool();
     const id = await env.link('user_a');
     await env.provision('user_a', id);
     env.advance(6 * MINUTE);
     expect((await env.relay.reclaim()).reclaimed).toEqual([id]);
-    expect([env.tunnels.tunnels.size, env.tunnels.records.size]).toEqual([0, 0]);
+    expect([env.tunnels.tunnels.size, env.tunnels.records.size]).toEqual([0, 1]);
+    env.advance(60 * MINUTE);
+    expect(await env.relay.reclaim()).toMatchObject({ reclaimed: [], staleRecords: 0 });
+    expect(env.tunnels.recordFor(`${id}.${ZONE}`)).toBeDefined();
   });
 
   it('forgets a tunnel deleted outside the relay only after a complete listing and deletes its record', async () => {
@@ -129,9 +153,9 @@ describe('tunnel and DNS lifecycle', () => {
     ]);
   });
 
-  it('deletes orphan and stale records after the window and leaves other and e2e test records alone', async () => {
+  it('deletes orphan records after the window and keeps the record a reclaimed Host still holds', async () => {
     const env = await pool();
-    const idle = await env.link('user_a', 'Legacy reclaimed');
+    const idle = await env.link('user_a', 'Reclaimed');
     await env.provision('user_a', idle);
     const legacyRecord = (await env.row(idle))?.['dns_record_id'] as string;
     await env.db
@@ -154,10 +178,11 @@ describe('tunnel and DNS lifecycle', () => {
     expect([report.orphanRecords, report.staleRecords]).toEqual([0, 0]);
     env.advance(6 * MINUTE);
     report = await env.relay.reclaim();
-    expect([report.orphanRecords, report.staleRecords]).toEqual([1, 1]);
-    expect([...env.tunnels.records.keys()].sort()).toEqual(['e2e', 'nested', 'site']);
-    expect(env.tunnels.records.has(legacyRecord)).toBe(false);
-    expect(await env.row(idle)).toMatchObject({ dns_record_id: null });
+    expect([report.orphanRecords, report.staleRecords]).toEqual([1, 0]);
+    expect([...env.tunnels.records.keys()].sort()).toEqual(
+      ['e2e', legacyRecord, 'nested', 'site'].sort(),
+    );
+    expect(await env.row(idle)).toMatchObject({ dns_record_id: legacyRecord });
   });
 
   it('forgets a row record id whose record no longer exists', async () => {
@@ -254,6 +279,22 @@ describe('tunnel and DNS lifecycle', () => {
     const id = await env.link('user_a');
     await env.provision('user_a', id);
     await env.online(id);
+    await env.db
+      .prepare("INSERT INTO deleted_accounts (account, deleted_at) VALUES ('user_a', ?)")
+      .bind(env.at())
+      .run();
+    expect((await env.relay.reclaim()).deletedAccountHosts).toEqual([id]);
+    expect(await env.row(id)).toBeNull();
+    expect([env.tunnels.tunnels.size, env.tunnels.records.size]).toEqual([0, 0]);
+  });
+
+  it('removes a reclaimed Host of a deleted account with the record it kept', async () => {
+    const env = await pool();
+    const id = await env.link('user_a');
+    await env.provision('user_a', id);
+    env.advance(6 * MINUTE);
+    expect((await env.relay.reclaim()).reclaimed).toEqual([id]);
+    expect(env.tunnels.records.size).toBe(1);
     await env.db
       .prepare("INSERT INTO deleted_accounts (account, deleted_at) VALUES ('user_a', ?)")
       .bind(env.at())
@@ -444,8 +485,7 @@ describe('eviction when the pool is full', () => {
     await env.relay.reclaim();
     const returned = (await env.provision('user_b', capable, { zones: [ZONE, EXTRA] })).body
       .hostname as string;
-    expect(returned.endsWith(`.${EXTRA}`)).toBe(true);
-    expect(returned).not.toBe(`${capable}.${EXTRA}`);
+    expect(returned).toBe(`${capable}.${EXTRA}`);
   });
 
   it('reports pool use and hands a freed slot to the Host that waited longest', async () => {
@@ -632,6 +672,8 @@ describe('eviction scoring', () => {
       id: 'gone',
       tier: 'gone',
     });
+    const longGone = tunnel('long-gone', { status: 'gone', inactiveSince: ago(900) });
+    expect(pickVictim([gone, longGone], requester, now, policy)?.id).toBe('long-gone');
     expect(pickVictim([idle, offline, older], requester, now, policy)?.id).toBe('older');
     expect(pickVictim([idle], requester, now, policy)).toEqual({ id: 'idle', tier: 'idle' });
   });
